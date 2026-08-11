@@ -5,6 +5,8 @@ type Eligibility = 'Qualifying' | 'Non-Qualifying' | 'Eligibility Review Require
 type EvidenceStatus = 'Verified' | 'Pending Review' | 'Conflict';
 type AssessmentType = 'Evidence' | 'Calculation' | 'Firm Rule' | 'Compliance Judgment';
 
+type EvidenceValidity = 'Valid' | 'Expiring Soon' | 'Expired' | 'Pending Verification';
+
 interface AssetRow {
   doc: string;
   desc: string;
@@ -14,6 +16,8 @@ interface AssetRow {
   eligibility: Eligibility;
   evidenceStatus: EvidenceStatus;
   assessmentType: AssessmentType;
+  evidenceDate?: string;
+  evidenceValidity?: EvidenceValidity;
   note?: string;
 }
 
@@ -27,6 +31,8 @@ const ASSETS: AssetRow[] = [
     eligibility: 'Qualifying',
     evidenceStatus: 'Verified',
     assessmentType: 'Evidence',
+    evidenceDate: '31 Mar 2026',
+    evidenceValidity: 'Valid',
   },
   {
     doc: 'HSBC Securities Account',
@@ -37,6 +43,8 @@ const ASSETS: AssetRow[] = [
     eligibility: 'Qualifying',
     evidenceStatus: 'Verified',
     assessmentType: 'Evidence',
+    evidenceDate: '30 Jun 2026',
+    evidenceValidity: 'Valid',
   },
   {
     doc: 'HSBC Bank Statement',
@@ -47,7 +55,9 @@ const ASSETS: AssetRow[] = [
     eligibility: 'Eligibility Review Required',
     evidenceStatus: 'Pending Review',
     assessmentType: 'Compliance Judgment',
-    note: 'Regulatory treatment of cash deposits as qualifying portfolio assets requires compliance review.',
+    evidenceDate: '24 Jul 2026',
+    evidenceValidity: 'Pending Verification',
+    note: 'Eligibility Review Required — account/document classification not yet confirmed.',
   },
 ];
 
@@ -70,6 +80,13 @@ const evidenceStatusStyle: Record<EvidenceStatus, React.CSSProperties> = {
   'Verified': { background: '#dff4e8', color: '#167641' },
   'Pending Review': { background: '#fff0d5', color: '#a76300' },
   'Conflict': { background: '#fde2e2', color: '#b32626' },
+};
+
+const evidenceValidityStyle: Record<EvidenceValidity, React.CSSProperties> = {
+  'Valid':               { background: '#dff4e8', color: '#167641' },
+  'Expiring Soon':       { background: '#fff0d5', color: '#a76300' },
+  'Expired':             { background: '#fde2e2', color: '#b32626' },
+  'Pending Verification':{ background: '#f0f2f5', color: '#4b5870' },
 };
 
 const assessmentBadge: Record<AssessmentType, { bg: string; color: string }> = {
@@ -227,7 +244,7 @@ export function PIAssessmentTab() {
           <table style={{ minWidth: 900 }}>
             <thead>
               <tr>
-                {['Evidence Document', 'Description', 'CCY', 'Amount', 'FX', 'HKD Equiv.', 'Eligibility', 'Incl. in PI Total', 'Evidence Status', 'Type', 'Actions'].map(h => <th key={h}>{h}</th>)}
+                {['Evidence Document', 'Description', 'CCY', 'Amount', 'FX', 'HKD Equiv.', 'Eligibility', 'Incl. in PI Total', 'Evidence Date', 'Validity', 'Evidence Status', 'Type', 'Actions'].map(h => <th key={h}>{h}</th>)}
               </tr>
             </thead>
             <tbody>
@@ -247,6 +264,8 @@ export function PIAssessmentTab() {
                     <td style={{ textAlign: 'center', color: included ? '#1e9f61' : '#e49a15', fontWeight: 700 }}>
                       {included ? '✓ Yes' : row.eligibility === 'Eligibility Review Required' ? '⏳ Pending' : '— No'}
                     </td>
+                    <td style={{ fontSize: 10, color: '#657086', fontFamily: 'monospace' }}>{row.evidenceDate ?? '—'}</td>
+                    <td>{row.evidenceValidity ? <Pill label={row.evidenceValidity} style={evidenceValidityStyle[row.evidenceValidity]} /> : '—'}</td>
                     <td><Pill label={row.evidenceStatus} style={evidenceStatusStyle[row.evidenceStatus]} /></td>
                     <td><AssessmentBadge type={row.assessmentType} /></td>
                     <td>

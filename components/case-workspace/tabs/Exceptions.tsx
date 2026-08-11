@@ -17,6 +17,9 @@ interface Exception {
   requiredAction: string;
   assessmentType: AssessmentType;
   raised: string;
+  age: string;
+  dueDate: string;
+  blocksOnboarding: boolean;
 }
 
 const INITIAL: Exception[] = [
@@ -32,6 +35,9 @@ const INITIAL: Exception[] = [
     requiredAction: 'Obtain documentary evidence of source of wealth — e.g. audited financial statements, dividend payment records or tax returns.',
     assessmentType: 'Compliance Judgment',
     raised: '10 Aug 2026',
+    age: '1 day',
+    dueDate: '13 Aug 2026',
+    blocksOnboarding: true,
   },
   {
     id: 'EX-002',
@@ -45,6 +51,9 @@ const INITIAL: Exception[] = [
     requiredAction: 'Obtain a complete ownership diagram with entity names, jurisdictions, and incorporation numbers for all intermediate entities. Confirm UBO chain.',
     assessmentType: 'Compliance Judgment',
     raised: '10 Aug 2026',
+    age: '1 day',
+    dueDate: '14 Aug 2026',
+    blocksOnboarding: false,
   },
 ];
 
@@ -119,12 +128,24 @@ export function ExceptionsTab() {
                 { label: 'Source', value: ex.source },
                 { label: 'Assigned To', value: ex.assignedTo },
                 { label: 'Raised', value: ex.raised },
+                { label: 'Age', value: ex.age },
+                { label: 'Due Date', value: ex.dueDate },
               ].map(f => (
                 <div key={f.label} style={{ display: 'flex', gap: 6, fontSize: 11 }}>
                   <span style={{ color: '#657086', minWidth: 80 }}>{f.label}:</span>
                   <strong>{f.value}</strong>
                 </div>
               ))}
+              <div style={{ display: 'flex', gap: 6, fontSize: 11, alignItems: 'center' }}>
+                <span style={{ color: '#657086', minWidth: 80 }}>Blocks Onboarding:</span>
+                <span style={{
+                  borderRadius: 4, padding: '2px 7px', fontSize: 9, fontWeight: 700,
+                  background: ex.blocksOnboarding ? '#fde2e2' : '#dff4e8',
+                  color: ex.blocksOnboarding ? '#b32626' : '#167641',
+                }}>
+                  {ex.blocksOnboarding ? 'YES' : 'NO'}
+                </span>
+              </div>
             </div>
 
             <p style={{ fontSize: 11, color: '#2d3f56', lineHeight: 1.6, marginBottom: 8 }}>{ex.description}</p>

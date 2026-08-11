@@ -1,0 +1,125 @@
+Please perform one final V0.2 UI polish pass on the existing working application.
+
+Do NOT rebuild anything.
+Do NOT change the overall design.
+Do NOT add database, Supabase, authentication, APIs or real AI.
+Dummy data only.
+
+Make only the following refinements:
+
+1. DOCUMENT PROCESSING QUEUE
+
+The current “Status = Processed” is ambiguous.
+
+Separate document processing from human verification.
+
+Add columns:
+
+AI Processing
+- Extracted
+- Processing
+- Extraction Failed
+
+AI Confidence
+- existing percentage
+
+Human Verification
+- Verified
+- Pending Review
+- Conflict
+- Rejected
+
+Add an optional Document Integrity status:
+- No Exception
+- Review Required
+- Critical Exception
+
+Do not imply that AI processing means compliance approval.
+
+2. PROFESSIONAL INVESTOR ASSESSMENT
+
+Preserve Route A Portfolio Test and Route B Total Assets Test.
+
+Change the wording for the HSBC cash deposit from:
+
+“Regulatory treatment of cash deposits as qualifying portfolio assets requires compliance review”
+
+to:
+
+“Eligibility Review Required — account/document classification not yet confirmed.”
+
+The system should not imply that deposits are generally non-qualifying.
+
+Add Evidence Date and Evidence Validity fields where appropriate.
+
+Example statuses:
+- Valid
+- Expiring Soon
+- Expired
+- Pending Verification
+
+Keep assets pending eligibility review outside the Confirmed PI Total until reviewed.
+
+3. AML ASSESSMENT
+
+Preserve the current design.
+
+Do not change Section F Q16.
+
+Keep:
+
+Rule ID: TAML-AML-F16-001
+Answer: NO
+Assessment Type: Firm Rule
+AI Override: Disabled
+
+For question-level AML detail, add optional metadata:
+
+Reviewed By
+Reviewed Date
+Rule / Assessment Version
+
+Use realistic dummy values.
+
+4. EXCEPTIONS
+
+Preserve the existing exception cards.
+
+Add:
+
+Blocks Onboarding:
+YES / NO
+
+Add:
+
+Raised Date
+Age
+Target Resolution / Due Date
+
+Example:
+Raised: 10 Aug 2026
+Age: 1 day
+Due: 13 Aug 2026
+
+Keep existing:
+Review
+Request Information
+Resolve
+Escalate
+Add Comment
+
+5. DO NOT EXPAND SCOPE
+
+Do not add backend functionality.
+Do not connect external services.
+Do not add real AI.
+Do not implement real document processing.
+
+After these changes, run the app and confirm:
+- Dashboard works
+- Documents works
+- PI Assessment works
+- AML Assessment works
+- Exceptions works
+
+Fix any runtime errors and show the final working Preview.

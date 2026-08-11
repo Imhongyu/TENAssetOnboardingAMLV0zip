@@ -15,17 +15,20 @@ interface AMLQuestion {
   rationale: string;
   reviewStatus: ReviewStatus;
   locked?: boolean;
+  reviewedBy?: string;
+  reviewedDate?: string;
+  ruleVersion?: string;
 }
 
 const AML_SECTIONS: { id: string; label: string; score: number; max: number; questions: AMLQuestion[] }[] = [
   {
     id: 'A', label: 'Client Risk', score: 4, max: 10,
     questions: [
-      { id: 'A1', question: 'Client Type', description: 'Nature of client entity', answer: 'Corporate', score: 1, type: 'Evidence', evidence: 'Certificate of Incorporation', rationale: 'Hong Kong private limited company. Standard corporate client type.', reviewStatus: 'Confirmed' },
-      { id: 'A2', question: 'PEP Exposure', description: 'Politically exposed person connection', answer: 'No', score: 0, type: 'Evidence', evidence: 'Screening Result — World-Check', rationale: 'No PEP match identified for directors or UBOs.', reviewStatus: 'Confirmed' },
+      { id: 'A1', question: 'Client Type', description: 'Nature of client entity', answer: 'Corporate', score: 1, type: 'Evidence', evidence: 'Certificate of Incorporation', rationale: 'Hong Kong private limited company. Standard corporate client type.', reviewStatus: 'Confirmed', reviewedBy: 'Loretta Cheung', reviewedDate: '10 Aug 2026', ruleVersion: 'AML Policy v3.2' },
+      { id: 'A2', question: 'PEP Exposure', description: 'Politically exposed person connection', answer: 'No', score: 0, type: 'Evidence', evidence: 'Screening Result — World-Check', rationale: 'No PEP match identified for directors or UBOs.', reviewStatus: 'Confirmed', reviewedBy: 'System (World-Check)', reviewedDate: '10 Aug 2026', ruleVersion: 'AML Policy v3.2' },
       { id: 'A3', question: 'Complex Ownership Structure', description: 'Multiple holding layers or nominee arrangements', answer: 'Yes', score: 2, type: 'Compliance Judgment', evidence: 'Corporate Ownership Chart', rationale: 'Two corporate holding layers above UBOs. Requires enhanced scrutiny.', reviewStatus: 'Pending Review' },
-      { id: 'A4', question: 'Adverse Media', description: 'Negative news or regulatory action', answer: 'No', score: 0, type: 'Evidence', evidence: 'Media Screening — 10 Aug 2026', rationale: 'No adverse media identified.', reviewStatus: 'Confirmed' },
-      { id: 'A5', question: 'Industry Sector Risk', description: 'High-risk sector classification', answer: 'Investment Holding', score: 1, type: 'Evidence', evidence: 'Business Registration', rationale: 'Investment holding company. Moderate sector risk.', reviewStatus: 'Confirmed' },
+      { id: 'A4', question: 'Adverse Media', description: 'Negative news or regulatory action', answer: 'No', score: 0, type: 'Evidence', evidence: 'Media Screening — 10 Aug 2026', rationale: 'No adverse media identified.', reviewStatus: 'Confirmed', reviewedBy: 'System (Media Scan)', reviewedDate: '10 Aug 2026', ruleVersion: 'AML Policy v3.2' },
+      { id: 'A5', question: 'Industry Sector Risk', description: 'High-risk sector classification', answer: 'Investment Holding', score: 1, type: 'Evidence', evidence: 'Business Registration', rationale: 'Investment holding company. Moderate sector risk.', reviewStatus: 'Confirmed', reviewedBy: 'Loretta Cheung', reviewedDate: '10 Aug 2026', ruleVersion: 'AML Policy v3.2' },
     ],
   },
   {
@@ -147,7 +150,12 @@ export function AMLAssessmentTab() {
                               <td style={{ padding: '8px 10px' }}>
                                 <span style={{ background: ts.bg, color: ts.color, borderRadius: 4, padding: '2px 6px', fontSize: 9, fontWeight: 700 }}>{q.type}</span>
                               </td>
-                              <td style={{ padding: '8px 10px', fontSize: 10, color: '#657086', maxWidth: 120 }}>{q.evidence}</td>
+                              <td style={{ padding: '8px 10px', fontSize: 10, color: '#657086', maxWidth: 140 }}>
+                                <div>{q.evidence}</div>
+                                {q.reviewedBy && <div style={{ fontSize: 9, color: '#9ca3af', marginTop: 2 }}>By: {q.reviewedBy}</div>}
+                                {q.reviewedDate && <div style={{ fontSize: 9, color: '#9ca3af' }}>Date: {q.reviewedDate}</div>}
+                                {q.ruleVersion && <div style={{ fontSize: 9, color: '#9ca3af' }}>Ver: {q.ruleVersion}</div>}
+                              </td>
                               <td style={{ padding: '8px 10px' }}>
                                 <span style={{ borderRadius: 4, padding: '2px 6px', fontSize: 9, fontWeight: 700, ...reviewStatusStyle[rs] }}>{rs}</span>
                               </td>
