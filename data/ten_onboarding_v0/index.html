@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TEN Asset – Account Opening / AML Workbench V0</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark">TEN</div>
+      <div class="brand-sub">ASSET MANAGEMENT</div>
+    </div>
+    <nav id="sideNav">
+      <button class="nav-item active" data-view="dashboard">⌂ <span>Dashboard</span></button>
+      <button class="nav-item" data-view="cases">▣ <span>Cases</span></button>
+      <button class="nav-item" data-view="documents">▤ <span>Documents</span></button>
+      <button class="nav-item" data-view="review">◉ <span>Compliance Review</span></button>
+      <button class="nav-item" data-view="approvals">✓ <span>Approvals</span></button>
+      <button class="nav-item" data-view="rules">▦ <span>Templates & Rules</span></button>
+      <button class="nav-item" data-view="reports">▥ <span>Reports</span></button>
+      <button class="nav-item" data-view="audit">◷ <span>Audit Trail</span></button>
+    </nav>
+    <div class="sidebar-bottom">
+      <div class="profile-card">
+        <div class="avatar">LC</div>
+        <div><strong>Loretta Cheung</strong><small>Compliance Officer</small></div>
+      </div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div>
+        <div class="eyebrow">TEN Asset Management Limited</div>
+        <h1 id="pageTitle">Account Opening / AML Assessment Workbench</h1>
+      </div>
+      <div class="top-actions">
+        <input id="globalSearch" placeholder="Search cases, clients, documents..." />
+        <button class="icon-btn">🔔<span class="badge-dot">3</span></button>
+        <button class="primary" id="newCaseBtn">+ New Case</button>
+      </div>
+    </header>
+
+    <section id="dashboard" class="view active-view">
+      <div class="kpis">
+        <div class="kpi"><span>Open Cases</span><strong>18</strong><small>4 new this week</small></div>
+        <div class="kpi"><span>Pending Client Info</span><strong>5</strong><small>2 overdue</small></div>
+        <div class="kpi"><span>Compliance Review</span><strong>6</strong><small>3 medium risk</small></div>
+        <div class="kpi danger"><span>Critical Exceptions</span><strong>2</strong><small>Requires action</small></div>
+        <div class="kpi success"><span>Ready for Approval</span><strong>5</strong><small>All controls passed</small></div>
+      </div>
+
+      <div class="layout-main-right">
+        <div>
+          <div class="card">
+            <div class="card-head"><div><h2>Onboarding Cases</h2><p>Live working queue</p></div><div class="filter-row"><select><option>All Funds</option><option>Ten Fund Global</option><option>Silicon Alpha Global Fund</option></select><select><option>All Status</option><option>Compliance Review</option><option>Ready</option></select></div></div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Client / Entity</th><th>Type</th><th>Fund</th><th>Subscription</th><th>PI</th><th>Risk Profile</th><th>AML Risk</th><th>Exceptions</th><th>Status</th></tr></thead>
+                <tbody id="caseRows"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card case-card" id="caseWorkspace">
+            <div class="case-header">
+              <div><div class="eyebrow">Case TAML-2026-0087</div><h2>ABC HOLDINGS LIMITED</h2><p>Corporate / Institutional Client · Silicon Alpha Global Fund · USD 5,000,000</p></div>
+              <span class="status amber">COMPLIANCE REVIEW REQUIRED</span>
+            </div>
+            <div class="tabs" id="caseTabs">
+              <button class="tab active" data-tab="overview">Overview</button>
+              <button class="tab" data-tab="docs">Documents</button>
+              <button class="tab" data-tab="kyc">KYC</button>
+              <button class="tab" data-tab="pi">PI Assessment</button>
+              <button class="tab" data-tab="risk">Risk Profile</button>
+              <button class="tab" data-tab="aml">AML Assessment</button>
+              <button class="tab" data-tab="forms">Forms</button>
+              <button class="tab" data-tab="exceptions">Exceptions</button>
+              <button class="tab" data-tab="caseaudit">Audit Trail</button>
+            </div>
+            <div id="caseTabContent"></div>
+          </div>
+        </div>
+
+        <aside class="assistant-panel card">
+          <div class="card-head"><div><h2>AI Assistant</h2><p>Context-aware case assistant</p></div></div>
+          <div class="assistant-intro">Hello Loretta. I’m reviewing <strong>ABC Holdings Limited</strong>.</div>
+          <button class="suggestion">Why is this case Medium risk?</button>
+          <button class="suggestion">Show evidence for PI assessment</button>
+          <button class="suggestion">What are the open exceptions?</button>
+          <button class="suggestion">Explain AML Section F Q16</button>
+          <button class="suggestion">Draft client request for missing SOW</button>
+          <div class="doc-donut"><div class="donut">14</div><div><strong>Documents processed</strong><small>14 processed · 0 rejected</small></div></div>
+          <div class="recent"><h3>Recent Activity</h3><div>AI completed AML assessment<small>10 Aug 2026 10:28</small></div><div>Compliance reviewed SOW<small>10 Aug 2026 10:20</small></div><div>Documents uploaded by RM<small>10 Aug 2026 09:45</small></div></div>
+          <div class="assistant-input"><input placeholder="Ask about this case..."/><button>➤</button></div>
+        </aside>
+      </div>
+    </section>
+
+    <section id="cases" class="view"></section>
+    <section id="documents" class="view"></section>
+    <section id="review" class="view"></section>
+    <section id="approvals" class="view"></section>
+    <section id="rules" class="view"></section>
+    <section id="reports" class="view"></section>
+    <section id="audit" class="view"></section>
+  </main>
+</div>
+
+<div class="modal" id="newCaseModal">
+  <div class="modal-card">
+    <div class="modal-head"><h2>Create New Onboarding Case</h2><button id="closeModal">×</button></div>
+    <label>Client / Entity Name<input value="New Client Limited"/></label>
+    <label>Client Type<select><option>Individual</option><option selected>Corporate / Institutional</option></select></label>
+    <label>Fund<select><option>Ten Fund Global</option><option selected>Silicon Alpha Global Fund</option><option>Spring River Greater China Fund</option></select></label>
+    <label>Subscription Amount<input value="5,000,000 USD"/></label>
+    <div class="modal-actions"><button class="secondary" id="cancelModal">Cancel</button><button class="primary">Create Case</button></div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
