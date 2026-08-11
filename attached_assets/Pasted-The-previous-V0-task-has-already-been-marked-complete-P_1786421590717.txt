@@ -1,0 +1,753 @@
+The previous V0 task has already been marked complete.
+
+Please treat this as a NEW V0.1 refinement task on the existing working codebase.
+
+IMPORTANT:
+- Do NOT rebuild the application from scratch.
+- Do NOT replace the existing architecture.
+- Do NOT change the overall visual identity.
+- Do NOT add a database.
+- Do NOT add Supabase.
+- Do NOT add authentication.
+- Do NOT add external APIs.
+- Do NOT connect a real AI model.
+- Do NOT use real client data.
+- Use dummy/mock data only.
+- Preserve all existing working navigation and screens.
+- Make targeted improvements only.
+
+The purpose of V0.1 is to improve institutional compliance usability, explainability, and auditability.
+
+==================================================
+1. PROFESSIONAL INVESTOR ASSESSMENT
+IMPORTANT LOGIC CORRECTION
+==================================================
+
+The existing PI Assessment screen currently contains logic suggesting that:
+
+“Cash deposits and current accounts are excluded from qualifying portfolio per SFC guidance.”
+
+Remove this statement.
+
+Do NOT automatically exclude cash deposits or bank balances from the Professional Investor calculation.
+
+Instead, every asset/evidence row should have an explicit eligibility status.
+
+Use these possible statuses:
+
+- Qualifying
+- Non-Qualifying
+- Eligibility Review Required
+
+For the current dummy HSBC Bank Statement cash deposit row, change its status to:
+
+“Eligibility Review Required”
+
+Do NOT automatically include it.
+Do NOT automatically exclude it.
+
+This prototype should demonstrate that uncertain regulatory eligibility is escalated for review rather than guessed by the system.
+
+Where an asset is marked “Eligibility Review Required”, exclude it from the confirmed qualifying total until a compliance user approves its treatment.
+
+The UI should show this clearly.
+
+==================================================
+2. CORPORATE PROFESSIONAL INVESTOR QUALIFICATION
+==================================================
+
+Redesign the TOP portion of the existing PI Assessment screen to clearly distinguish the two alternative qualification routes for a corporate/institutional investor.
+
+Show:
+
+ROUTE A — PORTFOLIO TEST
+
+Threshold:
+HKD 8,000,000
+
+Display:
+- Confirmed qualifying portfolio
+- Assets pending eligibility review
+- Threshold
+- PASS / FAIL / PENDING REVIEW
+
+Then show:
+
+OR
+
+ROUTE B — TOTAL ASSETS TEST
+
+Threshold:
+HKD 40,000,000
+
+Display:
+- Calculated total assets
+- Threshold
+- PASS / FAIL
+
+Then show a clear overall result:
+
+OVERALL PROFESSIONAL INVESTOR STATUS
+
+Possible statuses:
+
+- PROFESSIONAL INVESTOR — PASS
+- PROFESSIONAL INVESTOR — FAIL
+- PROFESSIONAL INVESTOR — PENDING ELIGIBILITY REVIEW
+
+The UI should explain which route caused the investor to qualify.
+
+For example:
+
+“Qualified under Route B — Total Assets Test”
+
+or
+
+“Qualified under both Route A and Route B”
+
+or
+
+“Route A pending review; Route B passed”
+
+Keep the existing detailed qualifying asset calculation table below.
+
+==================================================
+3. PI ASSET CALCULATION TABLE
+==================================================
+
+Improve the detailed asset calculation table.
+
+Use columns similar to:
+
+- Evidence Document
+- Description
+- Currency
+- Amount
+- FX Rate
+- HKD Equivalent
+- Eligibility
+- Included in Confirmed PI Total
+- Evidence Status
+
+Possible Eligibility values:
+
+- Qualifying
+- Non-Qualifying
+- Eligibility Review Required
+
+Possible Evidence Status values:
+
+- Verified
+- Pending Review
+- Conflict
+
+If an asset has “Eligibility Review Required”, visually distinguish it using an amber status.
+
+Add dummy action buttons:
+
+- View Evidence
+- Review Eligibility
+
+These buttons do not require backend functionality yet.
+
+==================================================
+4. DOCUMENTS SCREEN — AI VS HUMAN VERIFICATION
+==================================================
+
+Keep the current Documents screen architecture.
+
+It is important to preserve:
+
+Document list on the left
+Document viewer in the center
+AI Extracted Data on the right
+
+Improve the AI Extracted Data panel.
+
+For every extracted field, show:
+
+- Field Name
+- Extracted Value
+- AI Confidence
+- Human Verification Status
+
+Possible Human Verification statuses:
+
+- Verified
+- Pending Review
+- Conflict
+- Rejected
+
+IMPORTANT DESIGN PRINCIPLE:
+
+AI Confidence must NOT be treated as Human Verification.
+
+Make this visually obvious.
+
+For example:
+
+Account Name
+ABC Holdings Limited
+AI Confidence: 99%
+Human Status: Verified
+
+Address
+12/F One Pacific Place
+AI Confidence: 98%
+Human Status: Pending Review
+
+Add dummy action controls:
+
+- View Evidence
+- Verify
+- Flag Conflict
+
+If “Flag Conflict” is clicked, visually change the Human Verification Status to:
+
+Conflict
+
+Dummy interaction only.
+
+==================================================
+5. DOCUMENT EVIDENCE TRACEABILITY
+==================================================
+
+Add an “Evidence Source” field where appropriate.
+
+For example:
+
+Source:
+HSBC Bank Statement
+Page 1
+
+or
+
+Source:
+Certificate of Incorporation
+Page 1
+
+Important conclusions should be traceable back to evidence.
+
+Where possible in the mock UI, clicking:
+
+“View Evidence”
+
+should visually focus or highlight the related dummy document or field.
+
+No real OCR/evidence linking is required yet.
+
+==================================================
+6. AML ASSESSMENT SCREEN
+==================================================
+
+Preserve the current AML Assessment screen design.
+
+The current overall structure is good.
+
+Keep:
+
+- Sections A–F
+- Section scores
+- Total AML score
+- Overall AML risk rating
+- Firm Rule panel
+- Assessment Type Legend
+
+Do NOT change the existing dummy total score or the overall Medium risk result unless required purely for display consistency.
+
+==================================================
+7. AML QUESTIONNAIRE DRILLDOWN
+==================================================
+
+Make each AML questionnaire section clickable or expandable.
+
+Sections:
+
+A. Client Risk
+B. Geography Risk
+C. Delivery Channel Risk
+D. Transaction Risk
+E. Other Risk
+F. Product / Service / Transactions Risk
+
+When a user selects a section, display a detailed question-level table.
+
+Use columns:
+
+- Question
+- Description
+- Proposed Answer
+- Score
+- Assessment Type
+- Supporting Evidence
+- Rationale
+- Review Status
+
+Use realistic dummy AML questions.
+
+For example:
+
+A1
+Client Type
+Corporate
+Score: 1
+Assessment Type: Evidence
+Supporting Evidence: Certificate of Incorporation
+
+A2
+PEP Exposure
+No
+Score: 0
+Assessment Type: Evidence
+Supporting Evidence: Screening Result
+
+A3
+Complex Ownership Structure
+Yes
+Score: 2
+Assessment Type: Compliance Judgment
+Supporting Evidence: Ownership Chart
+
+Add dummy actions:
+
+- Show Evidence
+- Review
+- Flag Exception
+
+==================================================
+8. FOUR ASSESSMENT TYPES
+==================================================
+
+Use the following four assessment types consistently throughout the application.
+
+1. EVIDENCE
+
+Meaning:
+Fact extracted directly from a supporting document.
+
+Examples:
+- Passport nationality
+- Statement date
+- Account holder
+- Incorporation date
+
+Suggested visual label:
+Blue
+
+2. CALCULATION
+
+Meaning:
+Result calculated deterministically from evidence and configured rules.
+
+Examples:
+- Address proof age
+- PI qualifying amount
+- Risk Profile score
+- AML total score
+
+Suggested visual label:
+Light blue / cyan
+
+3. FIRM RULE
+
+Meaning:
+A locked policy or compliance rule configured by the licensed corporation.
+
+Examples:
+- AML Section F Q16
+- Fund minimum subscription requirement
+- Firm-specific approval policy
+
+Suggested visual label:
+Amber / gold
+
+4. COMPLIANCE JUDGMENT
+
+Meaning:
+A conclusion requiring human interpretation or approval.
+
+Examples:
+- Source of Wealth reasonableness
+- Complex ownership assessment
+- Risk-rating override
+- Acceptance of eligibility treatment
+
+Suggested visual label:
+Purple
+
+Add these assessment-type badges consistently beside important outputs.
+
+==================================================
+9. PRESERVE AML SECTION F Q16 FIRM RULE
+==================================================
+
+Do NOT change the existing firm rule:
+
+Rule ID:
+TAML-AML-F16-001
+
+Section:
+F — Product / Service / Transactions Risk
+
+Question:
+Q16 — Holding cash or assets
+
+Answer:
+NO
+
+Assessment Type:
+FIRM RULE
+
+AI Override:
+Disabled
+
+Version:
+1.0
+
+Effective Date:
+10 Aug 2026
+
+Keep the current explanation that:
+
+The question refers to Ten Asset Management Limited, the licensed corporation, rather than the underlying fund.
+
+Ten Asset Management Limited does not hold client money or client assets.
+
+Assets of the fund may be held by a custodian, broker, bank or administrator, but these are not assets held by Ten Asset Management Limited.
+
+This answer must remain visually locked.
+
+Show a lock icon.
+
+The user should NOT be able to change the answer through normal UI interaction.
+
+==================================================
+10. COMPLIANCE JUDGMENT WORKFLOW
+==================================================
+
+Where a conclusion is classified as:
+
+COMPLIANCE JUDGMENT
+
+show a human-review state.
+
+Possible states:
+
+- Pending Review
+- Accepted
+- Rejected
+- Escalated
+
+Add dummy action buttons:
+
+- Accept
+- Reject
+- Escalate
+- Add Comment
+
+Example:
+
+Source of Wealth Assessment
+
+AI Suggestion:
+“Source of wealth appears consistent with long-term investment income and business profits.”
+
+Assessment Type:
+COMPLIANCE JUDGMENT
+
+Human Status:
+Pending Review
+
+Buttons:
+Accept
+Reject
+Escalate
+
+This should reinforce that AI does not make the final compliance decision.
+
+==================================================
+11. EXCEPTIONS SCREEN
+==================================================
+
+Improve the Exceptions screen slightly.
+
+For each exception display:
+
+- Severity
+- Category
+- Description
+- Source
+- Assigned To
+- Status
+- Required Action
+
+Severity options:
+
+- Critical
+- High
+- Medium
+- Low
+
+Status options:
+
+- Open
+- Under Review
+- Awaiting Client
+- Resolved
+- Escalated
+
+Example:
+
+Exception:
+Investment amount exceeds 30% of liquid net worth
+
+Severity:
+Medium
+
+Assessment Type:
+Calculation
+
+Required Action:
+Compliance review of Source of Wealth / Source of Funds justification
+
+Add dummy buttons:
+
+- Review
+- Request Information
+- Resolve
+- Escalate
+
+==================================================
+12. CASE OVERVIEW
+==================================================
+
+Keep the current Case Overview screen.
+
+Add or refine an “Assessment Summary” area using the four assessment types.
+
+For example:
+
+Identity Verification
+Evidence
+Passed
+
+Address Proof Age
+Calculation
+34 days — Passed
+
+Professional Investor
+Calculation
+Passed
+
+AML Section F Q16
+Firm Rule
+No
+
+Source of Wealth
+Compliance Judgment
+Pending Review
+
+This provides a quick institutional view of what is factual, calculated, policy-driven and judgment-driven.
+
+==================================================
+13. FORM COMPLETION SCREEN
+==================================================
+
+Keep the Forms tab.
+
+For each form show:
+
+- Form name
+- Completion %
+- Missing fields
+- Exceptions
+- Review status
+- Last updated
+
+Forms should include dummy entries such as:
+
+Subscription Agreement
+
+Investment Risk Profiling Questionnaire
+
+Assessment Form for Corporate / Individual Professional Investor
+
+AML Risk Assessment Questionnaire
+
+Draft AML Report
+
+Add statuses:
+
+- Draft
+- AI Prepared
+- Pending Compliance Review
+- Ready for Execution
+- Completed
+
+No real PDF generation is required yet.
+
+==================================================
+14. AUDITABILITY
+==================================================
+
+Keep the Audit Trail.
+
+Add realistic dummy audit events demonstrating:
+
+- Document uploaded
+- AI extraction completed
+- Human verified field
+- PI calculation executed
+- AML rule executed
+- Compliance Judgment accepted
+- Exception raised
+- Exception resolved
+- Form reviewed
+
+Example:
+
+10 Aug 2026 10:15
+
+System executed firm rule:
+TAML-AML-F16-001
+
+Result:
+Q16 = NO
+
+Assessment Type:
+Firm Rule
+
+AI Override:
+Disabled
+
+Do not allow audit records to appear editable.
+
+==================================================
+15. DO NOT EXPAND PRODUCT SCOPE
+==================================================
+
+Do NOT start Replit suggested tasks involving:
+
+- database
+- user login
+- authentication
+- Supabase
+- live client records
+- real document extraction
+- OCR
+- external AI APIs
+- sanctions APIs
+- PEP APIs
+- email integrations
+- workflow integrations
+- real PDF generation
+- production deployment
+
+This remains a front-end V0.1 institutional UI prototype using mock data.
+
+==================================================
+16. VISUAL DESIGN
+==================================================
+
+Preserve the existing:
+
+- TEN Asset branding
+- Navy sidebar
+- Clean institutional design
+- Compact dashboard
+- Tables
+- Green / amber / red compliance statuses
+- Case workspace navigation
+- Contextual AI Assistant
+
+Do NOT redesign the entire application.
+
+Improve only where necessary to accommodate the refinements above.
+
+Maintain a professional institutional / regulated-finance appearance.
+
+Avoid:
+- consumer-fintech styling
+- excessive animation
+- oversized cards
+- excessive gradients
+- playful design
+
+The product should feel suitable for:
+
+- SFC licensed asset managers
+- wealth managers
+- family offices
+- compliance consultants
+- institutional financial firms
+
+==================================================
+17. AI ASSISTANT
+==================================================
+
+Keep the AI Assistant as a secondary interface.
+
+Do not turn the application into a chatbot-first product.
+
+The main workflow must remain structured.
+
+Suggested dummy prompts may include:
+
+- Why is this client rated Medium AML risk?
+- Show evidence supporting PI qualification
+- What are the open exceptions?
+- Explain AML Section F Q16
+- Show fields pending human verification
+- Draft request for missing Source of Wealth evidence
+
+No real AI API connection is required.
+
+==================================================
+18. FINAL TESTING
+==================================================
+
+After completing the V0.1 refinements:
+
+Run the application.
+
+Fix any:
+
+- Next.js runtime errors
+- TypeScript errors
+- module/import errors
+- hydration errors
+- layout errors
+
+Then verify that the following still work:
+
+1. Dashboard
+2. Cases
+3. ABC Holdings Limited Case Workspace
+4. Documents
+5. KYC
+6. PI Assessment
+7. Risk Profile
+8. AML Assessment
+9. Forms
+10. Exceptions
+11. Audit Trail
+12. Compliance Review
+13. Approvals
+14. Templates & Rules
+15. Reports
+
+Specifically confirm:
+
+- PI Assessment shows Route A and Route B separately.
+- Cash deposit is NOT automatically excluded.
+- Eligibility Review Required is supported.
+- Documents show both AI Confidence and Human Verification.
+- AML sections A–F can show question-level detail.
+- AML Section F Q16 remains locked at NO.
+- Rule ID TAML-AML-F16-001 remains visible.
+- AI Override remains disabled.
+- Evidence / Calculation / Firm Rule / Compliance Judgment labels are shown consistently.
+
+Do NOT mark this task complete until the Preview is working without runtime errors.
+
+When finished, show me the working Preview.
