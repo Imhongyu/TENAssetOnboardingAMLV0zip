@@ -1,0 +1,1444 @@
+The V0.2 institutional UI prototype is complete and working.
+
+Please treat this as a NEW task:
+
+V1 PHASE 1 — INSTITUTIONAL SECURITY FOUNDATION, AUTHENTICATION, DATABASE AND REAL CASE CREATION
+
+IMPORTANT:
+- Work on the EXISTING V0.2 codebase.
+- Do NOT rebuild from scratch.
+- Preserve the existing TEN Asset visual design, navigation and compliance architecture.
+- Create a checkpoint before making major changes.
+- This phase introduces the first real backend functionality.
+- Security must be designed as if this application will eventually be used by regulated financial institutions.
+- However, testing must use DUMMY / SYNTHETIC DATA ONLY.
+- NO real passports.
+- NO real HKIDs.
+- NO real bank statements.
+- NO real client personal information.
+
+Do NOT implement:
+- AI document extraction
+- OCR
+- real AML reasoning
+- automated form generation
+- sanctions / PEP APIs
+- real document processing
+- production deployment
+
+The V1 Phase 1 workflow is:
+
+SECURE LOGIN + MFA
+→ USER / FIRM / ROLE
+→ CREATE CASE
+→ SAVE CASE TO DATABASE
+→ VIEW / UPDATE CASE
+→ BUSINESS AUDIT LOG
+→ SECURITY AUDIT LOG
+
+The architectural principle is:
+
+AI prepares
+Evidence supports
+Rules calculate
+Human reviews
+System records
+Security controls access
+
+==================================================
+1. SECURITY FIRST PRINCIPLE
+==================================================
+
+Treat this application as a future regulated-finance platform containing:
+
+- passports
+- HKIDs
+- residential addresses
+- bank statements
+- portfolio values
+- Source of Wealth
+- Source of Funds
+- corporate ownership
+- signatures
+- Professional Investor evidence
+- AML assessments
+
+Security must not depend only on the frontend.
+
+Implement defense in depth:
+
+1. authentication
+2. mandatory MFA
+3. tenant isolation
+4. database Row Level Security
+5. role-based permissions
+6. secure secrets handling
+7. separate audit logging
+8. secure session handling
+9. data minimisation
+10. future private-document-storage readiness
+
+Do not bypass security controls merely to make the demo easier.
+
+==================================================
+2. DEMO ENVIRONMENT SAFETY BANNER
+==================================================
+
+Because this is still a development environment, add a persistent but professional environment indicator:
+
+DEMO / DEVELOPMENT ENVIRONMENT
+DO NOT UPLOAD REAL CLIENT PERSONAL DATA
+
+It should be visible but not visually overwhelming.
+
+Suggested location:
+top application header or Security / Environment indicator.
+
+Use an amber information badge.
+
+Do NOT make the product look amateurish.
+
+==================================================
+3. SUPABASE BACKEND
+==================================================
+
+Use Supabase for:
+
+- PostgreSQL
+- Authentication
+- MFA
+- Row Level Security
+- future private document storage
+
+Use environment variables for configuration.
+
+Use the current Supabase publishable key model for client-side authenticated access where appropriate.
+
+Any elevated Supabase secret / service credential:
+
+- must ONLY exist server-side
+- must never be exposed in browser JavaScript
+- must never be committed to source control
+- must never be displayed in logs
+- must never be sent to the client
+
+Do not disable RLS.
+
+Do not use an elevated secret key as a shortcut around RLS.
+
+==================================================
+4. MULTI-TENANT ARCHITECTURE
+==================================================
+
+Design this as a future commercial SaaS platform from day one.
+
+Create:
+
+firms
+
+Fields:
+
+- id
+- name
+- short_name
+- sfc_ce_number
+- jurisdiction
+- data_region
+- is_active
+- created_at
+- updated_at
+
+Seed dummy firm:
+
+Ten Asset Management Limited
+
+short_name:
+TAML
+
+jurisdiction:
+Hong Kong
+
+All client-related records must contain firm_id where appropriate.
+
+No user should be able to access another firm's information.
+
+Do NOT hard-code Ten Asset into core database authorization logic.
+
+==================================================
+5. AUTHENTICATION
+==================================================
+
+Implement Supabase Auth.
+
+Initial login:
+
+Email
+Password
+MFA
+
+Do NOT implement public signup.
+
+Do NOT implement social login.
+
+Create a professional institutional login page using the existing TEN Asset branding.
+
+Login flow:
+
+Email + Password
+→ MFA Challenge
+→ Authenticated Application
+
+Users without MFA enrollment should be guided through MFA enrollment.
+
+==================================================
+6. MANDATORY MFA
+==================================================
+
+MFA is mandatory for application access.
+
+Use authenticator-app / TOTP MFA.
+
+Require Authenticator Assurance Level 2 (AAL2) before allowing access to client/case information.
+
+If user session is authenticated only at AAL1:
+
+redirect user to MFA verification.
+
+Do not simply hide sensitive UI.
+
+The underlying authorization design should recognize AAL2 as required for sensitive application access.
+
+Show current security status in the user menu:
+
+MFA: Verified
+
+Do not expose MFA secrets after enrollment.
+
+==================================================
+7. SESSION SECURITY
+==================================================
+
+Implement sensible secure session behavior.
+
+Requirements:
+
+- unauthenticated users redirected to Login
+- expired sessions redirected safely
+- logout invalidates the local application session
+- do not place tokens in visible application logs
+- do not expose JWTs in UI
+- do not print authentication tokens to console
+- protected routes must verify authentication
+
+Prepare architecture for future:
+
+- session inactivity timeout
+- forced re-authentication for highly sensitive operations
+
+No need to implement advanced session policies beyond reasonable Phase 1 functionality.
+
+==================================================
+8. USER PROFILES
+==================================================
+
+Create:
+
+profiles
+
+Fields:
+
+- id
+- firm_id
+- email
+- full_name
+- role
+- job_title
+- is_active
+- last_login_at
+- created_at
+- updated_at
+
+Roles:
+
+OPERATIONS
+COMPLIANCE
+APPROVER
+ADMIN
+
+Display authenticated user's:
+
+Full Name
+Job Title
+Role
+Firm
+MFA Status
+
+Remove hard-coded Loretta identity from the application.
+
+==================================================
+9. ROLE-BASED ACCESS CONTROL
+==================================================
+
+Implement basic institutional permissions.
+
+OPERATIONS
+
+Can:
+- create cases
+- update basic case information
+- assign cases where permitted
+
+Cannot:
+- final approve client
+- edit compliance rules
+- modify audit records
+
+COMPLIANCE
+
+Can:
+- view assigned / firm cases
+- update compliance workflow states
+- review cases
+
+APPROVER
+
+Can:
+- perform future final approval
+- access required case review information
+
+ADMIN
+
+Can:
+- administer users within own firm
+- manage firm configuration
+- manage funds
+- future rules administration
+
+Do NOT rely exclusively on frontend button visibility.
+
+Enforce permissions in the data layer where appropriate.
+
+==================================================
+10. ROW LEVEL SECURITY
+==================================================
+
+Enable Row Level Security on every application table exposed through Supabase APIs.
+
+At minimum:
+
+firms
+profiles
+funds
+cases
+audit_events
+security_events
+
+Policies must enforce:
+
+- unauthenticated users cannot access business data
+- authenticated users can access only their own firm
+- users cannot access another firm's profiles
+- users cannot access another firm's cases
+- users cannot access another firm's funds
+- users cannot access another firm's audit events
+- users cannot access another firm's security events
+
+Where practical, require AAL2 for sensitive data access.
+
+Create policies using authenticated user's profile / firm_id.
+
+Do NOT rely on frontend query filters for tenant isolation.
+
+==================================================
+11. FUNDS
+==================================================
+
+Create:
+
+funds
+
+Fields:
+
+- id
+- firm_id
+- name
+- short_name
+- fund_type
+- base_currency
+- is_active
+- created_at
+- updated_at
+
+Seed dummy Ten Asset funds:
+
+Ten Fund Global
+
+Spring River Greater China Fund
+
+SILICON ALPHA GLOBAL FUND
+a Sub-Fund of TEN ASSET FUND SERIES OFC
+
+No share class implementation yet.
+
+==================================================
+12. CASE DATABASE
+==================================================
+
+Create:
+
+cases
+
+Suggested fields:
+
+- id
+- firm_id
+- case_number
+- client_name
+- client_type
+- fund_id
+- subscription_amount
+- subscription_currency
+- status
+- assigned_to
+- created_by
+- internal_note
+- created_at
+- updated_at
+
+Client Type:
+
+INDIVIDUAL
+JOINT_INDIVIDUAL
+CORPORATE_INSTITUTIONAL
+
+Case Status:
+
+DRAFT
+CLIENT_INFO_REQUIRED
+COMPLIANCE_REVIEW
+READY_FOR_APPROVAL
+APPROVED
+REJECTED
+SUSPENDED
+CLOSED
+
+Do not allow AI to classify client type in Phase 1.
+
+User manually selects it.
+
+==================================================
+13. DATA MINIMISATION
+==================================================
+
+Do not create unnecessary personal-data fields in Phase 1.
+
+For case creation only collect:
+
+- Client / Entity Name
+- Client Type
+- Fund
+- Subscription Amount
+- Currency
+- Assigned Owner
+- Internal Note
+
+Do NOT add:
+
+- passport number
+- HKID number
+- DOB
+- home address
+- bank account number
+
+until the relevant secure KYC phase requires them.
+
+Principle:
+
+Only collect the minimum data necessary for the current workflow.
+
+==================================================
+14. CASE NUMBER GENERATION
+==================================================
+
+Generate unique case numbers server/database-side.
+
+Format:
+
+TAML-2026-0001
+TAML-2026-0002
+
+Requirements:
+
+- firm prefix
+- calendar year
+- sequence
+- concurrency-safe
+- no duplicates
+
+Do not rely on browser-side generation.
+
+==================================================
+15. NEW CASE WORKFLOW
+==================================================
+
+Make:
+
++ New Case
+
+functional.
+
+Fields:
+
+Client / Entity Name
+
+Client Type:
+- Individual
+- Joint Individual
+- Corporate / Institutional
+
+Fund
+
+Subscription Amount
+
+Currency:
+HKD
+USD
+RMB
+EUR
+GBP
+JPY
+Other
+
+Assigned Owner
+
+Internal Note
+
+Validation:
+
+Client Name required
+
+Client Type required
+
+Fund required
+
+Subscription Amount > 0
+
+Currency required
+
+After creation:
+
+1. save securely to Supabase
+2. generate case number
+3. create business audit event
+4. create relevant security event if appropriate
+5. redirect to Case Workspace
+
+==================================================
+16. DATABASE-BACKED CASE QUEUE
+==================================================
+
+Replace mock Dashboard case rows with Supabase-backed cases.
+
+Preserve the existing design.
+
+Database-backed fields:
+
+- Client / Entity
+- Type
+- Fund
+- Subscription
+- Status
+- Owner
+- Updated
+
+For new cases:
+
+PI Status:
+Not Assessed
+
+Risk Profile:
+Not Assessed or N/A
+
+AML Risk:
+Not Assessed
+
+Exceptions:
+0
+
+Do not fabricate compliance results.
+
+==================================================
+17. DYNAMIC CASE ROUTING
+==================================================
+
+Make every case row clickable.
+
+Each database case should open its own workspace.
+
+Use route:
+
+/cases/[id]
+
+or equivalent secure dynamic routing.
+
+Do not permanently bind workspace to ABC Holdings Limited.
+
+==================================================
+18. CASE WORKSPACE
+==================================================
+
+Preserve existing tabs:
+
+Overview
+Documents
+KYC
+PI Assessment
+Risk Profile
+AML Assessment
+Forms
+Exceptions
+Audit Trail
+
+For real database cases:
+
+Overview
+Audit Trail
+
+become live.
+
+Other tabs should display:
+
+Not Yet Assessed
+
+or
+
+Functionality available in future V1 phase
+
+Do NOT populate fake Pass / Fail compliance conclusions.
+
+==================================================
+19. CASE OVERVIEW
+==================================================
+
+Display live:
+
+Case Number
+Client Name
+Client Type
+Fund
+Subscription Amount
+Currency
+Owner
+Status
+Created By
+Created Date
+Updated Date
+
+Onboarding Progress:
+
+Client Type:
+Completed
+
+Case Created:
+Completed
+
+Documents:
+Not Started
+
+Identity / KYC:
+Not Assessed
+
+Address Proof:
+Not Assessed
+
+Professional Investor:
+Not Assessed
+
+Risk Profile:
+Not Assessed
+
+AML:
+Not Assessed
+
+Forms:
+Not Started
+
+==================================================
+20. CASE EDITING
+==================================================
+
+Allow authorized users to edit:
+
+- client name
+- client type
+- fund
+- subscription amount
+- currency
+- assigned owner
+- status
+- internal note
+
+Audit every material change.
+
+Do not silently overwrite important fields.
+
+==================================================
+21. BUSINESS AUDIT LOG
+==================================================
+
+Create:
+
+audit_events
+
+Purpose:
+
+Record business/compliance workflow history.
+
+Fields:
+
+- id
+- firm_id
+- case_id
+- user_id
+- event_type
+- entity_type
+- entity_id
+- description
+- old_value
+- new_value
+- created_at
+
+Initial events:
+
+CASE_CREATED
+CASE_UPDATED
+CASE_STATUS_CHANGED
+CASE_ASSIGNED
+
+Examples:
+
+CASE_CREATED
+Created case TAML-2026-0008
+
+CASE_STATUS_CHANGED
+Changed status DRAFT → COMPLIANCE_REVIEW
+
+Audit records must:
+
+- appear immutable
+- have no edit button
+- have no delete button
+- preserve timestamp and user
+
+==================================================
+22. SECURITY AUDIT LOG
+==================================================
+
+Create a SEPARATE table:
+
+security_events
+
+Do NOT merge security monitoring completely into the normal business audit trail.
+
+Suggested fields:
+
+- id
+- firm_id
+- user_id
+- case_id nullable
+- event_type
+- resource_type
+- resource_id nullable
+- success
+- metadata
+- created_at
+
+Initial security event types:
+
+LOGIN_SUCCESS
+LOGIN_FAILURE
+LOGOUT
+MFA_CHALLENGE_SUCCESS
+MFA_CHALLENGE_FAILURE
+ACCESS_DENIED
+CASE_VIEWED
+PERMISSION_DENIED
+
+Do NOT store:
+
+- passwords
+- authentication tokens
+- MFA secrets
+- full sensitive document contents
+
+Metadata should be minimal and security-safe.
+
+Future phases may add:
+
+DOCUMENT_VIEWED
+DOCUMENT_DOWNLOADED
+EXPORT_CREATED
+ADMIN_PERMISSION_CHANGED
+
+==================================================
+23. SECURITY AUDIT UI
+==================================================
+
+Add an ADMIN-accessible:
+
+Security & Access
+
+or
+
+Security Audit
+
+screen.
+
+For V1 Phase 1 show:
+
+- event time
+- user
+- event
+- resource
+- success / denied
+
+Example:
+
+11 Aug 2026 18:22
+Loretta Cheung
+MFA_CHALLENGE_SUCCESS
+Login Session
+Success
+
+11 Aug 2026 18:33
+Rachel Ng
+CASE_VIEWED
+TAML-2026-0008
+Success
+
+This is distinct from the case-level business Audit Trail.
+
+==================================================
+24. SECURITY & PRIVACY CENTER
+==================================================
+
+Add a lightweight institutional-looking screen:
+
+Security & Privacy
+
+This is primarily a V1 institutional-readiness UI.
+
+Show cards such as:
+
+Authentication
+MFA Required
+
+Tenant Isolation
+Row Level Security Enabled
+
+Database Access
+Firm Segregated
+
+Document Storage
+Private Storage Only — Phase 2
+
+AI Data Access
+Security Gateway — Planned
+
+Environment
+Development / Dummy Data Only
+
+Auditability
+Business + Security Logs
+
+Secrets
+Server-Side Only
+
+This is not intended to falsely claim external certifications.
+
+Do NOT display:
+
+SOC 2 Certified
+ISO Certified
+Bank Grade
+SFC Approved
+
+unless actually verified in the future.
+
+==================================================
+25. SECURITY STATUS INDICATOR
+==================================================
+
+Add a subtle security indicator in the header or user profile:
+
+MFA ✓
+Secure Session
+
+Clicking it may open:
+
+Security & Privacy
+
+Keep this professional and understated.
+
+==================================================
+26. FUTURE DOCUMENT STORAGE SECURITY
+==================================================
+
+Do NOT implement real document upload in this Phase.
+
+However prepare the architecture so Phase 2 will use:
+
+PRIVATE storage buckets only.
+
+Document access must eventually require:
+
+- authenticated session
+- correct firm_id
+- permitted role
+- case authorization
+
+Do not design permanent public URLs.
+
+Future document links should use:
+
+authenticated download
+or
+short-lived signed URL
+
+Do not create a public KYC bucket.
+
+==================================================
+27. FUTURE DATA CLASSIFICATION
+==================================================
+
+Prepare a simple conceptual classification model:
+
+PUBLIC
+
+INTERNAL
+
+CONFIDENTIAL
+
+HIGHLY CONFIDENTIAL / KYC
+
+Client identity documents and financial documents will later be:
+
+HIGHLY CONFIDENTIAL / KYC
+
+No need to implement full DLP functionality now.
+
+But make the architecture and UI terminology compatible with this model.
+
+==================================================
+28. SECRETS MANAGEMENT
+==================================================
+
+All secrets must use Replit Secrets / environment variables or equivalent server-side configuration.
+
+Never place secrets in:
+
+- source code
+- React components
+- browser JavaScript
+- Git repository
+- database seed files
+
+Create:
+
+.env.example
+
+containing variable NAMES only.
+
+Do not include actual secret values.
+
+==================================================
+29. SECURE ERROR HANDLING
+==================================================
+
+Users should see:
+
+Unable to load case.
+
+Permission denied.
+
+Session expired.
+
+Please contact your administrator.
+
+Users should NOT see:
+
+raw SQL
+stack traces
+database credentials
+JWTs
+API keys
+internal secrets
+
+Developer/server logs may contain technical errors but must avoid sensitive values.
+
+==================================================
+30. NO REAL CLIENT DATA
+==================================================
+
+Enforce the development message prominently enough for testers to notice:
+
+DEMO ENVIRONMENT
+USE SYNTHETIC CLIENT DATA ONLY
+
+Do not pre-populate realistic full:
+
+passport numbers
+HKID numbers
+bank account numbers
+personal addresses
+
+Use clearly synthetic values.
+
+==================================================
+31. V0 COMPLIANCE MODEL MUST REMAIN
+==================================================
+
+Preserve:
+
+EVIDENCE
+CALCULATION
+FIRM RULE
+COMPLIANCE JUDGMENT
+
+Preserve:
+
+TAML-AML-F16-001
+
+Preserve:
+
+Section F Q16 = NO
+
+Preserve:
+
+AI Override Disabled
+
+These remain demonstration compliance architecture in Phase 1.
+
+==================================================
+32. AI SECURITY GATEWAY PLACEHOLDER
+==================================================
+
+Do NOT connect an AI model yet.
+
+However add an architectural placeholder / internal module concept:
+
+AI SECURITY GATEWAY
+
+Purpose in future phases:
+
+- prevent direct browser → LLM access
+- minimise PII before model calls
+- mask identifiers where possible
+- enforce model/provider policy
+- record purpose of model invocation
+- record which data categories were sent
+- prevent client API keys from being exposed
+- prevent unnecessary document retention in AI context
+
+In the Security & Privacy screen display:
+
+AI Data Access:
+Controlled Gateway — Planned for V1 AI Phase
+
+Do NOT implement real AI calls in this task.
+
+==================================================
+33. NO DIRECT BROWSER → AI DESIGN
+==================================================
+
+Future architecture must be:
+
+Browser
+→ Application / Secure Backend
+→ AI Security Gateway
+→ Approved AI Provider
+
+Never:
+
+Browser
+→ AI Provider directly
+
+Do not embed future AI provider secret keys into the frontend.
+
+==================================================
+34. SECURE ADMINISTRATION
+==================================================
+
+ADMIN functions are limited to their own firm.
+
+ADMIN must not automatically bypass cross-firm tenant controls.
+
+Avoid designing a universal super-admin with unrestricted client access at this phase.
+
+Any future platform operator access should be designed separately and audited.
+
+==================================================
+35. DATABASE MIGRATIONS
+==================================================
+
+Create reproducible migration / schema files for:
+
+firms
+profiles
+funds
+cases
+audit_events
+security_events
+
+Include:
+
+- keys
+- foreign keys
+- indexes
+- RLS
+- policies
+- case-number generation
+- enums or constraints
+
+Document them.
+
+==================================================
+36. INDEXES
+==================================================
+
+Add sensible indexes:
+
+firm_id
+
+case_number
+
+client_name
+
+case status
+
+assigned_to
+
+created_at
+
+audit_events.case_id
+
+audit_events.user_id
+
+security_events.user_id
+
+security_events.created_at
+
+Avoid unnecessary complexity.
+
+==================================================
+37. IMPLEMENTATION ORDER
+==================================================
+
+Implement strictly in stages:
+
+STEP 1
+Review V0.2 and create checkpoint.
+
+STEP 2
+Create database migrations.
+
+STEP 3
+Create firm / profile architecture.
+
+STEP 4
+Implement authentication.
+
+STEP 5
+Implement mandatory MFA.
+
+STEP 6
+Implement RLS / tenant isolation.
+
+STEP 7
+Implement funds.
+
+STEP 8
+Implement cases.
+
+STEP 9
+Implement New Case workflow.
+
+STEP 10
+Implement dynamic Case Workspace.
+
+STEP 11
+Implement basic case editing.
+
+STEP 12
+Implement business audit log.
+
+STEP 13
+Implement security audit log.
+
+STEP 14
+Implement Dashboard live data.
+
+STEP 15
+Implement Security & Privacy screen.
+
+STEP 16
+Run security-oriented acceptance tests.
+
+Do not jump into document upload or AI.
+
+==================================================
+38. ACCEPTANCE TEST — AUTHENTICATION
+==================================================
+
+Test:
+
+1. Unauthenticated user cannot access Dashboard.
+
+2. Valid user can authenticate.
+
+3. User must complete MFA before accessing sensitive application screens.
+
+4. AAL1-only session cannot access client/case data.
+
+5. AAL2 session can access permitted data.
+
+6. Logout works.
+
+7. Session expiry is handled professionally.
+
+8. Tokens are not printed to console.
+
+==================================================
+39. ACCEPTANCE TEST — TENANT SECURITY
+==================================================
+
+Create test Firm A and Firm B if useful.
+
+Verify:
+
+Firm A user cannot SELECT Firm B case.
+
+Firm A user cannot access Firm B case by manually changing URL.
+
+Firm A user cannot UPDATE Firm B case.
+
+Firm A user cannot access Firm B audit events.
+
+Firm A user cannot access Firm B security events.
+
+The database must deny access.
+
+Do NOT merely hide Firm B in UI.
+
+==================================================
+40. ACCEPTANCE TEST — CASE WORKFLOW
+==================================================
+
+Verify:
+
+1. Login + MFA.
+
+2. Create dummy case.
+
+3. Case persists after refresh.
+
+4. Case appears on Dashboard.
+
+5. Case opens dynamically.
+
+6. Basic case edit persists.
+
+7. CASE_CREATED audit event exists.
+
+8. CASE_UPDATED audit event exists.
+
+9. CASE_VIEWED security event can be recorded where implemented.
+
+==================================================
+41. ACCEPTANCE TEST — PERMISSIONS
+==================================================
+
+Verify at minimum:
+
+OPERATIONS cannot access ADMIN-only security administration.
+
+COMPLIANCE can access compliance-oriented case information.
+
+APPROVER role exists and is recognizable.
+
+ADMIN remains restricted to own firm.
+
+Unauthorized access produces a professional Permission Denied state.
+
+==================================================
+42. ACCEPTANCE TEST — SECURITY UI
+==================================================
+
+Verify Security & Privacy screen displays:
+
+MFA Required
+
+Row Level Security
+
+Firm Isolation
+
+Private Storage — Planned
+
+AI Security Gateway — Planned
+
+Business Audit Log
+
+Security Audit Log
+
+Development Environment / Dummy Data Only
+
+Do not claim security functionality that has not been implemented.
+
+Use status labels:
+
+Implemented
+Configured
+Planned
+
+==================================================
+43. V0 REGRESSION TEST
+==================================================
+
+Verify:
+
+Dashboard
+
+Cases
+
+Documents
+
+KYC
+
+PI Assessment
+
+Risk Profile
+
+AML Assessment
+
+Forms
+
+Exceptions
+
+Audit Trail
+
+Compliance Review
+
+Approvals
+
+Templates & Rules
+
+Reports
+
+TAML-AML-F16-001
+
+Q16 = NO
+
+all continue rendering without runtime error.
+
+==================================================
+44. DO NOT IMPLEMENT YET
+==================================================
+
+Do NOT implement:
+
+real client documents
+
+real KYC data
+
+document upload
+
+OCR
+
+LLM calls
+
+OpenAI
+
+Gemini
+
+Claude
+
+AI extraction
+
+sanctions APIs
+
+PEP APIs
+
+adverse media APIs
+
+email integration
+
+PDF generation
+
+fund administrator integration
+
+production hosting
+
+These are later phases.
+
+==================================================
+45. COMPLETION REPORT
+==================================================
+
+When finished, provide a completion report showing:
+
+SECURITY
+
+- MFA status
+- RLS status
+- tenant isolation status
+- secret handling status
+- session protection status
+- business audit status
+- security audit status
+
+DATABASE
+
+- tables created
+- migrations created
+- indexes created
+
+APPLICATION
+
+- login implemented
+- New Case implemented
+- case persistence implemented
+- case editing implemented
+- dynamic routing implemented
+- dashboard live data implemented
+
+KNOWN LIMITATIONS
+
+Clearly identify all security items that remain:
+
+Planned
+Prototype Only
+Not Production Ready
+
+SUPABASE SETUP
+
+Clearly tell me if any manual configuration is required from me.
+
+TESTS
+
+Report which acceptance tests:
+
+PASS
+FAIL
+NOT TESTED
+
+Do not mark the task complete until:
+
+- application runs
+- Preview works
+- authentication works
+- MFA works
+- RLS policies are active
+- case creation works
+- case persistence works
+- major V0 screens still render
+- no runtime errors remain
