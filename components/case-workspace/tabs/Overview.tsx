@@ -1,21 +1,24 @@
 'use client';
 import React, { useState } from 'react';
+import type { Case } from '@/types/database';
+
+// ── Shared types & styles ─────────────────────────────────────────────────────
 
 type AssessmentType = 'Evidence' | 'Calculation' | 'Firm Rule' | 'Compliance Judgment';
 type JudgmentStatus = 'Pending Review' | 'Accepted' | 'Rejected' | 'Escalated';
 
 const typeStyle: Record<AssessmentType, { bg: string; color: string }> = {
-  'Evidence': { bg: '#daeeff', color: '#0a4da6' },
-  'Calculation': { bg: '#e0f4fa', color: '#0e6f8e' },
-  'Firm Rule': { bg: '#fff0d5', color: '#a76300' },
-  'Compliance Judgment': { bg: '#e9e4ff', color: '#5b44bd' },
+  'Evidence':             { bg: '#daeeff', color: '#0a4da6' },
+  'Calculation':          { bg: '#e0f4fa', color: '#0e6f8e' },
+  'Firm Rule':            { bg: '#fff0d5', color: '#a76300' },
+  'Compliance Judgment':  { bg: '#e9e4ff', color: '#5b44bd' },
 };
 
 const judgmentStatusStyle: Record<JudgmentStatus, React.CSSProperties> = {
   'Pending Review': { background: '#fff0d5', color: '#a76300' },
-  'Accepted': { background: '#dff4e8', color: '#167641' },
-  'Rejected': { background: '#fde2e2', color: '#b32626' },
-  'Escalated': { background: '#e9e4ff', color: '#5b44bd' },
+  'Accepted':       { background: '#dff4e8', color: '#167641' },
+  'Rejected':       { background: '#fde2e2', color: '#b32626' },
+  'Escalated':      { background: '#e9e4ff', color: '#5b44bd' },
 };
 
 function TypeBadge({ type }: { type: AssessmentType }) {
@@ -27,14 +30,183 @@ function TypeBadge({ type }: { type: AssessmentType }) {
   );
 }
 
-interface JudgmentItem {
-  id: string;
-  label: string;
-  aiSuggestion: string;
-  status: JudgmentStatus;
+// ── Live DB overview ──────────────────────────────────────────────────────────
+
+function LiveOverview({ dbCase }: { dbCase: Case }) {
+  const [editOpen, setEditOpen] = useState(false);
+  const [editForm, setEditForm] = useState({
+    client_name: dbCase.client_name,
+    status: dbCase.status,
+    internal_note: dbCase.internal_note ?? '',
+  });
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const [saved, setSaved] = useState(false);
+
+  const fund = (dbCase.funds as any);
+  const assignee = (dbCase.assignee as any);
+  const creator = (dbCase.creator as any);
+
+  const subDisplay = dbCase.subscription_amount
+    ? new Intl.NumberFormat('en-US').format(dbCase.subscription_amount) + ' ' + dbCase.subscription_currency
+    : '—';
+
+  const handleSave = async () => {
+    setSaving(true);
+    setSaveError('');
+    try {
+      const res = await fetch(`/api/cases/${dbCase.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(editForm),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setSaveError(data.error ?? 'Unable to save changes.');
+        return;
+      }
+      setSaved(true);
+      setTimeout(() => setSaved(false), 3000);
+      setEditOpen(false);
+    } catch {
+      setSaveError('Network error. Please try again.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const inputStyle: React.CSSProperties = {
+    display: 'block', width: '100%', marginTop: 4, border: '1px solid #d8dfeb',
+    borderRadius: 6, padding: '8px 10px', fontSize: 12, color: '#162238',
+    outline: 'none', boxSizing: 'border-box',
+  };
+
+  return (
+    <div style={{ padding: 16 }}>
+      {saved && (
+        <div style={{ background: '#dff4e8', border: '1px solid #9de2be', borderRadius: 7, padding: '8px 12px', marginBottom: 12, fontSize: 12, color: '#167641' }}>
+          ✓ Changes saved successfully
+        </div>
+      )}
+
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 14 }}>
+        {/* Onboarding Progress */}
+        <div style={{ border: '1px solid #e1e6ef', borderRadius: 8, padding: 14 }}>
+          <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#657086', fontWeight: 600, marginBottom: 12 }}>
+            Onboarding Progress
+          </div>
+          {[
+            { label: 'Client Type', value: dbCase.client_type, style: { color: '#1e9f61' } },
+            { label: 'Case Created', value: '✓ Completed', style: { color: '#1e9f61' } },
+            { label: 'Documents', value: 'Not Started', style: { color: '#9aabb8' } },
+            { label: 'Identity / KYC', value: 'Not Assessed', style: { color: '#9aabb8' } },
+            { label: 'PI Assessment', value: 'Not Assessed', style: { color: '#9aabb8' } },
+            { label: 'AML Assessment', value: 'Not Assessed', style: { color: '#9aabb8' } },
+            { label: 'Form Completion', value: 'Not Started', style: { color: '#9aabb8' } },
+          ].map((row) => (
+            <div key={row.label} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px dashed #eef1f5' }}>
+              <span style={{ color: '#657086', fontSize: 11 }}>{row.label}</span>
+              <strong style={{ fontSize: 11, ...row.style }}>{row.value}</strong>
+            </div>
+          ))}
+        </div>
+
+        {/* Case Information */}
+        <div style={{ border: '1px solid #e1e6ef', borderRadius: 8, padding: 14 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+            <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#657086', fontWeight: 600 }}>
+              Case Information
+            </div>
+            <button
+              onClick={() => setEditOpen(!editOpen)}
+              style={{ border: 'none', background: editOpen ? '#eef2f7' : 'transparent', color: '#1268e6', borderRadius: 5, padding: '3px 8px', fontSize: 10, cursor: 'pointer', fontWeight: 600 }}
+            >
+              {editOpen ? 'Cancel' : '✎ Edit'}
+            </button>
+          </div>
+
+          {editOpen ? (
+            <div>
+              {saveError && (
+                <div style={{ background: '#fdf2f2', border: '1px solid #f5c6c6', borderRadius: 6, padding: '8px 10px', marginBottom: 10, fontSize: 11, color: '#b32626' }}>
+                  ⚠ {saveError}
+                </div>
+              )}
+              <label style={{ display: 'block', fontSize: 10, fontWeight: 600, color: '#4c5870', marginBottom: 10 }}>
+                Client Name
+                <input value={editForm.client_name} onChange={e => setEditForm(f => ({ ...f, client_name: e.target.value }))} style={inputStyle} />
+              </label>
+              <label style={{ display: 'block', fontSize: 10, fontWeight: 600, color: '#4c5870', marginBottom: 10 }}>
+                Status
+                <select value={editForm.status} onChange={e => setEditForm(f => ({ ...f, status: e.target.value as any }))} style={inputStyle}>
+                  {['Draft', 'In Progress', 'Compliance Review', 'Approved', 'Rejected', 'On Hold'].map(s => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
+                </select>
+              </label>
+              <label style={{ display: 'block', fontSize: 10, fontWeight: 600, color: '#4c5870', marginBottom: 10 }}>
+                Internal Note
+                <textarea value={editForm.internal_note} onChange={e => setEditForm(f => ({ ...f, internal_note: e.target.value }))} rows={3} style={{ ...inputStyle, resize: 'vertical' }} />
+              </label>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
+                <button onClick={handleSave} disabled={saving} style={{ border: 'none', background: saving ? '#b3cff7' : '#1268e6', color: '#fff', borderRadius: 6, padding: '7px 14px', fontSize: 11, fontWeight: 600, cursor: saving ? 'default' : 'pointer' }}>
+                  {saving ? 'Saving…' : 'Save Changes'}
+                </button>
+              </div>
+            </div>
+          ) : (
+            [
+              { label: 'Case Number', value: dbCase.case_number },
+              { label: 'Client Name', value: dbCase.client_name },
+              { label: 'Client Type', value: dbCase.client_type },
+              { label: 'Fund', value: fund?.name ?? '—' },
+              { label: 'Subscription', value: subDisplay },
+              { label: 'Status', value: dbCase.status },
+              { label: 'Assigned To', value: assignee?.full_name ?? 'Unassigned' },
+              { label: 'Created By', value: creator?.full_name ?? '—' },
+              { label: 'Created', value: new Date(dbCase.created_at).toLocaleDateString('en-HK') },
+              { label: 'Updated', value: new Date(dbCase.updated_at).toLocaleDateString('en-HK') },
+            ].map((row) => (
+              <div key={row.label} style={{ display: 'flex', justifyContent: 'space-between', padding: '5px 0', borderBottom: '1px dashed #eef1f5' }}>
+                <span style={{ color: '#657086', fontSize: 11 }}>{row.label}</span>
+                <strong style={{ fontSize: 11, color: '#162238' }}>{row.value}</strong>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+
+      {/* Internal note display */}
+      {dbCase.internal_note && !editOpen && (
+        <div style={{ border: '1px solid #e1e6ef', borderRadius: 8, padding: 14, marginBottom: 14 }}>
+          <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#657086', fontWeight: 600, marginBottom: 8 }}>
+            Internal Note
+          </div>
+          <div style={{ fontSize: 12, color: '#162238', lineHeight: 1.5 }}>{dbCase.internal_note}</div>
+        </div>
+      )}
+
+      {/* Assessment placeholder */}
+      <div style={{ border: '1px dashed #d8dfeb', borderRadius: 8, padding: 16, textAlign: 'center', background: '#f9fbff' }}>
+        <div style={{ fontSize: 12, fontWeight: 600, color: '#162238', marginBottom: 6 }}>
+          Assessment Summary
+        </div>
+        <div style={{ fontSize: 11, color: '#9aabb8', lineHeight: 1.5 }}>
+          Full assessment summary will be available once documents have been submitted and<br />
+          PI, AML, and Risk assessments have been completed for this case.
+        </div>
+      </div>
+    </div>
+  );
 }
 
-export function OverviewTab() {
+// ── V0 demo overview (unchanged) ──────────────────────────────────────────────
+
+interface JudgmentItem {
+  id: string; label: string; aiSuggestion: string; status: JudgmentStatus;
+}
+
+function V0Overview() {
   const [sowStatus, setSowStatus] = useState<JudgmentStatus>('Pending Review');
   const [showComment, setShowComment] = useState(false);
   const [comment, setComment] = useState('');
@@ -45,9 +217,7 @@ export function OverviewTab() {
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1.2fr', gap: 12, marginBottom: 14 }}>
         {/* Onboarding Progress */}
         <div style={{ border: '1px solid #e1e6ef', borderRadius: 8, padding: 14 }}>
-          <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#657086', fontWeight: 600, marginBottom: 12 }}>
-            Onboarding Progress
-          </div>
+          <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#657086', fontWeight: 600, marginBottom: 12 }}>Onboarding Progress</div>
           {[
             { label: 'Client Type', value: 'Corporate', style: {} },
             { label: 'Documents', value: '✓ 14 / 14', style: { color: '#1e9f61' } },
@@ -67,9 +237,7 @@ export function OverviewTab() {
 
         {/* Key Information */}
         <div style={{ border: '1px solid #e1e6ef', borderRadius: 8, padding: 14 }}>
-          <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#657086', fontWeight: 600, marginBottom: 12 }}>
-            Key Information
-          </div>
+          <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#657086', fontWeight: 600, marginBottom: 12 }}>Key Information</div>
           {[
             { label: 'Entity Type', value: 'Private Limited Company' },
             { label: 'Incorporation', value: 'Hong Kong' },
@@ -78,141 +246,93 @@ export function OverviewTab() {
             { label: 'Decision Maker', value: 'Mr. David Chan' },
             { label: 'Source of Funds', value: 'Internal Cash / Dividends' },
             { label: 'Relationship Manager', value: 'Rachel Ng' },
-            { label: 'Case Created', value: '10 Aug 2026' },
+            { label: 'Fund', value: 'Silicon Alpha Global Fund' },
+            { label: 'Subscription', value: 'USD 5,000,000' },
           ].map((row) => (
             <div key={row.label} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px dashed #eef1f5' }}>
               <span style={{ color: '#657086', fontSize: 11 }}>{row.label}</span>
-              <strong style={{ fontSize: 11 }}>{row.value}</strong>
+              <strong style={{ fontSize: 11, color: '#162238' }}>{row.value}</strong>
             </div>
           ))}
         </div>
 
-        {/* AI Case Summary */}
+        {/* Assessment Summary */}
         <div style={{ border: '1px solid #e1e6ef', borderRadius: 8, padding: 14 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-            <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#657086', fontWeight: 600 }}>
-              AI Case Summary
+          <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#657086', fontWeight: 600, marginBottom: 12 }}>Assessment Summary</div>
+          {[
+            { label: 'Client Identification', result: 'Passed', type: 'Evidence' as AssessmentType },
+            { label: 'Address Verification', result: 'Passed · 34 days', type: 'Evidence' as AssessmentType },
+            { label: 'PI Route', result: 'Route A — HKD 8M+', type: 'Calculation' as AssessmentType },
+            { label: 'AML Score', result: '23 — MEDIUM', type: 'Calculation' as AssessmentType },
+            { label: 'Sanctions / PEP', result: 'Clear', type: 'Firm Rule' as AssessmentType },
+            { label: 'AML Section F Q16', result: 'NO (Firm Rule)', type: 'Firm Rule' as AssessmentType },
+            { label: 'Source of Wealth', result: 'Pending Evidence', type: 'Compliance Judgment' as AssessmentType },
+          ].map((row) => (
+            <div key={row.label} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 0', borderBottom: '1px dashed #eef1f5', gap: 4 }}>
+              <span style={{ color: '#657086', fontSize: 11, flex: 1 }}>{row.label}</span>
+              <div style={{ display: 'flex', gap: 4, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                <TypeBadge type={row.type} />
+                <strong style={{ fontSize: 11, color: '#162238' }}>{row.result}</strong>
+              </div>
             </div>
-            <span style={{ background: '#daeeff', color: '#0a4da6', borderRadius: 4, padding: '2px 6px', fontSize: 9, fontWeight: 700 }}>AI Prepared</span>
-          </div>
-          <p style={{ fontSize: 12, lineHeight: 1.6, color: '#2d3f56', marginBottom: 10 }}>
-            ABC Holdings Limited is a Hong Kong incorporated private company. Professional Investor qualification is
-            supported by confirmed qualifying portfolio evidence of approximately <strong>HKD 52.4m</strong>,
-            exceeding the HKD 8m corporate threshold.
-          </p>
-          <p style={{ fontSize: 12, lineHeight: 1.6, color: '#2d3f56', marginBottom: 10 }}>
-            AML risk is assessed as <strong style={{ color: '#e49a15' }}>Medium</strong> (score: 23). An additional
-            cash deposit of HKD 10.75m is pending eligibility review for PI qualification purposes.
-          </p>
-          <div style={{ background: '#fff9ef', border: '1px solid #f1d8a5', borderRadius: 7, padding: 10, marginBottom: 8 }}>
-            <div style={{ fontWeight: 700, fontSize: 11, color: '#996000', marginBottom: 6 }}>Open Exceptions</div>
-            <div style={{ fontSize: 11, color: '#4a3000', lineHeight: 1.7 }}>
-              1. Source of Wealth explanation requires review.<br />
-              2. AML ownership structure question requires review.
-            </div>
-          </div>
-          <div style={{ fontSize: 10, color: '#657086' }}>
-            ⚠ AI summary requires human review. All evidence must be independently verified.
-          </div>
+          ))}
         </div>
       </div>
 
-      {/* Assessment Summary */}
-      <div style={{ border: '1px solid #e1e6ef', borderRadius: 8, overflow: 'hidden', marginBottom: 14 }}>
-        <div style={{ padding: '11px 14px', borderBottom: '1px solid #e1e6ef', background: '#fafbfc', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <div style={{ fontSize: 11, fontWeight: 700 }}>Assessment Summary</div>
-          <div style={{ display: 'flex', gap: 6 }}>
-            {(['Evidence', 'Calculation', 'Firm Rule', 'Compliance Judgment'] as AssessmentType[]).map(t => (
-              <TypeBadge key={t} type={t} />
-            ))}
-          </div>
-        </div>
-        <table>
-          <thead>
-            <tr>
-              {['Control', 'Assessment Type', 'Result', 'Source / Evidence', 'Status'].map(h => <th key={h}>{h}</th>)}
-            </tr>
-          </thead>
-          <tbody>
-            {[
-              { control: 'Identity Verification', type: 'Evidence' as AssessmentType, result: 'Passed', source: 'Certificate of Incorporation · Bank Statement', status: '✓', statusColor: '#1e9f61' },
-              { control: 'Address Proof Age', type: 'Calculation' as AssessmentType, result: '34 days — Valid', source: 'HSBC Bank Statement (24 Jul 2026) · Rule KYC-ADDR-001', status: '✓', statusColor: '#1e9f61' },
-              { control: 'Professional Investor', type: 'Calculation' as AssessmentType, result: 'Pass — Route B (Total Assets HKD 248m)', source: 'Audited Financial Statements · HSBC Securities Account', status: '✓', statusColor: '#1e9f61' },
-              { control: 'PI Cash Deposit Eligibility', type: 'Compliance Judgment' as AssessmentType, result: 'Pending Review — HKD 10.75m', source: 'HSBC Bank Statement', status: '⏳', statusColor: '#e49a15' },
-              { control: 'AML Section F Q16', type: 'Firm Rule' as AssessmentType, result: 'NO — TAML-AML-F16-001', source: 'Firm Rule (Locked)', status: '🔒', statusColor: '#996000' },
-              { control: 'Source of Wealth Assessment', type: 'Compliance Judgment' as AssessmentType, result: sowStatus === 'Pending Review' ? 'Pending Review' : sowStatus, source: 'AML Assessment — Section D', status: sowStatus === 'Accepted' ? '✓' : sowStatus === 'Rejected' ? '✗' : '⏳', statusColor: sowStatus === 'Accepted' ? '#1e9f61' : sowStatus === 'Rejected' ? '#d94141' : '#e49a15' },
-              { control: 'Ownership Structure', type: 'Compliance Judgment' as AssessmentType, result: 'Pending Review', source: 'AML Assessment — Section A, Q3', status: '⏳', statusColor: '#e49a15' },
-            ].map(row => (
-              <tr key={row.control}>
-                <td style={{ fontWeight: 500 }}>{row.control}</td>
-                <td><TypeBadge type={row.type} /></td>
-                <td style={{ color: '#162238' }}>{row.result}</td>
-                <td style={{ color: '#657086', fontSize: 10 }}>{row.source}</td>
-                <td style={{ fontWeight: 700, color: row.statusColor }}>{row.status}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Compliance Judgment — Source of Wealth */}
-      <div style={{ border: '1px solid #c8b8f5', background: '#faf8ff', borderRadius: 8, padding: 14 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 }}>
+      {/* Compliance Judgment — SOW */}
+      <div style={{ border: '1px solid #d4c9f8', borderRadius: 8, padding: 14, background: '#faf9ff', marginBottom: 14 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
           <div>
-            <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#657086', fontWeight: 600, marginBottom: 4 }}>
-              Compliance Judgment Required
-            </div>
-            <div style={{ fontSize: 13, fontWeight: 700 }}>Source of Wealth Assessment</div>
+            <div style={{ fontSize: 12, fontWeight: 700, color: '#162238' }}>Compliance Judgment — Source of Wealth</div>
+            <div style={{ fontSize: 11, color: '#657086', marginTop: 2 }}>AI Suggestion: Accept — Internal cash & dividends consistent with business profile</div>
           </div>
-          <TypeBadge type="Compliance Judgment" />
-        </div>
-
-        <div style={{ padding: '10px 12px', background: '#f0ecff', border: '1px solid #c8b8f5', borderRadius: 6, marginBottom: 10 }}>
-          <div style={{ fontSize: 10, color: '#657086', fontWeight: 600, marginBottom: 4 }}>AI Suggestion (Advisory)</div>
-          <p style={{ fontSize: 11, color: '#2d3f56', lineHeight: 1.6, margin: 0 }}>
-            "Source of wealth appears broadly consistent with long-term investment income and business profits from
-            an established investment holding structure. However, additional documentary evidence is required to
-            substantiate the specific income streams before this assessment can be finalised."
-          </p>
-        </div>
-
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10 }}>
-          <span style={{ fontSize: 11, color: '#657086' }}>Human Status:</span>
-          <span style={{ borderRadius: 4, padding: '2px 8px', fontSize: 10, fontWeight: 700, ...judgmentStatusStyle[sowStatus] }}>
+          <span style={{ ...judgmentStatusStyle[sowStatus], borderRadius: 6, padding: '4px 10px', fontSize: 11, fontWeight: 700 }}>
             {sowStatus}
           </span>
         </div>
-
+        <div style={{ display: 'flex', gap: 8 }}>
+          {(['Accepted', 'Rejected', 'Escalated'] as JudgmentStatus[]).map((s) => (
+            <button
+              key={s}
+              onClick={() => { setSowStatus(s); setShowComment(true); }}
+              style={{
+                border: `1px solid ${sowStatus === s ? '#1268e6' : '#d8dfeb'}`,
+                background: sowStatus === s ? '#1268e6' : '#fff',
+                color: sowStatus === s ? '#fff' : '#162238',
+                borderRadius: 6, padding: '6px 14px', fontSize: 11, fontWeight: 600, cursor: 'pointer',
+              }}
+            >
+              {s}
+            </button>
+          ))}
+          <button
+            onClick={() => setShowComment(!showComment)}
+            style={{ border: '1px solid #d8dfeb', background: '#fff', color: '#657086', borderRadius: 6, padding: '6px 14px', fontSize: 11, cursor: 'pointer' }}
+          >
+            Add Comment
+          </button>
+        </div>
         {showComment && (
-          <div style={{ marginBottom: 10 }}>
-            <textarea
-              value={comment}
-              onChange={e => setComment(e.target.value)}
-              placeholder="Add compliance rationale or note..."
-              rows={3}
-              style={{ width: '100%', border: '1px solid #c8b8f5', borderRadius: 6, padding: '8px 10px', fontSize: 11, resize: 'vertical', outline: 'none', background: '#fff' }}
-            />
-          </div>
+          <textarea
+            value={comment}
+            onChange={(e) => setComment(e.target.value)}
+            placeholder="Add compliance judgment rationale…"
+            rows={3}
+            style={{ display: 'block', width: '100%', marginTop: 10, border: '1px solid #d8dfeb', borderRadius: 6, padding: '8px 10px', fontSize: 12, color: '#162238', outline: 'none', resize: 'vertical', boxSizing: 'border-box' }}
+          />
         )}
-
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button onClick={() => setSowStatus('Accepted')} style={{ border: 'none', background: '#dff4e8', color: '#167641', borderRadius: 6, padding: '7px 12px', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>
-            Accept
-          </button>
-          <button onClick={() => setSowStatus('Rejected')} style={{ border: 'none', background: '#fde2e2', color: '#b32626', borderRadius: 6, padding: '7px 12px', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>
-            Reject
-          </button>
-          <button onClick={() => setSowStatus('Escalated')} style={{ border: 'none', background: '#e9e4ff', color: '#5b44bd', borderRadius: 6, padding: '7px 12px', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>
-            Escalate
-          </button>
-          <button onClick={() => setShowComment(s => !s)} style={{ border: 'none', background: '#f5f7fb', color: '#657086', borderRadius: 6, padding: '7px 12px', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}>
-            + Add Comment
-          </button>
-        </div>
-        <div style={{ marginTop: 8, fontSize: 10, color: '#657086' }}>
-          ⚠ This is a Compliance Judgment. The AI suggestion is advisory only. The compliance officer's decision is binding and will be recorded in the audit trail.
-        </div>
       </div>
     </div>
   );
+}
+
+// ── Public export ─────────────────────────────────────────────────────────────
+
+interface OverviewTabProps {
+  dbCase?: Case;
+}
+
+export function OverviewTab({ dbCase }: OverviewTabProps = {}) {
+  if (dbCase) return <LiveOverview dbCase={dbCase} />;
+  return <V0Overview />;
 }

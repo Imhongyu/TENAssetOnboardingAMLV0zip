@@ -109,7 +109,7 @@ export function DocumentsView() {
         <KPICard label="Uploaded Today" value={27} />
         <KPICard label="AI Extracted" value={24} variant="success" />
         <KPICard label="Pending Human Review" value={3} variant="warn" />
-        <KPICard label="Conflicts / Failed" value={2} variant="alert" />
+        <KPICard label="Conflicts / Failed" value={2} variant="danger" />
         <KPICard label="Avg AI Confidence" value="97%" variant="success" />
       </div>
 
