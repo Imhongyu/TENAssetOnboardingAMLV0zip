@@ -34,38 +34,42 @@ interface CaseWorkspaceProps {
 export function CaseWorkspace({ dbCase }: CaseWorkspaceProps = {}) {
   const [activeTab, setActiveTab] = useState<TabId>('overview');
 
-  const isLive = !!dbCase;
+  // Live local copy of the case — updated optimistically from PATCH response so
+  // the header and all tabs reflect the save without a full page reload.
+  const [liveCase, setLiveCase] = useState<Case | undefined>(dbCase);
+
+  const isLive = !!liveCase;
 
   // Format subscription amount
-  const subDisplay = isLive && dbCase.subscription_amount
-    ? new Intl.NumberFormat('en-US').format(dbCase.subscription_amount) +
+  const subDisplay = isLive && liveCase.subscription_amount
+    ? new Intl.NumberFormat('en-US').format(liveCase.subscription_amount) +
       ' ' +
-      (dbCase.subscription_currency ?? 'USD')
+      (liveCase.subscription_currency ?? 'USD')
     : null;
 
   const fundName = isLive
-    ? (dbCase.funds as any)?.name ?? '—'
+    ? (liveCase.funds as any)?.name ?? '—'
     : 'Silicon Alpha Global Fund';
 
-  const headerTitle     = isLive ? dbCase.client_name.toUpperCase() : 'ABC HOLDINGS LIMITED';
-  const headerCaseNum   = isLive ? dbCase.case_number : 'TAML-2026-0087';
+  const headerTitle     = isLive ? liveCase.client_name.toUpperCase() : 'ABC HOLDINGS LIMITED';
+  const headerCaseNum   = isLive ? liveCase.case_number : 'TAML-2026-0087';
   const headerSubtitle  = isLive
-    ? `${dbCase.client_type} · ${fundName}${subDisplay ? ' · ' + subDisplay : ''}`
+    ? `${liveCase.client_type} · ${fundName}${subDisplay ? ' · ' + subDisplay : ''}`
     : 'Corporate / Institutional Client · Silicon Alpha Global Fund · USD 5,000,000';
 
-  const statusLabel = isLive ? dbCase.status.toUpperCase() : 'COMPLIANCE REVIEW REQUIRED';
+  const statusLabel = isLive ? liveCase.status.toUpperCase() : 'COMPLIANCE REVIEW REQUIRED';
   const statusStyle: React.CSSProperties = isLive
     ? {
-        background: dbCase.status === 'Draft' ? '#f0f5ff' :
-                    dbCase.status === 'In Progress' ? '#e0f4fa' :
-                    dbCase.status === 'Compliance Review' ? '#fff0d5' :
-                    dbCase.status === 'Approved' ? '#dff4e8' :
-                    dbCase.status === 'Rejected' ? '#fde2e2' : '#f5f7fb',
-        color: dbCase.status === 'Draft' ? '#3b5dbd' :
-               dbCase.status === 'In Progress' ? '#0e6f8e' :
-               dbCase.status === 'Compliance Review' ? '#a76300' :
-               dbCase.status === 'Approved' ? '#167641' :
-               dbCase.status === 'Rejected' ? '#b32626' : '#657086',
+        background: liveCase.status === 'Draft' ? '#f0f5ff' :
+                    liveCase.status === 'In Progress' ? '#e0f4fa' :
+                    liveCase.status === 'Compliance Review' ? '#fff0d5' :
+                    liveCase.status === 'Approved' ? '#dff4e8' :
+                    liveCase.status === 'Rejected' ? '#fde2e2' : '#f5f7fb',
+        color: liveCase.status === 'Draft' ? '#3b5dbd' :
+               liveCase.status === 'In Progress' ? '#0e6f8e' :
+               liveCase.status === 'Compliance Review' ? '#a76300' :
+               liveCase.status === 'Approved' ? '#167641' :
+               liveCase.status === 'Rejected' ? '#b32626' : '#657086',
         borderRadius: 5, padding: '5px 10px', fontSize: 10, fontWeight: 700, letterSpacing: '0.04em',
       }
     : {
@@ -77,8 +81,8 @@ export function CaseWorkspace({ dbCase }: CaseWorkspaceProps = {}) {
     if (isLive) {
       // DB-backed case
       switch (activeTab) {
-        case 'overview':   return <OverviewTab dbCase={dbCase} />;
-        case 'caseaudit':  return <CaseAuditTrailTab caseId={dbCase.id} isLive={true} />;
+        case 'overview':   return <OverviewTab dbCase={liveCase} onCaseUpdated={setLiveCase} />;
+        case 'caseaudit':  return <CaseAuditTrailTab caseId={liveCase.id} isLive={true} />;
         default:           return <NotYetAssessedTab tabLabel={TABS.find(t => t.id === activeTab)?.label ?? activeTab} />;
       }
     }

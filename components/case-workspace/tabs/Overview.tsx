@@ -32,7 +32,12 @@ function TypeBadge({ type }: { type: AssessmentType }) {
 
 // ── Live DB overview ──────────────────────────────────────────────────────────
 
-function LiveOverview({ dbCase }: { dbCase: Case }) {
+interface LiveOverviewProps {
+  dbCase: Case;
+  onCaseUpdated: (updated: Case) => void;
+}
+
+function LiveOverview({ dbCase, onCaseUpdated }: LiveOverviewProps) {
   const [editOpen, setEditOpen] = useState(false);
   const [editForm, setEditForm] = useState({
     client_name: dbCase.client_name,
@@ -62,9 +67,20 @@ function LiveOverview({ dbCase }: { dbCase: Case }) {
       });
       const data = await res.json();
       if (!res.ok) {
-        setSaveError(data.error ?? 'Unable to save changes.');
+        // Stay in edit mode and surface the error — do NOT close the form
+        setSaveError(data.error ?? 'Unable to save changes. Please try again.');
         return;
       }
+      // Update the parent CaseWorkspace state with the authoritative DB response.
+      // Merge preserves fields (e.g. creator) not returned by the PATCH select.
+      const updatedCase: Case = { ...dbCase, ...data.case };
+      onCaseUpdated(updatedCase);
+      // Reset edit form to the authoritative saved values
+      setEditForm({
+        client_name: updatedCase.client_name,
+        status: updatedCase.status,
+        internal_note: updatedCase.internal_note ?? '',
+      });
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);
       setEditOpen(false);
@@ -330,9 +346,10 @@ function V0Overview() {
 
 interface OverviewTabProps {
   dbCase?: Case;
+  onCaseUpdated?: (updated: Case) => void;
 }
 
-export function OverviewTab({ dbCase }: OverviewTabProps = {}) {
-  if (dbCase) return <LiveOverview dbCase={dbCase} />;
+export function OverviewTab({ dbCase, onCaseUpdated }: OverviewTabProps = {}) {
+  if (dbCase && onCaseUpdated) return <LiveOverview dbCase={dbCase} onCaseUpdated={onCaseUpdated} />;
   return <V0Overview />;
 }

@@ -1,0 +1,160 @@
+We have identified a specific V1 Phase 1 bug.
+
+DO NOT rebuild the application.
+DO NOT modify the database schema unless absolutely necessary.
+DO NOT disable or weaken RLS.
+DO NOT remove audit logging.
+DO NOT change authentication or MFA.
+DO NOT start Phase 2.
+
+BUG:
+
+The live database-backed case:
+
+TAML-2026-0001
+SupraCortex Demo Holdings Limited
+
+is currently in status DRAFT.
+
+In the Case Workspace:
+
+1. Click Edit
+2. Change Status from Draft to Compliance Review
+3. The UI correctly displays “Compliance Review” in the dropdown
+4. Click Save Changes
+5. Edit mode closes
+6. The case immediately shows Draft again
+
+Therefore the status change is not persisting.
+
+Please diagnose ONLY the live case UPDATE workflow.
+
+Check all of the following:
+
+1. STATUS VALUE MAPPING
+
+Verify whether the database expects enum/value:
+
+COMPLIANCE_REVIEW
+
+while the UI is sending:
+
+Compliance Review
+
+The display label and persisted database value must be mapped correctly.
+
+Expected mapping examples:
+
+DRAFT → Draft
+CLIENT_INFO_REQUIRED → Pending Client Info / Client Info Required
+COMPLIANCE_REVIEW → Compliance Review
+READY_FOR_APPROVAL → Ready for Approval
+APPROVED → Approved
+REJECTED → Rejected
+SUSPENDED → Suspended
+CLOSED → Closed
+
+Never store display labels if the database column expects canonical enum values.
+
+2. UPDATE PAYLOAD
+
+Verify that Save Changes actually sends the status field to Supabase.
+
+Inspect the payload being passed to:
+
+supabase
+.from('cases')
+.update(...)
+
+Confirm that status is included.
+
+3. RLS UPDATE POLICY
+
+Verify that the authenticated ADMIN user:
+
+Demo Administrator
+Firm = TAML
+AAL2 session
+
+has permission under RLS to UPDATE this case.
+
+Do NOT bypass RLS with a service/secret key.
+
+Normal application case updates must use the authenticated user's JWT + RLS.
+
+If the UPDATE is rejected by RLS, fix the policy correctly rather than bypassing it.
+
+4. ERROR HANDLING
+
+Currently the UI appears to exit Edit mode even though the change did not persist.
+
+Fix this.
+
+If Supabase UPDATE fails:
+
+- remain in Edit mode
+- show a professional error
+- do not pretend the save succeeded
+
+Do not expose raw SQL, JWTs, tokens, or secrets.
+
+5. RETURN UPDATED DATA
+
+After successful UPDATE, retrieve/return the updated database row and update the UI from the authoritative database result.
+
+Do not rely only on optimistic local state.
+
+6. AUDIT LOG
+
+If status changes from:
+
+DRAFT
+→
+COMPLIANCE_REVIEW
+
+create the appropriate business audit event:
+
+CASE_STATUS_CHANGED
+
+with:
+
+old value: DRAFT
+new value: COMPLIANCE_REVIEW
+
+Also create CASE_UPDATED if that is part of the existing design, but avoid duplicate/noisy events.
+
+Audit records must remain immutable.
+
+7. UPDATED_AT
+
+Verify updated_at changes when the case is successfully modified.
+
+8. TEST
+
+Use synthetic data only.
+
+Test this exact case:
+
+TAML-2026-0001
+
+Change:
+
+DRAFT
+→
+COMPLIANCE_REVIEW
+
+Then verify:
+
+- Case header shows Compliance Review
+- Case Information shows Compliance Review
+- Refresh browser
+- Status remains Compliance Review
+- Dashboard shows Compliance Review
+- updated_at changed
+- Audit Trail contains CASE_STATUS_CHANGED
+- no runtime errors
+- RLS remains enabled
+
+Do not change any unrelated functionality.
+
+When fixed, tell me the exact root cause and show the working case page with Compliance Review persisted after refresh.
