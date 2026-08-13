@@ -1,0 +1,145 @@
+FINAL REVIEW OF MIGRATION 006 REV 3.
+
+DO NOT APPLY MIGRATION 006.
+
+One critical RLS correlation bug remains.
+
+Do not redesign anything.
+Do not create Migration 007.
+Modify only supabase/migrations/006_document_extraction.sql.
+
+==================================================
+PROBLEM
+==================================================
+
+Current policy:
+
+CREATE POLICY "dfvh_select_admin_co_only"
+  ON public.document_field_verification_history
+  AS PERMISSIVE FOR SELECT TO authenticated
+  USING (
+    EXISTS (
+      SELECT 1 FROM public.profiles p
+       WHERE p.id      = auth.uid()
+         AND p.firm_id = firm_id
+         AND p.is_active = true
+         AND p.role IN ('ADMIN', 'COMPLIANCE_OFFICER')
+    )
+  );
+
+The expression:
+
+p.firm_id = firm_id
+
+is unsafe/ambiguous because profiles p itself contains firm_id.
+
+Inside the subquery, the unqualified firm_id can resolve to p.firm_id,
+making the condition effectively:
+
+p.firm_id = p.firm_id
+
+and therefore failing to enforce the outer verification-history row's firm_id.
+
+This is a tenant-isolation issue.
+
+==================================================
+FIX
+==================================================
+
+Replace ONLY that policy expression with an unambiguous same-firm test.
+
+Preferred:
+
+CREATE POLICY "dfvh_select_admin_co_only"
+  ON public.document_field_verification_history
+  AS PERMISSIVE FOR SELECT TO authenticated
+  USING (
+    firm_id = (
+      SELECT p.firm_id
+      FROM public.profiles p
+      WHERE p.id = auth.uid()
+        AND p.is_active = true
+        AND p.role IN ('ADMIN', 'COMPLIANCE_OFFICER')
+    )
+  );
+
+This should mean:
+
+RESTRICTIVE condition:
+AAL2
+
+AND
+
+PERMISSIVE condition:
+current authenticated user has an active ADMIN/COMPLIANCE_OFFICER profile
+whose firm_id equals the OUTER history row's firm_id.
+
+RELATIONSHIP_MANAGER:
+zero rows.
+
+VIEWER:
+zero rows.
+
+ADMIN/CO from another firm:
+zero rows.
+
+ADMIN/CO from same firm at AAL1:
+zero rows.
+
+ADMIN/CO from same firm at AAL2:
+authorized rows only.
+
+==================================================
+VERIFICATION QUERY
+==================================================
+
+Update the verification comments to explicitly test tenant isolation.
+
+Include a test matrix for:
+
+1. same-firm ADMIN + AAL2 → rows visible
+2. same-firm COMPLIANCE_OFFICER + AAL2 → rows visible
+3. same-firm RELATIONSHIP_MANAGER + AAL2 → zero rows
+4. same-firm VIEWER + AAL2 → zero rows
+5. DIFFERENT-FIRM ADMIN + AAL2 → zero rows
+6. DIFFERENT-FIRM COMPLIANCE_OFFICER + AAL2 → zero rows
+7. same-firm ADMIN + AAL1 → zero rows
+
+Do not claim that simply SET ROLE authenticated is sufficient to simulate
+auth.uid()/JWT/AAL. The test must use a real authenticated Supabase session or
+a controlled test context with the relevant JWT claims.
+
+==================================================
+DO NOT CHANGE
+==================================================
+
+Do not modify:
+
+- column-level extracted_text protection
+- advisory locks
+- FOR UPDATE
+- role enforcement functions
+- verification history structure
+- append-only history
+- other RLS policies
+- privileges
+- audit design
+- security-event design
+- UI
+- extraction code
+- Migration 005
+- anything outside Migration 006
+
+Run:
+
+npx tsc --noEmit
+
+Return:
+
+A. exact policy correction
+B. revised policy SQL
+C. updated tenant-isolation verification tests
+D. confirmation nothing else changed
+E. TypeScript result
+
+DO NOT RUN MIGRATION 006.

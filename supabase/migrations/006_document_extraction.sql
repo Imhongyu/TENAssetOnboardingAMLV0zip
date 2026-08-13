@@ -327,18 +327,26 @@ CREATE POLICY "dfvh_require_aal2"
   AS RESTRICTIVE FOR SELECT TO authenticated
   USING ((SELECT auth.jwt()->>'aal') = 'aal2');
 
--- PERMISSIVE: active profile, same firm, AND ADMIN or COMPLIANCE_OFFICER
+-- PERMISSIVE: active profile, same firm, AND ADMIN or COMPLIANCE_OFFICER.
 -- RELATIONSHIP_MANAGER and VIEWER do not satisfy the role condition → zero rows.
+-- Cross-firm ADMIN/CO also receive zero rows: the outer row's firm_id must equal
+-- the caller's firm_id, which is fetched unambiguously via a scalar subquery.
+--
+-- The previous EXISTS form used `p.firm_id = firm_id` where both identifiers
+-- resolved to columns of alias `p`, making the condition a tautology and
+-- bypassing tenant isolation. The scalar subquery below eliminates that ambiguity:
+-- `firm_id` on the left refers to the outer history row's column; the subquery
+-- returns the caller's firm_id only when the caller is an active ADMIN/CO.
 CREATE POLICY "dfvh_select_admin_co_only"
   ON public.document_field_verification_history
   AS PERMISSIVE FOR SELECT TO authenticated
   USING (
-    EXISTS (
-      SELECT 1 FROM public.profiles p
-       WHERE p.id      = auth.uid()
-         AND p.firm_id = firm_id
-         AND p.is_active = true
-         AND p.role IN ('ADMIN', 'COMPLIANCE_OFFICER')
+    firm_id = (
+      SELECT p.firm_id
+      FROM public.profiles p
+      WHERE p.id        = auth.uid()
+        AND p.is_active = true
+        AND p.role      IN ('ADMIN', 'COMPLIANCE_OFFICER')
     )
   );
 
@@ -1089,16 +1097,36 @@ GRANT EXECUTE ON FUNCTION public.fn_log_security_event(UUID, UUID, TEXT, UUID, J
 --   dfvh_select_admin_co_only — PERMISSIVE, FOR SELECT, checks firm + active + role IN (ADMIN, CO)
 
 -- ─────────────────────────────────────────────────────────────────────────────
--- D. RELATIONSHIP_MANAGER / VIEWER cannot read verification history
+-- D. Tenant-isolation + role-restriction test matrix for verification history
 -- ─────────────────────────────────────────────────────────────────────────────
--- Test manually:
---   1. Log in as a RELATIONSHIP_MANAGER user (AAL2).
---   2. Query: SELECT * FROM public.document_field_verification_history LIMIT 1;
---      (via PostgREST, psql with --role=authenticated, or Supabase client)
---   Expected: zero rows returned (policy filters them out).
---   3. Repeat as VIEWER — expect same result.
---   4. Log in as ADMIN or COMPLIANCE_OFFICER (AAL2, same firm).
---      Query same table — expect rows to be visible.
+-- All tests require a real authenticated Supabase session — PostgREST with a
+-- valid JWT, or an @supabase/ssr client. SET ROLE alone cannot simulate
+-- auth.uid() or AAL JWT claims and MUST NOT be used as a substitute.
+--
+-- Query under test (run as each actor below):
+--   SELECT * FROM public.document_field_verification_history LIMIT 1;
+--
+-- Test matrix — RESTRICTIVE (aal2) AND PERMISSIVE (firm + role) must both pass:
+--
+--  # | Actor                              | AAL  | Expected
+-- ───┼────────────────────────────────────┼──────┼──────────────────────────────
+--  1 | same-firm ADMIN                    | aal2 | rows visible
+--  2 | same-firm COMPLIANCE_OFFICER       | aal2 | rows visible
+--  3 | same-firm RELATIONSHIP_MANAGER     | aal2 | zero rows  (role not in ADMIN/CO)
+--  4 | same-firm VIEWER                   | aal2 | zero rows  (role not in ADMIN/CO)
+--  5 | DIFFERENT-FIRM ADMIN               | aal2 | zero rows  (firm_id mismatch)
+--  6 | DIFFERENT-FIRM COMPLIANCE_OFFICER  | aal2 | zero rows  (firm_id mismatch)
+--  7 | same-firm ADMIN                    | aal1 | zero rows  (RESTRICTIVE aal2 fails)
+--
+-- Cases 5 and 6 prove the tenant-isolation fix. The scalar subquery:
+--   firm_id = (SELECT p.firm_id FROM profiles p
+--              WHERE p.id = auth.uid()
+--                AND p.is_active = true
+--                AND p.role IN ('ADMIN','COMPLIANCE_OFFICER'))
+-- returns NULL for a different-firm actor (their profile row exists but the
+-- outer row's firm_id ≠ their firm_id → the equality evaluates to NULL → FALSE).
+-- The previous EXISTS form with `p.firm_id = firm_id` resolved both sides to
+-- the profiles alias, making the condition a tautology and breaking this check.
 
 -- ─────────────────────────────────────────────────────────────────────────────
 -- E. Same advisory lock key in both fn_record_extraction and fn_verify_extracted_field
