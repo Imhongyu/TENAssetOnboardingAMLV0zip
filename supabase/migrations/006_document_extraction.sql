@@ -6,18 +6,32 @@
 -- ⚠  Migration 005 must be applied before this migration.
 -- ⚠  This is a versioned one-way migration. Do not re-run on a live database.
 --
--- REVISION HISTORY (pre-deployment hardening — migration not yet applied)
--- ────────────────────────────────────────────────────────────────────────
--- Rev 2 changes (all within this file; no migration 007):
---   1. DB-level role enforcement in fn_record_extraction (ADMIN/CO/RM)
---      and fn_verify_extracted_field (ADMIN/CO only) — defence-in-depth.
+-- REVISION HISTORY (pre-deployment; migration not yet applied)
+-- ─────────────────────────────────────────────────────────────
+-- Rev 2 changes (accepted):
+--   1. DB-level role enforcement in fn_record_extraction + fn_verify_extracted_field.
 --   2. fn_record_extraction: rejects documents not in 'Uploaded' status.
 --   3. fn_verify_extracted_field: rejects CONFIRMED when candidate_value is NULL.
---   4. fn_verify_extracted_field: rejects verification of superseded (non-latest)
---      extraction versions.
---   5. New append-only table: public.document_field_verification_history
---      with RESTRICTIVE AAL2 + PERMISSIVE firm RLS; INSERT-only via
---      fn_verify_extracted_field (SECURITY DEFINER).
+--   4. fn_verify_extracted_field: rejects stale (non-latest) extraction versions.
+--   5. New append-only table: public.document_field_verification_history.
+--
+-- Rev 3 changes (this file):
+--   6. Column-level SELECT privileges on document_extractions:
+--      authenticated receives SELECT on all non-sensitive columns only.
+--      extracted_text is NOT granted to authenticated — column-level block.
+--      service_role retains full table SELECT.
+--   7. Verification-history PERMISSIVE SELECT policy tightened:
+--      authenticated must be ADMIN or COMPLIANCE_OFFICER (same firm + AAL2).
+--      RELATIONSHIP_MANAGER and VIEWER receive no rows from the history table.
+--   8. Unified document advisory lock in both fn_record_extraction and
+--      fn_verify_extracted_field: pg_advisory_xact_lock(44587, hashtext(doc_id)).
+--      44587 = decimal form of the existing 0xAE2B namespace.
+--      fn_verify_extracted_field acquires the lock BEFORE determining latest
+--      extraction version, guaranteeing no concurrent reprocess can slip in.
+--   9. Row-level field lock (SELECT ... FOR UPDATE) in fn_verify_extracted_field,
+--      acquired after the document advisory lock, before any validation or writes.
+--      Lock order: (1) advisory lock on document → (2) FOR UPDATE on field row.
+--      Serialises concurrent verification of the same field without deadlock risk.
 -- =============================================================================
 --
 -- WHAT THIS MIGRATION DOES
@@ -25,36 +39,37 @@
 -- 1.  Creates public.document_extractions — versioned extraction records.
 -- 2.  Creates public.document_extracted_fields — per-field candidates.
 -- 3.  Creates public.document_field_verification_history — append-only
---     evidentiary history of human verification actions (sensitive snapshots).
--- 4.  Enables RLS on all three tables (RESTRICTIVE AAL2 + PERMISSIVE firm).
--- 5.  Privileges: service_role SELECT only; all writes via SECURITY DEFINER fns.
+--     evidentiary history (sensitive snapshots, restricted read access).
+-- 4.  RLS on all three tables. document_extractions + extracted_fields: AAL2 +
+--     firm. Verification history: AAL2 + firm + ADMIN/CO role.
+-- 5.  Column-level privilege: authenticated has SELECT on all document_extractions
+--     columns EXCEPT extracted_text. service_role retains full SELECT.
 -- 6.  fn_record_extraction — atomic extraction record + field INSERT + audit.
---     Enforces: ADMIN/CO/RM role, document in 'Uploaded' status.
--- 7.  fn_verify_extracted_field — controlled field UPDATE + audit + history INSERT.
---     Enforces: ADMIN/CO role, non-null candidate for CONFIRMED, latest-version only.
+--     Enforces: ADMIN/CO/RM role, document in 'Uploaded' status,
+--     document advisory lock pg_advisory_xact_lock(44587, hashtext(document_id)).
+-- 7.  fn_verify_extracted_field — atomic field UPDATE + history INSERT + audit.
+--     Enforces: ADMIN/CO role, null-candidate CONFIRMED rejection,
+--     document advisory lock (same key), latest-extraction check after lock,
+--     SELECT ... FOR UPDATE row lock on field.
 -- 8.  Extends fn_log_security_event with Phase 2B security event types.
 -- 9.  Re-asserts fn_log_security_event privileges.
 --
--- PRIVACY RULES (enforced by function design)
--- ────────────────────────────────────────────
--- • extracted_text may contain personal/confidential information.
---   Stored in document_extractions — NEVER copied into audit_events,
---   security_events, console logs, API responses, or URLs.
--- • candidate_value / verified_value are NEVER stored in audit_events or
---   security_events metadata.
--- • document_field_verification_history.candidate_value_snapshot and
---   verified_value_snapshot ARE sensitive. Never include in audit_events,
---   security_events, console, URL, or toast.
--- • The normal field-list API does NOT expose verification history rows.
+-- PRIVACY RULES (enforced by function design and column-level grants)
+-- ────────────────────────────────────────────────────────────────────
+-- • extracted_text: stored in document_extractions; authenticated role has NO
+--   column-level SELECT privilege — cannot be accessed via PostgREST/Data API
+--   even by AAL2 same-firm users. service_role only.
+-- • candidate_value / verified_value: never in audit_events or security_events.
+-- • candidate_value_snapshot / verified_value_snapshot: never in audit_events,
+--   security_events, console, URL, or toast. Readable only by ADMIN/CO (AAL2).
 --
--- WRITE PATHS
--- ───────────
+-- WRITE PATHS (no direct application role writes to any of these tables)
+-- ───────────────────────────────────────────────────────────────────────
 -- document_extractions:          INSERT only via fn_record_extraction (SECURITY DEFINER)
 -- document_extracted_fields:     INSERT only via fn_record_extraction (SECURITY DEFINER)
 --                                UPDATE only via fn_verify_extracted_field (SECURITY DEFINER)
 -- document_field_verification_history:
 --                                INSERT only via fn_verify_extracted_field (SECURITY DEFINER)
--- No role has direct INSERT/UPDATE/DELETE on any of these three tables.
 -- =============================================================================
 
 
@@ -85,7 +100,9 @@ CREATE TABLE public.document_extractions (
   character_count      INTEGER     NULL CHECK (character_count IS NULL OR character_count >= 0),
 
   -- ⚠ SENSITIVE: may contain personal/confidential information.
-  -- NEVER copy into audit_events, security_events, console logs, or API responses.
+  -- authenticated role has NO column-level SELECT on this column.
+  -- service_role only. NEVER copy into audit_events, security_events,
+  -- console logs, or API responses.
   extracted_text       TEXT        NULL,
 
   failure_code         TEXT        NULL
@@ -105,7 +122,8 @@ CREATE INDEX document_extractions_document_id_idx ON public.document_extractions
 CREATE INDEX document_extractions_firm_id_idx     ON public.document_extractions (firm_id, case_id);
 
 COMMENT ON COLUMN public.document_extractions.extracted_text IS
-  'RAW extracted text. SENSITIVE: may contain PII. Never copy to audit_events, security_events, or API responses.';
+  'RAW extracted text. SENSITIVE. authenticated has NO column-level SELECT. '
+  'service_role only. Never copy to audit_events, security_events, or API responses.';
 
 
 -- =============================================================================
@@ -127,7 +145,6 @@ CREATE TABLE public.document_extracted_fields (
   candidate_value      TEXT        NULL,
   normalized_value     TEXT        NULL,
 
-  -- Confidence: 0–1 heuristic score (labeled=0.85, context=0.65, loose=0.45)
   confidence           NUMERIC(4,2) NULL CHECK (confidence IS NULL OR (confidence >= 0 AND confidence <= 1)),
 
   source_page          INTEGER      NULL CHECK (source_page IS NULL OR source_page >= 1),
@@ -166,34 +183,18 @@ COMMENT ON COLUMN public.document_extracted_fields.verified_value IS
 -- SECTION 3: public.document_field_verification_history
 -- =============================================================================
 --
--- PURPOSE
--- ───────
--- Preserves the protected, append-only evidentiary record of human verification
--- decisions. audit_events deliberately contains no sensitive values; this table
--- fills that gap for compliance review under controlled access (AAL2 + same firm).
---
--- APPEND-ONLY CONTRACT
--- ────────────────────
--- • No application role has UPDATE or DELETE on this table.
--- • No application role has direct INSERT — the only write path is
---   fn_verify_extracted_field (SECURITY DEFINER).
--- • Rows written here are permanent. A subsequent re-verification of the same
---   field (after a re-process) produces a new row — never overwrites an old one.
---
--- SNAPSHOT VALUES
--- ───────────────
--- candidate_value_snapshot / verified_value_snapshot are SENSITIVE.
--- NEVER include in audit_events, security_events, console, URL, or toast.
--- The normal GET /api/documents/[id]/extractions endpoint does NOT return these rows.
+-- Append-only evidentiary record of human verification decisions.
+-- Read access restricted to ADMIN and COMPLIANCE_OFFICER (AAL2 + same firm).
+-- RELATIONSHIP_MANAGER and VIEWER receive no rows (enforced by PERMISSIVE policy).
 --
 -- SNAPSHOT LOGIC (enforced inside fn_verify_extracted_field):
---   CONFIRMED:      candidate_value_snapshot = existing candidate_value
---                   verified_value_snapshot  = existing candidate_value
---   CORRECTED:      candidate_value_snapshot = existing candidate_value
---                   verified_value_snapshot  = human corrected value (trimmed)
---   REJECTED:       candidate_value_snapshot = existing candidate_value
+--   CONFIRMED:      candidate_value_snapshot = candidate_value
+--                   verified_value_snapshot  = candidate_value
+--   CORRECTED:      candidate_value_snapshot = candidate_value
+--                   verified_value_snapshot  = trimmed human-supplied value
+--   REJECTED:       candidate_value_snapshot = candidate_value
 --                   verified_value_snapshot  = NULL
---   NOT_APPLICABLE: candidate_value_snapshot = existing candidate_value
+--   NOT_APPLICABLE: candidate_value_snapshot = candidate_value
 --                   verified_value_snapshot  = NULL
 
 CREATE TABLE public.document_field_verification_history (
@@ -210,6 +211,7 @@ CREATE TABLE public.document_field_verification_history (
 
   -- ⚠ SENSITIVE snapshot values
   -- NEVER include in audit_events, security_events, console, URL, or toast
+  -- Readable by ADMIN/CO (AAL2 + same firm) only
   candidate_value_snapshot  TEXT        NULL,
   verified_value_snapshot   TEXT        NULL,
 
@@ -222,11 +224,12 @@ CREATE INDEX dfvh_document_id_idx ON public.document_field_verification_history 
 CREATE INDEX dfvh_firm_id_idx     ON public.document_field_verification_history (firm_id, case_id);
 
 COMMENT ON TABLE public.document_field_verification_history IS
-  'Append-only evidentiary record of human verification decisions. Sensitive: snapshot values never in audit/security logs.';
+  'Append-only evidentiary record. SENSITIVE snapshots. Readable by ADMIN/CO only (AAL2 + same firm). '
+  'RELATIONSHIP_MANAGER and VIEWER receive no rows.';
 COMMENT ON COLUMN public.document_field_verification_history.candidate_value_snapshot IS
-  'SENSITIVE snapshot. Never include in audit_events, security_events, console, URLs, or toast messages.';
+  'SENSITIVE. Never in audit_events, security_events, console, URLs, or toast.';
 COMMENT ON COLUMN public.document_field_verification_history.verified_value_snapshot IS
-  'SENSITIVE snapshot. Never include in audit_events, security_events, console, URLs, or toast messages.';
+  'SENSITIVE. Never in audit_events, security_events, console, URLs, or toast.';
 
 
 -- =============================================================================
@@ -235,11 +238,25 @@ COMMENT ON COLUMN public.document_field_verification_history.verified_value_snap
 
 ALTER TABLE public.document_extractions ENABLE ROW LEVEL SECURITY;
 
+-- Lock down all access first
 REVOKE ALL ON TABLE public.document_extractions FROM PUBLIC, anon, authenticated, service_role;
-GRANT SELECT ON public.document_extractions TO service_role;
-GRANT SELECT ON public.document_extractions TO authenticated;
 
--- RESTRICTIVE: AAL2 required at DB level (ANDed with all permissive policies)
+-- service_role: full table SELECT (trusted server processing requires extracted_text)
+GRANT SELECT ON public.document_extractions TO service_role;
+
+-- authenticated: column-level SELECT — extracted_text intentionally excluded.
+-- This prevents any AAL2 same-firm authenticated user from reading extracted_text
+-- directly through PostgREST/Data API, even though RLS would otherwise allow the row.
+-- RLS alone cannot protect individual columns; column-level privileges do.
+GRANT SELECT (
+  id, firm_id, case_id, document_id, version,
+  extraction_status, extractor_name, extractor_version,
+  page_count, character_count,
+  failure_code, failure_message_safe,
+  created_by, created_at, completed_at
+) ON public.document_extractions TO authenticated;
+
+-- RESTRICTIVE: AAL2 required at DB level
 CREATE POLICY "extractions_require_aal2"
   ON public.document_extractions
   AS RESTRICTIVE FOR SELECT TO authenticated
@@ -286,16 +303,22 @@ CREATE POLICY "extracted_fields_select_firm_members"
 -- =============================================================================
 -- SECTION 6: Row Level Security — document_field_verification_history
 -- =============================================================================
+--
+-- Rev 3 change: PERMISSIVE policy additionally requires
+-- role IN ('ADMIN', 'COMPLIANCE_OFFICER').
+-- RELATIONSHIP_MANAGER and VIEWER are blocked at the policy level — they receive
+-- no rows regardless of firm membership or AAL2 status.
+-- Both the RESTRICTIVE (AAL2) and the PERMISSIVE (firm + role) must pass.
 
 ALTER TABLE public.document_field_verification_history ENABLE ROW LEVEL SECURITY;
 
--- Lock down all access paths — no direct writes from any role
 REVOKE ALL ON TABLE public.document_field_verification_history
   FROM PUBLIC, anon, authenticated, service_role;
 
--- service_role may SELECT (for admin queries / compliance review tools)
--- All INSERTs go through fn_verify_extracted_field (SECURITY DEFINER)
+-- service_role: full SELECT (compliance review tooling, admin queries)
 GRANT SELECT ON public.document_field_verification_history TO service_role;
+
+-- authenticated: row-level access subject to RESTRICTIVE + PERMISSIVE policies below
 GRANT SELECT ON public.document_field_verification_history TO authenticated;
 
 -- RESTRICTIVE: AAL2 required
@@ -304,14 +327,18 @@ CREATE POLICY "dfvh_require_aal2"
   AS RESTRICTIVE FOR SELECT TO authenticated
   USING ((SELECT auth.jwt()->>'aal') = 'aal2');
 
--- PERMISSIVE: same firm + active profile
-CREATE POLICY "dfvh_select_firm_members"
+-- PERMISSIVE: active profile, same firm, AND ADMIN or COMPLIANCE_OFFICER
+-- RELATIONSHIP_MANAGER and VIEWER do not satisfy the role condition → zero rows.
+CREATE POLICY "dfvh_select_admin_co_only"
   ON public.document_field_verification_history
   AS PERMISSIVE FOR SELECT TO authenticated
   USING (
-    firm_id = (
-      SELECT p.firm_id FROM public.profiles p
-       WHERE p.id = auth.uid() AND p.is_active = true
+    EXISTS (
+      SELECT 1 FROM public.profiles p
+       WHERE p.id      = auth.uid()
+         AND p.firm_id = firm_id
+         AND p.is_active = true
+         AND p.role IN ('ADMIN', 'COMPLIANCE_OFFICER')
     )
   );
 
@@ -320,14 +347,14 @@ CREATE POLICY "dfvh_select_firm_members"
 -- SECTION 7: fn_record_extraction — SECURITY DEFINER
 -- =============================================================================
 --
--- HARDENING (Rev 2):
---   • DB-level role check: ADMIN / COMPLIANCE_OFFICER / RELATIONSHIP_MANAGER only.
---     Rejects VIEWER and any unknown role. The API route role check is retained;
---     this is defence-in-depth.
---   • Document status check: requires document.status = 'Uploaded'.
---     Prevents processing of incomplete or unfinalized documents.
+-- Rev 3 change: advisory lock uses the portable two-argument form
+-- pg_advisory_xact_lock(44587, hashtext(p_document_id::text))
+-- where 44587 = decimal(0xAE2B), the same namespace used in Rev 2.
+-- This form matches the lock acquired inside fn_verify_extracted_field,
+-- guaranteeing mutual exclusion between concurrent reprocess and verify calls
+-- on the same document.
 --
--- (All other behaviour from Rev 1 is unchanged.)
+-- All other behaviour from Rev 2 is unchanged.
 
 CREATE OR REPLACE FUNCTION public.fn_record_extraction(
   p_document_id           UUID,
@@ -370,9 +397,8 @@ BEGIN
     RAISE EXCEPTION 'fn_record_extraction: invalid extraction_status ''%''', p_extraction_status;
   END IF;
 
-  -- ── Validate caller profile: active, correct firm, and permitted role ──────
+  -- ── Validate caller profile: active, correct firm, permitted role ──────────
   -- DB-level role enforcement — defence-in-depth alongside the API route check.
-  -- Rejects VIEWER and any role not explicitly in the allow-list.
   SELECT is_active, firm_id, role
     INTO v_profile_active, v_profile_firm, v_user_role
     FROM public.profiles
@@ -387,21 +413,17 @@ BEGIN
   IF v_profile_firm IS DISTINCT FROM p_firm_id THEN
     RAISE EXCEPTION 'fn_record_extraction: firm_id mismatch for user_id %', p_user_id;
   END IF;
-  -- Role check — DB-level
   IF v_user_role IS NULL OR NOT (v_user_role = ANY(v_allowed_roles)) THEN
     RAISE EXCEPTION
       'fn_record_extraction: role ''%'' is not permitted to process documents. '
       'Allowed: ADMIN, COMPLIANCE_OFFICER, RELATIONSHIP_MANAGER', v_user_role;
   END IF;
 
-  -- ── Validate document: firm + case ownership and eligible status ───────────
-  -- document.status must be 'Uploaded' — do not process incomplete/unfinalized docs.
+  -- ── Validate document: ownership and eligible status ──────────────────────
   SELECT d.document_type, d.status
     INTO v_document_type, v_document_status
     FROM public.documents d
-   WHERE d.id      = p_document_id
-     AND d.firm_id = p_firm_id
-     AND d.case_id = p_case_id;
+   WHERE d.id = p_document_id AND d.firm_id = p_firm_id AND d.case_id = p_case_id;
 
   IF NOT FOUND THEN
     RAISE EXCEPTION
@@ -415,19 +437,22 @@ BEGIN
       p_document_id, v_document_status;
   END IF;
 
-  -- ── Compute next version with advisory lock ────────────────────────────────
-  -- Serialises concurrent process calls for the same document.
-  -- Lock key namespace: 0xAE2B (arbitrary reserved namespace for this workbench).
-  PERFORM pg_advisory_xact_lock(
-    0xAE2B::BIGINT << 32 | (('x' || right(p_document_id::TEXT, 8))::BIT(32)::BIGINT)
-  );
+  -- ── Advisory lock on document (Rev 3: portable two-argument form) ──────────
+  -- Key: (44587 [= 0xAE2B namespace], hashtext(document_id)).
+  -- This is the SAME lock key used in fn_verify_extracted_field, ensuring that
+  -- a concurrent reprocess cannot create a newer extraction version between a
+  -- verify call's latest-version check and its commit.
+  -- The lock is held for the duration of the transaction.
+  PERFORM pg_advisory_xact_lock(44587, hashtext(p_document_id::text));
 
+  -- ── Compute next version ───────────────────────────────────────────────────
   SELECT COALESCE(MAX(version), 0) + 1
     INTO v_version
     FROM public.document_extractions
    WHERE document_id = p_document_id;
 
   -- ── Insert extraction record ───────────────────────────────────────────────
+  -- extracted_text is stored here but NEVER returned in the JSONB result.
   INSERT INTO public.document_extractions (
     firm_id, case_id, document_id, version,
     extraction_status, extractor_name, extractor_version,
@@ -466,14 +491,12 @@ BEGIN
         WHEN (f->>'confidence') IS NOT NULL
          AND (f->>'confidence')::NUMERIC >= 0
          AND (f->>'confidence')::NUMERIC <= 1
-        THEN (f->>'confidence')::NUMERIC
-        ELSE NULL
+        THEN (f->>'confidence')::NUMERIC ELSE NULL
       END,
       CASE
         WHEN (f->>'source_page') IS NOT NULL
          AND (f->>'source_page')::INTEGER >= 1
-        THEN (f->>'source_page')::INTEGER
-        ELSE NULL
+        THEN (f->>'source_page')::INTEGER ELSE NULL
       END,
       left(nullif(trim(coalesce(f->>'source_snippet', '')), ''), 200),
       'PENDING'
@@ -501,11 +524,7 @@ BEGIN
     )
   );
 
-  -- ── Return extraction id + version only (no extracted_text) ───────────────
-  RETURN jsonb_build_object(
-    'extraction_id', v_extraction_id,
-    'version',       v_version
-  );
+  RETURN jsonb_build_object('extraction_id', v_extraction_id, 'version', v_version);
 END;
 $$;
 
@@ -522,47 +541,44 @@ GRANT EXECUTE
 -- SECTION 8: fn_verify_extracted_field — SECURITY DEFINER
 -- =============================================================================
 --
--- HARDENING (Rev 2):
+-- Rev 3 changes:
 --
---   1. DB-level role check: ADMIN / COMPLIANCE_OFFICER only.
---      Rejects RELATIONSHIP_MANAGER, VIEWER, and any unknown role.
---      The API route role check is retained; this is defence-in-depth.
+--   8a. UNIFIED ADVISORY LOCK — same key as fn_record_extraction:
+--       pg_advisory_xact_lock(44587, hashtext(document_id::text))
+--       Acquired AFTER a lightweight, non-locking SELECT to identify the
+--       document_id, BEFORE re-reading the field and checking latest version.
+--       Guarantees: no concurrent fn_record_extraction can insert a newer
+--       extraction version between the latest-version check and the commit.
 --
---   2. NULL-candidate CONFIRMED rejection:
---      If candidate_value IS NULL or trim(candidate_value) = '' and the requested
---      action is CONFIRMED, raises a safe exception. A field with no machine
---      candidate cannot be CONFIRMED. Use CORRECTED, REJECTED, or NOT_APPLICABLE.
+--   8b. ROW-LEVEL FIELD LOCK (SELECT ... FOR UPDATE):
+--       After acquiring the advisory lock, the field row is re-read using
+--       SELECT ... FOR UPDATE, which acquires an exclusive row lock.
+--       This serialises concurrent verification of the same field by two
+--       ADMIN/CO users — the second caller blocks until the first commits.
+--       Lock ordering: advisory lock first → FOR UPDATE second (consistent
+--       with any other future row-level locks, preventing deadlock).
 --
---   3. Stale-extraction rejection:
---      Verifies that the field's extraction_id is the MAX(version) extraction for
---      that document. Rejects with a safe error if the field belongs to a
---      superseded version. Historical versions remain readable via RLS/history;
---      only newly-requested verification of stale fields is blocked.
---
---   4. Append-only verification history:
---      Before updating the field, atomically INSERTs a row into
---      document_field_verification_history capturing candidate_value_snapshot and
---      verified_value_snapshot. This is the evidentiary record; audit_events
---      continues to contain only privacy-safe IDs and the verification action.
---
--- ATOMIC SEQUENCE (within single transaction):
---   a. Validate user / firm / active / role
---   b. Load field + candidate_value; validate firm ownership
---   c. Validate latest extraction (stale-version check)
---   d. Validate verification_status; enforce null-candidate rule
---   e. INSERT document_field_verification_history (snapshot)
---   f. UPDATE document_extracted_fields (current state)
---   g. INSERT privacy-safe audit_events row
---   h. Return updated field JSONB
---
--- EXECUTE granted to service_role only.
+-- ATOMIC SEQUENCE (all within a single transaction):
+--   1. Validate inputs (verification_status, required params)
+--   2. Validate caller profile: active + firm + role (ADMIN/CO only)
+--   3. Light SELECT: get document_id from field (no lock, no firm check)
+--   4. Acquire document advisory lock pg_advisory_xact_lock(44587, hashtext(doc_id))
+--   5. SELECT field FOR UPDATE (row lock; re-read all columns atomically)
+--   6. Validate firm ownership from locked row
+--   7. Validate latest extraction version (after advisory lock — safe from race)
+--   8. NULL-candidate CONFIRMED rejection
+--   9. CORRECTED: trim and validate verified_value
+--  10. INSERT document_field_verification_history (sensitive snapshots)
+--  11. UPDATE document_extracted_fields (current state)
+--  12. INSERT privacy-safe audit_events row
+--  13. Return updated field JSONB
 
 CREATE OR REPLACE FUNCTION public.fn_verify_extracted_field(
   p_field_id            UUID,
   p_user_id             UUID,
   p_firm_id             UUID,
   p_verification_status TEXT,
-  p_verified_value      TEXT    -- required for CORRECTED; NULL for others
+  p_verified_value      TEXT
 )
 RETURNS JSONB
 LANGUAGE plpgsql
@@ -570,34 +586,32 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
 DECLARE
-  v_allowed_statuses    TEXT[] := ARRAY['CONFIRMED','CORRECTED','REJECTED','NOT_APPLICABLE'];
-  v_allowed_roles       TEXT[] := ARRAY['ADMIN','COMPLIANCE_OFFICER'];
-  v_profile_active      BOOLEAN;
-  v_profile_firm        UUID;
-  v_user_role           TEXT;
-  v_field               RECORD;
-  v_doc_type            TEXT;
-  v_candidate_value     TEXT;
+  v_allowed_statuses     TEXT[] := ARRAY['CONFIRMED','CORRECTED','REJECTED','NOT_APPLICABLE'];
+  v_allowed_roles        TEXT[] := ARRAY['ADMIN','COMPLIANCE_OFFICER'];
+  v_profile_active       BOOLEAN;
+  v_profile_firm         UUID;
+  v_user_role            TEXT;
+  v_document_id          UUID;
+  v_field                RECORD;
+  v_candidate_value      TEXT;
   v_latest_extraction_id UUID;
-  v_verified_value_trim TEXT;
-  v_audit_event_type    TEXT;
-  v_snapshot_verified   TEXT;
+  v_verified_value_trim  TEXT;
+  v_snapshot_verified    TEXT;
+  v_audit_event_type     TEXT;
+  v_doc_type             TEXT;
 BEGIN
-  -- ── a. Validate verification_status ───────────────────────────────────────
+  -- ── 1. Validate verification_status ───────────────────────────────────────
   IF p_verification_status IS NULL OR NOT (p_verification_status = ANY(v_allowed_statuses)) THEN
     RAISE EXCEPTION
       'fn_verify_extracted_field: invalid verification_status ''%''. Allowed: %',
       p_verification_status, array_to_string(v_allowed_statuses, ', ');
   END IF;
 
-  -- ── a. Validate required identity params ──────────────────────────────────
   IF p_field_id IS NULL OR p_user_id IS NULL OR p_firm_id IS NULL THEN
     RAISE EXCEPTION 'fn_verify_extracted_field: field_id, user_id, firm_id are all required';
   END IF;
 
-  -- ── a. Validate caller profile: active, correct firm, and permitted role ───
-  -- DB-level role enforcement — defence-in-depth alongside the API route check.
-  -- Rejects RELATIONSHIP_MANAGER, VIEWER, and any unknown role.
+  -- ── 2. Validate caller profile: active + firm + role ──────────────────────
   SELECT is_active, firm_id, role
     INTO v_profile_active, v_profile_firm, v_user_role
     FROM public.profiles
@@ -612,33 +626,58 @@ BEGIN
   IF v_profile_firm IS DISTINCT FROM p_firm_id THEN
     RAISE EXCEPTION 'fn_verify_extracted_field: firm_id mismatch for user_id %', p_user_id;
   END IF;
-  -- Role check — DB-level
   IF v_user_role IS NULL OR NOT (v_user_role = ANY(v_allowed_roles)) THEN
     RAISE EXCEPTION
       'fn_verify_extracted_field: role ''%'' is not permitted to verify extracted fields. '
       'Allowed: ADMIN, COMPLIANCE_OFFICER', v_user_role;
   END IF;
 
-  -- ── b. Load field, candidate_value, and verify firm ownership ─────────────
-  SELECT f.id, f.firm_id, f.case_id, f.document_id, f.extraction_id, f.field_name,
-         f.candidate_value
-    INTO v_field
+  -- ── 3. Light SELECT: identify document_id (no lock, no firm check yet) ────
+  -- Purpose: we need document_id to compute the advisory lock key before
+  -- acquiring any row locks, keeping lock ordering consistent.
+  SELECT f.document_id INTO v_document_id
     FROM public.document_extracted_fields f
    WHERE f.id = p_field_id;
 
   IF NOT FOUND THEN
     RAISE EXCEPTION 'fn_verify_extracted_field: field % not found', p_field_id;
   END IF;
+
+  -- ── 4. Acquire document advisory lock ─────────────────────────────────────
+  -- Key: (44587 [= 0xAE2B namespace], hashtext(document_id)).
+  -- SAME key as fn_record_extraction — guarantees mutual exclusion.
+  -- A concurrent reprocess cannot create a new extraction version between
+  -- this point and the commit of the verification transaction.
+  -- Lock is held for the full transaction duration.
+  PERFORM pg_advisory_xact_lock(44587, hashtext(v_document_id::text));
+
+  -- ── 5. SELECT field FOR UPDATE (row-level lock, acquired after advisory lock) ──
+  -- Re-reads the row with a row-exclusive lock, serialising concurrent verification
+  -- attempts on the same field by two ADMIN/CO users.
+  -- Lock ordering: advisory lock → FOR UPDATE (consistent; no deadlock risk).
+  SELECT f.id, f.firm_id, f.case_id, f.document_id, f.extraction_id, f.field_name,
+         f.candidate_value
+    INTO v_field
+    FROM public.document_extracted_fields f
+   WHERE f.id = p_field_id
+     FOR UPDATE;
+
+  IF NOT FOUND THEN
+    -- Should not happen after the light SELECT found the row; guards against
+    -- a deletion race (not possible under normal schema constraints but defensive).
+    RAISE EXCEPTION 'fn_verify_extracted_field: field % disappeared after lock', p_field_id;
+  END IF;
+
+  -- ── 6. Validate firm ownership from locked row ────────────────────────────
   IF v_field.firm_id IS DISTINCT FROM p_firm_id THEN
     RAISE EXCEPTION 'fn_verify_extracted_field: firm_id mismatch for field %', p_field_id;
   END IF;
 
   v_candidate_value := v_field.candidate_value;
 
-  -- ── c. Stale-extraction check ─────────────────────────────────────────────
-  -- The field's extraction_id must belong to the latest (MAX version) extraction
-  -- for this document. Verification of superseded extraction versions is rejected.
-  -- Historical versions remain fully readable via RLS; only new verification is blocked.
+  -- ── 7. Stale-extraction check (safe because advisory lock is held) ─────────
+  -- No concurrent fn_record_extraction can insert a new version between here
+  -- and the commit — the advisory lock on (44587, hashtext(document_id)) ensures it.
   SELECT e.id
     INTO v_latest_extraction_id
     FROM public.document_extractions e
@@ -649,23 +688,12 @@ BEGIN
   IF v_field.extraction_id IS DISTINCT FROM v_latest_extraction_id THEN
     RAISE EXCEPTION
       'fn_verify_extracted_field: field % belongs to a superseded extraction version. '
-      'Only fields from the latest extraction version may be verified. '
+      'Only fields from the latest extraction may be verified. '
       'Reprocess the document to create a new extraction, then verify its fields.',
       p_field_id;
   END IF;
 
-  -- ── d. CORRECTED: trim and require non-empty verified_value ───────────────
-  IF p_verification_status = 'CORRECTED' THEN
-    v_verified_value_trim := trim(coalesce(p_verified_value, ''));
-    IF v_verified_value_trim = '' THEN
-      RAISE EXCEPTION
-        'fn_verify_extracted_field: verified_value is required and must be non-empty for CORRECTED status';
-    END IF;
-  END IF;
-
-  -- ── d. CONFIRMED: reject if candidate_value is null or blank ──────────────
-  -- A field with no machine-extracted candidate cannot be CONFIRMED.
-  -- Use CORRECTED with an explicit value, REJECTED, or NOT_APPLICABLE instead.
+  -- ── 8. CONFIRMED: reject if candidate_value is null or blank ──────────────
   IF p_verification_status = 'CONFIRMED' THEN
     IF v_candidate_value IS NULL OR trim(v_candidate_value) = '' THEN
       RAISE EXCEPTION
@@ -675,43 +703,51 @@ BEGIN
     END IF;
   END IF;
 
-  -- ── Determine snapshot verified_value and audit event type ────────────────
+  -- ── 9. CORRECTED: trim and require non-empty verified_value ───────────────
+  IF p_verification_status = 'CORRECTED' THEN
+    v_verified_value_trim := trim(coalesce(p_verified_value, ''));
+    IF v_verified_value_trim = '' THEN
+      RAISE EXCEPTION
+        'fn_verify_extracted_field: verified_value is required and must be non-empty for CORRECTED status';
+    END IF;
+  END IF;
+
+  -- ── Derive snapshot verified_value and audit event type ───────────────────
   v_snapshot_verified := CASE p_verification_status
-    WHEN 'CONFIRMED' THEN v_candidate_value           -- confirmation = candidate is correct
-    WHEN 'CORRECTED' THEN v_verified_value_trim       -- corrected = human-supplied value
-    ELSE NULL                                          -- REJECTED / NOT_APPLICABLE = no value
+    WHEN 'CONFIRMED' THEN v_candidate_value
+    WHEN 'CORRECTED' THEN v_verified_value_trim
+    ELSE NULL
   END;
 
   v_audit_event_type := CASE p_verification_status
     WHEN 'CONFIRMED'      THEN 'DOCUMENT_FIELD_CONFIRMED'
     WHEN 'CORRECTED'      THEN 'DOCUMENT_FIELD_CORRECTED'
     WHEN 'REJECTED'       THEN 'DOCUMENT_FIELD_REJECTED'
-    WHEN 'NOT_APPLICABLE' THEN 'DOCUMENT_FIELD_REJECTED'  -- same bucket; action field distinguishes
+    WHEN 'NOT_APPLICABLE' THEN 'DOCUMENT_FIELD_REJECTED'
     ELSE                       'DOCUMENT_FIELD_REJECTED'
   END;
 
-  -- ── Fetch document_type for audit description ──────────────────────────────
   SELECT document_type INTO v_doc_type
     FROM public.documents WHERE id = v_field.document_id;
 
-  -- ── e. INSERT append-only verification history (sensitive snapshots) ───────
-  -- This row is the permanent evidentiary record. It is never updated or deleted.
-  -- NEVER include snapshot values in audit_events, security_events, or logs.
+  -- ── 10. INSERT append-only verification history ───────────────────────────
+  -- Permanent evidentiary record — never updated or deleted.
+  -- snapshot values are SENSITIVE: never in audit_events, security_events, or logs.
   INSERT INTO public.document_field_verification_history (
     firm_id, case_id, document_id, extraction_id, field_id,
     verification_action,
-    candidate_value_snapshot,   -- sensitive: current candidate before any change
-    verified_value_snapshot,    -- sensitive: value accepted/corrected by the human
+    candidate_value_snapshot,
+    verified_value_snapshot,
     verified_by
   ) VALUES (
     p_firm_id, v_field.case_id, v_field.document_id, v_field.extraction_id, p_field_id,
     p_verification_status,
-    v_candidate_value,         -- always snapshot the original candidate as-is
-    v_snapshot_verified,       -- see CASE above
+    v_candidate_value,
+    v_snapshot_verified,
     p_user_id
   );
 
-  -- ── f. UPDATE current field state ─────────────────────────────────────────
+  -- ── 11. UPDATE current field state ────────────────────────────────────────
   UPDATE public.document_extracted_fields
      SET verification_status = p_verification_status,
          verified_value       = v_snapshot_verified,
@@ -719,9 +755,8 @@ BEGIN
          verified_at          = now()
    WHERE id = p_field_id;
 
-  -- ── g. Write privacy-safe audit event ─────────────────────────────────────
-  -- MUST NOT contain: candidate_value, verified_value, extracted_text,
-  -- original_filename, storage_path, sha256, or any PII.
+  -- ── 12. Write privacy-safe audit event ────────────────────────────────────
+  -- IDs + field_name + verification_action only. No values, no text, no PII.
   INSERT INTO public.audit_events (
     firm_id, case_id, user_id,
     event_type, entity_type, entity_id,
@@ -736,15 +771,12 @@ BEGIN
       'extraction_id',       v_field.extraction_id,
       'field_name',          v_field.field_name,
       'verification_action', p_verification_status
-      -- intentionally omitting: candidate_value, verified_value, any extracted content
     )
   );
 
-  -- ── h. Return updated field ────────────────────────────────────────────────
+  -- ── 13. Return updated field ───────────────────────────────────────────────
   RETURN (
-    SELECT to_jsonb(f)
-    FROM public.document_extracted_fields f
-    WHERE f.id = p_field_id
+    SELECT to_jsonb(f) FROM public.document_extracted_fields f WHERE f.id = p_field_id
   );
 END;
 $$;
@@ -803,11 +835,9 @@ DECLARE
   v_failure_code    TEXT;
   v_stored_metadata JSONB;
 BEGIN
-  -- ── Whitelist check ────────────────────────────────────────────────────────
   IF p_event_type IS NULL OR NOT (p_event_type = ANY(v_allowed_types)) THEN
     RAISE EXCEPTION 'fn_log_security_event: unsupported event_type ''%''', p_event_type;
   END IF;
-
   IF p_user_id IS NULL THEN
     RAISE EXCEPTION 'fn_log_security_event: p_user_id is required';
   END IF;
@@ -817,7 +847,6 @@ BEGIN
 
   SELECT is_active, firm_id INTO v_profile_active, v_profile_firm
     FROM public.profiles WHERE id = p_user_id;
-
   IF NOT FOUND THEN
     RAISE EXCEPTION 'fn_log_security_event: no profile for user_id %', p_user_id;
   END IF;
@@ -1013,107 +1042,157 @@ GRANT EXECUTE ON FUNCTION public.fn_log_security_event(UUID, UUID, TEXT, UUID, J
 
 
 -- =============================================================================
--- VERIFICATION QUERIES
+-- VERIFICATION QUERIES (Rev 3)
 -- Run these after applying the migration to confirm correct setup.
+-- All queries below are commented out — copy and run individually.
 -- =============================================================================
 
--- 1. All three tables exist with expected column sets:
--- SELECT table_name, column_name, data_type, is_nullable
---   FROM information_schema.columns
---   WHERE table_name IN (
---     'document_extractions', 'document_extracted_fields',
---     'document_field_verification_history'
---   ) AND table_schema = 'public'
---   ORDER BY table_name, ordinal_position;
+-- ─────────────────────────────────────────────────────────────────────────────
+-- A. authenticated has NO SELECT on document_extractions.extracted_text
+-- ─────────────────────────────────────────────────────────────────────────────
+-- SELECT grantee, column_name, privilege_type
+--   FROM information_schema.column_privileges
+--   WHERE table_schema   = 'public'
+--     AND table_name     = 'document_extractions'
+--     AND grantee        = 'authenticated'
+--     AND column_name    = 'extracted_text'
+--     AND privilege_type = 'SELECT';
+-- Expected: ZERO rows.
+-- (If any row appears, the column-level grant is misconfigured.)
 
--- 2. RLS enabled on all three tables:
--- SELECT relname, relrowsecurity
---   FROM pg_class
+-- ─────────────────────────────────────────────────────────────────────────────
+-- B. authenticated safe-column SELECT exists for document_extractions
+-- ─────────────────────────────────────────────────────────────────────────────
+-- SELECT column_name, privilege_type
+--   FROM information_schema.column_privileges
+--   WHERE table_schema   = 'public'
+--     AND table_name     = 'document_extractions'
+--     AND grantee        = 'authenticated'
+--     AND privilege_type = 'SELECT'
+--   ORDER BY column_name;
+-- Expected: rows for id, firm_id, case_id, document_id, version,
+--   extraction_status, extractor_name, extractor_version, page_count,
+--   character_count, failure_code, failure_message_safe, created_by,
+--   created_at, completed_at.
+-- extracted_text must NOT appear.
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- C. Verification-history RLS requires ADMIN or COMPLIANCE_OFFICER
+-- ─────────────────────────────────────────────────────────────────────────────
+-- SELECT tablename, policyname, permissive, cmd, qual
+--   FROM pg_policies
+--   WHERE schemaname = 'public'
+--     AND tablename  = 'document_field_verification_history'
+--   ORDER BY policyname;
+-- Expected:
+--   dfvh_require_aal2      — RESTRICTIVE, FOR SELECT, checks aal = 'aal2'
+--   dfvh_select_admin_co_only — PERMISSIVE, FOR SELECT, checks firm + active + role IN (ADMIN, CO)
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- D. RELATIONSHIP_MANAGER / VIEWER cannot read verification history
+-- ─────────────────────────────────────────────────────────────────────────────
+-- Test manually:
+--   1. Log in as a RELATIONSHIP_MANAGER user (AAL2).
+--   2. Query: SELECT * FROM public.document_field_verification_history LIMIT 1;
+--      (via PostgREST, psql with --role=authenticated, or Supabase client)
+--   Expected: zero rows returned (policy filters them out).
+--   3. Repeat as VIEWER — expect same result.
+--   4. Log in as ADMIN or COMPLIANCE_OFFICER (AAL2, same firm).
+--      Query same table — expect rows to be visible.
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- E. Same advisory lock key in both fn_record_extraction and fn_verify_extracted_field
+-- ─────────────────────────────────────────────────────────────────────────────
+-- SELECT proname, prosrc
+--   FROM pg_proc
+--   WHERE proname IN ('fn_record_extraction', 'fn_verify_extracted_field')
+--     AND pronamespace = 'public'::regnamespace;
+-- Inspect prosrc for both functions.
+-- Expected: both contain pg_advisory_xact_lock(44587, hashtext(
+--   fn_record_extraction: hashtext(p_document_id::text)
+--   fn_verify_extracted_field: hashtext(v_document_id::text)
+-- The lock key is identical in structure: namespace=44587, key=hashtext(document_id::text).
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- F. Field verification uses SELECT ... FOR UPDATE row locking
+-- ─────────────────────────────────────────────────────────────────────────────
+-- SELECT prosrc FROM pg_proc
+--   WHERE proname = 'fn_verify_extracted_field'
+--     AND pronamespace = 'public'::regnamespace;
+-- Expected: prosrc contains 'FOR UPDATE' after the advisory lock acquisition.
+-- Confirm the ordering: pg_advisory_xact_lock appears before FOR UPDATE.
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- G. No direct INSERT/UPDATE/DELETE/TRUNCATE on any of the three tables
+-- ─────────────────────────────────────────────────────────────────────────────
+-- SELECT grantee, table_name, privilege_type
+--   FROM information_schema.role_table_grants
+--   WHERE table_schema = 'public'
+--     AND table_name IN (
+--       'document_extractions',
+--       'document_extracted_fields',
+--       'document_field_verification_history'
+--     )
+--     AND privilege_type IN ('INSERT','UPDATE','DELETE','TRUNCATE')
+--   ORDER BY grantee, table_name;
+-- Expected: ZERO rows.
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- H. service_role-only EXECUTE on both SECURITY DEFINER functions
+-- ─────────────────────────────────────────────────────────────────────────────
+-- SELECT routine_name, grantee, privilege_type
+--   FROM information_schema.routine_privileges
+--   WHERE routine_schema = 'public'
+--     AND routine_name IN ('fn_record_extraction', 'fn_verify_extracted_field')
+--   ORDER BY routine_name, grantee;
+-- Expected: exactly two rows, both grantee=service_role, privilege_type=EXECUTE.
+-- No rows for PUBLIC, anon, or authenticated.
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- Additional integrity checks (unchanged from Rev 2)
+-- ─────────────────────────────────────────────────────────────────────────────
+
+-- RLS enabled on all three tables:
+-- SELECT relname, relrowsecurity FROM pg_class
 --   WHERE relname IN (
---     'document_extractions', 'document_extracted_fields',
+--     'document_extractions','document_extracted_fields',
 --     'document_field_verification_history'
 --   ) AND relnamespace = 'public'::regnamespace;
 -- Expected: relrowsecurity = true for all three.
 
--- 3. All RLS policies exist (RESTRICTIVE AAL2 + PERMISSIVE firm):
--- SELECT tablename, policyname, cmd, permissive
---   FROM pg_policies
---   WHERE tablename IN (
---     'document_extractions', 'document_extracted_fields',
---     'document_field_verification_history'
---   ) AND schemaname = 'public'
---   ORDER BY tablename, policyname;
--- Expected 6 rows:
---   extractions_require_aal2 (RESTRICTIVE), extractions_select_firm_members (PERMISSIVE)
---   extracted_fields_require_aal2 (RESTRICTIVE), extracted_fields_select_firm_members (PERMISSIVE)
---   dfvh_require_aal2 (RESTRICTIVE), dfvh_select_firm_members (PERMISSIVE)
-
--- 4. No direct INSERT/UPDATE/DELETE/TRUNCATE on any of the three tables for any role:
--- SELECT grantee, table_name, privilege_type
---   FROM information_schema.role_table_grants
---   WHERE table_name IN (
---     'document_extractions', 'document_extracted_fields',
---     'document_field_verification_history'
---   ) AND privilege_type IN ('INSERT','UPDATE','DELETE','TRUNCATE')
---   ORDER BY grantee, table_name;
--- Expected: zero rows.
-
--- 5. Both SECURITY DEFINER functions exist with search_path = '':
--- SELECT proname, prosecdef, proconfig
---   FROM pg_proc
---   WHERE proname IN ('fn_record_extraction', 'fn_verify_extracted_field')
+-- SECURITY DEFINER + empty search_path on both functions:
+-- SELECT proname, prosecdef, proconfig FROM pg_proc
+--   WHERE proname IN ('fn_record_extraction','fn_verify_extracted_field')
 --     AND pronamespace = 'public'::regnamespace;
 -- Expected: prosecdef = true, proconfig = '{search_path=}' for both.
 
--- 6. EXECUTE granted to service_role only:
--- SELECT routine_name, grantee, privilege_type
---   FROM information_schema.routine_privileges
---   WHERE routine_name IN ('fn_record_extraction', 'fn_verify_extracted_field')
---     AND routine_schema = 'public'
---   ORDER BY routine_name, grantee;
--- Expected: service_role (EXECUTE) only. No rows for PUBLIC/anon/authenticated.
-
--- 7. Role enforcement — fn_record_extraction rejects VIEWER:
--- SELECT fn_record_extraction(
---   '<some_doc_id>'::UUID, '<viewer_user_id>'::UUID, '<firm_id>'::UUID, '<case_id>'::UUID,
---   'pdf-parse', '3.x', 'EXTRACTED', 1, 500, NULL, NULL, NULL, '[]'::JSONB
--- );
+-- Role enforcement — fn_record_extraction rejects VIEWER:
+-- SELECT fn_record_extraction('<doc>'::UUID,'<viewer>'::UUID,'<firm>'::UUID,'<case>'::UUID,
+--   'pdf-parse','3.x','EXTRACTED',1,500,NULL,NULL,NULL,'[]'::JSONB);
 -- Expected: raises "role 'VIEWER' is not permitted to process documents"
 
--- 8. Role enforcement — fn_verify_extracted_field rejects RELATIONSHIP_MANAGER:
--- SELECT fn_verify_extracted_field(
---   '<field_id>'::UUID, '<rm_user_id>'::UUID, '<firm_id>'::UUID, 'CONFIRMED', NULL
--- );
+-- Role enforcement — fn_verify_extracted_field rejects RELATIONSHIP_MANAGER:
+-- SELECT fn_verify_extracted_field('<field>'::UUID,'<rm_user>'::UUID,'<firm>'::UUID,'CONFIRMED',NULL);
 -- Expected: raises "role 'RELATIONSHIP_MANAGER' is not permitted to verify extracted fields"
 
--- 9. Document status check — fn_record_extraction rejects non-Uploaded docs:
--- (Update a test document to status='Verified', then attempt to process it.)
+-- Document status check:
+-- (Set document to status='Verified', then call fn_record_extraction.)
 -- Expected: raises "must be in 'Uploaded' status to be processed"
 
--- 10. NULL-candidate CONFIRMED rejection:
--- (Insert a test field with candidate_value = NULL, then call fn_verify_extracted_field with CONFIRMED.)
+-- NULL-candidate CONFIRMED:
+-- (field with candidate_value=NULL; call fn_verify_extracted_field with 'CONFIRMED')
 -- Expected: raises "cannot CONFIRM field ... because it has no machine-extracted candidate value"
 
--- 11. Stale-extraction rejection:
--- (Process a document twice to create v1 and v2; attempt to verify a field from v1.)
+-- Stale-extraction check:
+-- (Process document twice → v1, v2; attempt to verify a field from v1)
 -- Expected: raises "belongs to a superseded extraction version"
 
--- 12. Verification history append-only — confirm no UPDATE/DELETE path:
--- SELECT grantee, privilege_type
---   FROM information_schema.role_table_grants
---   WHERE table_name = 'document_field_verification_history'
---     AND privilege_type IN ('INSERT','UPDATE','DELETE');
--- Expected: zero rows.
-
--- 13. Versioning — reprocess creates new version alongside old:
--- SELECT document_id, version, extraction_status, created_at
---   FROM public.document_extractions
+-- Versioning — reprocess creates new version alongside old:
+-- SELECT document_id, version, extraction_status FROM public.document_extractions
 --   ORDER BY document_id, version;
--- Process same document twice; expect version 1 and version 2 both present.
+-- Expected: v1 and v2 both present after two process calls on the same document.
 
--- 14. Verification history populated after a verify action:
--- SELECT verification_action, verified_at
---   FROM public.document_field_verification_history
---   WHERE field_id = '<field_id>'
---   ORDER BY verified_at DESC;
--- Expect one row per verification action (including re-verifications on re-processed docs).
+-- Verification history populated:
+-- SELECT verification_action, verified_at FROM public.document_field_verification_history
+--   WHERE field_id = '<field_id>' ORDER BY verified_at DESC;
+-- Expected: one row per verify action.

@@ -1,0 +1,281 @@
+Migration 006 Rev 2 has undergone final security review.
+
+DO NOT APPLY MIGRATION 006.
+
+The previous hardening changes are accepted:
+- DB role enforcement
+- Uploaded-document requirement
+- NULL candidate CONFIRMED protection
+- latest extraction protection
+- append-only verification history
+
+Make ONLY the following final hardening changes.
+
+Do not redesign anything else.
+Do not create Migration 007.
+Migration 006 has NOT been deployed, so modify 006_document_extraction.sql directly.
+
+==================================================
+1. BLOCK AUTHENTICATED ACCESS TO extracted_text
+==================================================
+
+Current problem:
+
+public.document_extractions grants table-level SELECT to authenticated.
+
+RLS only protects rows, not columns.
+
+That means an authenticated AAL2 same-firm user may be able to query
+extracted_text directly through PostgREST/Data API even though the application
+API intentionally omits it.
+
+Fix this using COLUMN-LEVEL SELECT privileges.
+
+Remove:
+
+GRANT SELECT ON public.document_extractions TO authenticated;
+
+Instead grant authenticated SELECT only on the non-sensitive columns required
+by the application.
+
+Explicitly include safe columns such as:
+
+id
+firm_id
+case_id
+document_id
+version
+extraction_status
+extractor_name
+extractor_version
+page_count
+character_count
+failure_code
+failure_message_safe
+created_by
+created_at
+completed_at
+
+DO NOT grant authenticated SELECT on:
+
+extracted_text
+
+service_role may retain full SELECT because trusted server processing may
+require it.
+
+Keep existing AAL2 + firm RLS.
+
+Important:
+The existing application GET endpoint must continue to work using the
+authenticated SSR client and its existing safe column SELECT.
+
+Add a verification query using information_schema.column_privileges or
+role_column_grants proving authenticated has NO SELECT privilege on
+extracted_text.
+
+==================================================
+2. RESTRICT VERIFICATION HISTORY READ ACCESS
+==================================================
+
+public.document_field_verification_history contains sensitive historical
+snapshots:
+
+candidate_value_snapshot
+verified_value_snapshot
+
+These should NOT be directly readable by RELATIONSHIP_MANAGER or VIEWER.
+
+Keep:
+- service_role SELECT
+- authenticated SELECT subject to RLS
+
+But modify the PERMISSIVE authenticated SELECT policy so it requires:
+
+active profile
+same firm
+AND role IN:
+- ADMIN
+- COMPLIANCE_OFFICER
+
+Keep the RESTRICTIVE AAL2 policy.
+
+Therefore both conditions must pass:
+
+AAL2
+AND
+same firm + active + ADMIN/COMPLIANCE_OFFICER
+
+RELATIONSHIP_MANAGER and VIEWER must receive no rows from this history table.
+
+Do not change their access to the ordinary extracted-fields table.
+
+==================================================
+3. REMOVE LATEST-VERSION CONCURRENCY RACE
+==================================================
+
+Current fn_verify_extracted_field checks MAX(version), but processing can
+potentially create a newer extraction between that check and field
+verification.
+
+Make processing and verification serialize on the SAME document advisory lock.
+
+Use the same document lock in:
+
+fn_record_extraction
+fn_verify_extracted_field
+
+Prefer the simple portable form:
+
+PERFORM pg_advisory_xact_lock(
+  44587,
+  hashtext(<document_id>::text)
+);
+
+44587 is the decimal namespace corresponding to the existing AE2B namespace.
+
+In fn_record_extraction use:
+
+p_document_id
+
+In fn_verify_extracted_field:
+
+first load enough information to know the document_id,
+then acquire the SAME advisory lock BEFORE determining the latest extraction.
+
+After acquiring the lock:
+re-check the extraction version and only then allow verification.
+
+The lock must remain held for the transaction through:
+
+- verification history INSERT
+- current field UPDATE
+- audit INSERT
+
+This guarantees a reprocess cannot create a newer version concurrently between
+the latest-version check and verification commit.
+
+==================================================
+4. SERIALIZE CONCURRENT VERIFICATION OF SAME FIELD
+==================================================
+
+When fn_verify_extracted_field loads the current field for the actual
+verification operation, lock that field row using:
+
+SELECT ... FOR UPDATE
+
+or an equivalent safe row-lock pattern.
+
+Purpose:
+
+If two ADMIN/COMPLIANCE_OFFICER users attempt to verify/correct the same field
+at exactly the same time, their operations must serialize.
+
+Both legitimate actions may still be preserved in append-only verification
+history if performed sequentially, but there must not be an uncontrolled
+lost-update race.
+
+Be careful about lock ordering:
+
+Use a consistent order to avoid deadlocks.
+
+Recommended order:
+
+1. identify field/document
+2. acquire document advisory lock
+3. SELECT field FOR UPDATE
+4. check latest extraction
+5. validate action
+6. INSERT verification history
+7. UPDATE field
+8. INSERT privacy-safe audit event
+
+==================================================
+5. PRIVACY RULES REMAIN UNCHANGED
+==================================================
+
+Do NOT expose or log:
+
+extracted_text
+candidate_value
+verified_value
+candidate_value_snapshot
+verified_value_snapshot
+original_filename
+storage_path
+sha256
+
+in:
+
+audit_events
+security_events
+console
+URLs
+toast messages
+
+Normal human-verification API may continue returning candidate/verified values
+to properly authorized AAL2 users as already designed.
+
+==================================================
+6. UPDATE VERIFICATION QUERIES
+==================================================
+
+Update Migration 006 verification queries to prove:
+
+A. authenticated has no SELECT privilege on
+   document_extractions.extracted_text
+
+B. authenticated safe-column SELECT still exists for document_extractions
+
+C. verification-history RLS requires ADMIN or COMPLIANCE_OFFICER
+
+D. RELATIONSHIP_MANAGER / VIEWER cannot read verification history
+
+E. same document advisory-lock strategy exists in both
+   fn_record_extraction and fn_verify_extracted_field
+
+F. field verification uses row locking / FOR UPDATE
+
+G. existing no-direct-write checks still return zero rows
+
+H. service_role-only function EXECUTE grants remain correct
+
+==================================================
+7. DO NOT CHANGE
+==================================================
+
+Do NOT change:
+
+- Phase 1 auth
+- MFA/AAL2 architecture
+- firm RLS model
+- Storage bucket
+- Migration 005
+- document upload/finalization
+- signed View/Download
+- immutable audit events
+- immutable security events
+- role permissions already accepted
+- extraction rules
+- pdf-parse
+- OCR_REQUIRED behaviour
+- UI design
+- TAML compliance rules
+
+Do NOT execute Migration 006.
+
+==================================================
+DELIVERABLE
+==================================================
+
+Return:
+
+A. changes made
+B. revised privilege model for document_extractions
+C. verification-history read-access model
+D. concurrency locking sequence
+E. confirmation both functions use same advisory lock
+F. updated Migration 006 SQL
+G. updated verification queries
+H. npx tsc --noEmit result
+
+Do not run Migration 006.
