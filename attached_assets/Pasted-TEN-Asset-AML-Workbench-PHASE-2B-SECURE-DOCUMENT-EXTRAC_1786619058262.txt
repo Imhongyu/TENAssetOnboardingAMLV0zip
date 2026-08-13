@@ -1,0 +1,863 @@
+TEN Asset AML Workbench
+PHASE 2B — SECURE DOCUMENT EXTRACTION + HUMAN VERIFICATION
+
+We have completed and ACCEPTED Phase 2A secure document handling.
+
+Do NOT redesign or weaken any existing Phase 1 / Phase 2A security architecture.
+
+==================================================
+CURRENT VERIFIED BASELINE — PRESERVE EXACTLY
+==================================================
+
+Authentication / tenancy:
+- Supabase email/password authentication
+- mandatory TOTP MFA
+- protected data requires AAL2
+- multi-tenant firm-level RLS
+- normal app access uses authenticated user JWT + RLS
+- service-role credential is server-only
+- no browser service-role access
+- synthetic / dummy data only
+
+Business audit:
+- immutable public.audit_events
+- database-enforced case audit triggers
+- DOCUMENT_CREATED contains only privacy-safe metadata
+- no filename, storage path, SHA-256 or extracted text in business audit
+
+Security audit:
+- immutable public.security_events
+- service-role-only fn_log_security_event
+- DOCUMENT_UPLOADED
+- DOCUMENT_VIEWED
+- DOCUMENT_DOWNLOADED
+- duplicate access-event issue already fixed
+- do not modify existing security logger architecture
+
+Documents:
+- private bucket: taml-client-documents
+- public = false
+- 10 MB max
+- allowed:
+  application/pdf
+  image/jpeg
+  image/png
+- no broad storage.objects browser policies
+- signed upload URLs
+- 60-second signed read URLs
+- server-side SHA-256
+- magic-byte validation
+- atomic fn_finalize_document_upload()
+- upload intent consumed atomically
+- document metadata immutable in current Phase 2A
+- public.documents SELECT requires restrictive AAL2 RLS
+- normal metadata listing respects user JWT + RLS
+- View and Download already work
+
+Current synthetic test document:
+Case TAML-2026-0002
+synthetic-phase2-test.pdf
+Document Type = Other
+
+==================================================
+PHASE 2B OBJECTIVE
+==================================================
+
+Build the FIRST secure document-processing layer:
+
+PRIVATE DOCUMENT
+→ trusted server-side text extraction
+→ versioned extraction record
+→ structured candidate fields
+→ HUMAN VERIFICATION QUEUE
+
+This phase is NOT autonomous compliance decision-making.
+
+AI / extraction output is advisory only.
+
+Humans remain responsible for:
+- confirming extracted values
+- correcting values
+- accepting/rejecting candidate fields
+- determining KYC / PI / AML consequences
+
+==================================================
+VERY IMPORTANT SCOPE LIMIT
+==================================================
+
+For Phase 2B V1:
+
+SUPPORT:
+- text-based PDF extraction
+
+DO NOT yet implement:
+- OCR
+- scanned-image OCR
+- handwriting recognition
+- external LLM API
+- OpenAI API
+- Gemini API
+- automated AML risk decision
+- automated PI qualification decision
+- automated forgery conclusion
+- facial recognition
+- sanctions screening
+- adverse-media screening
+- automatic form submission
+
+For image-only PDF / JPEG / PNG:
+
+show status:
+OCR REQUIRED
+
+Do not pretend text was extracted.
+
+OCR will be a later controlled phase.
+
+==================================================
+1. PROCESSING ARCHITECTURE
+==================================================
+
+Document processing MUST happen on the trusted server.
+
+Browser must NEVER receive:
+- service-role credential
+- permanent Storage URL
+- bucket credentials
+
+Preferred flow:
+
+User clicks:
+"Process Document"
+
+Browser
+→ trusted Next.js server route/action
+→ verify auth.getUser()
+→ verify active profile
+→ verify role
+→ verify AAL2
+→ verify firm/case/document ownership
+→ trusted server obtains object from private Storage
+→ extract text server-side
+→ create versioned extraction record
+→ derive structured candidate fields
+→ return safe result
+→ UI displays extraction + human verification queue
+
+Do not expose a long-lived signed URL to an extraction library in the browser.
+
+Prefer downloading/streaming the private object on the trusted server using
+the server-only Supabase client.
+
+==================================================
+2. AUTHORIZATION TO PROCESS
+==================================================
+
+Only these roles may initiate processing:
+
+ADMIN
+COMPLIANCE_OFFICER
+RELATIONSHIP_MANAGER
+
+VIEWER:
+read-only access to already-authorized extraction results if RLS allows,
+but cannot initiate/reprocess/verify/correct.
+
+Every processing request must freshly verify:
+
+1. auth.getUser()
+2. profile exists
+3. profile.is_active = true
+4. permitted role
+5. current AAL = aal2
+6. case belongs to user's firm
+7. document belongs to same firm + case
+8. document status is eligible for processing
+
+Never trust firm_id, uploaded_by or case ownership from browser form data.
+
+Browser should send only minimum identifiers such as:
+documentId
+
+==================================================
+3. DATABASE DESIGN
+==================================================
+
+Create a new migration:
+
+supabase/migrations/006_document_extraction.sql
+
+DO NOT RUN IT AUTOMATICALLY.
+
+Return the entire migration for manual Supabase review.
+
+Create TWO new tables.
+
+----------------------------------------------
+A. public.document_extractions
+----------------------------------------------
+
+Suggested fields:
+
+id UUID PRIMARY KEY DEFAULT gen_random_uuid()
+
+firm_id UUID NOT NULL
+REFERENCES public.firms(id)
+
+case_id UUID NOT NULL
+REFERENCES public.cases(id)
+
+document_id UUID NOT NULL
+REFERENCES public.documents(id)
+
+version INTEGER NOT NULL
+
+extraction_status TEXT NOT NULL
+
+Allowed statuses:
+PENDING
+PROCESSING
+EXTRACTED
+OCR_REQUIRED
+FAILED
+
+extractor_name TEXT NOT NULL
+extractor_version TEXT NULL
+
+page_count INTEGER NULL
+
+character_count INTEGER NULL
+
+extracted_text TEXT NULL
+
+failure_code TEXT NULL
+
+failure_message_safe TEXT NULL
+
+created_by UUID NOT NULL
+REFERENCES public.profiles(id)
+
+created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+
+completed_at TIMESTAMPTZ NULL
+
+Add:
+UNIQUE(document_id, version)
+
+IMPORTANT:
+extracted_text may contain personal/confidential information in production.
+
+Therefore:
+- NEVER copy extracted_text into audit_events
+- NEVER copy extracted_text into security_events
+- NEVER put extracted_text into console.log
+- NEVER put extracted_text into URL/query string
+- NEVER expose it to unauthorized users
+
+----------------------------------------------
+B. public.document_extracted_fields
+----------------------------------------------
+
+Suggested fields:
+
+id UUID PRIMARY KEY DEFAULT gen_random_uuid()
+
+firm_id UUID NOT NULL
+case_id UUID NOT NULL
+document_id UUID NOT NULL
+extraction_id UUID NOT NULL
+
+field_name TEXT NOT NULL
+
+candidate_value TEXT NULL
+
+normalized_value TEXT NULL
+
+confidence NUMERIC NULL
+
+source_page INTEGER NULL
+
+source_snippet TEXT NULL
+
+verification_status TEXT NOT NULL DEFAULT 'PENDING'
+
+Allowed verification statuses:
+PENDING
+CONFIRMED
+CORRECTED
+REJECTED
+NOT_APPLICABLE
+
+verified_value TEXT NULL
+
+verified_by UUID NULL
+verified_at TIMESTAMPTZ NULL
+
+created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+
+Add appropriate foreign keys.
+
+Do NOT store unnecessarily large source snippets.
+Keep them short and contextual.
+
+==================================================
+4. VERSIONING — NO DESTRUCTIVE OVERWRITE
+==================================================
+
+Extraction results must be VERSIONED.
+
+Never overwrite the prior extraction record.
+
+If document is reprocessed:
+
+version 1
+version 2
+version 3
+...
+
+Prior versions remain available for audit/history.
+
+Candidate fields should belong to a specific extraction_id/version.
+
+Do NOT delete prior extraction results simply because a later extraction exists.
+
+==================================================
+5. RLS / PRIVILEGES
+==================================================
+
+Enable RLS on both new tables.
+
+Use the same institutional principles already adopted.
+
+Normal authenticated reads:
+
+Require:
+- authenticated user
+- active profile
+- same firm
+- case belongs to firm
+- AAL2
+
+Use restrictive AAL2 SELECT policy in the same style as public.documents.
+
+Normal browser users must NOT directly INSERT extraction records.
+
+Processing writes should be server controlled.
+
+Prefer:
+authenticated:
+SELECT only where authorized
+
+service_role:
+minimum required privileges only
+
+Do not casually grant:
+UPDATE
+DELETE
+TRUNCATE
+
+For human verification, do NOT simply grant broad UPDATE to
+document_extracted_fields.
+
+Create a narrow controlled server-side verification path instead.
+
+==================================================
+6. EXTRACTION PROCESSOR
+==================================================
+
+Use a maintained server-compatible PDF text extraction library already suitable
+for the project's Next.js runtime.
+
+Do not add a huge framework.
+
+Do not use browser-side PDF parsing for sensitive documents.
+
+Processing behaviour:
+
+For PDF:
+
+A. verify actual file still exists in private Storage
+
+B. verify magic bytes / MIME consistency again if appropriate
+
+C. extract text server-side
+
+D. collect:
+- page count if available
+- character count
+
+E. if meaningful selectable text exists:
+status = EXTRACTED
+
+F. if PDF has effectively no usable text:
+status = OCR_REQUIRED
+
+Do NOT classify an extraction parser failure as OCR_REQUIRED unless evidence
+supports that.
+
+Use FAILED for genuine processing/system errors.
+
+For JPEG / PNG:
+status = OCR_REQUIRED
+
+No OCR in this phase.
+
+==================================================
+7. STRUCTURED FIELD EXTRACTION — V1
+==================================================
+
+After successful PDF text extraction, create deterministic candidate fields.
+
+Do NOT use an external AI/LLM yet.
+
+Start with a controlled rule-based extractor.
+
+Candidate field set should depend on document type.
+
+For Identity Document candidates:
+
+- full_name
+- date_of_birth
+- nationality
+- identity_document_number
+- identity_document_type
+- issue_date
+- expiry_date
+
+For Address Proof candidates:
+
+- full_name
+- address
+- document_date
+- issuer_name
+
+For Bank Statement candidates:
+
+- account_holder_name
+- bank_name
+- account_number_masked
+- statement_date
+- statement_period_start
+- statement_period_end
+- currency
+
+For Financial Statement candidates:
+
+- entity_name
+- financial_year_end
+- total_assets
+- total_liabilities
+- net_assets
+- currency
+
+For Other:
+do not invent KYC values.
+Only extract generic obvious candidates if deterministic rules genuinely find them.
+
+IMPORTANT:
+
+Never fabricate a value.
+
+If uncertain:
+candidate_value = NULL
+or do not create the field.
+
+Confidence must not imply scientific certainty.
+
+If confidence is included, document how it is derived.
+
+==================================================
+8. SENSITIVE FIELD HANDLING
+==================================================
+
+Do NOT display full sensitive identifiers casually.
+
+Examples:
+
+bank account numbers:
+mask in normal UI
+
+identity document numbers:
+mask where appropriate in list/summary views
+
+Full values, if eventually required for authorized verification, should only
+appear within the protected verification interface under AAL2.
+
+Do not include sensitive values in:
+- audit descriptions
+- security metadata
+- browser console
+- server console
+- URL
+- toast messages
+
+==================================================
+9. HUMAN VERIFICATION UI
+==================================================
+
+Extend the live Documents tab.
+
+For each live document show a processing section/status:
+
+NOT PROCESSED
+PROCESSING
+EXTRACTED
+OCR REQUIRED
+FAILED
+VERIFICATION PENDING
+VERIFIED
+
+Add button:
+
+Process Document
+
+Only for authorized roles.
+
+After EXTRACTED:
+
+show:
+
+"Extracted Fields — Human Verification Required"
+
+Suggested table:
+
+Field
+Candidate Value
+Source
+Confidence
+Human Status
+Action
+
+Human actions:
+
+Confirm
+Correct
+Reject
+Not Applicable
+
+For Correct:
+allow authorized user to enter corrected value.
+
+No extracted field becomes trusted merely because extraction succeeded.
+
+Clearly label:
+
+"Machine-extracted candidate — human verification required"
+
+==================================================
+10. VERIFICATION WORKFLOW
+==================================================
+
+Implement a trusted server-side action/API for field verification.
+
+Freshly verify:
+
+- auth user
+- active profile
+- role
+- AAL2
+- firm
+- case
+- document
+- extraction
+- field ownership
+
+Permitted verification roles:
+
+ADMIN
+COMPLIANCE_OFFICER
+
+RELATIONSHIP_MANAGER:
+may view extracted candidates,
+but should NOT be the final compliance verifier for V1.
+
+VIEWER:
+read only.
+
+Actions:
+
+CONFIRMED
+CORRECTED
+REJECTED
+NOT_APPLICABLE
+
+For CORRECTED:
+verified_value required.
+
+For CONFIRMED:
+verified_value should equal candidate/normalized value as appropriate.
+
+Do not allow client to alter:
+firm_id
+case_id
+document_id
+extraction_id
+verified_by
+
+verified_by derives from verified server identity.
+
+==================================================
+11. AUDIT EVENTS
+==================================================
+
+Add privacy-safe business audit events for material HUMAN actions.
+
+Suggested:
+
+DOCUMENT_PROCESSED
+DOCUMENT_FIELD_CONFIRMED
+DOCUMENT_FIELD_CORRECTED
+DOCUMENT_FIELD_REJECTED
+
+But do NOT store sensitive candidate/verified values in audit_events.
+
+Safe audit metadata may contain:
+
+document_id
+document_type
+extraction_id
+version
+field_name
+verification_action
+
+Do NOT include:
+
+extracted_text
+candidate_value
+verified_value
+original_filename
+storage_path
+sha256
+identity numbers
+addresses
+bank account numbers
+
+Description examples:
+
+"Document processed: Identity Document"
+"Document field confirmed: nationality"
+"Document field corrected: date_of_birth"
+
+No actual personal value in description.
+
+Use immutable audit architecture.
+
+==================================================
+12. SECURITY EVENTS
+==================================================
+
+Add only necessary access/security events.
+
+Potential:
+
+DOCUMENT_PROCESSING_STARTED
+DOCUMENT_PROCESSING_COMPLETED
+DOCUMENT_PROCESSING_FAILED
+DOCUMENT_EXTRACTION_VIEWED
+
+Do not over-log every UI render.
+
+Keep metadata whitelist privacy-safe.
+
+Never include:
+
+extracted_text
+candidate_value
+verified_value
+filename
+storage path
+SHA-256
+PII
+
+Use document_id/extraction_id/case_id only where appropriate.
+
+Preserve service-role-only security logger.
+
+==================================================
+13. FAILURE HANDLING
+==================================================
+
+Processing failure must NEVER corrupt the underlying document.
+
+The original private object and public.documents record remain untouched.
+
+A failed extraction should produce:
+
+status = FAILED
+
+with a safe non-sensitive error code/message.
+
+Do not expose stack traces to browser.
+
+Log technical diagnostic details server-side WITHOUT document contents or PII.
+
+Allow controlled reprocessing, generating a NEW extraction version.
+
+==================================================
+14. SYNTHETIC-ONLY SAFETY
+==================================================
+
+Keep prominent banner:
+
+DEMO / DEVELOPMENT ENVIRONMENT
+DO NOT UPLOAD REAL CLIENT PERSONAL DATA
+
+Documents area must continue to show:
+
+SYNTHETIC FILES ONLY
+
+Do not remove or weaken these warnings.
+
+We will test only with synthetic PDFs.
+
+==================================================
+15. EXISTING TAML RULES — DO NOT YET AUTOMATE
+==================================================
+
+Do NOT yet connect extraction output automatically to compliance conclusions.
+
+Especially preserve the existing firm rule:
+
+TAML-AML-F16-001
+
+AML Risk Assessment:
+Section F
+Q16 Holding cash/assets
+
+Answer for Ten Asset Management Limited:
+NO
+
+AI / extraction cannot override this rule.
+
+Phase 2B may eventually supply extracted evidence to AML/KYC modules,
+but NOT in this implementation.
+
+==================================================
+16. ACCEPTANCE TESTS
+==================================================
+
+Prepare for these tests but DO NOT run with real client files.
+
+TEST 1
+Process synthetic text PDF
+→ EXTRACTED
+
+TEST 2
+Verify extracted_text exists in DB
+but is absent from audit/security logs
+
+TEST 3
+Reprocess same document
+→ version 2 created
+→ version 1 retained
+
+TEST 4
+Process image-only document
+→ OCR_REQUIRED
+→ no fake extraction
+
+TEST 5
+AAL1 user cannot read extraction results
+
+TEST 6
+wrong-firm user cannot read/process extraction
+
+TEST 7
+RELATIONSHIP_MANAGER cannot perform final field verification
+
+TEST 8
+COMPLIANCE_OFFICER can Confirm/Correct/Reject
+
+TEST 9
+corrected value records:
+verified_by
+verified_at
+verification_status
+without leaking value into audit log
+
+TEST 10
+no direct authenticated INSERT/UPDATE/DELETE permissions exist beyond
+the controlled design
+
+==================================================
+17. IMPORTANT — MIGRATION HANDLING
+==================================================
+
+Create:
+
+supabase/migrations/006_document_extraction.sql
+
+DO NOT APPLY IT.
+
+DO NOT use Supabase CLI to push it.
+
+DO NOT alter production manually.
+
+Return the complete SQL in your report so it can be reviewed before I run it
+manually in Supabase SQL Editor.
+
+==================================================
+18. DO NOT DO
+==================================================
+
+DO NOT:
+
+- upload files
+- create test real-client records
+- use real PII
+- add OpenAI
+- add Gemini
+- add OCR
+- add sanctions screening
+- add AI compliance decisions
+- weaken AAL2
+- weaken RLS
+- expose service-role key
+- add public Storage policy
+- change bucket public setting
+- change existing audit/security architecture
+- modify Migration 005
+- delete existing synthetic document
+- delete existing historical audit/security events
+
+==================================================
+19. DELIVERABLE
+==================================================
+
+Implement the Phase 2B V1 code and prepare Migration 006.
+
+Then return a completion report containing:
+
+A. architecture implemented
+
+B. files changed
+
+C. full Migration 006 SQL
+
+D. exact PDF extraction library chosen and why
+
+E. how image-only / scanned files are detected and handled
+
+F. structured candidate fields implemented
+
+G. human-verification roles and workflow
+
+H. RLS / privileges
+
+I. audit-event privacy design
+
+J. security-event privacy design
+
+K. reprocessing/versioning design
+
+L. known limitations
+
+M. manual Supabase steps required
+
+N. exact acceptance-test procedure
+
+O. npx tsc --noEmit result
+
+DO NOT run Migration 006.
+
+Do not ask me to upload real documents.

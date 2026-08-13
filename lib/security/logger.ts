@@ -43,11 +43,14 @@ export type SecurityEventType =
   | 'CASE_VIEWED'           // Authenticated AAL2 user opened a case workspace
   | 'PERMISSION_DENIED'     // Whitelisted; no active call sites in V1 Phase 1
   | 'SESSION_EXPIRED'       // Whitelisted; no active call sites in V1 Phase 1
-  // ── Phase 2: Document events ─────────────────────────────────────────────
-  | 'DOCUMENT_UPLOADED'         // Document successfully stored
-  | 'DOCUMENT_VIEWED'           // Signed preview URL generated and returned
-  | 'DOCUMENT_DOWNLOADED'       // Signed download URL generated and returned
-  | 'DOCUMENT_UPLOAD_REJECTED'; // Upload rejected (MIME / size / auth failure)
+  // ── Phase 2A: Document events ────────────────────────────────────────────
+  | 'DOCUMENT_UPLOADED'             // Document successfully stored
+  | 'DOCUMENT_VIEWED'               // Signed preview URL generated and returned
+  | 'DOCUMENT_DOWNLOADED'           // Signed download URL generated and returned
+  | 'DOCUMENT_UPLOAD_REJECTED'      // Upload rejected (MIME / size / auth failure)
+  // ── Phase 2B: Extraction events ──────────────────────────────────────────
+  | 'DOCUMENT_PROCESSING_COMPLETED' // Extraction finished (EXTRACTED or OCR_REQUIRED)
+  | 'DOCUMENT_PROCESSING_FAILED';   // Extraction failed with a system error
 
 /**
  * Server-resolved user context.

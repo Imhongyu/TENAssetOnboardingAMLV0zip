@@ -129,6 +129,64 @@ export interface SecurityEvent {
   profiles?: Pick<Profile, 'id' | 'full_name' | 'role'>;
 }
 
+// ── Phase 2B: Document extraction types ───────────────────────────────────────
+
+export type ExtractionStatus =
+  | 'PENDING'
+  | 'PROCESSING'
+  | 'EXTRACTED'
+  | 'OCR_REQUIRED'
+  | 'FAILED';
+
+export type VerificationStatus =
+  | 'PENDING'
+  | 'CONFIRMED'
+  | 'CORRECTED'
+  | 'REJECTED'
+  | 'NOT_APPLICABLE';
+
+export interface DocumentExtraction {
+  id: string;
+  firm_id: string;
+  case_id: string;
+  document_id: string;
+  version: number;
+  extraction_status: ExtractionStatus;
+  extractor_name: string;
+  extractor_version: string | null;
+  page_count: number | null;
+  character_count: number | null;
+  /** extracted_text is stored DB-side only — NEVER returned to the browser */
+  failure_code: string | null;
+  failure_message_safe: string | null;
+  created_by: string;
+  created_at: string;
+  completed_at: string | null;
+}
+
+export interface DocumentExtractedField {
+  id: string;
+  firm_id: string;
+  case_id: string;
+  document_id: string;
+  extraction_id: string;
+  field_name: string;
+  candidate_value: string | null;
+  normalized_value: string | null;
+  confidence: number | null;
+  source_page: number | null;
+  source_snippet: string | null;
+  verification_status: VerificationStatus;
+  verified_value: string | null;
+  verified_by: string | null;
+  verified_at: string | null;
+  created_at: string;
+}
+
+export interface ExtractionWithFields extends DocumentExtraction {
+  fields: DocumentExtractedField[];
+}
+
 // API response shapes
 export interface ApiError {
   error: string;
