@@ -1,6 +1,7 @@
 'use client';
 import React, { useState } from 'react';
 import { OverviewTab } from './tabs/Overview';
+import { LiveDocumentsTab } from './tabs/LiveDocuments';
 import { DocumentsTab } from './tabs/Documents';
 import { KYCTab } from './tabs/KYC';
 import { PIAssessmentTab } from './tabs/PIAssessment';
@@ -84,6 +85,7 @@ export function CaseWorkspace({ dbCase }: CaseWorkspaceProps = {}) {
       // DB-backed case
       switch (activeTab) {
         case 'overview':   return <OverviewTab dbCase={liveCase} onCaseUpdated={setLiveCase} />;
+        case 'docs':       return <LiveDocumentsTab caseId={liveCase.id} />;
         case 'caseaudit':  return <CaseAuditTrailTab caseId={liveCase.id} isLive={true} />;
         default:           return <NotYetAssessedTab tabLabel={TABS.find(t => t.id === activeTab)?.label ?? activeTab} />;
       }

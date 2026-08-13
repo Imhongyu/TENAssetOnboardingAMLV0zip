@@ -1,0 +1,615 @@
+We have completed and manually verified V1 Phase 1.
+
+START V1 PHASE 2 — SECURE DOCUMENT STORAGE FOUNDATION ONLY.
+
+Do NOT implement AI extraction, OCR, document forgery analysis,
+KYC assessment automation, AML scoring, PI assessment automation,
+or form-filling yet.
+
+Use SYNTHETIC / DUMMY files only.
+The existing DEMO / DEVELOPMENT banner must remain.
+
+==================================================
+CURRENT VERIFIED FOUNDATION — DO NOT BREAK
+==================================================
+
+The following are already live and tested:
+
+- Supabase email/password authentication
+- Mandatory TOTP MFA
+- AAL2 required for protected application access
+- Ten Asset / TAML firm profile
+- multi-tenant RLS
+- live cases
+- case numbering
+- Ready for Approval workflow
+- immutable public.audit_events
+- immutable public.security_events
+- CASE_CREATED
+- CASE_STATUS_CHANGED
+- LOGIN / MFA / CASE_VIEWED security logging
+- ADMIN-only Security Audit
+- server-only service-role security logger
+- no temporary Supabase PAT or DB password remains in Replit
+- direct Postgres password has been rotated
+
+DO NOT modify the working Phase 1 security architecture.
+
+==================================================
+PHASE 2 OBJECTIVE
+==================================================
+
+Build a secure institutional document layer for onboarding cases.
+
+Users should be able to:
+
+1. Open a LIVE case
+2. Go to Documents
+3. Upload a synthetic document
+4. See document metadata
+5. Securely preview/download it
+6. Record document access activity
+7. Maintain firm/case isolation
+
+NO real client personal data yet.
+
+==================================================
+1. PRIVATE STORAGE BUCKET
+==================================================
+
+Create a Supabase Storage bucket named:
+
+taml-client-documents
+
+It MUST be PRIVATE.
+
+Never use a public bucket.
+
+Do not use getPublicUrl().
+
+Files must not be publicly accessible by URL.
+
+Configure reasonable restrictions at bucket level where supported.
+
+For V1 Phase 2 use:
+
+Allowed MIME types:
+- application/pdf
+- image/jpeg
+- image/png
+
+Maximum file size:
+10 MB
+
+Do not allow executable files, ZIP files, Office macros,
+HTML, JavaScript, SVG or arbitrary binary files.
+
+Do not enable overwrite/upsert by default.
+
+==================================================
+2. STORAGE OBJECT PATH
+==================================================
+
+Use an opaque structured path:
+
+firm_id/case_id/document_id/original_filename
+
+Example:
+
+<f100...>/<case_uuid>/<document_uuid>/synthetic-passport.pdf
+
+Do NOT use:
+- client name
+- HKID number
+- passport number
+- email
+- date of birth
+
+inside the storage path.
+
+Sanitise the original filename.
+
+Prevent:
+- ../ traversal
+- slash injection
+- backslash traversal
+- null bytes
+- unsafe Unicode/path characters
+
+document_id must be a server-generated UUID.
+
+==================================================
+3. DOCUMENT METADATA TABLE
+==================================================
+
+Create:
+
+public.documents
+
+Suggested fields:
+
+id UUID PRIMARY KEY DEFAULT gen_random_uuid()
+
+firm_id UUID NOT NULL REFERENCES public.firms(id)
+
+case_id UUID NOT NULL REFERENCES public.cases(id)
+
+uploaded_by UUID NOT NULL REFERENCES public.profiles(id)
+
+document_type TEXT NOT NULL
+
+original_filename TEXT NOT NULL
+
+storage_bucket TEXT NOT NULL
+DEFAULT 'taml-client-documents'
+
+storage_path TEXT NOT NULL UNIQUE
+
+mime_type TEXT NOT NULL
+
+file_size_bytes BIGINT NOT NULL
+
+sha256 TEXT
+
+status TEXT NOT NULL DEFAULT 'Uploaded'
+
+created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+
+updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+
+Do not store file binary/base64 in Postgres.
+
+Suggested V1 document_type values:
+
+Identity Document
+Address Proof
+Bank Statement
+Portfolio Statement
+Corporate Document
+Source of Wealth
+Source of Funds
+Subscription Document
+Other
+
+Do not make these AI classifications yet.
+The user selects document type manually.
+
+==================================================
+4. DOCUMENT RLS
+==================================================
+
+ENABLE RLS on public.documents.
+
+Users may only SELECT documents where:
+
+documents.firm_id =
+their active profile firm_id
+
+AND the associated case also belongs to that firm.
+
+For V1 Phase 2:
+
+ADMIN
+COMPLIANCE_OFFICER
+RELATIONSHIP_MANAGER
+
+may upload/view documents within their own firm,
+subject to application workflow.
+
+VIEWER should be read-only if already supported.
+
+No cross-firm document access.
+
+Do not rely only on frontend filtering.
+
+Enforce database-side.
+
+==================================================
+5. STORAGE RLS
+==================================================
+
+Create RLS policies on storage.objects for bucket:
+
+taml-client-documents
+
+The authenticated user's profile firm_id must match
+the FIRST path segment.
+
+The case_id path segment must reference a case
+belonging to the same firm.
+
+Do not allow access based only on filename.
+
+Implement appropriate policies for:
+
+INSERT
+SELECT
+
+Do NOT grant UPDATE/upsert for Phase 2 unless necessary.
+
+Do NOT permit DELETE yet from the normal UI.
+
+No cross-tenant object listing or download.
+
+Keep bucket private.
+
+==================================================
+6. AAL2 REQUIREMENT
+==================================================
+
+Uploading, viewing and downloading client documents
+must require a valid authenticated AAL2 session.
+
+Server Actions/API routes must verify:
+
+auth.getUser()
+
+active profile
+
+firm_id
+
+getAuthenticatorAssuranceLevel().currentLevel === 'aal2'
+
+case ownership
+
+before performing sensitive document operations.
+
+Do not rely solely on middleware.
+
+==================================================
+7. UPLOAD TRUST BOUNDARY
+==================================================
+
+Do not send files through a service-role upload endpoint
+that trusts browser-supplied firm/case paths.
+
+Preferred design:
+
+Browser
+→ trusted Server Action requests upload permission
+→ server validates user + AAL2 + firm + case
+→ server creates server-controlled document_id/path
+→ controlled private Storage upload
+→ metadata row inserted only after successful upload
+
+Choose the safest implementation supported by the current
+Supabase/Next.js stack.
+
+A signed upload URL is acceptable if generated only after
+the trusted server validation and only for the exact
+server-generated storage path.
+
+The browser must NOT choose:
+
+firm_id
+uploaded_by
+storage bucket
+arbitrary storage path
+
+Do not expose service-role/secret credentials to browser code.
+
+==================================================
+8. SERVER ACTION FILE SIZE
+==================================================
+
+Be aware Next.js Server Actions have request-body size limits.
+
+Do not simply raise the Server Action body size to a very large value
+and proxy sensitive files through Next.js without justification.
+
+For up to 10MB files, prefer an architecture where:
+- trusted server validates access and generates the target
+- upload goes directly to private Supabase Storage using an authorised
+  upload mechanism
+
+Explain the chosen design.
+
+==================================================
+9. UPLOAD VALIDATION
+==================================================
+
+Validate BOTH:
+
+browser-declared MIME type
+AND
+server/storage-side allowed extension/type constraints where feasible.
+
+Reject:
+
+.exe
+.js
+.html
+.svg
+.zip
+.rar
+.7z
+.docm
+.xlsm
+.pptm
+.sh
+.bat
+.cmd
+.ps1
+
+Do not trust filename extension alone.
+
+Maximum 10 MB.
+
+Reject zero-byte files.
+
+Use random UUID storage subfolder.
+
+Do not overwrite an existing document.
+
+==================================================
+10. SHA-256
+==================================================
+
+Calculate SHA-256 for uploaded synthetic documents.
+
+Store the hash in public.documents.sha256.
+
+Use it for integrity/reference only.
+
+Do not claim SHA-256 proves authenticity of the document.
+
+==================================================
+11. DOWNLOAD / VIEW
+==================================================
+
+For private documents:
+
+Do not expose a permanent public URL.
+
+Use either:
+- authenticated private download, or
+- a short-lived signed download URL generated after server-side
+  authorisation.
+
+If using signed URLs, keep expiry short.
+
+Recommended:
+60 seconds.
+
+The application must perform a fresh:
+user + AAL2 + firm + case + document access check
+before generating the signed URL.
+
+Do not store signed URLs permanently in the database.
+
+==================================================
+12. DOCUMENT SECURITY EVENTS
+==================================================
+
+Extend the existing security-event architecture.
+
+Add supported events:
+
+DOCUMENT_UPLOADED
+DOCUMENT_VIEWED
+DOCUMENT_DOWNLOADED
+
+Optional:
+DOCUMENT_UPLOAD_REJECTED
+
+Keep the SAME Phase 1 trust model:
+
+browser cannot call fn_log_security_event directly
+
+server-only logger
+
+service_role EXECUTE only
+
+no direct writes to public.security_events
+
+Do not weaken existing security_events immutability.
+
+For document events store:
+
+user
+firm
+case
+document id
+timestamp
+success
+
+Do NOT put sensitive document contents into event metadata.
+
+==================================================
+13. BUSINESS AUDIT
+==================================================
+
+Document lifecycle should also create appropriate business audit history.
+
+At minimum:
+
+DOCUMENT_CREATED
+
+when the metadata row is successfully created.
+
+Do not record raw document contents.
+
+Do not copy OCR/extracted text into immutable audit logs.
+
+Do not modify or break the existing case audit trigger.
+
+If a new trigger/function is required,
+use a separate migration/object.
+
+==================================================
+14. DOCUMENT UI
+==================================================
+
+Replace the live case Documents prototype with a LIVE document panel.
+
+For live cases show:
+
+Document Type
+Filename
+Size
+Uploaded By
+Uploaded At
+Status
+Actions
+
+Actions:
+View
+Download
+
+Upload area should include:
+
+Document Type selector
+Choose File
+Upload
+
+Clearly show:
+
+PRIVATE / ENCRYPTED STORAGE
+ACCESS LOGGED
+SYNTHETIC FILES ONLY
+
+Do not claim end-to-end encryption unless technically implemented.
+
+Use wording such as:
+
+“Private storage · Access controlled · Activity logged”
+
+==================================================
+15. GLOBAL DOCUMENTS SCREEN
+==================================================
+
+The left navigation Documents page may show
+firm-scoped LIVE document records.
+
+Do not mix V0 prototype documents into live records
+without visibly identifying prototype data.
+
+==================================================
+16. NO DELETE YET
+==================================================
+
+Do not implement user document deletion in Phase 2 initial build.
+
+For regulated onboarding records,
+deletion/retention needs its own policy.
+
+No Delete button.
+
+==================================================
+17. NO AI YET
+==================================================
+
+DO NOT:
+
+OCR documents
+extract HKID/passport data
+send documents to an LLM
+send files to OpenAI/Gemini
+perform document classification automatically
+perform forgery analysis
+perform AML/PI analysis
+
+This phase is storage and controlled access ONLY.
+
+==================================================
+18. MIGRATION
+==================================================
+
+If SQL changes are required, create:
+
+supabase/migrations/005_secure_documents.sql
+
+It may include:
+
+- public.documents
+- indexes
+- RLS
+- document audit trigger/function
+- security event whitelist extension
+- storage bucket creation/configuration if appropriate
+- storage.objects policies
+
+DO NOT apply migration 005 automatically.
+
+Show me the COMPLETE migration before I run it.
+
+==================================================
+19. STORAGE SETUP
+==================================================
+
+If Supabase Storage bucket creation cannot or should not be performed
+purely through migration SQL, tell me the exact manual Supabase
+Storage steps.
+
+Do not assume the bucket exists.
+
+Do not claim uploads work until the bucket and policies
+have been verified.
+
+==================================================
+20. SECURITY ACCEPTANCE TEST
+==================================================
+
+After implementation and manual migration,
+we will use TAML-2026-0002 with a completely synthetic PDF.
+
+Required tests:
+
+A. Upload one synthetic PDF under 10MB
+B. Refresh page — metadata persists
+C. View document
+D. Download document
+E. Confirm no public URL exists
+F. Confirm document row exists in public.documents
+G. Confirm storage object path follows:
+   firm_id/case_id/document_id/filename
+H. Confirm DOCUMENT_UPLOADED / VIEWED / DOWNLOADED events
+I. Confirm DOCUMENT_CREATED business audit event
+J. Confirm wrong MIME/extension is rejected
+K. Confirm file >10MB is rejected
+L. Confirm no Delete action
+M. Confirm AAL1/non-authorised access is denied
+N. Later test cross-firm isolation with a second tenant
+
+==================================================
+21. DO NOT USE REAL DATA
+==================================================
+
+Keep:
+
+DEMO / DEVELOPMENT ENVIRONMENT
+DO NOT UPLOAD REAL CLIENT PERSONAL DATA
+
+prominently visible.
+
+No passport, HKID, bank statement or real client record
+should be used during this phase.
+
+==================================================
+22. COMPLETION REPORT
+==================================================
+
+Return:
+
+1. Architecture implemented
+2. Upload trust boundary
+3. Storage bucket design
+4. Object path design
+5. public.documents schema
+6. RLS policies
+7. Storage policies
+8. AAL2 enforcement
+9. Upload MIME/size validation
+10. SHA-256 approach
+11. Signed/private download approach
+12. Security events added
+13. Business audit changes
+14. UI changes
+15. Migration 005 full SQL
+16. Manual Supabase steps required
+17. TypeScript result
+18. Remaining limitations
+
+DO NOT apply migration 005.
+DO NOT upload any real or synthetic file yet.
+DO NOT start AI extraction.

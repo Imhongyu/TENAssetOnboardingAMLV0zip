@@ -1,6 +1,37 @@
 // Database types for TEN Asset AML Workbench V1
 
 export type UserRole = 'ADMIN' | 'COMPLIANCE_OFFICER' | 'RELATIONSHIP_MANAGER' | 'VIEWER';
+
+export type DocumentType =
+  | 'Identity Document'
+  | 'Address Proof'
+  | 'Bank Statement'
+  | 'Portfolio Statement'
+  | 'Corporate Document'
+  | 'Source of Wealth'
+  | 'Source of Funds'
+  | 'Subscription Document'
+  | 'Other';
+
+export type DocumentStatus = 'Uploaded' | 'Processing' | 'Verified' | 'Rejected';
+
+export interface Document {
+  id: string;
+  firm_id: string;
+  case_id: string;
+  uploaded_by: string;
+  document_type: DocumentType;
+  original_filename: string;
+  storage_bucket: string;
+  storage_path: string;
+  mime_type: string;
+  file_size_bytes: number;
+  sha256: string | null;
+  status: DocumentStatus;
+  created_at: string;
+  updated_at: string;
+  uploader?: Pick<Profile, 'id' | 'full_name' | 'role'>;
+}
 export type ClientType = 'Individual' | 'Corporate / Institutional';
 export type CaseStatus =
   | 'Draft'

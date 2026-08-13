@@ -23,11 +23,7 @@
  * AAL ENFORCEMENT
  * ───────────────
  * Callers are responsible for verifying the required assurance level BEFORE
- * invoking this function. For LOGIN_SUCCESS, MFA_VERIFIED, and CASE_VIEWED,
- * the calling Server Action must confirm aal === 'aal2' via
- * supabase.auth.mfa.getAuthenticatorAssuranceLevel() before logging.
- * This module does not receive or re-check the JWT — that check stays in the
- * trusted server code that has access to the user session client.
+ * invoking this function. This module does not receive or re-check the JWT.
  *
  * NEVER import this in client components ('use client').
  */
@@ -35,9 +31,9 @@
 import { createAdminClient } from '@/lib/supabase/admin';
 
 // Whitelisted event types — must match fn_log_security_event's allowed_types.
-// Note: LOGIN_FAILURE is intentionally absent. Unauthenticated failed-login
-// evidence is captured by Supabase native Auth logs. No anon RPC is exposed.
+// LOGIN_FAILURE is intentionally absent; captured by Supabase native Auth logs.
 export type SecurityEventType =
+  // ── Phase 1: Auth events ─────────────────────────────────────────────────
   | 'PRIMARY_AUTH_SUCCESS'  // Password auth succeeded (AAL1 stage only)
   | 'LOGIN_SUCCESS'         // Full mandatory auth flow complete; AAL2 reached
   | 'MFA_ENROLLED'          // TOTP factor enrolled and verified (first time)
@@ -46,7 +42,12 @@ export type SecurityEventType =
   | 'LOGOUT'                // User deliberately signed out
   | 'CASE_VIEWED'           // Authenticated AAL2 user opened a case workspace
   | 'PERMISSION_DENIED'     // Whitelisted; no active call sites in V1 Phase 1
-  | 'SESSION_EXPIRED';      // Whitelisted; no active call sites in V1 Phase 1
+  | 'SESSION_EXPIRED'       // Whitelisted; no active call sites in V1 Phase 1
+  // ── Phase 2: Document events ─────────────────────────────────────────────
+  | 'DOCUMENT_UPLOADED'         // Document successfully stored
+  | 'DOCUMENT_VIEWED'           // Signed preview URL generated and returned
+  | 'DOCUMENT_DOWNLOADED'       // Signed download URL generated and returned
+  | 'DOCUMENT_UPLOAD_REJECTED'; // Upload rejected (MIME / size / auth failure)
 
 /**
  * Server-resolved user context.
@@ -63,13 +64,14 @@ export interface SecurityLogContext {
 export interface SecurityLogOptions {
   /**
    * UUID of the case, if this event relates to a specific case.
-   * Required for CASE_VIEWED. Must be null for auth-only events.
+   * Required for CASE_VIEWED and all DOCUMENT_* events.
    */
   caseId?: string | null;
   /**
    * Non-sensitive contextual metadata.
    * NEVER include: passwords, TOTP codes/secrets, QR payloads, JWTs,
-   * refresh tokens, Supabase keys, cookies, or auth headers.
+   * refresh tokens, Supabase keys, cookies, auth headers, or file contents.
+   * For document events, include document_id here (not as a top-level param).
    */
   metadata?: Record<string, unknown> | null;
 }
@@ -77,16 +79,12 @@ export interface SecurityLogOptions {
 /**
  * Log a security event via the fn_log_security_event() SECURITY DEFINER function.
  *
- * Uses the service-role admin client — the only role that can EXECUTE
+ * Uses the service-role admin client — the only role with EXECUTE on
  * fn_log_security_event. Neither anon nor authenticated browser sessions can
  * reach this function.
  *
  * Errors are logged to console.error (server logs) but never thrown —
  * security logging failure must not interrupt the user's primary action.
- *
- * @param context  Server-resolved user identity (userId + firmId)
- * @param eventType  One of the whitelisted SecurityEventType values
- * @param opts  Optional case reference and safe metadata
  */
 export async function logSecurityEvent(
   context: SecurityLogContext,
@@ -108,8 +106,8 @@ export async function logSecurityEvent(
     p_user_id:    context.userId,
     p_firm_id:    context.firmId,
     p_event_type: eventType,
-    p_case_id:    opts.caseId    ?? null,
-    p_metadata:   opts.metadata  ?? null,
+    p_case_id:    opts.caseId   ?? null,
+    p_metadata:   opts.metadata ?? null,
   });
 
   if (error) {
