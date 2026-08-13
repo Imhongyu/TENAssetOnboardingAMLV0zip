@@ -96,6 +96,10 @@ export function LiveDocumentsTab({ caseId }: Props) {
 
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
+  // Synchronous in-flight guard (useRef — not subject to React state-batching delay).
+  // Prevents a rapid double-click from firing two requests in the window between
+  // the first setActionLoadingId() call and the React re-render that disables the button.
+  const accessInFlightRef = useRef<Set<string>>(new Set());
 
   // ── Fetch document list ────────────────────────────────────────────────────
   const fetchDocuments = useCallback(async () => {
@@ -233,12 +237,48 @@ export function LiveDocumentsTab({ caseId }: Props) {
   }
 
   // ── View / Download ────────────────────────────────────────────────────────
+  //
+  // DUPLICATE-LOGGING PREVENTION — THREE LAYERS
+  // ────────────────────────────────────────────
+  // 1. useRef synchronous guard (accessInFlightRef):
+  //    Checked and set before any async work. useRef mutations are synchronous
+  //    and immediate — they are not subject to React's state-batching cycle.
+  //    A rapid double-click is blocked here before any fetch is issued.
+  //
+  // 2. POST method:
+  //    RFC 7231 §4.2.1 — HTTP intermediaries (proxies, CDNs, the Replit mTLS
+  //    proxy) are permitted to automatically retry safe (GET) requests on
+  //    connection errors. POST is not safe/idempotent; no compliant intermediary
+  //    may retry it. This eliminates the root cause of the verified duplicate
+  //    (a proxy retry ~13 s after the original request, each reaching the server
+  //    handler and logging DOCUMENT_VIEWED independently).
+  //
+  // 3. Server-side idempotency key:
+  //    A crypto.randomUUID() is generated per button press and sent in the POST
+  //    body. The server uses it with a 90-second in-memory dedup store. If the
+  //    same key arrives twice (e.g., non-compliant middleware retries a POST),
+  //    the second logSecurityEvent call is suppressed while the signed URL is
+  //    still returned. See app/api/documents/[id]/signed-url/route.ts.
   async function handleAccess(docId: string, action: 'view' | 'download') {
+    const flightKey = docId + action;
+
+    // ── Layer 1: synchronous guard ───────────────────────────────────────────
+    if (accessInFlightRef.current.has(flightKey)) return;
+    accessInFlightRef.current.add(flightKey);
+
     setActionError(null);
-    setActionLoadingId(docId + action);
+    setActionLoadingId(flightKey);
     try {
+      // ── Layer 2: POST + Layer 3: idempotency key ─────────────────────────
       const res = await fetch(
-        `/api/documents/${encodeURIComponent(docId)}/signed-url?action=${action}`
+        `/api/documents/${encodeURIComponent(docId)}/signed-url?action=${action}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          // One UUID per button press. A new press after this one completes
+          // will generate a fresh UUID — intentional re-access is logged normally.
+          body: JSON.stringify({ idempotencyKey: crypto.randomUUID() }),
+        }
       );
       if (!res.ok) {
         const err = await res.json().catch(() => ({ error: 'Access denied.' }));
@@ -250,6 +290,7 @@ export function LiveDocumentsTab({ caseId }: Props) {
     } catch {
       setActionError('Failed to retrieve access URL. Please try again.');
     } finally {
+      accessInFlightRef.current.delete(flightKey);
       setActionLoadingId(null);
     }
   }
