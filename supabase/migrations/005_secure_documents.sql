@@ -129,12 +129,188 @@ CREATE INDEX idx_upload_intents_expires_at   ON public.document_upload_intents (
 -- service_role bypasses RLS; the REVOKE below denies all other roles.
 ALTER TABLE public.document_upload_intents ENABLE ROW LEVEL SECURITY;
 
+-- Explicit REVOKE including service_role before re-granting a narrower privilege
+-- set. service_role may not DELETE intent rows — they form part of the upload
+-- audit trail and must be retained. Orphan cleanup marks intents as processed
+-- by other means (e.g. tracking in application logs) rather than deleting rows.
 REVOKE ALL ON TABLE public.document_upload_intents
-  FROM PUBLIC, anon, authenticated;
+  FROM PUBLIC, anon, authenticated, service_role;
 
-GRANT SELECT, INSERT, UPDATE, DELETE
+GRANT SELECT, INSERT, UPDATE
   ON TABLE public.document_upload_intents
   TO service_role;
+
+
+-- =============================================================================
+-- SECTION 2b: Upload-intent BEFORE INSERT validation trigger
+-- =============================================================================
+--
+-- DB-level validation of every INSERT into public.document_upload_intents.
+-- SECURITY DEFINER — can query profiles and cases regardless of caller RLS.
+--
+-- This trigger fires BEFORE prepare-upload/route.ts generates the signed URL,
+-- so a server bug cannot persist a cross-tenant or malformed intent into the DB.
+--
+-- Validates:
+--   • uploaded_by profile exists, is active, belongs to NEW.firm_id
+--   • uploader role is ADMIN, COMPLIANCE_OFFICER, or RELATIONSHIP_MANAGER
+--     (VIEWERs may not upload — matches application-level role check)
+--   • case exists and belongs to NEW.firm_id
+--   • document_type is in the same allowed-values list as public.documents
+--   • document_id is non-null (belt-and-braces guard alongside NOT NULL column)
+--   • storage_path has EXACTLY 4 segments: firm_id/case_id/document_id/filename
+--   • segment 1 = firm_id, segment 2 = case_id, segment 3 = document_id
+--   • segment 4 (sanitized_filename): non-empty, not '.' or '..', no
+--     slashes/backslashes/control characters
+--   • declared_mime_type is PDF, JPEG, or PNG
+--   • declared_size_bytes is >0 and ≤10 MB
+--   • expires_at > created_at (intent must expire in the future)
+--   • expires_at within 30 minutes of created_at (guards against server bugs
+--     that set an unreasonably long expiry; our application intent is 15 minutes)
+
+DROP TRIGGER IF EXISTS trg_validate_intent_insert ON public.document_upload_intents;
+DROP FUNCTION IF EXISTS public.fn_validate_intent_insert();
+
+CREATE FUNCTION public.fn_validate_intent_insert()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_allowed_doc_types TEXT[] := ARRAY[
+    'Identity Document', 'Address Proof', 'Bank Statement',
+    'Portfolio Statement', 'Corporate Document', 'Source of Wealth',
+    'Source of Funds', 'Subscription Document', 'Other'
+  ];
+  v_allowed_roles TEXT[] := ARRAY['ADMIN', 'COMPLIANCE_OFFICER', 'RELATIONSHIP_MANAGER'];
+  v_path_parts    TEXT[];
+  v_filename      TEXT;
+  v_profile_role  TEXT;
+BEGIN
+  -- 1. Uploader profile must exist, be active, and belong to NEW.firm_id
+  SELECT role INTO v_profile_role
+    FROM public.profiles
+   WHERE id        = NEW.uploaded_by
+     AND is_active = TRUE
+     AND firm_id   = NEW.firm_id;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION
+      'fn_validate_intent_insert: uploaded_by profile missing, inactive, or firm mismatch';
+  END IF;
+
+  -- 2. Role must permit uploads (VIEWER is excluded)
+  IF NOT (v_profile_role = ANY(v_allowed_roles)) THEN
+    RAISE EXCEPTION
+      'fn_validate_intent_insert: role ''%'' is not permitted to upload documents',
+      v_profile_role;
+  END IF;
+
+  -- 3. Case must exist and belong to NEW.firm_id
+  IF NOT EXISTS (
+    SELECT 1 FROM public.cases
+     WHERE id      = NEW.case_id
+       AND firm_id = NEW.firm_id
+  ) THEN
+    RAISE EXCEPTION
+      'fn_validate_intent_insert: case_id does not exist or does not belong to firm_id';
+  END IF;
+
+  -- 4. Document type must match the allowed list used by public.documents
+  IF NEW.document_type IS NULL OR NOT (NEW.document_type = ANY(v_allowed_doc_types)) THEN
+    RAISE EXCEPTION
+      'fn_validate_intent_insert: document_type ''%'' is not permitted',
+      NEW.document_type;
+  END IF;
+
+  -- 5. document_id must be non-null (belt-and-braces; column is NOT NULL)
+  IF NEW.document_id IS NULL THEN
+    RAISE EXCEPTION
+      'fn_validate_intent_insert: document_id must not be null';
+  END IF;
+
+  -- 6. Storage path: EXACTLY 4 segments
+  v_path_parts := string_to_array(NEW.storage_path, '/');
+
+  IF array_length(v_path_parts, 1) <> 4 THEN
+    RAISE EXCEPTION
+      'fn_validate_intent_insert: storage_path must have exactly 4 segments (firm/case/document/filename), got %',
+      array_length(v_path_parts, 1);
+  END IF;
+
+  IF v_path_parts[1] <> NEW.firm_id::TEXT THEN
+    RAISE EXCEPTION
+      'fn_validate_intent_insert: storage_path segment 1 must equal firm_id';
+  END IF;
+
+  IF v_path_parts[2] <> NEW.case_id::TEXT THEN
+    RAISE EXCEPTION
+      'fn_validate_intent_insert: storage_path segment 2 must equal case_id';
+  END IF;
+
+  IF v_path_parts[3] <> NEW.document_id::TEXT THEN
+    RAISE EXCEPTION
+      'fn_validate_intent_insert: storage_path segment 3 must equal document_id';
+  END IF;
+
+  -- 7. Segment 4 (sanitized_filename)
+  v_filename := v_path_parts[4];
+
+  IF length(v_filename) = 0 THEN
+    RAISE EXCEPTION
+      'fn_validate_intent_insert: storage_path segment 4 (filename) must not be empty';
+  END IF;
+
+  IF v_filename = '.' OR v_filename = '..' THEN
+    RAISE EXCEPTION
+      'fn_validate_intent_insert: storage_path segment 4 must not be "." or ".."';
+  END IF;
+
+  -- Reject slashes, backslashes, control characters (U+0000–U+001F, U+007F)
+  IF v_filename ~ '[/\\\x00-\x1f\x7f]' THEN
+    RAISE EXCEPTION
+      'fn_validate_intent_insert: storage_path segment 4 contains illegal characters (slashes, backslashes, or control characters)';
+  END IF;
+
+  -- 8. Declared MIME type
+  IF NEW.declared_mime_type NOT IN ('application/pdf', 'image/jpeg', 'image/png') THEN
+    RAISE EXCEPTION
+      'fn_validate_intent_insert: declared_mime_type ''%'' is not permitted',
+      NEW.declared_mime_type;
+  END IF;
+
+  -- 9. Declared file size: >0 and ≤10 MB
+  IF NEW.declared_size_bytes <= 0 OR NEW.declared_size_bytes > 10485760 THEN
+    RAISE EXCEPTION
+      'fn_validate_intent_insert: declared_size_bytes % is out of range (must be 1–10485760)',
+      NEW.declared_size_bytes;
+  END IF;
+
+  -- 10. Expiry: must be in the future relative to created_at
+  IF NEW.expires_at <= NEW.created_at THEN
+    RAISE EXCEPTION
+      'fn_validate_intent_insert: expires_at must be after created_at';
+  END IF;
+
+  -- 11. Expiry guard: must not exceed 30 minutes from created_at
+  --     Our application intent is 15 minutes; 30-minute ceiling catches server bugs.
+  IF NEW.expires_at > NEW.created_at + INTERVAL '30 minutes' THEN
+    RAISE EXCEPTION
+      'fn_validate_intent_insert: expires_at is unreasonably far in the future (max 30 minutes from created_at)';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.fn_validate_intent_insert()
+  FROM PUBLIC, anon, authenticated;
+
+CREATE TRIGGER trg_validate_intent_insert
+  BEFORE INSERT ON public.document_upload_intents
+  FOR EACH ROW
+  EXECUTE FUNCTION public.fn_validate_intent_insert();
 
 
 -- =============================================================================
@@ -197,9 +373,13 @@ CREATE INDEX idx_documents_created_at  ON public.documents (created_at DESC);
 -- INSERT is performed exclusively by the service_role admin client in the
 -- finalize route after full intent validation.
 -- No UPDATE or DELETE in Phase 2 — documents are immutable regulatory records.
+--
+-- service_role is explicitly included in the REVOKE before the GRANT below.
+-- PostgreSQL may carry default implicit privileges for service_role; the
+-- explicit REVOKE ensures no UPDATE/DELETE/TRUNCATE survives regardless.
 REVOKE INSERT, UPDATE, DELETE, TRUNCATE
   ON TABLE public.documents
-  FROM PUBLIC, anon, authenticated;
+  FROM PUBLIC, anon, authenticated, service_role;
 
 -- service_role may INSERT and SELECT (admin client in finalize + read paths).
 -- UPDATE is intentionally withheld in Phase 2 to enforce immutability.
@@ -357,6 +537,16 @@ BEGIN
   IF v_filename ~ '[/\\\x00-\x1f\x7f]' THEN
     RAISE EXCEPTION
       'fn_validate_document_insert: storage_path segment 4 contains illegal characters (slashes, backslashes, or control characters)';
+  END IF;
+
+  -- 6. Initial status must be 'Uploaded'
+  -- Documents may not be initially inserted as Processing/Verified/Rejected.
+  -- Future status transitions require a dedicated audited update workflow
+  -- delivered in a separate migration.
+  IF NEW.status <> 'Uploaded' THEN
+    RAISE EXCEPTION
+      'fn_validate_document_insert: initial document status must be ''Uploaded'', got ''%''',
+      NEW.status;
   END IF;
 
   RETURN NEW;
@@ -740,36 +930,90 @@ GRANT EXECUTE
 -- =============================================================================
 -- VERIFICATION QUERIES (run after applying)
 -- =============================================================================
+--
+-- Expected privilege matrix:
+--
+--   public.documents
+--     service_role  → SELECT, INSERT          (no UPDATE, no DELETE, no TRUNCATE)
+--     authenticated → SELECT                  (via RLS: AAL2 + firm membership)
+--     anon          → (none)
+--
+--   public.document_upload_intents
+--     service_role  → SELECT, INSERT, UPDATE  (no DELETE — rows retained as audit trail)
+--     authenticated → (none — RLS enabled, no policies, REVOKE ALL)
+--     anon          → (none)
 
 -- 1. Confirm both tables created with RLS enabled:
 -- SELECT relname, relrowsecurity FROM pg_class
---   WHERE relname IN ('documents','document_upload_intents')
+--   WHERE relname IN ('documents', 'document_upload_intents')
 --     AND relnamespace = 'public'::regnamespace;
+-- Expected: relrowsecurity = true for both rows.
 
--- 2. Confirm RESTRICTIVE AAL2 policy exists:
+-- 2. Confirm RESTRICTIVE AAL2 policy exists on documents:
 -- SELECT policyname, permissive, cmd FROM pg_policies
 --   WHERE tablename = 'documents' ORDER BY policyname;
--- Expected: documents_require_aal2 (RESTRICTIVE), documents_select_firm_members (PERMISSIVE)
+-- Expected rows:
+--   documents_require_aal2        | RESTRICTIVE | SELECT
+--   documents_select_firm_members | PERMISSIVE  | SELECT
 
--- 3. Confirm service_role has SELECT+INSERT only on documents (no UPDATE):
+-- 3a. Confirm service_role has SELECT + INSERT only on public.documents (no UPDATE/DELETE):
 -- SELECT grantee, privilege_type
 --   FROM information_schema.role_table_grants
---   WHERE table_schema='public' AND table_name='documents'
+--   WHERE table_schema = 'public' AND table_name = 'documents'
 --   ORDER BY grantee, privilege_type;
+-- Expected:
+--   authenticated | SELECT
+--   service_role  | INSERT
+--   service_role  | SELECT
+-- Must NOT appear: UPDATE, DELETE, TRUNCATE for any grantee.
 
--- 4. Confirm tenant-consistency trigger attached:
--- SELECT tgname, tgtype FROM pg_trigger
---   WHERE tgrelid = 'public.documents'::regclass;
+-- 3b. Confirm service_role has SELECT + INSERT + UPDATE only on document_upload_intents (no DELETE):
+-- SELECT grantee, privilege_type
+--   FROM information_schema.role_table_grants
+--   WHERE table_schema = 'public' AND table_name = 'document_upload_intents'
+--   ORDER BY grantee, privilege_type;
+-- Expected:
+--   service_role | INSERT
+--   service_role | SELECT
+--   service_role | UPDATE
+-- Must NOT appear: DELETE for any grantee.
 
--- 5. Confirm no storage.objects policies for taml-client-documents:
+-- 4. Confirm both validation triggers are attached:
+-- SELECT tgname, tgrelid::regclass AS table_name, tgtype
+--   FROM pg_trigger
+--   WHERE tgrelid IN (
+--     'public.documents'::regclass,
+--     'public.document_upload_intents'::regclass
+--   )
+--   ORDER BY table_name, tgname;
+-- Expected triggers present:
+--   trg_audit_document_created   | public.documents               (AFTER INSERT)
+--   trg_validate_document_insert | public.documents               (BEFORE INSERT)
+--   trg_validate_intent_insert   | public.document_upload_intents (BEFORE INSERT)
+
+-- 5. Confirm no storage.objects policies for taml-client-documents bucket:
 -- SELECT policyname FROM pg_policies
---   WHERE tablename='objects' AND schemaname='storage';
+--   WHERE tablename = 'objects' AND schemaname = 'storage';
+-- Expected: zero rows (private bucket, server-signed URLs only).
 
--- 6. Confirm fn_log_security_event EXECUTE: service_role only:
+-- 6. Confirm fn_log_security_event EXECUTE granted to service_role only:
 -- SELECT grantee, privilege_type FROM information_schema.routine_privileges
---   WHERE routine_name='fn_log_security_event' AND routine_schema='public';
+--   WHERE routine_name = 'fn_log_security_event' AND routine_schema = 'public';
+-- Expected: service_role | EXECUTE  (no other grantees).
 
--- 7. After a test upload: confirm audit_events new_value has no filename/path/hash:
+-- 7. Confirm fn_validate_intent_insert EXECUTE not granted to public/anon/authenticated:
+-- SELECT grantee, privilege_type FROM information_schema.routine_privileges
+--   WHERE routine_name = 'fn_validate_intent_insert' AND routine_schema = 'public';
+-- Expected: zero rows (SECURITY DEFINER, called only by the trigger engine).
+
+-- 8. After a test upload: confirm audit_events new_value has no filename/path/hash:
 -- SELECT event_type, entity_type, description, new_value
---   FROM public.audit_events WHERE event_type='DOCUMENT_CREATED'
+--   FROM public.audit_events
+--   WHERE event_type = 'DOCUMENT_CREATED'
 --   ORDER BY created_at DESC LIMIT 3;
+-- Expected new_value keys: document_id, document_type, mime_type, file_size_bytes, status.
+-- Must NOT contain: original_filename, storage_path, sha256.
+
+-- 9. After a test upload: confirm document cannot be inserted with status ≠ 'Uploaded':
+-- INSERT INTO public.documents (..., status) VALUES (..., 'Verified');
+-- Expected: ERROR from fn_validate_document_insert: initial document status must be 'Uploaded'.

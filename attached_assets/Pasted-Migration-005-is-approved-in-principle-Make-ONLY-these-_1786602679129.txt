@@ -1,0 +1,176 @@
+Migration 005 is approved in principle. Make ONLY these final database
+hardening changes.
+
+DO NOT redesign the application.
+DO NOT create the bucket.
+DO NOT run migration 005.
+DO NOT upload files.
+
+==================================================
+1. FIX SERVICE_ROLE TABLE PRIVILEGES
+==================================================
+
+Do not assume GRANT SELECT, INSERT removes default UPDATE/DELETE privileges.
+
+For public.documents explicitly do:
+
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE
+ON TABLE public.documents
+FROM PUBLIC, anon, authenticated, service_role;
+
+Then:
+
+GRANT SELECT, INSERT
+ON TABLE public.documents
+TO service_role;
+
+GRANT SELECT
+ON TABLE public.documents
+TO authenticated;
+
+Expected:
+service_role = SELECT + INSERT only
+authenticated = SELECT only
+anon = no privileges
+no role except table owner has UPDATE/DELETE/TRUNCATE.
+
+For public.document_upload_intents explicitly do:
+
+REVOKE ALL
+ON TABLE public.document_upload_intents
+FROM PUBLIC, anon, authenticated, service_role;
+
+Then grant only:
+
+GRANT SELECT, INSERT, UPDATE
+ON TABLE public.document_upload_intents
+TO service_role;
+
+Do NOT grant DELETE.
+
+The orphan-cleanup design explicitly says upload-intent rows are retained,
+so DELETE is unnecessary.
+
+==================================================
+2. ADD DB VALIDATION FOR UPLOAD INTENTS
+==================================================
+
+Create a BEFORE INSERT trigger/function for:
+
+public.document_upload_intents
+
+similar in spirit to fn_validate_document_insert.
+
+It must verify:
+
+- uploaded_by profile exists
+- profile is active
+- profile.firm_id = NEW.firm_id
+- profile role is one of:
+  ADMIN
+  COMPLIANCE_OFFICER
+  RELATIONSHIP_MANAGER
+
+- case exists
+- case.firm_id = NEW.firm_id
+
+- document_type is one of the same allowed document types used by
+  public.documents
+
+- document_id is non-null
+
+- storage_path is EXACTLY:
+
+  firm_id/case_id/document_id/sanitized_filename
+
+- exactly four path segments
+- segment 1 = firm_id
+- segment 2 = case_id
+- segment 3 = document_id
+- segment 4 = sanitized_filename
+
+- sanitized_filename is non-empty
+- not "." or ".."
+- contains no slash/backslash/control characters
+
+- declared MIME is PDF/JPEG/PNG
+- declared size is >0 and <=10MB
+
+- expires_at > created_at
+- expires_at should not be unreasonably far in the future
+  (approximately 15-minute application intent)
+
+This validation happens BEFORE the signed upload URL is generated so a
+server bug cannot create a cross-tenant or malformed upload intent.
+
+Revoke direct EXECUTE on this trigger function from
+PUBLIC, anon, authenticated.
+
+==================================================
+3. FORCE INITIAL DOCUMENT STATUS
+==================================================
+
+In fn_validate_document_insert require:
+
+NEW.status = 'Uploaded'
+
+A document must not be initially inserted as:
+
+Processing
+Verified
+Rejected
+
+Those status transitions, if introduced later, require a dedicated audited
+update workflow.
+
+Keep the existing status CHECK if desired for future migration compatibility.
+
+==================================================
+4. KEEP EVERYTHING ELSE UNCHANGED
+==================================================
+
+Keep:
+
+- restrictive AAL2 RLS policy
+- separate firm/case SELECT policy
+- private bucket
+- no authenticated storage.objects policies
+- signed upload URL flow
+- 15-minute application intent
+- 60-second signed read URL
+- SHA-256 NOT NULL
+- exact final document path validation
+- business audit privacy
+- safe document security-event metadata
+- service_role-only security logger
+- no document UPDATE/DELETE
+- no AI/OCR
+- synthetic files only
+- malware-scanning limitation
+
+==================================================
+5. VERIFICATION QUERY
+==================================================
+
+Update the verification queries so we can prove:
+
+documents:
+service_role -> SELECT, INSERT only
+authenticated -> SELECT only
+no UPDATE/DELETE/TRUNCATE
+
+document_upload_intents:
+service_role -> SELECT, INSERT, UPDATE only
+no DELETE
+
+Also verify the upload-intent validation trigger exists.
+
+Return only:
+
+A. changed SQL sections
+B. confirmation upload-intent trigger added
+C. confirmation document initial status forced to Uploaded
+D. updated privilege expectations
+E. zero TypeScript errors
+
+Do NOT run migration 005.
