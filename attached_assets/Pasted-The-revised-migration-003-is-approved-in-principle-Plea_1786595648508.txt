@@ -1,0 +1,92 @@
+The revised migration 003 is approved in principle.
+
+Please make these FINAL hardening changes only.
+Do not redesign anything else and do not start Phase 2.
+
+1. Make fn_log_security_event the actual only write path
+
+Change:
+
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE
+ON TABLE public.security_events
+FROM PUBLIC, anon, authenticated;
+
+to:
+
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE
+ON TABLE public.security_events
+FROM PUBLIC, anon, authenticated, service_role;
+
+service_role should have EXECUTE on fn_log_security_event but should NOT have
+direct INSERT / UPDATE / DELETE / TRUNCATE privileges on security_events.
+
+Keep:
+
+REVOKE EXECUTE
+ON FUNCTION public.fn_log_security_event(UUID, UUID, TEXT, UUID, JSONB)
+FROM PUBLIC, anon, authenticated;
+
+GRANT EXECUTE
+ON FUNCTION public.fn_log_security_event(UUID, UUID, TEXT, UUID, JSONB)
+TO service_role;
+
+The SECURITY DEFINER function owned by postgres remains responsible for inserts.
+
+2. Harden CASE_VIEWED metadata
+
+Change:
+
+logCaseViewedAction(caseId, caseNumber)
+
+so the browser supplies ONLY:
+
+logCaseViewedAction(caseId)
+
+The Server Action must derive case_number from the database after:
+- auth.getUser()
+- active profile check
+- firm check
+- AAL2 check
+- case ownership check
+
+Do not trust caseNumber or audit metadata supplied by the browser.
+
+If case_number is not needed because the Security Audit UI joins cases(case_number),
+do not store it in metadata at all.
+
+3. Admin credential
+
+Confirm lib/supabase/admin.ts uses a server-only Supabase secret credential.
+
+Prefer:
+SUPABASE_SECRET_KEY = sb_secret_...
+
+rather than the legacy service_role JWT key where available.
+
+It must:
+- never use NEXT_PUBLIC_
+- never be exposed to the browser
+- use @supabase/supabase-js directly
+- not inherit user cookies/session
+- set persistSession: false
+- set autoRefreshToken: false
+- set detectSessionInUrl: false
+
+4. Update the migration verification query so we confirm:
+
+- service_role has EXECUTE on fn_log_security_event
+- PUBLIC has no EXECUTE
+- anon has no EXECUTE
+- authenticated has no EXECUTE
+- PUBLIC/anon/authenticated/service_role have no direct
+  INSERT/UPDATE/DELETE/TRUNCATE privileges on security_events
+
+Do not assume the routine_privileges query will literally return only one row,
+because the function owner may also appear.
+
+Do NOT apply migration 003 automatically.
+
+Return only:
+A. confirmation of these changes
+B. the final changed SQL sections
+C. confirmation of zero TypeScript errors

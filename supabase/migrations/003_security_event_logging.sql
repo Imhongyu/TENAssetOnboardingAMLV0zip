@@ -59,13 +59,16 @@
 -- =============================================================================
 
 -- ── 1. Table privilege hardening ─────────────────────────────────────────────
--- Ensure no authenticated or anonymous role can directly write to the table.
--- The SECURITY DEFINER function (running as postgres) is the sole INSERT path.
+-- No role — including service_role — may directly INSERT, UPDATE, DELETE, or
+-- TRUNCATE security_events. All writes must go through the SECURITY DEFINER
+-- function below, which is owned by postgres and runs as postgres regardless
+-- of the caller's role. service_role retains EXECUTE on the function; it does
+-- NOT need or receive direct table write privileges.
 -- RLS remains enabled; the existing SELECT policy for ADMIN users is unchanged.
 
 REVOKE INSERT, UPDATE, DELETE, TRUNCATE
   ON TABLE public.security_events
-  FROM PUBLIC, anon, authenticated;
+  FROM PUBLIC, anon, authenticated, service_role;
 
 -- ── 2. Security event logger function ────────────────────────────────────────
 
@@ -286,21 +289,25 @@ GRANT EXECUTE
 --     AND pronamespace = 'public'::regnamespace;
 -- Expected: prosecdef = true, proconfig = '{search_path=}'
 
--- 2. Confirm EXECUTE is granted to service_role only:
+-- 2. Confirm EXECUTE privilege — service_role granted, PUBLIC/anon/authenticated denied.
+-- The function owner (postgres) may also appear in this view; that is expected.
+-- Confirm NO row exists for grantee IN ('PUBLIC', 'anon', 'authenticated').
 -- SELECT grantee, privilege_type
 --   FROM information_schema.routine_privileges
 --   WHERE routine_name = 'fn_log_security_event'
---     AND routine_schema = 'public';
--- Expected: one row with grantee = 'service_role', privilege_type = 'EXECUTE'
--- No rows for 'anon' or 'authenticated'
+--     AND routine_schema = 'public'
+--   ORDER BY grantee;
+-- Expected: a row for 'service_role' (EXECUTE). Possibly a row for the function
+--           owner 'postgres'. No rows for 'PUBLIC', 'anon', or 'authenticated'.
 
--- 3. Confirm table write privileges revoked:
+-- 3. Confirm direct table write privileges revoked for ALL roles including service_role:
 -- SELECT grantee, privilege_type
 --   FROM information_schema.role_table_grants
 --   WHERE table_name = 'security_events'
 --     AND table_schema = 'public'
 --     AND privilege_type IN ('INSERT','UPDATE','DELETE','TRUNCATE');
--- Expected: no rows for anon or authenticated
+-- Expected: zero rows — no grantee (including service_role) has direct write
+--           access. All writes go through fn_log_security_event (SECURITY DEFINER).
 
 -- 4. Confirm RLS remains enabled:
 -- SELECT relname, relrowsecurity

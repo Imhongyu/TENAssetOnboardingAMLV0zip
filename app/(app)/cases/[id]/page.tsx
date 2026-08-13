@@ -65,7 +65,7 @@ export default async function CasePage({ params }: CasePageProps) {
 
   return (
     <>
-      <CaseViewedLogger caseId={id} caseNumber={dbCase.case_number} />
+      <CaseViewedLogger caseId={id} />
       <CasePageShell profile={profile} dbCase={caseRecord} />
     </>
   );

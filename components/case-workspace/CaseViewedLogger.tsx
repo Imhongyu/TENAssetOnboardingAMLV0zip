@@ -23,15 +23,13 @@
  *
  * TRUST BOUNDARY
  * ──────────────
- * This component does NOT perform any security logic itself. It delegates
- * entirely to logCaseViewedAction (a Server Action), which:
- *   - re-verifies the Supabase session via auth.getUser()
- *   - resolves firm_id from the DB (never from client state)
- *   - confirms the session has reached AAL2
- *   - calls the server-only security logger (service-role admin client)
+ * This component supplies only caseId to the Server Action. It does NOT
+ * supply case_number, firm_id, user identity, or any audit metadata —
+ * all of those are derived server-side inside logCaseViewedAction after
+ * independent auth, profile, AAL2, and case ownership verification.
  *
- * caseId and caseNumber are supplied by the server-rendered parent page —
- * they are not sourced from URL parsing or user input in this component.
+ * caseId is supplied by the server-rendered parent page, not from URL
+ * parsing or user input in this component.
  */
 
 import { useEffect, useRef } from 'react';
@@ -40,11 +38,9 @@ import { logCaseViewedAction } from '@/app/(app)/cases/[id]/actions';
 interface CaseViewedLoggerProps {
   /** UUID of the case — provided by the server-rendered parent page */
   caseId: string;
-  /** Human-readable case number for safe metadata — e.g. "TAML-2026-0001" */
-  caseNumber: string;
 }
 
-export function CaseViewedLogger({ caseId, caseNumber }: CaseViewedLoggerProps) {
+export function CaseViewedLogger({ caseId }: CaseViewedLoggerProps) {
   const hasFired = useRef(false);
 
   useEffect(() => {
@@ -53,7 +49,7 @@ export function CaseViewedLogger({ caseId, caseNumber }: CaseViewedLoggerProps) 
     if (hasFired.current) return;
     hasFired.current = true;
 
-    logCaseViewedAction(caseId, caseNumber).catch((err) => {
+    logCaseViewedAction(caseId).catch((err) => {
       // Non-fatal: logging failure must not interrupt case workspace display.
       console.error('[CaseViewedLogger] logCaseViewedAction threw unexpectedly:', err);
     });
