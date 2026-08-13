@@ -1,0 +1,76 @@
+-- =============================================================================
+-- TEN Asset AML Workbench — V1 Phase 1 — Add 'Ready for Approval' case status
+-- Run this in Supabase SQL Editor (Settings → SQL Editor → New query)
+--
+-- ⚠  DO NOT apply automatically. Run manually and verify before testing.
+-- =============================================================================
+--
+-- WHAT THIS DOES
+-- ──────────────
+-- Adds the missing 'Ready for Approval' value to the public.case_status enum,
+-- positioned between 'Compliance Review' and 'Approved'.
+--
+-- This completes the intended workflow:
+--   Draft → In Progress → Compliance Review → Ready for Approval → Approved
+--                                                                 → Rejected
+--                                                                 → On Hold
+--
+-- SEMANTICS
+-- ─────────
+-- 'Ready for Approval' means the onboarding/compliance work is complete and
+-- the case has been submitted for authorised human review.
+-- 'Approved' means the authorised human approver has actually approved.
+-- These are distinct states; no automated transition between them is introduced.
+--
+-- SAFETY
+-- ──────
+-- ALTER TYPE ... ADD VALUE IF NOT EXISTS is the safest enum extension in
+-- PostgreSQL. It:
+--   • Does not recreate the type or rewrite the cases table
+--   • Is idempotent (IF NOT EXISTS prevents error on re-run)
+--   • Does not require a full table lock
+--   • Cannot be rolled back inside a transaction (Postgres restriction) —
+--     Supabase SQL Editor runs this outside an explicit transaction block,
+--     which is correct behaviour for this statement.
+--
+-- AUDIT TRIGGER
+-- ─────────────
+-- fn_audit_case_changes and the audit_case_changes trigger are NOT modified.
+-- Once this migration is applied, any status transition that includes
+-- 'Ready for Approval' (e.g. 'Compliance Review' → 'Ready for Approval')
+-- will automatically produce a CASE_STATUS_CHANGED row in public.audit_events
+-- via the existing trigger, with no further application changes required.
+-- =============================================================================
+
+ALTER TYPE public.case_status
+  ADD VALUE IF NOT EXISTS 'Ready for Approval'
+  BEFORE 'Approved';
+
+-- =============================================================================
+-- VERIFICATION QUERIES
+-- Run these after applying the migration to confirm correct setup.
+-- =============================================================================
+
+-- 1. Confirm 'Ready for Approval' is present and in correct position:
+-- SELECT enumlabel, enumsortorder
+--   FROM pg_enum
+--   JOIN pg_type ON pg_enum.enumtypid = pg_type.oid
+--   WHERE pg_type.typname = 'case_status'
+--   ORDER BY enumsortorder;
+--
+-- Expected order:
+--   Draft (1)
+--   In Progress (2)
+--   Compliance Review (3)
+--   Ready for Approval (3.5 or next available float)
+--   Approved (4)
+--   Rejected (5)
+--   On Hold (6)
+--
+-- Note: PostgreSQL assigns fractional sort order values when adding between
+-- existing enum values. This does not affect application behaviour — the
+-- values are selected by name, not by sort order.
+
+-- 2. Test the new value is accepted by the table (read-only check):
+-- SELECT DISTINCT status FROM public.cases ORDER BY status;
+-- (After test data is set to 'Ready for Approval', this row should appear.)

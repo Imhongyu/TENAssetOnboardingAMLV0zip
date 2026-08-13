@@ -93,6 +93,18 @@ export async function PATCH(
       return NextResponse.json({ error: 'No valid fields to update' }, { status: 400 });
     }
 
+    // Validate status value against the enum — prevents arbitrary strings
+    // reaching the database. Must be kept in sync with public.case_status.
+    if ('status' in updates) {
+      const validStatuses = [
+        'Draft', 'In Progress', 'Compliance Review', 'Ready for Approval',
+        'Approved', 'Rejected', 'On Hold',
+      ];
+      if (!validStatuses.includes(updates.status as string)) {
+        return NextResponse.json({ error: 'Invalid status value' }, { status: 400 });
+      }
+    }
+
     const { data: updatedCase, error: updateError } = await supabase
       .from('cases')
       .update(updates)

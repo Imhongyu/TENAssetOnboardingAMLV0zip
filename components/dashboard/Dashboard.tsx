@@ -31,7 +31,7 @@ export function Dashboard({ profile }: DashboardProps) {
 
         const open            = cases.filter(c => ['Draft', 'In Progress'].includes(c.status)).length;
         const complianceReview = cases.filter(c => c.status === 'Compliance Review').length;
-        const readyForApproval = cases.filter(c => c.status === 'Approved').length;
+        const readyForApproval = cases.filter(c => c.status === 'Ready for Approval').length;
 
         setKpis({ open, pendingInfo: 0, complianceReview, readyForApproval });
       })

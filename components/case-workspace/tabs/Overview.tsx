@@ -155,7 +155,7 @@ function LiveOverview({ dbCase, onCaseUpdated }: LiveOverviewProps) {
               <label style={{ display: 'block', fontSize: 10, fontWeight: 600, color: '#4c5870', marginBottom: 10 }}>
                 Status
                 <select value={editForm.status} onChange={e => setEditForm(f => ({ ...f, status: e.target.value as any }))} style={inputStyle}>
-                  {['Draft', 'In Progress', 'Compliance Review', 'Approved', 'Rejected', 'On Hold'].map(s => (
+                  {['Draft', 'In Progress', 'Compliance Review', 'Ready for Approval', 'Approved', 'Rejected', 'On Hold'].map(s => (
                     <option key={s} value={s}>{s}</option>
                   ))}
                 </select>

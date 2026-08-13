@@ -63,11 +63,13 @@ export function CaseWorkspace({ dbCase }: CaseWorkspaceProps = {}) {
         background: liveCase.status === 'Draft' ? '#f0f5ff' :
                     liveCase.status === 'In Progress' ? '#e0f4fa' :
                     liveCase.status === 'Compliance Review' ? '#fff0d5' :
+                    liveCase.status === 'Ready for Approval' ? '#ede9ff' :
                     liveCase.status === 'Approved' ? '#dff4e8' :
                     liveCase.status === 'Rejected' ? '#fde2e2' : '#f5f7fb',
         color: liveCase.status === 'Draft' ? '#3b5dbd' :
                liveCase.status === 'In Progress' ? '#0e6f8e' :
                liveCase.status === 'Compliance Review' ? '#a76300' :
+               liveCase.status === 'Ready for Approval' ? '#5b44bd' :
                liveCase.status === 'Approved' ? '#167641' :
                liveCase.status === 'Rejected' ? '#b32626' : '#657086',
         borderRadius: 5, padding: '5px 10px', fontSize: 10, fontWeight: 700, letterSpacing: '0.04em',

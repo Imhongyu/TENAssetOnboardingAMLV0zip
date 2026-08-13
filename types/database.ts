@@ -6,6 +6,7 @@ export type CaseStatus =
   | 'Draft'
   | 'In Progress'
   | 'Compliance Review'
+  | 'Ready for Approval'
   | 'Approved'
   | 'Rejected'
   | 'On Hold';

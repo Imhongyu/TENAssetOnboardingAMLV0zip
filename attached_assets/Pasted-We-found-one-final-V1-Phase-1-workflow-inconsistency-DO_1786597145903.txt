@@ -1,0 +1,205 @@
+We found one final V1 Phase 1 workflow inconsistency.
+
+DO NOT start Phase 2.
+DO NOT modify authentication, MFA, RLS, audit_events, security_events,
+document functionality, AML logic, PI logic, or fund data.
+
+CONFIRMED DATABASE STATE:
+
+public.cases.status uses the PostgreSQL enum:
+
+public.case_status
+
+Current enum values are:
+
+1. Draft
+2. In Progress
+3. Compliance Review
+4. Approved
+5. Rejected
+6. On Hold
+
+The existing application/dashboard/prototype workflow also uses:
+
+Ready for Approval
+
+but this value is missing from the live database enum and therefore missing
+from the live case status dropdown.
+
+==================================================
+REQUIRED CHANGE
+==================================================
+
+Add:
+
+Ready for Approval
+
+to the live workflow between:
+
+Compliance Review
+and
+Approved
+
+The intended order should be:
+
+Draft
+In Progress
+Compliance Review
+Ready for Approval
+Approved
+Rejected
+On Hold
+
+==================================================
+1. DATABASE MIGRATION
+==================================================
+
+Create a new migration:
+
+supabase/migrations/004_add_ready_for_approval_status.sql
+
+Use the safest PostgreSQL enum migration.
+
+Expected approach:
+
+ALTER TYPE public.case_status
+ADD VALUE IF NOT EXISTS 'Ready for Approval'
+BEFORE 'Approved';
+
+Do NOT apply the migration automatically.
+
+Show me the full migration file and tell me explicitly that I must run it
+manually in Supabase SQL Editor.
+
+Do not recreate the enum or rewrite the cases table unless absolutely
+necessary.
+
+==================================================
+2. APPLICATION STATUS TYPES
+==================================================
+
+Find every live application representation of case_status and add:
+
+'Ready for Approval'
+
+in the correct order.
+
+This may include:
+
+- TypeScript union types
+- Zod schemas
+- status arrays
+- dropdown options
+- API validation
+- case edit forms
+- dashboard counters
+- status badge mappings
+- filters
+
+Do not modify V0 prototype/demo data unless needed for consistency.
+
+==================================================
+3. LIVE CASE EDIT DROPDOWN
+==================================================
+
+The live case Edit form must show:
+
+Draft
+In Progress
+Compliance Review
+Ready for Approval
+Approved
+Rejected
+On Hold
+
+==================================================
+4. DASHBOARD
+==================================================
+
+The existing Ready for Approval KPI must count LIVE database cases whose
+status is exactly:
+
+Ready for Approval
+
+Do not count prototype/demo cases in the live KPI.
+
+==================================================
+5. BUSINESS AUDIT
+==================================================
+
+Do not modify fn_audit_case_changes or audit_case_changes.
+
+Once the database enum accepts the new value, an update such as:
+
+Compliance Review → Ready for Approval
+
+must continue to automatically create:
+
+CASE_STATUS_CHANGED
+
+in public.audit_events using the existing trigger.
+
+==================================================
+6. APPROVAL SEMANTICS
+==================================================
+
+Do not automatically convert Ready for Approval into Approved.
+
+Ready for Approval means:
+
+the onboarding/compliance work has reached the point where the case is
+submitted for authorised human approval.
+
+Approved means:
+
+the authorised human approver has actually approved the case.
+
+Preserve this distinction.
+
+==================================================
+7. DO NOT ADD AUTOMATED APPROVAL
+==================================================
+
+AI must not automatically approve a client.
+
+No AI action may move a case directly to Approved without human approval.
+
+This phase only fixes the workflow/status infrastructure.
+
+==================================================
+8. TEST PLAN
+==================================================
+
+After migration 004 is manually applied, we will test using synthetic data:
+
+TAML-2026-0002
+
+Change status:
+
+Draft → Ready for Approval
+
+Expected:
+
+- status persists after refresh
+- dashboard Ready for Approval count becomes 1
+- case header shows Ready for Approval
+- audit_events automatically records CASE_STATUS_CHANGED
+- no changes to security architecture
+
+==================================================
+9. COMPLETION REPORT
+==================================================
+
+Return:
+
+1. Root cause
+2. Full migration 004 SQL
+3. Application files changed
+4. Status dropdown status
+5. Dashboard KPI status
+6. Confirmation existing audit trigger remains untouched
+7. Confirmation no automated approval introduced
+8. TypeScript result
+
+Do NOT apply migration 004 automatically.
+Do NOT declare Phase 1 complete until we manually test it.
