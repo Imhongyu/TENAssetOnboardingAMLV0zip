@@ -1,0 +1,214 @@
+We have diagnosed the Phase 2B PDF processing runtime failure.
+
+DO NOT change any database migration, Supabase schema, RLS, security,
+authentication, MFA, audit, document storage, upload/finalization, or UI logic.
+
+The problem is ONLY the server-side PDF parser integration.
+
+Confirmed environment:
+
+- Next.js 16.3.0 with Turbopack
+- pdf-parse@2.4.5
+- pdfjs-dist@5.4.296
+- @napi-rs/canvas@0.1.80
+
+Confirmed in Replit Shell:
+
+node -e "const c=require('@napi-rs/canvas'); console.log('canvas OK', typeof c.DOMMatrix)"
+
+returns:
+
+canvas OK function
+
+So @napi-rs/canvas is installed and loads correctly in native Node.
+
+Current runtime failure while compiling:
+
+/api/documents/[id]/process
+
+is:
+
+Cannot load "@napi-rs/canvas"
+Cannot polyfill DOMMatrix
+ReferenceError: DOMMatrix is not defined
+
+and points to:
+
+lib/documents/extract.ts
+
+Current code uses an old/incorrect pdf-parse pattern similar to:
+
+const pdfParse = require('pdf-parse') as ...
+
+pdf-parse 2.4.5 uses the PDFParse class API.
+
+==================================================
+MAKE ONLY THESE CHANGES
+==================================================
+
+1. next.config.js
+
+Preserve all existing config.
+
+Add these packages to serverExternalPackages:
+
+- pdf-parse
+- @napi-rs/canvas
+
+If serverExternalPackages already exists, merge them without removing anything.
+
+Purpose:
+prevent Next/Turbopack from bundling these Node-specific dependencies and let
+native Node resolution load them.
+
+Example pattern only:
+
+const nextConfig = {
+  ...existingConfig,
+  serverExternalPackages: [
+    ...existing entries if any,
+    'pdf-parse',
+    '@napi-rs/canvas',
+  ],
+}
+
+Do not duplicate entries.
+
+==================================================
+2. lib/documents/extract.ts
+
+Replace the old callable pdf-parse usage with the pdf-parse v2 class API.
+
+Use server-side Node only.
+
+Preferred pattern:
+
+const { PDFParse } = require('pdf-parse');
+
+For a Buffer:
+
+const parser = new PDFParse({
+  data: dataBuffer,
+});
+
+try {
+  const result = await parser.getText();
+
+  const extractedText =
+    typeof result.text === 'string'
+      ? result.text
+      : '';
+
+  derive characterCount from the normalized text.
+
+  preserve the existing OCR threshold behaviour:
+  if usable normalized text is below the existing threshold,
+  return OCR_REQUIRED.
+
+  For page count:
+  use the page-count/total property supplied by the actual pdf-parse TextResult
+  only if it is a finite positive number.
+  Otherwise return null.
+  Do not invent a page count.
+
+} finally {
+  await parser.destroy();
+}
+
+Do not log result.text.
+
+Do not log document contents.
+
+Do not return extracted_text to the browser.
+
+Preserve all existing:
+- EXTRACTED behaviour
+- OCR_REQUIRED behaviour
+- FAILED behaviour
+- safe error codes
+- MIME handling
+- JPEG/PNG behaviour
+- privacy guards
+
+==================================================
+3. ERROR HANDLING
+
+Preserve the existing distinction:
+
+encrypted/invalid PDF
+→ PDF_INVALID_OR_ENCRYPTED where genuinely identifiable
+
+general parser failure
+→ PDF_PARSE_ERROR
+
+Do not expose stack traces or document contents to browser responses.
+
+Technical server logs may contain:
+- error class
+- safe error code
+
+but never:
+- extracted text
+- filename if avoidable
+- PII
+- candidate values
+
+==================================================
+4. DO NOT INSTALL OR DOWNGRADE PACKAGES
+
+Do NOT:
+- npm install another PDF library
+- downgrade pdf-parse
+- downgrade pdfjs-dist
+- install another canvas implementation
+
+The installed @napi-rs/canvas already works in native Node.
+
+==================================================
+5. DO NOT CHANGE
+
+Do not modify:
+
+- Migration 005
+- Migration 006
+- Supabase
+- RLS
+- functions
+- privileges
+- document tables
+- extraction tables
+- verification history
+- security logger design
+- audit design
+- auth / MFA
+- storage
+- process-route authorization
+- UI workflow
+- field extraction rules
+
+==================================================
+6. TESTS
+
+Run:
+
+npx tsc --noEmit
+
+Then run a server-side smoke test if feasible that imports the same extraction
+module or PDFParse through the same Node runtime, WITHOUT processing or
+displaying any real document.
+
+Do NOT create real PII.
+
+==================================================
+RETURN
+
+A. exact files changed
+B. next.config.js change
+C. extract.ts change
+D. confirmation PDFParse v2 API is used
+E. confirmation parser.destroy() is guaranteed in finally
+F. confirmation no extracted text is logged
+G. npx tsc --noEmit result
+H. any remaining known limitation
+
+Do not change anything else.

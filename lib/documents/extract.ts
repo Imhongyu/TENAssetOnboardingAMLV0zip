@@ -18,34 +18,35 @@
  *
  * SCOPE LIMIT — Phase 2B V1
  * ──────────────────────────
- * • PDF: text extraction via pdf-parse (text-based PDFs only).
+ * • PDF: text extraction via pdf-parse v2 class API (text-based PDFs only).
  * • JPEG / PNG: returns OCR_REQUIRED immediately — no fake extraction.
  * • Scanned / image-only PDFs (< 100 meaningful characters): OCR_REQUIRED.
  * • Encrypted / corrupted PDFs: FAILED with a safe error code.
  * • No OCR, no external LLM, no OpenAI, no Gemini in this phase.
  *
- * LIBRARY CHOICE — pdf-parse
- * ───────────────────────────
- * pdf-parse (wraps pdfjs-dist internally) was chosen because:
- *   1. Server-side Node.js runtime — no browser-side execution for sensitive docs.
- *   2. Simple Promise-based API: pdfParse(buffer) → { numpages, text }.
- *   3. No large framework dependency.
- *   4. Widely used, well-tested for text-based PDFs.
- * Imported from its library path to avoid the test-runner side-effect that
- * the package index.js triggers on first import in some Node environments.
+ * LIBRARY — pdf-parse v2 class API
+ * ──────────────────────────────────
+ * pdf-parse 2.x exposes a PDFParse class rather than a callable function.
+ * Usage:
+ *   const parser = new PDFParse({ data: nodeBuffer });
+ *   const result = await parser.getText();   // { text: string; total: number }
+ *   await parser.destroy();                  // always called in finally
+ *
+ * next.config.js lists 'pdf-parse' and '@napi-rs/canvas' in serverExternalPackages
+ * so that Turbopack delegates resolution to native Node rather than bundling them.
  */
 
-// Avoid the test-runner side-effect present in pdf-parse's index.js entry point.
+// pdf-parse v2 exports a PDFParse class, not a callable function.
+// serverExternalPackages in next.config.js ensures this is resolved by the
+// host Node runtime so that @napi-rs/canvas (used internally by pdfjs-dist)
+// loads its native binding rather than hitting a Turbopack bundle boundary.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const pdfParse = require('pdf-parse') as (
-  dataBuffer: Buffer,
-  options?: Record<string, unknown>
-) => Promise<{
-  numpages: number;
-  numrender: number;
-  info: Record<string, unknown>;
-  text: string;
-}>;
+const { PDFParse } = require('pdf-parse') as {
+  PDFParse: new (options: { data: Buffer }) => {
+    getText(): Promise<{ text: string; total: number }>;
+    destroy(): Promise<void>;
+  };
+};
 
 export type ExtractionOutcome = 'EXTRACTED' | 'OCR_REQUIRED' | 'FAILED';
 
@@ -101,14 +102,22 @@ export async function extractFromBuffer(
 
   // ── PDF ────────────────────────────────────────────────────────────────────
   if (mimeType === 'application/pdf') {
-    try {
-      const nodeBuffer = Buffer.from(buffer);
-      const result = await pdfParse(nodeBuffer, {
-        // max: 0 means no page cap (process entire document).
-        max: 0,
-      });
+    const nodeBuffer = Buffer.from(buffer);
+    const parser = new PDFParse({ data: nodeBuffer });
 
-      const rawText: string = result.text ?? '';
+    try {
+      const result = await parser.getText();
+
+      const rawText: string = typeof result.text === 'string' ? result.text : '';
+
+      // Page count: accept only a finite positive integer from the parser.
+      // Do not invent or default a page count.
+      const pageCount: number | null =
+        typeof result.total === 'number' &&
+        Number.isFinite(result.total) &&
+        result.total > 0
+          ? result.total
+          : null;
 
       // Normalise for counting: collapse internal whitespace
       const normalisedText = rawText.replace(/\s+/g, ' ').trim();
@@ -116,37 +125,42 @@ export async function extractFromBuffer(
 
       // Image-only / scanned PDF: fewer than MIN_MEANINGFUL_CHAR_COUNT characters
       if (characterCount < MIN_MEANINGFUL_CHAR_COUNT) {
-        // IMPORTANT: do not log rawText or characterCount beyond this diagnostic line.
+        // IMPORTANT: do not log rawText or normalisedText content.
         console.info(
           `[extract] PDF has ${characterCount} chars after normalisation — below threshold; ` +
-          `pages=${result.numpages}; treating as OCR_REQUIRED`
+          `pages=${pageCount ?? 'unknown'}; treating as OCR_REQUIRED`
         );
         return {
           status: 'OCR_REQUIRED',
-          pageCount: result.numpages,
+          pageCount,
           characterCount,
           extractedText: null,
         };
       }
 
-      // Meaningful text found
+      // Meaningful text found — log only safe metadata, never content.
       console.info(
-        `[extract] PDF extracted successfully; pages=${result.numpages}; ` +
+        `[extract] PDF extracted successfully; pages=${pageCount ?? 'unknown'}; ` +
         `chars=${characterCount} (text content not logged)`
       );
       return {
         status: 'EXTRACTED',
-        pageCount: result.numpages,
+        pageCount,
         characterCount,
         extractedText: rawText,    // stored DB-side; never included in API response
       };
 
     } catch (err: unknown) {
-      // Do NOT log err.message if it could contain document contents.
+      // Truncate to 200 chars to prevent any accidental content leakage via
+      // error messages that may embed fragments of the PDF stream.
       const safeErrMsg = err instanceof Error ? err.message.slice(0, 200) : 'unknown';
-      console.error('[extract] pdf-parse failed (no document content logged):', safeErrMsg);
+      const safeErrClass = err instanceof Error ? err.constructor.name : 'UnknownError';
+      console.error(
+        `[extract] pdf-parse failed (no document content logged): ` +
+        `${safeErrClass} — ${safeErrMsg}`
+      );
 
-      // Distinguish parse failures from generic system errors
+      // Distinguish encrypted/invalid PDFs from generic processing failures.
       const isParseFail =
         safeErrMsg.toLowerCase().includes('invalid pdf') ||
         safeErrMsg.toLowerCase().includes('encrypted') ||
@@ -159,6 +173,10 @@ export async function extractFromBuffer(
           ? 'The PDF appears to be encrypted, password-protected, or structurally invalid. Please re-upload a standard text-based PDF.'
           : 'PDF text extraction failed due to a processing error. The document may be corrupted. Try re-uploading.',
       };
+
+    } finally {
+      // parser.destroy() is always called — even when getText() throws.
+      await parser.destroy();
     }
   }
 
