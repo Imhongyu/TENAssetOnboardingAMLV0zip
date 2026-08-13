@@ -1,0 +1,239 @@
+Migration 005 is approved except for ONE final integrity issue.
+
+DO NOT redesign anything else.
+DO NOT run migration 005.
+DO NOT create the bucket.
+DO NOT upload files.
+
+==================================================
+ATOMIC DOCUMENT FINALIZATION
+==================================================
+
+Current finalization performs:
+
+1. INSERT public.documents
+2. UPDATE public.document_upload_intents SET consumed_at = now()
+
+as separate database operations.
+
+This creates a partial-success risk:
+the document row can exist while the intent remains unconsumed.
+
+Fix this by creating a controlled server-only PostgreSQL finalization
+function so document creation + intent consumption occur in ONE DB transaction.
+
+Suggested function:
+
+public.fn_finalize_document_upload(...)
+
+The trusted server should call it only AFTER:
+
+- auth.getUser()
+- active profile
+- permitted role
+- AAL2
+- case/firm validation
+- Storage object validation
+- magic-byte validation
+- server-side SHA-256 calculation
+
+==================================================
+FUNCTION INPUT
+==================================================
+
+Keep browser-untrusted values out.
+
+The server may supply only the minimum verified finalization values,
+for example:
+
+p_document_id UUID
+p_user_id UUID
+p_firm_id UUID
+p_actual_mime_type TEXT
+p_actual_file_size_bytes BIGINT
+p_sha256 TEXT
+
+The function itself must load:
+
+public.document_upload_intents
+
+WHERE:
+document_id = p_document_id
+
+and verify:
+
+- intent exists
+- consumed_at IS NULL
+- expires_at > now()
+- intent.uploaded_by = p_user_id
+- intent.firm_id = p_firm_id
+- active profile still matches
+- permitted role still matches
+- case still belongs to firm
+
+Do not trust document_type, filename, storage_path or case_id from the caller.
+Load them from the intent row.
+
+==================================================
+ATOMIC ACTION
+==================================================
+
+Inside ONE PostgreSQL function transaction:
+
+1. lock the upload intent row:
+
+SELECT ... FOR UPDATE
+
+2. re-check:
+   consumed_at IS NULL
+   expires_at > now()
+
+3. INSERT public.documents using values from the intent plus:
+   actual MIME
+   actual file size
+   server-computed SHA-256
+   status = 'Uploaded'
+
+4. UPDATE the SAME intent:
+
+consumed_at = now()
+
+5. return the created document id / required metadata
+
+If any step fails, the entire transaction must roll back.
+
+This ensures there can never be:
+
+document exists + intent still unconsumed
+
+because of a partial DB failure.
+
+==================================================
+PRIVILEGES
+==================================================
+
+After introducing the finalization function:
+
+public.documents:
+
+service_role should ideally NO LONGER have direct INSERT.
+
+Use:
+
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE
+ON public.documents
+FROM PUBLIC, anon, authenticated, service_role;
+
+service_role may retain SELECT if needed.
+
+Grant EXECUTE on:
+
+public.fn_finalize_document_upload(...)
+
+ONLY to service_role.
+
+Revoke EXECUTE from:
+
+PUBLIC
+anon
+authenticated
+
+The SECURITY DEFINER function owned by postgres performs the INSERT.
+
+This mirrors the hardened public.security_events pattern.
+
+==================================================
+UPLOAD INTENT PRIVILEGES
+==================================================
+
+If finalization now updates consumed_at via the SECURITY DEFINER function,
+service_role no longer needs general UPDATE on document_upload_intents
+for finalization.
+
+Prefer:
+
+service_role:
+SELECT + INSERT
+
+No UPDATE / DELETE / TRUNCATE.
+
+The trusted finalization function performs the consumed_at update.
+
+If a future orphan-cleanup status field requires updates, create a separate
+narrow audited mechanism later rather than granting broad UPDATE today.
+
+==================================================
+CONCURRENCY
+==================================================
+
+Use SELECT ... FOR UPDATE on the upload intent row.
+
+Two simultaneous finalize requests for the same document_id must not both
+succeed.
+
+Only one may create the document / consume the intent.
+
+The second must fail safely as already consumed.
+
+==================================================
+AUDIT TRIGGER
+==================================================
+
+Keep trg_audit_document_created unchanged.
+
+Because the document INSERT occurs inside fn_finalize_document_upload,
+the existing AFTER INSERT trigger should still automatically create:
+
+DOCUMENT_CREATED
+
+within the same transaction.
+
+If the transaction rolls back, the audit event must roll back too.
+
+==================================================
+SECURITY EVENT
+==================================================
+
+DOCUMENT_UPLOADED may be logged AFTER fn_finalize_document_upload returns
+successfully.
+
+Do not put security_events insertion inside the same function unless needed.
+
+The business database transaction is the critical atomic unit.
+
+==================================================
+KEEP EVERYTHING ELSE EXACTLY AS CURRENT VERSION
+==================================================
+
+Keep:
+
+- restrictive AAL2 policy
+- firm/case SELECT policy
+- upload-intent validation trigger
+- exact 4-part path
+- private bucket
+- no Storage browser policies
+- 15-minute application intent
+- 60-second signed reads
+- magic-byte validation
+- server SHA-256
+- initial status Uploaded
+- audit privacy
+- security metadata whitelist
+- no AI/OCR
+- synthetic files only
+- malware scanning limitation
+
+==================================================
+RETURN ONLY
+==================================================
+
+A. new fn_finalize_document_upload SQL
+B. final public.documents privilege section
+C. final document_upload_intents privilege section
+D. confirmation SELECT ... FOR UPDATE is used
+E. confirmation insert + consumed_at update are atomic
+F. updated verification queries
+G. zero TypeScript errors
+
+DO NOT run migration 005.

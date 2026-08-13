@@ -131,12 +131,15 @@ ALTER TABLE public.document_upload_intents ENABLE ROW LEVEL SECURITY;
 
 -- Explicit REVOKE including service_role before re-granting a narrower privilege
 -- set. service_role may not DELETE intent rows — they form part of the upload
--- audit trail and must be retained. Orphan cleanup marks intents as processed
--- by other means (e.g. tracking in application logs) rather than deleting rows.
+-- audit trail and must be retained.
+--
+-- consumed_at UPDATE is performed exclusively by fn_finalize_document_upload
+-- (SECURITY DEFINER, owned by postgres) as part of the atomic finalization
+-- transaction. service_role does not need general UPDATE on this table.
 REVOKE ALL ON TABLE public.document_upload_intents
   FROM PUBLIC, anon, authenticated, service_role;
 
-GRANT SELECT, INSERT, UPDATE
+GRANT SELECT, INSERT
   ON TABLE public.document_upload_intents
   TO service_role;
 
@@ -381,11 +384,11 @@ REVOKE INSERT, UPDATE, DELETE, TRUNCATE
   ON TABLE public.documents
   FROM PUBLIC, anon, authenticated, service_role;
 
--- service_role may INSERT and SELECT (admin client in finalize + read paths).
--- UPDATE is intentionally withheld in Phase 2 to enforce immutability.
--- A future migration may grant UPDATE to service_role for status transitions
--- after implementing a dedicated audited status-update flow.
-GRANT SELECT, INSERT ON TABLE public.documents TO service_role;
+-- service_role retains SELECT for read-back operations after finalization.
+-- INSERT is performed exclusively by fn_finalize_document_upload (SECURITY DEFINER),
+-- which mirrors the hardened security_events pattern (fn_log_security_event).
+-- service_role never holds direct INSERT on documents.
+GRANT SELECT ON TABLE public.documents TO service_role;
 
 -- authenticated users may SELECT (subject to the two RLS policies below).
 GRANT SELECT ON TABLE public.documents TO authenticated;
@@ -624,6 +627,211 @@ CREATE TRIGGER trg_audit_document_created
   AFTER INSERT ON public.documents
   FOR EACH ROW
   EXECUTE FUNCTION public.fn_audit_document_created();
+
+
+-- =============================================================================
+-- SECTION 7b: Atomic document finalization function
+-- =============================================================================
+--
+-- fn_finalize_document_upload performs the critical two-operation unit in
+-- ONE PostgreSQL transaction so the system can never be left in a state where
+-- a document row exists while its upload intent remains unconsumed.
+--
+-- CALL SITE
+-- ─────────
+-- finalize/route.ts calls this via adminClient.rpc() AFTER all server-side
+-- checks have passed:
+--   ✓ auth.getUser()           ✓ active profile
+--   ✓ permitted role           ✓ AAL2
+--   ✓ case/firm validation     ✓ Storage object download
+--   ✓ magic-byte validation    ✓ server-side SHA-256 computation
+--
+-- The function re-validates identity and intent state inside the transaction
+-- (authoritative; race-condition proof).
+--
+-- CONCURRENCY
+-- ───────────
+-- SELECT … FOR UPDATE on the intent row serializes concurrent finalize calls
+-- for the same document_id. Only one transaction can succeed; any concurrent
+-- caller finds consumed_at IS NOT NULL after the lock is released and fails.
+--
+-- PRIVILEGE MODEL
+-- ───────────────
+-- service_role has no direct INSERT on public.documents.
+-- The INSERT runs as the function owner (postgres) via SECURITY DEFINER.
+-- This mirrors the fn_log_security_event / public.security_events pattern.
+--
+-- AUDIT TRIGGER
+-- ─────────────
+-- trg_audit_document_created fires on the INSERT inside this function.
+-- The DOCUMENT_CREATED audit event is part of the same transaction and
+-- rolls back if fn_finalize_document_upload fails.
+--
+-- SECURITY EVENT
+-- ──────────────
+-- DOCUMENT_UPLOADED is logged by the application AFTER this function returns
+-- successfully. It is NOT inside this transaction (no security_events call).
+-- The business data transaction is the atomic unit; the security log follows.
+
+DROP FUNCTION IF EXISTS public.fn_finalize_document_upload(UUID, UUID, UUID, TEXT, BIGINT, TEXT);
+
+CREATE FUNCTION public.fn_finalize_document_upload(
+  p_document_id       UUID,
+  p_user_id           UUID,
+  p_firm_id           UUID,
+  p_actual_mime_type  TEXT,
+  p_actual_size_bytes BIGINT,
+  p_sha256            TEXT
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_intent       public.document_upload_intents%ROWTYPE;
+  v_profile_role TEXT;
+  v_allowed_roles TEXT[] := ARRAY['ADMIN', 'COMPLIANCE_OFFICER', 'RELATIONSHIP_MANAGER'];
+  v_doc_id       UUID;
+  v_created_at   TIMESTAMPTZ;
+BEGIN
+  -- ── 1. Lock the intent row (prevents concurrent finalization) ─────────────
+  -- FOR UPDATE blocks until any concurrent transaction holding a lock on the
+  -- same row releases it. After the lock: only this transaction may proceed.
+  SELECT * INTO v_intent
+    FROM public.document_upload_intents
+   WHERE document_id = p_document_id
+   FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION
+      'fn_finalize_document_upload: upload intent not found for document_id %', p_document_id;
+  END IF;
+
+  -- ── 2. Re-check intent state — authoritative post-lock ────────────────────
+  -- A concurrent transaction may have consumed the intent between the
+  -- application-level check and this point; the lock makes this definitive.
+  IF v_intent.consumed_at IS NOT NULL THEN
+    RAISE EXCEPTION
+      'fn_finalize_document_upload: upload intent % has already been consumed', p_document_id;
+  END IF;
+
+  IF v_intent.expires_at <= now() THEN
+    RAISE EXCEPTION
+      'fn_finalize_document_upload: upload intent % has expired', p_document_id;
+  END IF;
+
+  -- ── 3. Identity validation — caller parameters checked against intent row ─
+  -- All classification/path/case fields come from the intent, not the caller.
+  IF v_intent.uploaded_by <> p_user_id THEN
+    RAISE EXCEPTION
+      'fn_finalize_document_upload: user mismatch for intent %', p_document_id;
+  END IF;
+
+  IF v_intent.firm_id <> p_firm_id THEN
+    RAISE EXCEPTION
+      'fn_finalize_document_upload: firm mismatch for intent %', p_document_id;
+  END IF;
+
+  -- ── 4. Re-validate profile is still active with a permitted role ──────────
+  -- Between prepare-upload and finalize the user may have been deactivated
+  -- or had their role changed.
+  SELECT role INTO v_profile_role
+    FROM public.profiles
+   WHERE id        = p_user_id
+     AND is_active = TRUE
+     AND firm_id   = p_firm_id;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION
+      'fn_finalize_document_upload: user profile missing, inactive, or firm mismatch at finalization time';
+  END IF;
+
+  IF NOT (v_profile_role = ANY(v_allowed_roles)) THEN
+    RAISE EXCEPTION
+      'fn_finalize_document_upload: role ''%'' is not permitted to finalize uploads',
+      v_profile_role;
+  END IF;
+
+  -- ── 5. Re-validate case still belongs to firm ─────────────────────────────
+  IF NOT EXISTS (
+    SELECT 1 FROM public.cases
+     WHERE id      = v_intent.case_id
+       AND firm_id = v_intent.firm_id
+  ) THEN
+    RAISE EXCEPTION
+      'fn_finalize_document_upload: case % no longer belongs to firm %',
+      v_intent.case_id, v_intent.firm_id;
+  END IF;
+
+  -- ── 6. INSERT public.documents ────────────────────────────────────────────
+  -- Classification/path fields: loaded from the intent (trusted, server-set).
+  -- p_actual_mime_type, p_actual_size_bytes, p_sha256: server-computed by caller.
+  -- status: forced to 'Uploaded'; also enforced by fn_validate_document_insert.
+  -- trg_audit_document_created fires here and is part of this transaction.
+  INSERT INTO public.documents (
+    id,
+    firm_id,
+    case_id,
+    uploaded_by,
+    document_type,
+    original_filename,
+    storage_bucket,
+    storage_path,
+    mime_type,
+    file_size_bytes,
+    sha256,
+    status
+  ) VALUES (
+    v_intent.document_id,
+    v_intent.firm_id,
+    v_intent.case_id,
+    v_intent.uploaded_by,
+    v_intent.document_type,
+    v_intent.original_filename,
+    'taml-client-documents',
+    v_intent.storage_path,
+    p_actual_mime_type,
+    p_actual_size_bytes,
+    p_sha256,
+    'Uploaded'
+  )
+  RETURNING id, created_at INTO v_doc_id, v_created_at;
+
+  -- ── 7. Mark intent consumed — same transaction as the INSERT ──────────────
+  -- After this UPDATE and a successful COMMIT, both operations are durable.
+  -- A rollback (any exception above) undoes both.
+  UPDATE public.document_upload_intents
+     SET consumed_at = now()
+   WHERE document_id = p_document_id;
+
+  -- ── 8. Return minimal document metadata ───────────────────────────────────
+  -- Caller uses this to confirm the document_id and fetch the full record.
+  -- Heavy joins (uploader profile) are left to the caller's follow-up SELECT.
+  RETURN jsonb_build_object(
+    'id',                v_doc_id,
+    'firm_id',           v_intent.firm_id,
+    'case_id',           v_intent.case_id,
+    'uploaded_by',       v_intent.uploaded_by,
+    'document_type',     v_intent.document_type,
+    'original_filename', v_intent.original_filename,
+    'storage_bucket',    'taml-client-documents',
+    'storage_path',      v_intent.storage_path,
+    'mime_type',         p_actual_mime_type,
+    'file_size_bytes',   p_actual_size_bytes,
+    'status',            'Uploaded',
+    'created_at',        v_created_at
+  );
+END;
+$$;
+
+REVOKE EXECUTE
+  ON FUNCTION public.fn_finalize_document_upload(UUID, UUID, UUID, TEXT, BIGINT, TEXT)
+  FROM PUBLIC, anon, authenticated;
+
+GRANT EXECUTE
+  ON FUNCTION public.fn_finalize_document_upload(UUID, UUID, UUID, TEXT, BIGINT, TEXT)
+  TO service_role;
 
 
 -- =============================================================================
@@ -934,14 +1142,20 @@ GRANT EXECUTE
 -- Expected privilege matrix:
 --
 --   public.documents
---     service_role  → SELECT, INSERT          (no UPDATE, no DELETE, no TRUNCATE)
+--     service_role  → SELECT only             (INSERT via fn_finalize_document_upload SECURITY DEFINER)
 --     authenticated → SELECT                  (via RLS: AAL2 + firm membership)
 --     anon          → (none)
+--     no role       → UPDATE, DELETE, TRUNCATE
 --
 --   public.document_upload_intents
---     service_role  → SELECT, INSERT, UPDATE  (no DELETE — rows retained as audit trail)
+--     service_role  → SELECT, INSERT          (consumed_at UPDATE via fn_finalize_document_upload)
 --     authenticated → (none — RLS enabled, no policies, REVOKE ALL)
 --     anon          → (none)
+--     no role       → UPDATE, DELETE, TRUNCATE
+--
+--   fn_finalize_document_upload
+--     service_role  → EXECUTE only
+--     PUBLIC/anon/authenticated → (none)
 
 -- 1. Confirm both tables created with RLS enabled:
 -- SELECT relname, relrowsecurity FROM pg_class
@@ -956,18 +1170,17 @@ GRANT EXECUTE
 --   documents_require_aal2        | RESTRICTIVE | SELECT
 --   documents_select_firm_members | PERMISSIVE  | SELECT
 
--- 3a. Confirm service_role has SELECT + INSERT only on public.documents (no UPDATE/DELETE):
+-- 3a. Confirm service_role has SELECT ONLY on public.documents (no INSERT/UPDATE/DELETE):
 -- SELECT grantee, privilege_type
 --   FROM information_schema.role_table_grants
 --   WHERE table_schema = 'public' AND table_name = 'documents'
 --   ORDER BY grantee, privilege_type;
 -- Expected:
 --   authenticated | SELECT
---   service_role  | INSERT
 --   service_role  | SELECT
--- Must NOT appear: UPDATE, DELETE, TRUNCATE for any grantee.
+-- Must NOT appear: INSERT, UPDATE, DELETE, TRUNCATE for any grantee.
 
--- 3b. Confirm service_role has SELECT + INSERT + UPDATE only on document_upload_intents (no DELETE):
+-- 3b. Confirm service_role has SELECT + INSERT only on document_upload_intents (no UPDATE/DELETE):
 -- SELECT grantee, privilege_type
 --   FROM information_schema.role_table_grants
 --   WHERE table_schema = 'public' AND table_name = 'document_upload_intents'
@@ -975,8 +1188,12 @@ GRANT EXECUTE
 -- Expected:
 --   service_role | INSERT
 --   service_role | SELECT
---   service_role | UPDATE
--- Must NOT appear: DELETE for any grantee.
+-- Must NOT appear: UPDATE, DELETE for any grantee.
+
+-- 3c. Confirm fn_finalize_document_upload EXECUTE granted to service_role only:
+-- SELECT grantee, privilege_type FROM information_schema.routine_privileges
+--   WHERE routine_name = 'fn_finalize_document_upload' AND routine_schema = 'public';
+-- Expected: service_role | EXECUTE  (no other grantees).
 
 -- 4. Confirm both validation triggers are attached:
 -- SELECT tgname, tgrelid::regclass AS table_name, tgtype

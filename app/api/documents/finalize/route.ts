@@ -223,54 +223,76 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Integrity check failed. Please try again.' }, { status: 500 });
   }
 
-  // ── 14. Insert document metadata — service_role only ──────────────────────
-  // All values come from the verified intent or server computation.
-  // The fn_validate_document_insert trigger provides a final DB-level check.
-  const { data: doc, error: insertError } = await adminClient
+  // ── 14. Atomic finalization via fn_finalize_document_upload ──────────────────
+  //
+  // ONE PostgreSQL transaction performs:
+  //   a. SELECT … FOR UPDATE on the intent (serializes concurrent finalize calls)
+  //   b. Re-verifies: consumed_at IS NULL, expires_at > now(), user/firm/role/case
+  //   c. INSERT public.documents (classification/path loaded from the intent row)
+  //   d. UPDATE document_upload_intents SET consumed_at = now()
+  //
+  // service_role has no direct INSERT on public.documents; the SECURITY DEFINER
+  // function (owned by postgres) performs it — mirroring fn_log_security_event.
+  // trg_audit_document_created fires inside the same transaction.
+  // If any step fails the entire transaction rolls back — no partial state.
+  //
+  // The application-level intent checks above (steps 7–9) are fast-fail guards
+  // that avoid the expensive Storage download when the intent is obviously invalid.
+  // The DB function re-validates them authoritatively under a row lock.
+  const { data: finalizeResult, error: finalizeError } = await adminClient
+    .rpc('fn_finalize_document_upload', {
+      p_document_id:       documentId,
+      p_user_id:           user.id,
+      p_firm_id:           profile.firm_id,
+      p_actual_mime_type:  intent.declared_mime_type,
+      p_actual_size_bytes: actualSizeBytes,
+      p_sha256:            sha256,
+    });
+
+  if (finalizeError || !finalizeResult) {
+    console.error('[finalize] fn_finalize_document_upload failed:', finalizeError?.message);
+    await deleteOrphan(adminClient, intent.storage_path);
+    await logRejection(user.id, profile.firm_id, intent.case_id, 'FINALIZATION_FAILED');
+    return NextResponse.json({ error: 'Failed to record document metadata' }, { status: 500 });
+  }
+
+  // ── 15. Fetch full document record with uploader join for the response ─────
+  // The atomic function returns minimal JSONB; the full shape (including the
+  // profiles join) is fetched here. service_role has SELECT on public.documents.
+  const { data: doc, error: docFetchError } = await adminClient
     .from('documents')
-    .insert({
-      id:                intent.document_id,
-      firm_id:           intent.firm_id,
-      case_id:           intent.case_id,
-      uploaded_by:       intent.uploaded_by,
-      document_type:     intent.document_type,
-      original_filename: intent.original_filename,
-      storage_bucket:    'taml-client-documents',
-      storage_path:      intent.storage_path,
-      mime_type:         intent.declared_mime_type,
-      file_size_bytes:   actualSizeBytes,
-      sha256,
-      status:            'Uploaded',
-    })
     .select(`
       id, firm_id, case_id, uploaded_by, document_type, original_filename,
       storage_bucket, storage_path, mime_type, file_size_bytes, sha256,
       status, created_at, updated_at,
       uploader:profiles!documents_uploaded_by_fkey(id, full_name, role)
     `)
+    .eq('id', documentId)
     .single();
 
-  if (insertError || !doc) {
-    console.error('[finalize] Insert failed:', insertError?.message);
-    await deleteOrphan(adminClient, intent.storage_path);
-    await logRejection(user.id, profile.firm_id, intent.case_id, 'FINALIZATION_FAILED');
-    return NextResponse.json({ error: 'Failed to record document metadata' }, { status: 500 });
+  if (docFetchError || !doc) {
+    // Document was committed successfully by the atomic function.
+    // Log the security event before returning the error so the audit trail
+    // reflects the successful upload even if the read-back fails.
+    console.error('[finalize] Post-finalize fetch failed:', docFetchError?.message);
+    await logSecurityEvent(
+      { userId: user.id, firmId: profile.firm_id },
+      'DOCUMENT_UPLOADED',
+      { caseId: intent.case_id, metadata: { document_id: documentId } }
+    );
+    return NextResponse.json({ error: 'Document created but metadata fetch failed' }, { status: 500 });
   }
 
-  // ── 15. Mark intent consumed ───────────────────────────────────────────────
-  await adminClient
-    .from('document_upload_intents')
-    .update({ consumed_at: new Date().toISOString() })
-    .eq('document_id', documentId);
-
-  // ── 16. Log DOCUMENT_UPLOADED — after insert so fn_log_security_event ──────
-  //        can validate the document_id against public.documents
+  // ── 16. Log DOCUMENT_UPLOADED — after the atomic transaction commits ────────
+  // Logged here (not inside fn_finalize_document_upload) so the business data
+  // transaction remains the critical atomic unit. fn_log_security_event
+  // validates the document_id against public.documents — the row now exists.
   await logSecurityEvent(
     { userId: user.id, firmId: profile.firm_id },
     'DOCUMENT_UPLOADED',
     {
       caseId:   intent.case_id,
-      metadata: { document_id: intent.document_id },
+      metadata: { document_id: documentId },
     }
   );
 
