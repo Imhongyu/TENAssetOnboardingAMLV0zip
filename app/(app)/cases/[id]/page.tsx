@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
-import { createAdminClient } from '@/lib/supabase/admin';
+import { logSecurityEvent } from '@/lib/security/logger';
 import { CasePageShell } from '@/components/case-workspace/CasePageShell';
 import type { Case, Profile } from '@/types/database';
 
@@ -50,22 +50,16 @@ export default async function CasePage({ params }: CasePageProps) {
 
   const caseRecord = dbCase as unknown as Case;
 
-  // Log CASE_VIEWED security event (non-blocking)
-  try {
-    const admin = createAdminClient();
-    await admin.from('security_events').insert({
-      firm_id: profile.firm_id,
-      user_id: user.id,
-      case_id: id,
-      event_type: 'CASE_VIEWED',
-      resource_type: 'case',
-      resource_id: id,
-      success: true,
-      metadata: { case_number: dbCase.case_number },
-    });
-  } catch {
-    // Non-critical
-  }
+  // Log CASE_VIEWED — one deliberate navigation event per case open.
+  // Runs server-side via fn_log_security_event() SECURITY DEFINER function.
+  // fn_log_security_event validates case_id belongs to the user's firm
+  // before inserting — no cross-tenant fabrication possible.
+  await logSecurityEvent(supabase, 'CASE_VIEWED', {
+    caseId: id,
+    resourceType: 'case',
+    resourceId: id,
+    metadata: { case_number: dbCase.case_number },
+  });
 
   return <CasePageShell profile={profile} dbCase={caseRecord} />;
 }

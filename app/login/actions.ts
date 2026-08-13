@@ -1,6 +1,6 @@
 'use server';
 import { createClient } from '@/lib/supabase/server';
-import { createAdminClient } from '@/lib/supabase/admin';
+import { logSecurityEvent } from '@/lib/security/logger';
 import { redirect } from 'next/navigation';
 
 export async function loginAction(
@@ -19,48 +19,33 @@ export async function loginAction(
   const { data, error } = await supabase.auth.signInWithPassword({ email, password });
 
   if (error || !data.user) {
-    // Log LOGIN_FAILURE via admin client (no user session available)
-    try {
-      const admin = createAdminClient();
-      await admin.from('security_events').insert({
-        event_type: 'LOGIN_FAILURE',
-        success: false,
-        metadata: { email_hint: email.slice(0, 3) + '***', reason: 'invalid_credentials' },
-      });
-    } catch {
-      // Non-critical — don't expose logging errors
-    }
-    // Generic message — do not reveal whether email exists
+    // Log LOGIN_FAILURE — no authenticated session, so auth.uid() is NULL inside
+    // fn_log_security_event. The function permits this for LOGIN_FAILURE only.
+    // Email is masked — never log the full credential.
+    await logSecurityEvent(supabase, 'LOGIN_FAILURE', {
+      success: false,
+      metadata: {
+        email_hint: email.slice(0, 3) + '***',
+        reason: 'invalid_credentials',
+      },
+    });
+    // Generic message — do not reveal whether the email address exists
     return { error: 'Invalid credentials. Please check your email and password.' };
   }
 
-  // Log LOGIN_SUCCESS — get profile to resolve firm_id
-  try {
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('id, firm_id')
-      .eq('id', data.user.id)
-      .single();
+  // Log LOGIN_SUCCESS — user is now authenticated (AAL1); update last_login_at
+  await logSecurityEvent(supabase, 'LOGIN_SUCCESS', {
+    metadata: { method: 'email_password' },
+  });
 
-    if (profile) {
-      const admin = createAdminClient();
-      await admin.from('security_events').insert({
-        firm_id: profile.firm_id,
-        user_id: data.user.id,
-        event_type: 'LOGIN_SUCCESS',
-        success: true,
-        metadata: { method: 'email_password' },
-      });
-
-      // Update last_login_at
-      await supabase
-        .from('profiles')
-        .update({ last_login_at: new Date().toISOString() })
-        .eq('id', data.user.id);
-    }
-  } catch {
-    // Non-critical
-  }
+  // Update last_login_at (non-critical — do not block redirect on failure)
+  supabase
+    .from('profiles')
+    .update({ last_login_at: new Date().toISOString() })
+    .eq('id', data.user.id)
+    .then(({ error: upErr }) => {
+      if (upErr) console.error('[loginAction] last_login_at update failed:', upErr.message);
+    });
 
   redirect('/mfa-verify');
 }
@@ -73,25 +58,8 @@ export async function logoutAction(): Promise<void> {
   } = await supabase.auth.getUser();
 
   if (user) {
-    try {
-      const { data: profile } = await supabase
-        .from('profiles')
-        .select('id, firm_id')
-        .eq('id', user.id)
-        .single();
-
-      if (profile) {
-        const admin = createAdminClient();
-        await admin.from('security_events').insert({
-          firm_id: profile.firm_id,
-          user_id: user.id,
-          event_type: 'LOGOUT',
-          success: true,
-        });
-      }
-    } catch {
-      // Non-critical
-    }
+    // Log LOGOUT before signOut invalidates the session
+    await logSecurityEvent(supabase, 'LOGOUT');
     await supabase.auth.signOut();
   }
 

@@ -11,7 +11,7 @@ export async function GET() {
 
     if (!user) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 });
 
-    // Verify ADMIN role
+    // Verify ADMIN role — defence-in-depth alongside the RLS policy
     const { data: profile } = await supabase
       .from('profiles')
       .select('id, role')
@@ -22,12 +22,15 @@ export async function GET() {
       return NextResponse.json({ error: 'Permission denied' }, { status: 403 });
     }
 
-    // RLS also enforces ADMIN-only; this is defence-in-depth
+    // RLS policy security_events_admin_select enforces ADMIN + firm isolation.
+    // Join profiles for actor name, and cases for case_number display.
     const { data: events, error } = await supabase
       .from('security_events')
       .select(`
-        id, event_type, resource_type, resource_id, success, metadata, created_at,
-        profiles(id, full_name, role)
+        id, event_type, resource_type, resource_id,
+        case_id, success, metadata, created_at,
+        profiles(id, full_name, role),
+        cases(id, case_number)
       `)
       .order('created_at', { ascending: false })
       .limit(500);

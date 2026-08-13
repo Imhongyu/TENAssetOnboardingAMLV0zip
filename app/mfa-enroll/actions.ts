@@ -1,6 +1,6 @@
 'use server';
 import { createClient } from '@/lib/supabase/server';
-import { createAdminClient } from '@/lib/supabase/admin';
+import { logSecurityEvent } from '@/lib/security/logger';
 import { redirect } from 'next/navigation';
 
 export async function verifyEnrollmentAction(
@@ -33,55 +33,18 @@ export async function verifyEnrollmentAction(
   });
 
   if (verifyError) {
-    // Log MFA failure
-    try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user) {
-        const { data: profile } = await supabase
-          .from('profiles')
-          .select('id, firm_id')
-          .eq('id', user.id)
-          .single();
-        if (profile) {
-          const admin = createAdminClient();
-          await admin.from('security_events').insert({
-            firm_id: profile.firm_id,
-            user_id: user.id,
-            event_type: 'MFA_CHALLENGE_FAILURE',
-            success: false,
-            metadata: { context: 'enrollment' },
-          });
-        }
-      }
-    } catch {
-      // Non-critical
-    }
+    // Log MFA_FAILURE during enrollment
+    await logSecurityEvent(supabase, 'MFA_FAILURE', {
+      success: false,
+      metadata: { context: 'enrollment' },
+    });
     return { error: 'Invalid code. Please check your authenticator app and try again.' };
   }
 
-  // Log MFA success
-  try {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (user) {
-      const { data: profile } = await supabase
-        .from('profiles')
-        .select('id, firm_id')
-        .eq('id', user.id)
-        .single();
-      if (profile) {
-        const admin = createAdminClient();
-        await admin.from('security_events').insert({
-          firm_id: profile.firm_id,
-          user_id: user.id,
-          event_type: 'MFA_CHALLENGE_SUCCESS',
-          success: true,
-          metadata: { context: 'enrollment' },
-        });
-      }
-    }
-  } catch {
-    // Non-critical
-  }
+  // Log MFA_ENROLLED — TOTP factor successfully enrolled and verified
+  await logSecurityEvent(supabase, 'MFA_ENROLLED', {
+    metadata: { context: 'enrollment' },
+  });
 
   redirect('/dashboard');
 }

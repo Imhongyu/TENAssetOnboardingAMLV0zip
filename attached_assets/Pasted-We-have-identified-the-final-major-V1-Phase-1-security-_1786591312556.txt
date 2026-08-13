@@ -1,0 +1,396 @@
+We have identified the final major V1 Phase 1 security logging gap.
+
+DO NOT rebuild the application.
+DO NOT start Phase 2.
+DO NOT change authentication architecture.
+DO NOT disable or weaken MFA.
+DO NOT weaken RLS.
+DO NOT modify the business audit_events architecture that is now working.
+DO NOT expose the Supabase service-role/secret key to the browser.
+
+CONFIRMED FACTS:
+
+- Email/password authentication works.
+- Mandatory TOTP MFA / AAL2 works.
+- Multi-tenant TAML profile works.
+- Live case create/update works.
+- Business audit_events database triggers work.
+- Security Audit UI exists and is ADMIN-only.
+- HOWEVER public.security_events currently contains ZERO records.
+
+Therefore the application is not recording security events.
+
+Please implement the SECURITY EVENT LOGGING architecture only.
+
+==================================================
+1. PURPOSE
+==================================================
+
+public.security_events is separate from public.audit_events.
+
+audit_events:
+business workflow history.
+
+security_events:
+authentication, access, permission and security-sensitive activity.
+
+Security events must be append-only and intended for ADMIN/security review.
+
+==================================================
+2. SECURITY EVENT TYPES FOR V1 PHASE 1
+==================================================
+
+Implement at minimum:
+
+LOGIN_SUCCESS
+LOGIN_FAILURE
+MFA_ENROLLED
+MFA_VERIFIED
+LOGOUT
+CASE_VIEWED
+PERMISSION_DENIED
+
+If reasonable, also support:
+
+SESSION_EXPIRED
+MFA_FAILURE
+
+Do not create excessive/noisy events for ordinary UI rendering.
+
+==================================================
+3. SECURE LOGGER ARCHITECTURE
+==================================================
+
+Do NOT allow normal browser code to directly INSERT arbitrary rows into public.security_events.
+
+Create a tightly scoped server/database logging mechanism.
+
+Preferred pattern:
+
+public.fn_log_security_event(...)
+
+or equivalent secure server-side implementation.
+
+If using a PostgreSQL SECURITY DEFINER function:
+
+- schema qualify the function
+- SET search_path = ''
+- derive user identity from auth.uid() whenever authenticated
+- derive firm_id securely from the authenticated user's profile
+- do NOT accept firm_id/user_id from the browser as authoritative
+- whitelist supported event types
+- validate case_id belongs to the same firm if provided
+- only allow the minimum required inputs
+- do not expose unrestricted arbitrary SQL/data insertion
+
+Normal application users must NOT have direct INSERT/UPDATE/DELETE privileges on public.security_events.
+
+==================================================
+4. SECURITY_EVENTS IMMUTABILITY
+==================================================
+
+Normal authenticated users must not directly:
+
+INSERT
+UPDATE
+DELETE
+TRUNCATE
+
+security_events.
+
+ADMIN users may SELECT security events for their own firm.
+
+Do not provide Edit/Delete UI controls.
+
+Keep RLS enabled.
+
+==================================================
+5. EVENT DATA
+==================================================
+
+Use the existing security_events schema where possible.
+
+Populate appropriately:
+
+firm_id
+user_id
+case_id
+event_type
+resource_type
+resource_id
+result / outcome if schema supports it
+metadata if schema supports it
+created_at
+
+Do not store passwords, TOTP secrets, JWTs, access tokens,
+refresh tokens, service-role keys or authentication codes.
+
+Never log sensitive credentials.
+
+==================================================
+6. LOGIN SUCCESS
+==================================================
+
+After successful email/password authentication, record:
+
+LOGIN_SUCCESS
+
+for the authenticated user.
+
+If MFA is mandatory and the system considers login complete only
+after AAL2, it is acceptable to record the first authentication
+step separately and/or record the final successful secured login
+after MFA verification.
+
+Use a sensible design and explain it.
+
+==================================================
+7. LOGIN FAILURE
+==================================================
+
+Record LOGIN_FAILURE securely.
+
+Because there is no authenticated user for failed login attempts,
+user_id may be NULL.
+
+Do NOT store the entered password.
+
+Do NOT put sensitive credentials in metadata.
+
+If the email identifier is logged for failed login investigation,
+mask or minimise it where practical.
+
+Do not expose a SECURITY DEFINER endpoint that lets an arbitrary
+anonymous caller fabricate unrestricted security events.
+
+==================================================
+8. MFA
+==================================================
+
+Record legitimate security events for:
+
+MFA_ENROLLED
+MFA_VERIFIED
+
+and optionally MFA_FAILURE.
+
+Never log:
+
+TOTP secret
+QR payload
+6-digit code
+
+==================================================
+9. CASE VIEWED
+==================================================
+
+When an authenticated AAL2 user opens a LIVE database-backed case
+workspace, record:
+
+CASE_VIEWED
+
+Fields should identify:
+
+user
+firm
+case
+timestamp
+
+Do not create repeated CASE_VIEWED records on every React re-render.
+
+One deliberate case-navigation/open action should generate one
+reasonable event.
+
+==================================================
+10. PERMISSION DENIED
+==================================================
+
+When application-level authorization/RLS/API access is denied,
+record:
+
+PERMISSION_DENIED
+
+where technically feasible.
+
+Do NOT weaken or bypass the underlying permission control just so
+the event can be logged.
+
+The denied action must remain denied.
+
+==================================================
+11. LOGOUT
+==================================================
+
+When a user deliberately signs out, record:
+
+LOGOUT
+
+before/during the controlled logout flow as appropriate.
+
+Do not block logout if logging itself fails, but logging failures
+must not be silently swallowed during development.
+
+==================================================
+12. ERROR HANDLING
+==================================================
+
+During development:
+
+- log safe diagnostic errors internally
+- do not swallow security-event insert failures silently
+- do not expose secrets in browser messages
+
+Security logging failure should be visible to developers/admins
+without revealing sensitive data.
+
+==================================================
+13. SECURITY AUDIT UI
+==================================================
+
+The existing ADMIN-only Security Audit screen must read LIVE records
+from public.security_events.
+
+Display, where available:
+
+Timestamp
+User
+Event Type
+Resource
+Case
+Outcome
+
+Example:
+
+13 Aug 2026 11:30
+Demo Administrator
+CASE_VIEWED
+CASE
+TAML-2026-0001
+SUCCESS
+
+Keep ADMIN-only access.
+
+==================================================
+14. RLS
+==================================================
+
+Keep RLS enabled on public.security_events.
+
+ADMIN users may SELECT security events only for their own firm.
+
+Non-ADMIN users must not gain access to the Security Audit page or
+firm-wide security logs.
+
+Do not rely only on hiding the navigation menu.
+Enforce authorization server/database-side as well.
+
+==================================================
+15. EXISTING SUPABASE AUTH AUDIT LOG
+==================================================
+
+Do not attempt to replace or modify Supabase's native Auth audit/log
+functionality.
+
+public.security_events is our application-level institutional
+security audit layer.
+
+==================================================
+16. INITIAL TEST
+==================================================
+
+Use synthetic data only.
+
+After implementation, test:
+
+A. Sign out
+B. Sign in using Demo Administrator
+C. Complete MFA
+D. Open TAML-2026-0001 once
+E. Open Security Audit
+
+Expected public.security_events should include appropriate real
+events such as:
+
+LOGIN_SUCCESS
+MFA_VERIFIED
+CASE_VIEWED
+
+and LOGOUT if it was captured during the test flow.
+
+Do not fabricate historical rows.
+
+==================================================
+17. DATABASE VERIFICATION
+==================================================
+
+Verify directly in public.security_events that rows exist.
+
+Confirm:
+
+- firm_id correct
+- user_id correct where authenticated
+- case_id correct for CASE_VIEWED
+- event_type correct
+- created_at populated
+- no secrets stored
+
+==================================================
+18. DO NOT TOUCH
+==================================================
+
+Do NOT modify:
+
+public.audit_events
+fn_audit_case_changes
+audit_case_changes trigger
+case numbering
+fund structure
+AML Assessment
+TAML-AML-F16-001
+PI Assessment
+Documents prototype
+Exceptions
+AI Assistant
+MFA requirement
+
+Do NOT start document upload.
+
+==================================================
+19. MIGRATION HANDLING
+==================================================
+
+If a Supabase SQL migration is required:
+
+create a new migration file such as:
+
+supabase/migrations/003_security_event_logging.sql
+
+DO NOT assume it has been applied to Supabase.
+
+Show me the full migration and tell me explicitly that I must run
+it manually in Supabase SQL Editor.
+
+Do not claim the feature is live until the migration has actually
+been applied and public.security_events contains real test rows.
+
+==================================================
+20. COMPLETION REPORT
+==================================================
+
+When your code work is ready, report:
+
+1. Root cause of security_events being empty
+2. Security logger architecture used
+3. Function/API names created
+4. Migration file created, if any
+5. RLS/privilege design
+6. LOGIN_SUCCESS implementation
+7. MFA_VERIFIED implementation
+8. CASE_VIEWED implementation
+9. PERMISSION_DENIED implementation
+10. Security Audit UI status
+11. Exact manual Supabase step still required, if any
+12. Any remaining Phase 1 limitations
+
+Do not declare V1 Phase 1 complete until we have actually verified
+real rows in public.security_events.

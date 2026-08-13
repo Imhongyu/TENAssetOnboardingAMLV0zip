@@ -1,6 +1,6 @@
 'use server';
 import { createClient } from '@/lib/supabase/server';
-import { createAdminClient } from '@/lib/supabase/admin';
+import { logSecurityEvent } from '@/lib/security/logger';
 import { redirect } from 'next/navigation';
 
 export async function verifyMFAAction(
@@ -28,7 +28,7 @@ export async function verifyMFAAction(
     return { error: 'Unable to create challenge. Please try again.' };
   }
 
-  // Verify
+  // Verify the TOTP code
   const { error: verifyError } = await supabase.auth.mfa.verify({
     factorId,
     challengeId: challengeData.id,
@@ -36,48 +36,18 @@ export async function verifyMFAAction(
   });
 
   if (verifyError) {
-    try {
-      const { data: profile } = await supabase
-        .from('profiles')
-        .select('id, firm_id')
-        .eq('id', user.id)
-        .single();
-      if (profile) {
-        const admin = createAdminClient();
-        await admin.from('security_events').insert({
-          firm_id: profile.firm_id,
-          user_id: user.id,
-          event_type: 'MFA_CHALLENGE_FAILURE',
-          success: false,
-          metadata: { context: 'verification' },
-        });
-      }
-    } catch {
-      // Non-critical
-    }
+    // Log MFA_FAILURE — user is authenticated (AAL1) but code was wrong
+    await logSecurityEvent(supabase, 'MFA_FAILURE', {
+      success: false,
+      metadata: { context: 'verification' },
+    });
     return { error: 'Invalid code. Please check your authenticator app and try again.' };
   }
 
-  // Success — log
-  try {
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('id, firm_id')
-      .eq('id', user.id)
-      .single();
-    if (profile) {
-      const admin = createAdminClient();
-      await admin.from('security_events').insert({
-        firm_id: profile.firm_id,
-        user_id: user.id,
-        event_type: 'MFA_CHALLENGE_SUCCESS',
-        success: true,
-        metadata: { context: 'verification' },
-      });
-    }
-  } catch {
-    // Non-critical
-  }
+  // Log MFA_VERIFIED — user has now reached AAL2
+  await logSecurityEvent(supabase, 'MFA_VERIFIED', {
+    metadata: { context: 'verification' },
+  });
 
   redirect('/dashboard');
 }
