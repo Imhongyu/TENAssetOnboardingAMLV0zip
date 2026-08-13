@@ -1,8 +1,7 @@
 import { redirect } from 'next/navigation';
-import { headers } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
-import { logSecurityEvent } from '@/lib/security/logger';
 import { CasePageShell } from '@/components/case-workspace/CasePageShell';
+import { CaseViewedLogger } from '@/components/case-workspace/CaseViewedLogger';
 import type { Case, Profile } from '@/types/database';
 
 interface CasePageProps {
@@ -11,22 +10,6 @@ interface CasePageProps {
 
 export default async function CasePage({ params }: CasePageProps) {
   const { id } = await params;
-
-  // ── CASE_VIEWED anti-prefetch guard ────────────────────────────────────────
-  //
-  // Next.js App Router prefetches linked routes in the background — a <Link>
-  // to /cases/[id] can cause this Server Component to run before the user has
-  // deliberately navigated to the case. Prefetch requests carry the header
-  // `next-router-prefetch: 1`. We skip security event logging for those
-  // requests so that incidental rendering never fabricates audit records.
-  //
-  // Only a deliberate full navigation (no prefetch header) causes CASE_VIEWED
-  // to be logged. This is the closest approximation to "user opened the case"
-  // available in the Next.js App Router without a client-side effect.
-  const requestHeaders = await headers();
-  const isPrefetch =
-    requestHeaders.get('next-router-prefetch') === '1' ||
-    requestHeaders.get('purpose') === 'prefetch';
 
   const supabase = await createClient();
   const {
@@ -67,37 +50,23 @@ export default async function CasePage({ params }: CasePageProps) {
 
   const caseRecord = dbCase as unknown as Case;
 
-  // ── CASE_VIEWED security event ─────────────────────────────────────────────
+  // CASE_VIEWED is logged by <CaseViewedLogger> — a client component that
+  // fires a Server Action on first browser mount only.
   //
-  // Only log on deliberate navigation (not prefetch).
-  // Only log if the session has reached AAL2 — this application requires MFA,
-  // so a case page should only ever be reached after full authentication.
-  // If AAL2 is not confirmed, we still render the page (middleware / proxy.ts
-  // is responsible for enforcing AAL2 access control), but we do not log a
-  // CASE_VIEWED event that would incorrectly imply full authenticated access.
-  if (!isPrefetch && profileData.firm_id && profileData.is_active) {
-    const { data: aalData, error: aalError } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+  // This removes the audit side-effect from the Server Component entirely:
+  // Server Components render on prefetch requests as well as real navigations,
+  // so logging here would produce spurious CASE_VIEWED records. The client
+  // component's useEffect only runs after the workspace has genuinely painted
+  // in the browser, which is the correct signal for a real case view.
+  //
+  // The Server Action (app/(app)/cases/[id]/actions.ts) independently
+  // re-verifies the session, resolves firm_id from the DB, confirms AAL2,
+  // and validates case ownership before calling the security logger.
 
-    if (aalError) {
-      console.error('[CasePage] Could not verify AAL for CASE_VIEWED logging:', aalError.message);
-    } else if (aalData?.currentLevel === 'aal2') {
-      await logSecurityEvent(
-        { userId: user.id, firmId: profileData.firm_id },
-        'CASE_VIEWED',
-        {
-          caseId: id,
-          metadata: { case_number: dbCase.case_number },
-        }
-      );
-    } else {
-      // AAL1 session reached a case page — should not happen in production if
-      // proxy.ts is working correctly. Log a safe diagnostic.
-      console.warn(
-        `[CasePage] CASE_VIEWED not logged: session is ${aalData?.currentLevel}, ` +
-        `expected aal2. User ${user.id}, case ${id}.`
-      );
-    }
-  }
-
-  return <CasePageShell profile={profile} dbCase={caseRecord} />;
+  return (
+    <>
+      <CaseViewedLogger caseId={id} caseNumber={dbCase.case_number} />
+      <CasePageShell profile={profile} dbCase={caseRecord} />
+    </>
+  );
 }

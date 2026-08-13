@@ -20,23 +20,26 @@
 --
 -- Normal browser code (anon or authenticated JWT) has NO path to insert into
 -- security_events — not via RLS policies, not via direct table access, and not
--- via this function (EXECUTE is explicitly revoked from anon + authenticated).
+-- via this function (EXECUTE is revoked from anon + authenticated; only
+-- service_role is explicitly granted EXECUTE).
 --
 -- SECURITY MODEL
 -- ──────────────
---   • SECURITY DEFINER — runs as postgres; can INSERT into security_events.
---   • SET search_path = '' — all references fully schema-qualified.
+--   • SECURITY DEFINER — runs as postgres; can INSERT into security_events
+--     regardless of calling role's own privileges or RLS policies.
+--   • SET search_path = '' — all object references are fully schema-qualified;
+--     prevents search_path injection attacks.
 --   • Whitelisted event types — NULL or unknown type raises an exception.
---   • Explicit parameters for user_id / firm_id — caller (trusted server) has
---     already resolved these from the verified session; the function validates
---     them against profiles rather than trusting blindly.
+--   • Explicit parameters for user_id / firm_id — resolved by trusted server
+--     code from the verified session; the function independently validates
+--     them against the active profiles table.
 --   • Profile validation — rejects any insert where the profile is missing,
 --     inactive, or whose firm_id does not match p_firm_id.
 --   • Event-specific constraints — success, resource_type, and case_id
 --     requirements are enforced per event type; callers cannot freely override
 --     security semantics.
---   • EXECUTE revoked from anon, authenticated, PUBLIC — only service_role
---     (superuser) can execute this function.
+--   • EXECUTE granted to service_role only — anon and authenticated cannot
+--     execute this function.
 --
 -- SUPPORTED EVENT TYPES
 -- ─────────────────────
@@ -57,20 +60,12 @@
 
 -- ── 1. Table privilege hardening ─────────────────────────────────────────────
 -- Ensure no authenticated or anonymous role can directly write to the table.
--- The SECURITY DEFINER function (running as postgres) is the only INSERT path.
+-- The SECURITY DEFINER function (running as postgres) is the sole INSERT path.
 -- RLS remains enabled; the existing SELECT policy for ADMIN users is unchanged.
 
 REVOKE INSERT, UPDATE, DELETE, TRUNCATE
   ON TABLE public.security_events
-  FROM PUBLIC;
-
-REVOKE INSERT, UPDATE, DELETE, TRUNCATE
-  ON TABLE public.security_events
-  FROM anon;
-
-REVOKE INSERT, UPDATE, DELETE, TRUNCATE
-  ON TABLE public.security_events
-  FROM authenticated;
+  FROM PUBLIC, anon, authenticated;
 
 -- ── 2. Security event logger function ────────────────────────────────────────
 
@@ -87,7 +82,7 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
 DECLARE
-  v_allowed_types TEXT[] := ARRAY[
+  v_allowed_types  TEXT[] := ARRAY[
     'PRIMARY_AUTH_SUCCESS',
     'LOGIN_SUCCESS',
     'MFA_ENROLLED',
@@ -111,8 +106,8 @@ BEGIN
 
   -- ── 2b. Caller identity validation ────────────────────────────────────────
   -- p_user_id and p_firm_id are resolved by trusted server code from the
-  -- verified Supabase session. We validate them against the profiles table
-  -- here rather than accepting them blindly.
+  -- verified Supabase session. Both are required — anonymous events are not
+  -- supported by this function.
   IF p_user_id IS NULL THEN
     RAISE EXCEPTION
       'fn_log_security_event: p_user_id is required; anonymous events are not supported';
@@ -124,8 +119,10 @@ BEGIN
   END IF;
 
   -- ── 2c. Active profile check ──────────────────────────────────────────────
-  -- The profile must exist, be active, and belong to the stated firm.
-  -- This prevents stale / deactivated accounts from generating audit records.
+  -- The profile must exist, be active, and its recorded firm_id must match the
+  -- p_firm_id supplied by the trusted server. This prevents stale or
+  -- deactivated accounts from generating audit records, and prevents the
+  -- trusted server from accidentally supplying a mismatched firm.
   SELECT is_active, firm_id
     INTO v_profile_active, v_profile_firm
     FROM public.profiles
@@ -147,19 +144,21 @@ BEGIN
   END IF;
 
   -- ── 2d. Event-specific constraints ───────────────────────────────────────
-  -- Callers cannot freely override success, resource_type, or case requirements.
-  -- These are determined by event semantics, not by request data.
+  -- success and resource_type are determined entirely by event semantics.
+  -- Callers (including the trusted server) cannot supply or override them.
+  -- case_id requirements and cross-firm checks are enforced here.
   CASE p_event_type
 
     WHEN 'CASE_VIEWED' THEN
-      -- case_id is required; case must belong to the user's firm
+      -- case_id is mandatory; the case must belong to the caller's firm.
       IF p_case_id IS NULL THEN
         RAISE EXCEPTION
           'fn_log_security_event: CASE_VIEWED requires p_case_id';
       END IF;
       IF NOT EXISTS (
         SELECT 1 FROM public.cases
-         WHERE id = p_case_id AND firm_id = p_firm_id
+         WHERE id = p_case_id
+           AND firm_id = p_firm_id
       ) THEN
         RAISE EXCEPTION
           'fn_log_security_event: case_id % does not belong to firm %',
@@ -169,7 +168,7 @@ BEGIN
       v_success       := TRUE;
 
     WHEN 'MFA_VERIFIED' THEN
-      -- Must not be associated with a case; purely an auth event
+      -- Purely an auth event; must not be associated with a case.
       IF p_case_id IS NOT NULL THEN
         RAISE EXCEPTION
           'fn_log_security_event: MFA_VERIFIED must not include a case_id';
@@ -178,21 +177,27 @@ BEGIN
       v_success       := TRUE;
 
     WHEN 'MFA_FAILURE' THEN
+      -- Always a failure; callers cannot claim success on a rejected code.
       v_resource_type := 'AUTH';
-      v_success       := FALSE;   -- forced; callers cannot claim success on failure
+      v_success       := FALSE;
 
     WHEN 'MFA_ENROLLED' THEN
       v_resource_type := 'AUTH';
       v_success       := TRUE;
 
     WHEN 'PRIMARY_AUTH_SUCCESS' THEN
+      -- Password stage only (AAL1). Full login (AAL2) is LOGIN_SUCCESS.
+      IF p_case_id IS NOT NULL THEN
+        RAISE EXCEPTION
+          'fn_log_security_event: PRIMARY_AUTH_SUCCESS must not include a case_id';
+      END IF;
       v_resource_type := 'AUTH';
       v_success       := TRUE;
 
     WHEN 'LOGIN_SUCCESS' THEN
-      -- Full AAL2 login complete. AAL validation is enforced in application
-      -- code before this function is called; this function does not have
-      -- access to the session token to re-verify independently.
+      -- Full AAL2 login complete. AAL verification is enforced in the trusted
+      -- server action before this function is called; the function does not
+      -- have access to the session token to re-verify independently.
       IF p_case_id IS NOT NULL THEN
         RAISE EXCEPTION
           'fn_log_security_event: LOGIN_SUCCESS must not include a case_id';
@@ -201,29 +206,36 @@ BEGIN
       v_success       := TRUE;
 
     WHEN 'LOGOUT' THEN
+      IF p_case_id IS NOT NULL THEN
+        RAISE EXCEPTION
+          'fn_log_security_event: LOGOUT must not include a case_id';
+      END IF;
       v_resource_type := 'AUTH';
       v_success       := TRUE;
 
     WHEN 'PERMISSION_DENIED' THEN
-      -- Whitelisted but no V1 Phase 1 call sites wired yet.
+      -- Whitelisted but no V1 Phase 1 call sites are wired yet.
       v_resource_type := 'AUTH';
       v_success       := FALSE;
 
     WHEN 'SESSION_EXPIRED' THEN
+      -- Whitelisted but no V1 Phase 1 call sites are wired yet.
       v_resource_type := 'AUTH';
       v_success       := FALSE;
 
     ELSE
-      -- Unreachable after whitelist check above, but kept for safety.
+      -- Unreachable after the whitelist check above; kept as a safety net.
       RAISE EXCEPTION
         'fn_log_security_event: unhandled event_type ''%''', p_event_type;
+
   END CASE;
 
-  -- ── 2e. Metadata minimisation ─────────────────────────────────────────────
-  -- Metadata is accepted as an opaque JSONB blob from trusted server code.
-  -- The server-side logger (lib/security/logger.ts) is responsible for ensuring
-  -- no credentials, tokens, or secrets are included. The function does not
-  -- attempt to parse or validate metadata contents — that is the server's job.
+  -- ── 2e. Metadata note ─────────────────────────────────────────────────────
+  -- p_metadata is accepted as an opaque JSONB blob supplied by trusted server
+  -- code. lib/security/logger.ts is responsible for ensuring that no passwords,
+  -- TOTP codes, TOTP secrets, QR payloads, JWTs, refresh tokens, Supabase
+  -- keys, cookies, or authentication headers are included. This function does
+  -- not parse or validate metadata contents.
 
   -- ── 2f. Insert the security event ────────────────────────────────────────
   INSERT INTO public.security_events (
@@ -248,23 +260,19 @@ BEGIN
 END;
 $$;
 
--- ── 3. Revoke EXECUTE from all non-superuser roles ───────────────────────────
--- Only service_role (a superuser in Supabase) can execute this function.
--- anon and authenticated browser callers have no path to this function.
-REVOKE EXECUTE
-  ON FUNCTION public.fn_log_security_event(UUID, UUID, TEXT, UUID, JSONB)
-  FROM PUBLIC;
+-- ── 3. Revoke EXECUTE from all roles, then grant only to service_role ────────
+-- anon and authenticated PostgREST roles cannot execute this function at all.
+-- service_role is the trusted backend role (used by the admin client in
+-- lib/supabase/admin.ts). The EXECUTE privilege is made explicit here rather
+-- than relying on superuser bypass, so the grant is visible and auditable.
 
 REVOKE EXECUTE
   ON FUNCTION public.fn_log_security_event(UUID, UUID, TEXT, UUID, JSONB)
-  FROM anon;
+  FROM PUBLIC, anon, authenticated;
 
-REVOKE EXECUTE
+GRANT EXECUTE
   ON FUNCTION public.fn_log_security_event(UUID, UUID, TEXT, UUID, JSONB)
-  FROM authenticated;
-
--- service_role is a Supabase superuser and bypasses EXECUTE privilege checks.
--- No explicit GRANT TO service_role is needed or appropriate here.
+  TO service_role;
 
 -- =============================================================================
 -- VERIFICATION QUERIES
@@ -276,14 +284,15 @@ REVOKE EXECUTE
 --   FROM pg_proc
 --   WHERE proname = 'fn_log_security_event'
 --     AND pronamespace = 'public'::regnamespace;
--- Expected: prosecdef = true, proconfig contains 'search_path='
+-- Expected: prosecdef = true, proconfig = '{search_path=}'
 
--- 2. Confirm no EXECUTE privilege granted to anon or authenticated:
+-- 2. Confirm EXECUTE is granted to service_role only:
 -- SELECT grantee, privilege_type
 --   FROM information_schema.routine_privileges
 --   WHERE routine_name = 'fn_log_security_event'
 --     AND routine_schema = 'public';
--- Expected: no rows for anon or authenticated
+-- Expected: one row with grantee = 'service_role', privilege_type = 'EXECUTE'
+-- No rows for 'anon' or 'authenticated'
 
 -- 3. Confirm table write privileges revoked:
 -- SELECT grantee, privilege_type
@@ -293,13 +302,15 @@ REVOKE EXECUTE
 --     AND privilege_type IN ('INSERT','UPDATE','DELETE','TRUNCATE');
 -- Expected: no rows for anon or authenticated
 
--- 4. Confirm RLS is still enabled:
--- SELECT relname, relrowsecurity FROM pg_class
---   WHERE relname = 'security_events' AND relnamespace = 'public'::regnamespace;
+-- 4. Confirm RLS remains enabled:
+-- SELECT relname, relrowsecurity
+--   FROM pg_class
+--   WHERE relname = 'security_events'
+--     AND relnamespace = 'public'::regnamespace;
 -- Expected: relrowsecurity = true
 
--- 5. Spot-check a logged event after running a test login:
+-- 5. Spot-check events after a test login:
 -- SELECT event_type, user_id, firm_id, case_id, resource_type, success, created_at
 --   FROM public.security_events
 --   ORDER BY created_at DESC
---   LIMIT 5;
+--   LIMIT 10;

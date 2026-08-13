@@ -1,0 +1,51 @@
+The revised architecture is approved in principle, but make these final changes before I run migration 003:
+
+1. Please show me the COMPLETE contents of:
+   supabase/migrations/003_security_event_logging.sql
+   Do not abbreviate the function body with "...".
+
+2. Explicitly grant execution to service_role after revoking everyone else:
+
+REVOKE EXECUTE ON FUNCTION public.fn_log_security_event(UUID, UUID, TEXT, UUID, JSONB)
+FROM PUBLIC, anon, authenticated;
+
+GRANT EXECUTE ON FUNCTION public.fn_log_security_event(UUID, UUID, TEXT, UUID, JSONB)
+TO service_role;
+
+Do not describe service_role as PostgreSQL superuser. It is the trusted backend role / secret-key role and bypasses RLS, but the migration should make its function EXECUTE privilege explicit.
+
+3. Change CASE_VIEWED logging so the Server Component itself has no audit side effect.
+
+Use a small Client Component mounted only when the real case workspace is displayed. On first mount it should invoke a trusted Server Action which:
+- calls auth.getUser()
+- verifies active profile and firm
+- verifies AAL2
+- verifies the case belongs to that firm
+- calls the server-only security logger
+
+Guard against duplicate effect execution.
+
+Also set prefetch={false} on links that navigate into live case workspaces where practical.
+
+Do not rely on next-router-prefetch header detection as the primary CASE_VIEWED control.
+
+4. Keep all the other revised security controls unchanged:
+- no anon RPC
+- no authenticated RPC
+- no direct browser writes
+- server-only secret/admin client
+- LOGIN_SUCCESS only after AAL2
+- LOGIN_FAILURE handled by Supabase native Auth logs
+- explicit security_events DML revokes
+- RLS preserved
+- event-specific validation
+- active profile/firm validation
+- no sensitive authentication metadata
+
+Do NOT apply migration 003.
+
+Return:
+A. full 003 SQL with no omissions
+B. revised CASE_VIEWED implementation summary
+C. confirmation of explicit GRANT EXECUTE TO service_role
+D. zero TypeScript errors
