@@ -1,6 +1,11 @@
 /**
  * Server-side document validation utilities.
  * Used by API routes — NEVER imported by client components.
+ *
+ * ⚠ LIMITATION: Magic-byte validation confirms the file has a recognised
+ * header for the declared type. It is NOT malware scanning. This layer is not
+ * production-ready for real client documents until a malware scanning /
+ * quarantine step is added. SYNTHETIC FILES ONLY for Phase 2.
  */
 
 export const ALLOWED_MIME_TYPES = [
@@ -21,7 +26,7 @@ export const ALLOWED_DOCUMENT_TYPES = [
   'Other',
 ] as const;
 
-/** Blocked filename extensions — checked in addition to MIME type */
+/** Blocked filename extensions — checked client-side and in prepare-upload */
 const BLOCKED_EXTENSIONS = new Set([
   '.exe', '.js', '.mjs', '.cjs', '.ts', '.jsx', '.tsx',
   '.html', '.htm', '.xml', '.svg',
@@ -36,6 +41,45 @@ const BLOCKED_EXTENSIONS = new Set([
 ]);
 
 export const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
+
+/** Minimum magic-byte buffer length required to identify any allowed type */
+const MIN_MAGIC_BYTES = 8;
+
+/**
+ * File magic-byte signatures for allowed MIME types.
+ * Used server-side in the finalize route after downloading the uploaded object.
+ *
+ * ⚠ LIMITATION: Confirms the file begins with a recognised header — not a
+ * guarantee of file integrity or absence of malware. Synthetic files only.
+ */
+const MAGIC_SIGNATURES: Record<string, (bytes: Uint8Array) => boolean> = {
+  'application/pdf': (b) =>
+    // %PDF
+    b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46,
+
+  'image/jpeg': (b) =>
+    // FF D8 FF
+    b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF,
+
+  'image/png': (b) =>
+    // 89 50 4E 47 0D 0A 1A 0A
+    b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4E && b[3] === 0x47 &&
+    b[4] === 0x0D && b[5] === 0x0A && b[6] === 0x1A && b[7] === 0x0A,
+};
+
+/**
+ * Check whether the first bytes of a buffer match the declared MIME type's
+ * magic signature.
+ *
+ * Called server-side after downloading the uploaded object from Storage.
+ * Returns false if the buffer is too small or the type is unrecognised.
+ */
+export function checkMagicBytes(buffer: ArrayBuffer, declaredMimeType: string): boolean {
+  if (buffer.byteLength < MIN_MAGIC_BYTES) return false;
+  const checker = MAGIC_SIGNATURES[declaredMimeType];
+  if (!checker) return false;
+  return checker(new Uint8Array(buffer));
+}
 
 /**
  * Sanitise an original filename to a safe storage-path component.
@@ -67,8 +111,7 @@ export interface ValidationResult {
 
 /**
  * Validate a file upload request before generating a signed URL.
- * Called server-side — trusts the browser-declared MIME type as a first check;
- * the bucket-level MIME restrictions provide an additional enforcement layer.
+ * Called server-side in prepare-upload.
  */
 export function validateUploadRequest(params: {
   mimeType: string;

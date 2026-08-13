@@ -59,14 +59,8 @@ function formatDate(iso: string): string {
   });
 }
 
-/** Compute SHA-256 of a file using the browser SubtleCrypto API */
-async function computeSha256(file: File): Promise<string> {
-  const buffer = await file.arrayBuffer();
-  const hash = await crypto.subtle.digest('SHA-256', buffer);
-  return Array.from(new Uint8Array(hash))
-    .map(b => b.toString(16).padStart(2, '0'))
-    .join('');
-}
+// SHA-256 is computed server-side in finalize/route.ts from the downloaded object.
+// The browser does not compute or supply a hash — it is not trusted from the browser.
 
 function getExtension(filename: string): string {
   const dot = filename.lastIndexOf('.');
@@ -141,12 +135,7 @@ export function LiveDocumentsTab({ caseId }: Props) {
     if (clientErr) { setFileError(clientErr); return; }
 
     try {
-      // Stage 1: Hash
-      setStage('hashing');
-      setUploadProgress('Computing integrity hash…');
-      const sha256 = await computeSha256(file);
-
-      // Stage 2: Request signed URL from trusted server
+      // Stage 1: Request signed URL + intent token from trusted server
       setStage('preparing');
       setUploadProgress('Requesting upload authorisation…');
       const prepRes = await fetch('/api/documents/prepare-upload', {
@@ -168,7 +157,7 @@ export function LiveDocumentsTab({ caseId }: Props) {
         return;
       }
 
-      const { documentId, signedUrl } = await prepRes.json();
+      const { signedUrl, intentToken } = await prepRes.json();
 
       // Stage 3: Upload directly to Supabase Storage
       setStage('uploading');
@@ -185,21 +174,16 @@ export function LiveDocumentsTab({ caseId }: Props) {
         return;
       }
 
-      // Stage 4: Finalize — record metadata server-side
+      // Stage 4: Finalize — server re-validates, downloads from storage,
+      // checks magic bytes, computes SHA-256, then records metadata.
+      // Only the intentToken is sent — all other fields come from the
+      // server-signed intent verified in finalize/route.ts.
       setStage('finalizing');
-      setUploadProgress('Recording document metadata…');
+      setUploadProgress('Verifying and recording document…');
       const finalRes = await fetch('/api/documents/finalize', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          documentId,
-          caseId,
-          documentType: docType,
-          originalFilename: file.name,
-          mimeType: file.type,
-          fileSizeBytes: file.size,
-          sha256,
-        }),
+        body: JSON.stringify({ intentToken }),
       });
 
       if (!finalRes.ok) {

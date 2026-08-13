@@ -2,33 +2,40 @@
  * POST /api/documents/prepare-upload
  *
  * Validates the upload request server-side, generates a server-controlled
- * storage path, and returns a short-lived signed upload URL.
- * The browser uploads directly to Supabase Storage using that URL —
- * no 10 MB file passes through Next.js.
+ * storage path, issues a signed upload URL, and returns a cryptographically
+ * signed intent token.
  *
  * TRUST BOUNDARY
  * ──────────────
- * The server derives firm_id from the verified session — never from the body.
- * The server generates document_id and storage_path — never accepts them from
- * the browser. The signed URL is path-specific and time-limited; it can only
- * be used to PUT to exactly the server-chosen path.
+ * • firm_id — resolved from the verified session profile, never from the body
+ * • documentId — UUID generated here on the server
+ * • storagePath — built here from server-known values only
+ * • intentToken — HMAC-SHA256 signed with SESSION_SECRET; binds all of the
+ *   above to the authorised upload and is verified by the finalize route
+ *   (see lib/documents/intent-token.ts)
+ *
+ * The browser cannot swap documentId / case / path / firm between this
+ * endpoint and finalize — every field is cryptographically bound to the
+ * verified session identity.
  *
  * VALIDATION ORDER
  * ────────────────
- * 1. auth.getUser() — session verification
+ * 1. Session auth.getUser()
  * 2. Active profile + firm_id
  * 3. AAL2 confirmed
  * 4. Role check (VIEWER may not upload)
- * 5. Case ownership (RLS + explicit firm check)
+ * 5. Case ownership (explicit firm_id match, not just RLS)
  * 6. File metadata (MIME, size, extension, document type)
- * 7. Generate document_id + sanitized storage path
+ * 7. Generate documentId + sanitised storage path
  * 8. Create signed upload URL via admin client
+ * 9. Issue signed intent token
  */
 
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { validateUploadRequest, sanitizeFilename } from '@/lib/documents/validate';
+import { createIntentToken } from '@/lib/documents/intent-token';
 
 export async function POST(request: Request) {
   // ── 1. Parse body ──────────────────────────────────────────────────────────
@@ -39,11 +46,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Invalid request body' }, { status: 400 });
   }
 
-  const caseId        = typeof body.caseId        === 'string' ? body.caseId.trim()        : '';
-  const documentType  = typeof body.documentType  === 'string' ? body.documentType.trim()  : '';
-  const originalFilename = typeof body.originalFilename === 'string' ? body.originalFilename : '';
-  const mimeType      = typeof body.mimeType      === 'string' ? body.mimeType.trim()      : '';
-  const fileSizeBytes = typeof body.fileSizeBytes === 'number' ? body.fileSizeBytes        : 0;
+  const caseId           = typeof body.caseId           === 'string' ? body.caseId.trim()           : '';
+  const documentType     = typeof body.documentType     === 'string' ? body.documentType.trim()     : '';
+  const originalFilename = typeof body.originalFilename === 'string' ? body.originalFilename        : '';
+  const mimeType         = typeof body.mimeType         === 'string' ? body.mimeType.trim()         : '';
+  const fileSizeBytes    = typeof body.fileSizeBytes    === 'number' ? body.fileSizeBytes           : 0;
 
   if (!caseId || !documentType || !originalFilename || !mimeType) {
     return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
@@ -101,14 +108,11 @@ export async function POST(request: Request) {
 
   // ── 8. Build server-controlled storage path ────────────────────────────────
   // Path: {firm_id}/{case_id}/{document_id}/{sanitized_filename}
-  // No PII in any path component.
-  const documentId     = crypto.randomUUID();
-  const safeFilename   = sanitizeFilename(originalFilename);
-  const storagePath    = `${profile.firm_id}/${caseId}/${documentId}/${safeFilename}`;
+  const documentId   = crypto.randomUUID();
+  const safeFilename = sanitizeFilename(originalFilename);
+  const storagePath  = `${profile.firm_id}/${caseId}/${documentId}/${safeFilename}`;
 
   // ── 9. Generate signed upload URL via admin client ─────────────────────────
-  // The admin client generates a token authorising exactly this path.
-  // The browser uses PUT {signedUrl} with Content-Type: {mimeType} to upload.
   let adminClient;
   try {
     adminClient = createAdminClient();
@@ -126,9 +130,33 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Failed to create upload URL' }, { status: 500 });
   }
 
+  // ── 10. Issue signed intent token ──────────────────────────────────────────
+  // The intent token cryptographically binds userId, firmId, caseId,
+  // documentId, storagePath, mimeType, documentType, originalFilename, and
+  // fileSizeBytes to this authorised upload. The finalize route verifies the
+  // HMAC before trusting any of these fields (see lib/documents/intent-token.ts).
+  let intentToken: string;
+  try {
+    intentToken = createIntentToken({
+      userId:           user.id,
+      firmId:           profile.firm_id,
+      caseId,
+      documentId,
+      storagePath,
+      mimeType,
+      documentType,
+      originalFilename,
+      fileSizeBytes,
+    });
+  } catch (err) {
+    console.error('[prepare-upload] Intent token creation failed:', err);
+    return NextResponse.json({ error: 'Failed to create upload intent' }, { status: 500 });
+  }
+
   return NextResponse.json({
     documentId,
     storagePath,
-    signedUrl: signedData.signedUrl,
+    signedUrl:   signedData.signedUrl,
+    intentToken,
   });
 }
