@@ -1,0 +1,321 @@
+We have confirmed the next V1 Phase 1 bug.
+
+DO NOT rebuild the application.
+DO NOT start Phase 2.
+DO NOT disable or weaken RLS.
+DO NOT manually insert fake audit rows.
+DO NOT use service-role credentials for normal case operations.
+
+FACTS CONFIRMED:
+
+1. Live database-backed case creation works.
+2. TAML-2026-0001 persists correctly.
+3. Case status update now works:
+   DRAFT → COMPLIANCE_REVIEW
+4. The update persists after refresh.
+5. However, Supabase Table Editor confirms that:
+
+public.audit_events
+
+contains ZERO records.
+
+Therefore the business audit events are never being written.
+
+Please fix ONLY the BUSINESS AUDIT TRAIL architecture.
+
+==================================================
+1. USE DATABASE-ENFORCED AUDITING
+==================================================
+
+For core case lifecycle changes, use PostgreSQL database triggers as the authoritative audit mechanism.
+
+The application should NOT be solely responsible for deciding whether an audit record is written.
+
+Create an appropriate trigger function and triggers on public.cases.
+
+At minimum automatically record:
+
+CASE_CREATED
+when a new case row is inserted.
+
+CASE_STATUS_CHANGED
+when status changes.
+
+CASE_UPDATED
+when other material case fields change.
+
+The audit event should be written in the SAME database transaction as the case mutation wherever practical.
+
+==================================================
+2. AUDIT EVENT CONTENT
+==================================================
+
+For CASE_CREATED record:
+
+firm_id = new case firm_id
+case_id = new case id
+user_id = authenticated user where available
+event_type = CASE_CREATED
+entity_type = CASE
+entity_id = case id
+description = human-readable description
+old_value = null
+new_value = relevant created-state information
+created_at = current timestamp
+
+Example description:
+
+Created case TAML-2026-0001 for SupraCortex Demo Holdings Limited
+
+For CASE_STATUS_CHANGED:
+
+firm_id = case firm_id
+case_id = case id
+user_id = authenticated user
+event_type = CASE_STATUS_CHANGED
+entity_type = CASE
+entity_id = case id
+description =
+Changed case status from Draft to Compliance Review
+
+old_value should contain:
+DRAFT
+
+new_value should contain:
+COMPLIANCE_REVIEW
+
+Use canonical stored values in structured old/new fields.
+
+UI may display friendly labels.
+
+==================================================
+3. ACTOR IDENTITY
+==================================================
+
+For normal authenticated application changes, capture the authenticated Supabase user using auth.uid() where appropriate.
+
+Do not trust a user-supplied user_id from the browser if it can be derived securely from the authenticated session.
+
+The current user is:
+
+Demo Administrator
+TAML
+ADMIN
+MFA / AAL2
+
+Audit entries should resolve this UUID back to the profiles table for display.
+
+==================================================
+4. IMMUTABILITY
+==================================================
+
+audit_events must remain immutable to normal application users.
+
+Normal users may SELECT audit events they are authorised to view.
+
+Normal authenticated users must NOT be able to:
+
+UPDATE audit_events
+DELETE audit_events
+
+Do not add Edit or Delete controls.
+
+Keep tenant isolation based on firm_id.
+
+==================================================
+5. RLS
+==================================================
+
+Keep RLS enabled.
+
+Users may only view audit records belonging to their own firm.
+
+Do not solve this by bypassing RLS in normal application requests.
+
+If the trigger function requires elevated execution rights to insert the immutable audit row, implement it using a properly secured PostgreSQL trigger/function pattern rather than exposing an elevated Supabase key to the client.
+
+Any SECURITY DEFINER function must be tightly scoped and use a safe explicit search_path.
+
+==================================================
+6. AVOID DUPLICATES
+==================================================
+
+Inspect the existing application code for attempts to insert:
+
+CASE_CREATED
+CASE_UPDATED
+CASE_STATUS_CHANGED
+
+If database triggers become the authoritative source for these events, remove or disable duplicate application-level writes for those same events.
+
+One business action should not create duplicate audit records.
+
+==================================================
+7. MATERIAL UPDATE LOGIC
+==================================================
+
+For this phase, treat changes to these fields as material:
+
+client_name
+client_type
+fund_id
+subscription_amount
+subscription_currency
+assigned_to
+status
+internal_note
+
+If status changes, create:
+
+CASE_STATUS_CHANGED
+
+For other material field changes, create:
+
+CASE_UPDATED
+
+If status and another field change in the same save operation, avoid unnecessary duplicate/noisy events. Use a sensible institutional audit design.
+
+==================================================
+8. AUDIT TRAIL UI
+==================================================
+
+After database audit writing works, ensure the existing Case Workspace → Audit Trail tab reads live records from:
+
+public.audit_events
+
+for the current case_id.
+
+Display:
+
+Timestamp
+User
+Event Type
+Description
+
+For status changes, also clearly display:
+
+Old Value
+New Value
+
+Example:
+
+13 Aug 2026 10:15
+Demo Administrator
+CASE_STATUS_CHANGED
+Changed case status from Draft to Compliance Review
+
+DRAFT → COMPLIANCE_REVIEW
+
+==================================================
+9. EXISTING CASE TEST
+==================================================
+
+The existing case:
+
+TAML-2026-0001
+SupraCortex Demo Holdings Limited
+
+was created before this bug was fixed.
+
+Do NOT fabricate historical events for this existing case unless clearly labelled as migration/backfill data.
+
+Instead, after fixing the trigger:
+
+change the existing case status for testing:
+
+COMPLIANCE_REVIEW
+→
+READY_FOR_APPROVAL
+
+Verify that a new CASE_STATUS_CHANGED audit event is automatically created.
+
+Then optionally change it back if needed, which should itself create another legitimate audit event.
+
+==================================================
+10. NEW CASE TEST
+==================================================
+
+Also create one clearly synthetic test case after the fix.
+
+Verify:
+
+case INSERT
+→ CASE_CREATED automatically written
+
+Then change its status:
+
+DRAFT
+→ COMPLIANCE_REVIEW
+
+Verify:
+
+→ CASE_STATUS_CHANGED automatically written.
+
+==================================================
+11. TEST DIRECTLY IN DATABASE
+==================================================
+
+After implementation verify that:
+
+public.audit_events
+
+contains real rows.
+
+Confirm:
+
+- correct firm_id
+- correct case_id
+- correct user_id
+- correct event_type
+- correct old_value
+- correct new_value
+- created_at populated
+
+==================================================
+12. SECURITY TEST
+==================================================
+
+Verify normal authenticated application users cannot directly:
+
+UPDATE audit_events
+DELETE audit_events
+
+The audit trail should be append-only from the application user's perspective.
+
+==================================================
+13. DO NOT TOUCH
+==================================================
+
+Do NOT modify:
+
+authentication
+MFA
+tenant architecture
+fund architecture
+case numbering
+AI demo functions
+TAML-AML-F16-001
+AML Q16
+PI screens
+document screens
+security_events architecture
+
+Do NOT start document upload.
+
+==================================================
+14. COMPLETION REPORT
+==================================================
+
+When complete tell me:
+
+1. Root cause of the missing audit events
+2. Whether database trigger auditing was implemented
+3. Trigger/function names created
+4. RLS policy status
+5. Whether normal users can UPDATE/DELETE audit rows
+6. CASE_CREATED test result
+7. CASE_STATUS_CHANGED test result
+8. Whether Audit Trail UI now displays live database records
+9. Any remaining Phase 1 audit limitations
+
+Do not declare the task complete until public.audit_events contains a real automatically generated test event.

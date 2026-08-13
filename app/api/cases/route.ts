@@ -108,27 +108,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Unable to create case' }, { status: 500 });
     }
 
-    // Write business audit event (via admin client to bypass RLS insert restriction on audit_events)
+    // CASE_CREATED audit event is now written automatically by the DB trigger
+    // fn_audit_case_changes (AFTER INSERT on cases) — no application-level write needed.
     try {
       const admin = createAdminClient();
-      await admin.from('audit_events').insert({
-        firm_id: profile.firm_id,
-        case_id: newCase.id,
-        user_id: user.id,
-        event_type: 'CASE_CREATED',
-        entity_type: 'case',
-        entity_id: newCase.id,
-        description: `Case ${newCase.case_number} created for ${clientName}`,
-        new_value: {
-          client_name: clientName,
-          client_type: clientType,
-          fund_id: fundId,
-          subscription_amount: Number(subAmount),
-          subscription_currency: subCurrency,
-          status: 'Draft',
-        },
-      });
-
       // Write security event
       await admin.from('security_events').insert({
         firm_id: profile.firm_id,

@@ -2,3 +2,4 @@
 - [Supabase client architecture](supabase-client-arch.md) — no NEXT_PUBLIC_ keys; all auth flows are server-side via @supabase/ssr; admin client only for security_events + auth.admin.
 - [V1 DB migration setup](v1-db-migration.md) — migration SQL at supabase/migrations/001_v1_phase1.sql + seed.sql must be run manually in Supabase SQL Editor before auth flows work.
 - [Supabase MFA enroll quirks](supabase-mfa-enroll-quirks.md) — GoTrue friendly_name uniqueness blocks re-enrollment; use admin REST API to delete unverified factors before mfa.enroll().
+- [Case audit trigger architecture](audit-trigger-arch.md) — CASE_CREATED/UPDATED/STATUS_CHANGED written by DB trigger fn_audit_case_changes, not application code; migration 002_audit_triggers.sql.

@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-import { createAdminClient } from '@/lib/supabase/admin';
 
 // GET /api/cases/[id]
 export async function GET(
@@ -111,55 +110,9 @@ export async function PATCH(
       return NextResponse.json({ error: 'Unable to update case' }, { status: 500 });
     }
 
-    // Audit trail
-    try {
-      const admin = createAdminClient();
-      const auditEvents: object[] = [];
-
-      auditEvents.push({
-        firm_id: profile.firm_id,
-        case_id: id,
-        user_id: user.id,
-        event_type: 'CASE_UPDATED',
-        entity_type: 'case',
-        entity_id: id,
-        description: `Case ${existingCase.case_number} updated`,
-        old_value: { client_name: existingCase.client_name, status: existingCase.status },
-        new_value: updates,
-      });
-
-      if (updates.status && updates.status !== existingCase.status) {
-        auditEvents.push({
-          firm_id: profile.firm_id,
-          case_id: id,
-          user_id: user.id,
-          event_type: 'CASE_STATUS_CHANGED',
-          entity_type: 'case',
-          entity_id: id,
-          description: `Case ${existingCase.case_number} status changed from ${existingCase.status} to ${updates.status}`,
-          old_value: { status: existingCase.status },
-          new_value: { status: updates.status },
-        });
-      }
-
-      if (updates.assigned_to && updates.assigned_to !== existingCase.assigned_to) {
-        auditEvents.push({
-          firm_id: profile.firm_id,
-          case_id: id,
-          user_id: user.id,
-          event_type: 'CASE_ASSIGNED',
-          entity_type: 'case',
-          entity_id: id,
-          description: `Case ${existingCase.case_number} reassigned`,
-          old_value: { assigned_to: existingCase.assigned_to },
-          new_value: { assigned_to: updates.assigned_to },
-        });
-      }
-
-      await admin.from('audit_events').insert(auditEvents);
-    } catch (auditErr) {
-      console.error('[api/cases/:id PATCH] audit', auditErr);
-    }
+    // CASE_UPDATED and CASE_STATUS_CHANGED audit events are now written automatically
+    // by the DB trigger fn_audit_case_changes (AFTER UPDATE on cases) in the same
+    // transaction as the UPDATE — no application-level audit write needed.
 
     return NextResponse.json({ case: updatedCase });
   } catch (err) {

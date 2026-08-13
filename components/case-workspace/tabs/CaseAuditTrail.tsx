@@ -151,6 +151,15 @@ export function CaseAuditTrailTab({ caseId, isLive = false }: CaseAuditTrailTabP
       {events.map((ev, i) => {
         const ec = getEventColor(ev.event_type);
         const actor = (ev.profiles as any)?.full_name ?? 'System';
+
+        // For CASE_STATUS_CHANGED, pull old and new status labels from the JSONB values
+        const oldStatus = ev.event_type === 'CASE_STATUS_CHANGED'
+          ? (ev.old_value as any)?.status as string | undefined
+          : undefined;
+        const newStatus = ev.event_type === 'CASE_STATUS_CHANGED'
+          ? (ev.new_value as any)?.status as string | undefined
+          : undefined;
+
         return (
           <div key={ev.id} style={{ display: 'flex', gap: 12, paddingBottom: 14, marginBottom: 14, borderBottom: i < events.length - 1 ? '1px dashed #eef1f5' : 'none' }}>
             <div style={{ width: 6, height: 6, borderRadius: '50%', background: ec.color, marginTop: 5, flexShrink: 0 }} />
@@ -161,7 +170,17 @@ export function CaseAuditTrailTab({ caseId, isLive = false }: CaseAuditTrailTabP
                   {ev.event_type.replace(/_/g, ' ')}
                 </span>
               </div>
-              <div style={{ display: 'flex', gap: 16, marginTop: 4 }}>
+              {/* Status transition pill — shown only for CASE_STATUS_CHANGED */}
+              {oldStatus && newStatus && (
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginTop: 5,
+                              background: '#f5f7fb', border: '1px solid #e5e9f0', borderRadius: 5,
+                              padding: '3px 8px', fontSize: 10, fontWeight: 600, color: '#4c5870' }}>
+                  <span style={{ color: '#657086' }}>{oldStatus.toUpperCase()}</span>
+                  <span style={{ color: '#9aabb8' }}>→</span>
+                  <span style={{ color: '#162238' }}>{newStatus.toUpperCase()}</span>
+                </div>
+              )}
+              <div style={{ display: 'flex', gap: 16, marginTop: 5 }}>
                 <span style={{ fontSize: 10, color: '#9aabb8' }}>🕐 {formatTs(ev.created_at)}</span>
                 <span style={{ fontSize: 10, color: '#9aabb8' }}>👤 {actor}</span>
               </div>
