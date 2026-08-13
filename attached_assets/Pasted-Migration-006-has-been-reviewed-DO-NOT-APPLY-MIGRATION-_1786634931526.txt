@@ -1,0 +1,225 @@
+Migration 006 has been reviewed.
+
+DO NOT APPLY MIGRATION 006.
+
+The overall Phase 2B architecture is accepted, but make ONLY the following
+four hardening changes before manual execution.
+
+Do not redesign Phase 2B.
+Do not weaken RLS, AAL2, Storage security, document security, business audit,
+security audit, or existing Phase 1/2A architecture.
+
+==================================================
+1. DATABASE-LEVEL ROLE ENFORCEMENT
+==================================================
+
+fn_record_extraction currently verifies active profile + firm but does not
+independently verify the user's role.
+
+Add DB-level role validation:
+
+fn_record_extraction allowed roles:
+- ADMIN
+- COMPLIANCE_OFFICER
+- RELATIONSHIP_MANAGER
+
+Reject VIEWER and any unknown role.
+
+fn_verify_extracted_field allowed roles:
+- ADMIN
+- COMPLIANCE_OFFICER
+
+Reject RELATIONSHIP_MANAGER, VIEWER and any unknown role.
+
+The API routes must KEEP their existing role checks.
+This DB validation is defence-in-depth, not a replacement.
+
+AAL2 must remain enforced by the trusted server route and RLS as already
+designed.
+
+==================================================
+2. DO NOT ALLOW CONFIRMING A NULL CANDIDATE
+==================================================
+
+In fn_verify_extracted_field:
+
+Before CONFIRMED is accepted, load candidate_value.
+
+If candidate_value IS NULL or trim(candidate_value) = '':
+raise a safe exception.
+
+A field with no machine candidate cannot be CONFIRMED.
+
+It may instead be:
+- CORRECTED with an explicitly supplied human value
+- REJECTED
+- NOT_APPLICABLE
+
+For CORRECTED:
+continue requiring a non-empty verified value and trim it before storage.
+
+==================================================
+3. PREVENT VERIFICATION OF STALE EXTRACTIONS
+==================================================
+
+Before verifying a field, fn_verify_extracted_field must verify that the
+field's extraction_id belongs to the CURRENT LATEST extraction version for
+that document.
+
+Determine latest extraction using MAX(version) for that document.
+
+If the field belongs to an older extraction version:
+reject verification with a safe error.
+
+Historical extraction versions remain readable according to RLS/history,
+but must not be newly verified once superseded.
+
+Do not delete or overwrite historical extraction versions.
+
+==================================================
+4. APPEND-ONLY HUMAN VERIFICATION HISTORY
+==================================================
+
+Create:
+
+public.document_field_verification_history
+
+Purpose:
+preserve the protected evidentiary history of human verification actions,
+because audit_events deliberately does not store sensitive values.
+
+Suggested fields:
+
+id UUID PRIMARY KEY DEFAULT gen_random_uuid()
+
+firm_id UUID NOT NULL
+case_id UUID NOT NULL
+document_id UUID NOT NULL
+extraction_id UUID NOT NULL
+field_id UUID NOT NULL
+
+verification_action TEXT NOT NULL
+CHECK IN (
+  'CONFIRMED',
+  'CORRECTED',
+  'REJECTED',
+  'NOT_APPLICABLE'
+)
+
+candidate_value_snapshot TEXT NULL
+verified_value_snapshot TEXT NULL
+
+verified_by UUID NOT NULL
+verified_at TIMESTAMPTZ NOT NULL DEFAULT now()
+
+The snapshot values are SENSITIVE.
+
+They must NEVER appear in:
+- audit_events
+- security_events
+- console logs
+- URLs
+- toast messages
+
+Enable RLS.
+
+Use the same:
+- RESTRICTIVE AAL2 SELECT policy
+- PERMISSIVE same-firm + active-profile SELECT policy
+
+No browser direct INSERT/UPDATE/DELETE.
+
+No direct authenticated writes.
+
+The only INSERT path should be fn_verify_extracted_field.
+
+The history table must be append-only:
+no application UPDATE
+no application DELETE.
+
+Inside fn_verify_extracted_field, atomically:
+
+1. validate user / role / firm
+2. validate latest extraction
+3. validate requested action
+4. INSERT verification-history row
+5. UPDATE current field state
+6. INSERT privacy-safe audit_events row
+
+For snapshots:
+
+CONFIRMED:
+candidate_value_snapshot = existing candidate_value
+verified_value_snapshot = existing candidate_value
+
+CORRECTED:
+candidate_value_snapshot = existing candidate_value
+verified_value_snapshot = human corrected value
+
+REJECTED:
+candidate_value_snapshot = existing candidate_value
+verified_value_snapshot = NULL
+
+NOT_APPLICABLE:
+candidate_value_snapshot = existing candidate_value
+verified_value_snapshot = NULL
+
+Do NOT return historical snapshots unnecessarily to the normal field list API.
+
+Do NOT modify the privacy-safe business audit payload. It must continue
+containing only IDs, field_name and verification action — never actual values.
+
+==================================================
+ADDITIONAL SMALL INTEGRITY CHECK
+==================================================
+
+fn_record_extraction should also confirm that the source document is in an
+eligible finalized state before processing.
+
+For current Phase 2B:
+require document.status = 'Uploaded'.
+
+Do not process an incomplete/unfinalized document.
+
+==================================================
+MIGRATION HANDLING
+==================================================
+
+Update the existing:
+
+supabase/migrations/006_document_extraction.sql
+
+Migration 006 HAS NOT been run, so update Migration 006 itself.
+Do NOT create Migration 007 for these pre-deployment corrections.
+
+DO NOT execute it.
+
+Update its verification queries to include:
+
+- role restrictions are documented/testable
+- history table exists
+- history-table RLS enabled
+- no direct INSERT/UPDATE/DELETE/TRUNCATE privileges
+- latest-version protection
+- CONFIRMED NULL candidate rejection
+- document must be Uploaded
+- service_role-only EXECUTE remains correct
+
+Run:
+
+npx tsc --noEmit
+
+Return:
+
+A. exact changes made
+B. full revised Migration 006 SQL
+C. role checks
+D. stale-version protection
+E. null-confirmation protection
+F. append-only verification-history design
+G. RLS / privileges for history table
+H. privacy implications
+I. TypeScript result
+
+Do not change anything else.
+Do not run Migration 006.
