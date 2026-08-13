@@ -1,39 +1,36 @@
 ---
 name: Phase 2 — Secure Document Storage Architecture
-description: Upload flow, trust boundary, API routes, intent token, server-side validation, and migration 005 structure.
+description: Upload flow, DB intent table, server-side validation, migration 005 final structure.
 ---
 
-## Upload trust boundary (final hardened form)
-Browser → POST prepare-upload (auth+AAL2+role+case+MIME/size) → signed upload URL + HMAC intent token → browser PUT to Storage → POST finalize (intent token verified, server downloads object, magic bytes, server SHA-256, admin INSERT) → DOCUMENT_UPLOADED logged.
+## Upload flow (final hardened form)
+Browser → POST prepare-upload (auth+AAL2+role+case+MIME/size) → INSERT document_upload_intents (admin client) → signed upload URL → browser PUT to Storage → POST finalize({ documentId } only) → server loads intent by documentId → re-validates user/firm/AAL2/role/case/expiry/consumed_at → downloads object → magic bytes → server SHA-256 → admin client INSERT public.documents → mark intent consumed → DOCUMENT_UPLOADED logged.
 
-No browser-supplied sha256, storagePath, firmId, or documentId trusted in finalize. All fields come from the verified HMAC intent token.
+## Intent table design (Option B — DB-backed, not HMAC)
+public.document_upload_intents: document_id (UNIQUE), firm_id, case_id, uploaded_by, document_type, original_filename, sanitized_filename, storage_path (UNIQUE), declared_mime_type, declared_size_bytes, expires_at (15 min), consumed_at (NULL until finalized), created_at. RLS enabled with no policies + REVOKE all from PUBLIC/anon/authenticated. service_role: SELECT, INSERT, UPDATE, DELETE. intent-token.ts deleted.
 
-## Intent token design (Option B — stateless HMAC)
-lib/documents/intent-token.ts — createIntentToken / verifyIntentToken. Payload: userId, firmId, caseId, documentId, storagePath, mimeType, documentType, originalFilename, fileSizeBytes, exp (15 min). Signed with SESSION_SECRET via HMAC-SHA256. Browser sends intentToken back verbatim in finalize body. timingSafeEqual used for comparison.
+## Migration 005 final hardened form (not yet applied)
+1. No destructive Section 0. Clean CREATE TABLE statements (migration never applied).
+2. DROP POLICY IF EXISTS for storage policies only (from prior drafts).
+3. DROP TRIGGER/FUNCTION IF EXISTS for validate+audit triggers before CREATE.
+4. Two-policy AAL2 model: RESTRICTIVE "documents_require_aal2" + PERMISSIVE "documents_select_firm_members" (includes explicit role IN check + case firm match).
+5. service_role: SELECT + INSERT only on documents. No UPDATE (immutable in Phase 2). No UPDATE trigger.
+6. fn_validate_document_insert: EXACTLY 4 segments; segment 4 validated (non-empty, not ./.. , no slashes/backslashes/control chars via regex '[/\\\x00-\x1f\x7f]').
+7. fn_audit_document_created: entity_type='DOCUMENT', description='Document created: {type}', no filename/path/sha256 in new_value.
+8. fn_log_security_event: constructs safe v_stored_metadata for document events (not p_metadata directly). DOCUMENT_UPLOADED → {document_id}. DOCUMENT_VIEWED/DOWNLOADED → {document_id, access_granted:true}. DOCUMENT_UPLOAD_REJECTED → extracts+whitelists reason_code from p_metadata; defaults to 'UNKNOWN'.
+9. Re-asserts REVOKE+GRANT on fn_log_security_event.
+10. No storage.objects policies.
 
-## Finalize route additions (post-review)
-After intent-token verification: admin client downloads object, checks actualSizeBytes, checks magic bytes (checkMagicBytes in validate.ts), computes SHA-256 server-side via crypto.subtle. On any failure: deleteOrphan + log DOCUMENT_UPLOAD_REJECTED. Uses admin client INSERT (authenticated has no INSERT on documents).
+## Reject reason codes (whitelisted)
+INVALID_MIME, INVALID_EXTENSION, INVALID_SIGNATURE, FILE_TOO_LARGE, ZERO_BYTE_FILE, INTENT_EXPIRED, HASH_FAILED, FINALIZATION_FAILED. Passed in metadata:{reason_code:'...'} to logSecurityEvent for DOCUMENT_UPLOAD_REJECTED.
 
-## Migration 005 key hardening vs draft
-1. REVOKE INSERT/UPDATE/DELETE/TRUNCATE on documents from PUBLIC/anon/authenticated; GRANT INSERT/UPDATE to service_role only.
-2. RLS SELECT: (select auth.jwt()->>'aal') = 'aal2' + active profile + same firm + case belongs to firm.
-3. BEFORE INSERT trigger fn_validate_document_insert: profile active+firm match; case firm match; bucket='taml-client-documents'; path segments 1/2/3 = firm_id/case_id/document_id.
-4. sha256 NOT NULL CHECK (sha256 ~ '^[0-9a-f]{64}$').
-5. NO storage.objects policies — exclusively server-signed URLs.
-6. fn_audit_document_created: no original_filename/storage_path/sha256; entity_type='DOCUMENT'; description='Document created: {type}'.
-7. fn_log_security_event: DOCUMENT_UPLOADED/VIEWED/DOWNLOADED require document_id in metadata, validate against public.documents; resource_id = document_id (never case_id fallback). Re-asserts REVOKE/GRANT at migration end.
-8. Safe DROP IF EXISTS throughout for idempotency.
-
-## Storage SELECT policy choice
-No general browser Storage SELECT or INSERT policy. Application uses server-signed URLs exclusively. Signed URLs bypass RLS (path-scoped token). No policy = no second access path for AAL1 sessions.
-
-## View/download event semantics (Option A)
-DOCUMENT_VIEWED/DOWNLOADED = "access granted (signed URL generated)" not "bytes received". metadata includes access_granted: true. Both event types kept; comment explains the limitation.
+## Orphan cleanup
+lib/documents/orphan-cleanup.ts — cleanupOrphanedUploads(). Finds expired+unconsumed intents; checks public.documents; if no doc row → removes Storage object via admin client. Never deletes finalized documents. Server-side only, no UI Delete button.
 
 ## Magic byte limitation
-checkMagicBytes() in lib/documents/validate.ts confirms recognised file header for declared MIME. NOT malware scanning. SYNTHETIC FILES ONLY for Phase 2.
+checkMagicBytes() confirms recognised file header. NOT malware scanning. SYNTHETIC FILES ONLY.
 
 ## Migration 005 status
-Written at supabase/migrations/005_secure_documents.sql. NOT applied. Requires manual bucket creation first (taml-client-documents, private, 10MB, PDF/JPEG/PNG).
+supabase/migrations/005_secure_documents.sql — NOT applied. Requires manual bucket creation first (taml-client-documents, private, 10MB, PDF/JPEG/PNG).
 
-**Why:** Full server-side trust boundary prevents browser from swapping any field between prepare-upload authorization and finalize. DB-level triggers catch application bugs.
+**Why:** DB intent table prevents browser from swapping any field between prepare-upload and finalize. RESTRICTIVE AAL2 policy survives future permissive policy additions. Exact 4-segment path + segment-4 char validation blocks path traversal at DB level. Constructed safe metadata blocks browser injection into security_events.

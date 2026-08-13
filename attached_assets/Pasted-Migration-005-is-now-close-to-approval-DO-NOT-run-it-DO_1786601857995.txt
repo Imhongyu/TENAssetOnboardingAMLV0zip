@@ -1,0 +1,287 @@
+Migration 005 is now close to approval.
+
+DO NOT run it.
+DO NOT create the bucket.
+DO NOT upload files.
+Make ONLY the following final hardening changes.
+
+==================================================
+1. REMOVE DESTRUCTIVE IDEMPOTENCY
+==================================================
+
+Remove the entire destructive Section 0 pattern.
+
+DO NOT:
+
+DROP TABLE public.documents CASCADE
+
+and do not DROP/recreate the document table simply to make the migration
+"re-runnable".
+
+This is a VERSIONED one-way migration.
+
+Migration 005 has never been applied, therefore simply CREATE the required
+new objects.
+
+Do not design a production migration that would erase document metadata
+if somebody accidentally reruns it.
+
+Use DROP POLICY / DROP TRIGGER IF EXISTS only where truly needed to replace
+an existing object from an already-applied prior migration. Since migration
+005 has never been applied, prefer clean CREATE statements.
+
+==================================================
+2. MAKE AAL2 RESTRICTIVE
+==================================================
+
+Separate MFA enforcement from tenant filtering.
+
+Create a RESTRICTIVE AAL2 SELECT policy conceptually like:
+
+CREATE POLICY "documents_require_aal2"
+ON public.documents
+AS RESTRICTIVE
+FOR SELECT
+TO authenticated
+USING ((SELECT auth.jwt()->>'aal') = 'aal2');
+
+Then create the normal firm/case SELECT policy separately.
+
+The firm/case policy must require:
+- active profile
+- explicit role IN:
+  ADMIN
+  COMPLIANCE_OFFICER
+  RELATIONSHIP_MANAGER
+  VIEWER
+- document firm = profile firm
+- case belongs to same firm
+
+This protects AAL2 even if another permissive SELECT policy is added later.
+
+==================================================
+3. DOCUMENTS MUST REMAIN IMMUTABLE
+==================================================
+
+For Phase 2 initial build:
+
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE
+FROM PUBLIC, anon, authenticated;
+
+service_role needs:
+- SELECT
+- INSERT
+
+service_role does NOT need UPDATE yet.
+
+Do NOT grant UPDATE merely "for future use".
+
+Remove the updated_at UPDATE trigger if it has no purpose in this phase,
+or leave updated_at equal to created_at until a future audited status-update
+migration is implemented.
+
+No finalized document UPDATE or DELETE in Phase 2 initial build.
+
+==================================================
+4. EXACT STORAGE PATH VALIDATION
+==================================================
+
+fn_validate_document_insert must require EXACTLY four path segments:
+
+firm_id/case_id/document_id/sanitized_filename
+
+Not "at least four".
+
+Require:
+
+array_length(v_path_parts, 1) = 4
+
+and:
+
+segment 1 = NEW.firm_id
+segment 2 = NEW.case_id
+segment 3 = NEW.id
+segment 4 is non-empty
+
+Reject segment 4 values:
+.
+..
+
+Reject slash/backslash/control-character/path traversal possibilities.
+
+The stored filename must already be server-sanitized.
+
+==================================================
+5. SECURITY EVENT METADATA WHITELIST
+==================================================
+
+Do NOT insert arbitrary p_metadata directly into public.security_events
+for document events.
+
+Create a local safe metadata value.
+
+For:
+
+DOCUMENT_UPLOADED
+DOCUMENT_VIEWED
+DOCUMENT_DOWNLOADED
+
+after validating the real document ID, store ONLY:
+
+{
+  "document_id": "<validated uuid>",
+  "access_granted": true
+}
+
+For DOCUMENT_UPLOADED, access_granted may be omitted if semantically
+inappropriate.
+
+For:
+
+DOCUMENT_UPLOAD_REJECTED
+
+allow only a controlled server-generated reason_code, such as:
+
+INVALID_MIME
+INVALID_EXTENSION
+INVALID_SIGNATURE
+FILE_TOO_LARGE
+ZERO_BYTE_FILE
+INTENT_EXPIRED
+HASH_FAILED
+FINALIZATION_FAILED
+
+Do NOT store:
+- filename
+- storage path
+- hash
+- MIME supplied by browser
+- arbitrary error text
+- document contents
+- auth tokens
+- user-controlled JSON
+
+The database function should construct the JSON itself.
+
+==================================================
+6. USE SERVER-SIDE UPLOAD INTENTS
+==================================================
+
+Replace the purely stateless HMAC-only intent design with a small:
+
+public.document_upload_intents
+
+server-only table.
+
+Suggested fields:
+
+id UUID PRIMARY KEY
+document_id UUID NOT NULL UNIQUE
+firm_id UUID NOT NULL
+case_id UUID NOT NULL
+uploaded_by UUID NOT NULL
+document_type TEXT NOT NULL
+original_filename TEXT NOT NULL
+sanitized_filename TEXT NOT NULL
+storage_path TEXT NOT NULL UNIQUE
+declared_mime_type TEXT NOT NULL
+declared_size_bytes BIGINT NOT NULL
+expires_at TIMESTAMPTZ NOT NULL
+consumed_at TIMESTAMPTZ NULL
+created_at TIMESTAMPTZ DEFAULT now()
+
+No browser SELECT/INSERT/UPDATE/DELETE privileges.
+
+service_role server code only.
+
+prepare-upload must:
+
+1. verify user
+2. active profile
+3. permitted role
+4. AAL2
+5. case/firm
+6. validate filename/MIME/size
+7. create document UUID
+8. create exact storage path
+9. create intent with approximately 15-minute application expiry
+10. create the exact Supabase signed upload URL
+
+finalize must:
+
+1. load the intent server-side
+2. require same authenticated user/firm/case
+3. require not expired
+4. require consumed_at IS NULL
+5. use ONLY intent values for document identity/path
+6. verify Storage object
+7. magic-byte validation
+8. compute server-side SHA-256
+9. insert public.documents
+10. mark intent consumed
+11. log events
+
+Do not trust the browser to reconstruct the upload intent.
+
+==================================================
+7. SIGNED UPLOAD URL LIMITATION / ORPHAN CLEANUP
+==================================================
+
+Document explicitly that Supabase createSignedUploadUrl currently has a
+longer lifetime than our 15-minute application intent.
+
+Therefore an expired application intent MUST NOT be finalizable even if
+the Storage upload token itself still works.
+
+Implement an orphan strategy:
+
+- expired unconsumed intents are identifiable
+- server-side cleanup may delete ONLY unfinalized Storage objects tied to
+  expired intents
+- finalized public.documents files must never be deleted by this cleanup
+
+This is infrastructure cleanup, not user document deletion.
+
+Do not expose Delete in the UI.
+
+==================================================
+8. KEEP THE GOOD EXISTING CONTROLS
+==================================================
+
+Keep:
+
+- private taml-client-documents bucket
+- no general authenticated storage.objects policies
+- server-only signed uploads
+- 60-second signed read URLs
+- AAL2 route validation
+- magic-byte checks
+- <=10 MB
+- PDF/JPEG/PNG only
+- server SHA-256
+- DOCUMENT_CREATED audit privacy
+- real-document validation for successful security events
+- service_role-only fn_log_security_event EXECUTE
+- no AI/OCR
+- synthetic files only
+- malware-scanning limitation prominently documented
+
+==================================================
+9. RETURN
+==================================================
+
+Return:
+
+A. FULL final migration 005, no omissions
+B. upload-intent table and privilege design
+C. exact AAL2 restrictive policy
+D. exact service_role document privileges
+E. exact path validation
+F. security-event safe metadata logic
+G. orphan cleanup design
+H. application files changed
+I. TypeScript result
+
+DO NOT apply migration 005.
+DO NOT create the bucket.
+DO NOT upload anything.

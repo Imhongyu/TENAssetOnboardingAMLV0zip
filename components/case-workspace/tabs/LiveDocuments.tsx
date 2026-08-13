@@ -135,7 +135,7 @@ export function LiveDocumentsTab({ caseId }: Props) {
     if (clientErr) { setFileError(clientErr); return; }
 
     try {
-      // Stage 1: Request signed URL + intent token from trusted server
+      // Stage 1: Request signed URL from trusted server (intent stored server-side)
       setStage('preparing');
       setUploadProgress('Requesting upload authorisation…');
       const prepRes = await fetch('/api/documents/prepare-upload', {
@@ -157,7 +157,7 @@ export function LiveDocumentsTab({ caseId }: Props) {
         return;
       }
 
-      const { signedUrl, intentToken } = await prepRes.json();
+      const { documentId, signedUrl } = await prepRes.json();
 
       // Stage 3: Upload directly to Supabase Storage
       setStage('uploading');
@@ -174,16 +174,16 @@ export function LiveDocumentsTab({ caseId }: Props) {
         return;
       }
 
-      // Stage 4: Finalize — server re-validates, downloads from storage,
-      // checks magic bytes, computes SHA-256, then records metadata.
-      // Only the intentToken is sent — all other fields come from the
-      // server-signed intent verified in finalize/route.ts.
+      // Stage 4: Finalize — server loads the intent from DB by documentId,
+      // re-validates all checks, downloads the object, verifies magic bytes,
+      // computes SHA-256 server-side, then records metadata.
+      // Only documentId is sent — all other fields come from the server-side intent.
       setStage('finalizing');
       setUploadProgress('Verifying and recording document…');
       const finalRes = await fetch('/api/documents/finalize', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ intentToken }),
+        body: JSON.stringify({ documentId }),
       });
 
       if (!finalRes.ok) {

@@ -2,40 +2,46 @@
  * POST /api/documents/prepare-upload
  *
  * Validates the upload request server-side, generates a server-controlled
- * storage path, issues a signed upload URL, and returns a cryptographically
- * signed intent token.
+ * storage path, persists an upload intent to public.document_upload_intents,
+ * and returns a signed upload URL.
  *
- * TRUST BOUNDARY
- * ──────────────
- * • firm_id — resolved from the verified session profile, never from the body
- * • documentId — UUID generated here on the server
- * • storagePath — built here from server-known values only
- * • intentToken — HMAC-SHA256 signed with SESSION_SECRET; binds all of the
- *   above to the authorised upload and is verified by the finalize route
- *   (see lib/documents/intent-token.ts)
+ * UPLOAD INTENT DESIGN
+ * ─────────────────────
+ * Rather than a stateless HMAC token, a server-side intent row is inserted
+ * (via the service_role admin client) containing all upload fields:
+ *   document_id, firm_id, case_id, uploaded_by, storage_path, MIME, etc.
+ * The browser receives only { documentId, signedUrl }.
+ * The finalize route loads the intent from the database by document_id,
+ * verifying the same user/firm/case before trusting any field.
+ * The browser cannot reconstruct or modify the intent.
  *
- * The browser cannot swap documentId / case / path / firm between this
- * endpoint and finalize — every field is cryptographically bound to the
- * verified session identity.
+ * INTENT EXPIRY NOTE
+ * ──────────────────
+ * The intent expires in 15 minutes (application expiry). Supabase's
+ * createSignedUploadUrl may issue a Storage token with a longer lifetime.
+ * The finalize route enforces the application expiry independently, so an
+ * expired intent cannot be finalized even if the Storage token still works.
+ * Expired unconsumed intents are cleaned up by lib/documents/orphan-cleanup.ts.
  *
  * VALIDATION ORDER
  * ────────────────
  * 1. Session auth.getUser()
- * 2. Active profile + firm_id
- * 3. AAL2 confirmed
+ * 2. Active profile + firm_id (never from body)
+ * 3. AAL2
  * 4. Role check (VIEWER may not upload)
- * 5. Case ownership (explicit firm_id match, not just RLS)
+ * 5. Case ownership
  * 6. File metadata (MIME, size, extension, document type)
  * 7. Generate documentId + sanitised storage path
- * 8. Create signed upload URL via admin client
- * 9. Issue signed intent token
+ * 8. INSERT upload intent (service_role admin client)
+ * 9. Create signed upload URL (admin client)
  */
 
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { validateUploadRequest, sanitizeFilename } from '@/lib/documents/validate';
-import { createIntentToken } from '@/lib/documents/intent-token';
+
+const INTENT_EXPIRY_MINUTES = 15;
 
 export async function POST(request: Request) {
   // ── 1. Parse body ──────────────────────────────────────────────────────────
@@ -56,14 +62,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
   }
 
-  // ── 2. Auth: verify session ────────────────────────────────────────────────
+  // ── 2. Auth ────────────────────────────────────────────────────────────────
   const supabase = await createClient();
   const { data: { user }, error: userError } = await supabase.auth.getUser();
   if (userError || !user) {
     return NextResponse.json({ error: 'Unauthorised' }, { status: 401 });
   }
 
-  // ── 3. Resolve profile (firm_id never from body) ───────────────────────────
+  // ── 3. Resolve profile — firm_id never from body ───────────────────────────
   const { data: profile, error: profileError } = await supabase
     .from('profiles')
     .select('id, firm_id, role, is_active')
@@ -74,7 +80,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Profile not found or inactive' }, { status: 403 });
   }
 
-  // ── 4. AAL2 check ──────────────────────────────────────────────────────────
+  // ── 4. AAL2 ───────────────────────────────────────────────────────────────
   const { data: aalData, error: aalError } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
   if (aalError || aalData?.currentLevel !== 'aal2') {
     return NextResponse.json(
@@ -83,12 +89,12 @@ export async function POST(request: Request) {
     );
   }
 
-  // ── 5. Role check: VIEWER may not upload ───────────────────────────────────
+  // ── 5. Role check ──────────────────────────────────────────────────────────
   if (profile.role === 'VIEWER') {
     return NextResponse.json({ error: 'Insufficient permissions to upload documents' }, { status: 403 });
   }
 
-  // ── 6. Case ownership: must belong to the user's firm ─────────────────────
+  // ── 6. Case ownership ─────────────────────────────────────────────────────
   const { data: caseRow, error: caseError } = await supabase
     .from('cases')
     .select('id, firm_id')
@@ -108,11 +114,11 @@ export async function POST(request: Request) {
 
   // ── 8. Build server-controlled storage path ────────────────────────────────
   // Path: {firm_id}/{case_id}/{document_id}/{sanitized_filename}
-  const documentId   = crypto.randomUUID();
-  const safeFilename = sanitizeFilename(originalFilename);
-  const storagePath  = `${profile.firm_id}/${caseId}/${documentId}/${safeFilename}`;
+  const documentId       = crypto.randomUUID();
+  const sanitizedFilename = sanitizeFilename(originalFilename);
+  const storagePath      = `${profile.firm_id}/${caseId}/${documentId}/${sanitizedFilename}`;
 
-  // ── 9. Generate signed upload URL via admin client ─────────────────────────
+  // ── 9. Admin client — used for intent insert + signed URL ─────────────────
   let adminClient;
   try {
     adminClient = createAdminClient();
@@ -121,42 +127,45 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Storage service unavailable' }, { status: 503 });
   }
 
+  // ── 10. INSERT upload intent — all upload fields stored server-side ────────
+  const expiresAt = new Date(Date.now() + INTENT_EXPIRY_MINUTES * 60 * 1000).toISOString();
+
+  const { error: intentError } = await adminClient
+    .from('document_upload_intents')
+    .insert({
+      document_id:         documentId,
+      firm_id:             profile.firm_id,
+      case_id:             caseId,
+      uploaded_by:         user.id,
+      document_type:       documentType,
+      original_filename:   originalFilename,
+      sanitized_filename:  sanitizedFilename,
+      storage_path:        storagePath,
+      declared_mime_type:  mimeType,
+      declared_size_bytes: fileSizeBytes,
+      expires_at:          expiresAt,
+      consumed_at:         null,
+    });
+
+  if (intentError) {
+    console.error('[prepare-upload] Intent insert failed:', intentError.message);
+    return NextResponse.json({ error: 'Failed to create upload intent' }, { status: 500 });
+  }
+
+  // ── 11. Generate signed upload URL (path-scoped to storagePath) ─────────────
   const { data: signedData, error: signedError } = await adminClient.storage
     .from('taml-client-documents')
     .createSignedUploadUrl(storagePath);
 
   if (signedError || !signedData?.signedUrl) {
     console.error('[prepare-upload] createSignedUploadUrl failed:', signedError?.message);
+    // Clean up the intent row we just inserted
+    await adminClient
+      .from('document_upload_intents')
+      .delete()
+      .eq('document_id', documentId);
     return NextResponse.json({ error: 'Failed to create upload URL' }, { status: 500 });
   }
 
-  // ── 10. Issue signed intent token ──────────────────────────────────────────
-  // The intent token cryptographically binds userId, firmId, caseId,
-  // documentId, storagePath, mimeType, documentType, originalFilename, and
-  // fileSizeBytes to this authorised upload. The finalize route verifies the
-  // HMAC before trusting any of these fields (see lib/documents/intent-token.ts).
-  let intentToken: string;
-  try {
-    intentToken = createIntentToken({
-      userId:           user.id,
-      firmId:           profile.firm_id,
-      caseId,
-      documentId,
-      storagePath,
-      mimeType,
-      documentType,
-      originalFilename,
-      fileSizeBytes,
-    });
-  } catch (err) {
-    console.error('[prepare-upload] Intent token creation failed:', err);
-    return NextResponse.json({ error: 'Failed to create upload intent' }, { status: 500 });
-  }
-
-  return NextResponse.json({
-    documentId,
-    storagePath,
-    signedUrl:   signedData.signedUrl,
-    intentToken,
-  });
+  return NextResponse.json({ documentId, signedUrl: signedData.signedUrl });
 }
