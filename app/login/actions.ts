@@ -19,24 +19,35 @@ export async function loginAction(
   const { data, error } = await supabase.auth.signInWithPassword({ email, password });
 
   if (error || !data.user) {
-    // Log LOGIN_FAILURE — no authenticated session, so auth.uid() is NULL inside
-    // fn_log_security_event. The function permits this for LOGIN_FAILURE only.
-    // Email is masked — never log the full credential.
-    await logSecurityEvent(supabase, 'LOGIN_FAILURE', {
-      success: false,
-      metadata: {
-        email_hint: email.slice(0, 3) + '***',
-        reason: 'invalid_credentials',
-      },
-    });
-    // Generic message — do not reveal whether the email address exists
+    // LOGIN_FAILURE is intentionally NOT logged here via application code.
+    // Unauthenticated callers have no path to fn_log_security_event (EXECUTE
+    // revoked from anon). Supabase native Auth logs capture failed attempts
+    // with IP, timestamp, and email — this is the authoritative record for
+    // V1 Phase 1 login failures.
     return { error: 'Invalid credentials. Please check your email and password.' };
   }
 
-  // Log LOGIN_SUCCESS — user is now authenticated (AAL1); update last_login_at
-  await logSecurityEvent(supabase, 'LOGIN_SUCCESS', {
-    metadata: { method: 'email_password' },
-  });
+  // Password authentication succeeded (AAL1 only — MFA not yet verified).
+  // This is NOT LOGIN_SUCCESS; that event is reserved for AAL2 completion.
+  // Resolve profile server-side to obtain firm_id — never from form data.
+  const { data: profileData } = await supabase
+    .from('profiles')
+    .select('id, firm_id, is_active')
+    .eq('id', data.user.id)
+    .single();
+
+  if (profileData?.firm_id && profileData.is_active) {
+    await logSecurityEvent(
+      { userId: data.user.id, firmId: profileData.firm_id },
+      'PRIMARY_AUTH_SUCCESS',
+      { metadata: { method: 'email_password' } }
+    );
+  } else {
+    // Profile missing or inactive — log a safe diagnostic; do not block login.
+    console.error(
+      `[loginAction] Cannot log PRIMARY_AUTH_SUCCESS: profile not found or inactive for user ${data.user.id}`
+    );
+  }
 
   // Update last_login_at (non-critical — do not block redirect on failure)
   supabase
@@ -58,8 +69,25 @@ export async function logoutAction(): Promise<void> {
   } = await supabase.auth.getUser();
 
   if (user) {
-    // Log LOGOUT before signOut invalidates the session
-    await logSecurityEvent(supabase, 'LOGOUT');
+    // Resolve profile to obtain firm_id before the session is invalidated.
+    const { data: profileData } = await supabase
+      .from('profiles')
+      .select('id, firm_id, is_active')
+      .eq('id', user.id)
+      .single();
+
+    if (profileData?.firm_id && profileData.is_active) {
+      // Log LOGOUT before signOut invalidates the session token.
+      await logSecurityEvent(
+        { userId: user.id, firmId: profileData.firm_id },
+        'LOGOUT'
+      );
+    } else {
+      console.error(
+        `[logoutAction] Cannot log LOGOUT: profile not found or inactive for user ${user.id}`
+      );
+    }
+
     await supabase.auth.signOut();
   }
 

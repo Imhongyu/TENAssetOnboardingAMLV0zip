@@ -1,0 +1,309 @@
+Please revise V1 Phase 1 migration 003 and the security logger architecture.
+
+DO NOT start Phase 2.
+DO NOT modify the working business audit_events trigger.
+DO NOT weaken RLS or MFA.
+DO NOT expose any secret/service-role key to browser code.
+
+I reviewed 003_security_event_logging.sql and it needs security hardening before I will apply it.
+
+MAIN ARCHITECTURAL REQUIREMENT:
+
+The browser / authenticated Supabase user must NOT be able to directly fabricate security events.
+
+security_events is an institutional audit record, so the logging mechanism must cross a TRUSTED SERVER boundary.
+
+==================================================
+1. REMOVE DIRECT RPC ACCESS FROM USERS
+==================================================
+
+Do NOT grant public.fn_log_security_event EXECUTE to:
+
+anon
+authenticated
+PUBLIC
+
+Explicitly:
+
+REVOKE EXECUTE ON FUNCTION ... FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION ... FROM anon;
+REVOKE EXECUTE ON FUNCTION ... FROM authenticated;
+
+Normal browser code must not be able to call the security logger directly.
+
+==================================================
+2. TRUSTED SERVER LOGGER ONLY
+==================================================
+
+Use a dedicated server-only Supabase admin/secret client inside:
+
+lib/security/logger.ts
+
+The Supabase secret/service-role credential must:
+
+- exist only in Replit Secrets/environment
+- never be prefixed NEXT_PUBLIC_
+- never be returned to browser code
+- never be imported by client components
+- be instantiated with ordinary supabase-js, not the SSR client that inherits user cookies
+
+This elevated client is ONLY for appending security_events.
+
+Normal case/fund/profile operations must continue using user JWT + RLS.
+
+==================================================
+3. SECURITY DEFINER RPC
+==================================================
+
+You may retain public.fn_log_security_event as the controlled database insertion function, but it must be executable only by the trusted backend/service role.
+
+Alternatively use an equivalent tightly scoped server-only mechanism.
+
+SET search_path = '' and keep all references schema-qualified.
+
+==================================================
+4. EVENT IDENTITY
+==================================================
+
+Because the logger is now invoked from trusted server code, the server must first authenticate/verify the real user session before logging authenticated events.
+
+For authenticated events:
+
+- derive the user UUID from the verified Supabase session
+- resolve the user's active profile and firm server-side
+- do not accept user_id or firm_id from browser form data
+- reject logging if no active profile/firm exists
+
+If the database function receives user_id/firm_id from the trusted server, validate that they correspond to a real active profile.
+
+==================================================
+5. MFA / AAL REQUIREMENTS
+==================================================
+
+For MFA_VERIFIED:
+
+only record it after Supabase MFA verification succeeded AND the resulting session/claims show:
+
+aal = aal2
+
+Do not record MFA_VERIFIED merely because browser code requests it.
+
+For CASE_VIEWED in this mandatory-MFA application:
+
+require a verified authenticated AAL2 session before logging the event.
+
+For normal protected application access, AAL2 remains mandatory.
+
+==================================================
+6. LOGIN EVENT SEMANTICS
+==================================================
+
+Because password authentication alone is AAL1:
+
+Rename the password-stage event to:
+
+PRIMARY_AUTH_SUCCESS
+
+or
+
+PASSWORD_AUTH_SUCCESS
+
+Do NOT call password-only AAL1 authentication LOGIN_SUCCESS if MFA is mandatory.
+
+Record:
+
+LOGIN_SUCCESS
+
+only once the complete mandatory authentication flow has achieved AAL2.
+
+MFA_VERIFIED may also be recorded separately.
+
+==================================================
+7. LOGIN FAILURE
+==================================================
+
+For V1 Phase 1:
+
+DO NOT expose an anonymous SECURITY DEFINER RPC merely to record LOGIN_FAILURE.
+
+Prefer relying on Supabase native Auth logs for unauthenticated failed-login evidence.
+
+If custom LOGIN_FAILURE is retained later, it must go through a rate-limited trusted server endpoint and must not expose arbitrary audit insertion to anon users.
+
+Remove anon EXECUTE from fn_log_security_event.
+
+==================================================
+8. FUNCTION EVENT VALIDATION
+==================================================
+
+Fix event whitelist validation.
+
+Use logic equivalent to:
+
+IF p_event_type IS NULL
+   OR NOT (p_event_type = ANY(v_allowed_types))
+THEN
+  RAISE EXCEPTION ...
+END IF;
+
+No NULL event_type must be accepted.
+
+==================================================
+9. EVENT-SPECIFIC VALIDATION
+==================================================
+
+Do not allow arbitrary combinations of parameters.
+
+For example:
+
+CASE_VIEWED:
+- case_id REQUIRED
+- resource_type forced to CASE
+- success forced TRUE
+- case must belong to user's firm
+
+MFA_VERIFIED:
+- case_id must be NULL
+- resource_type forced to AUTH
+- success forced TRUE
+- AAL2 must already be verified
+
+MFA_FAILURE:
+- success forced FALSE
+
+LOGIN_SUCCESS:
+- success forced TRUE
+- AAL2 required
+
+LOGOUT:
+- success TRUE
+- authenticated identity required
+
+Do not let browser/request data freely determine success,
+resource_type or security semantics.
+
+==================================================
+10. METADATA MINIMISATION
+==================================================
+
+Metadata must be event-specific and tightly limited.
+
+Never store:
+
+passwords
+TOTP codes
+TOTP secrets
+QR payloads
+JWTs
+refresh tokens
+Supabase keys
+cookies
+full authentication headers
+
+Do not accept arbitrary large JSON metadata directly from browser code.
+
+==================================================
+11. SECURITY_EVENTS TABLE PRIVILEGES
+==================================================
+
+Add explicit defense-in-depth privileges:
+
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE
+ON TABLE public.security_events
+FROM PUBLIC, anon, authenticated;
+
+Normal authenticated users should not directly write security records.
+
+ADMIN may SELECT firm-scoped events through the existing RLS design.
+
+Keep RLS enabled.
+
+==================================================
+12. PROFILE VALIDATION
+==================================================
+
+Authenticated application security events must NOT be inserted if:
+
+- no profiles row exists
+- profile is inactive
+- firm_id is NULL
+
+Reject and log a safe server diagnostic instead.
+
+==================================================
+13. CASE VALIDATION
+==================================================
+
+For any case-based event:
+
+- case_id required
+- verify case belongs to the resolved user's firm
+- reject cross-firm case references
+- do not merely skip validation when firm_id is NULL
+
+==================================================
+14. CASE_VIEWED CALL SITE
+==================================================
+
+Re-review the current Case Workspace Server Component implementation.
+
+Do not assume a Next.js Server Component executes exactly once per deliberate user view.
+
+Avoid logging CASE_VIEWED because of route prefetching or incidental rendering.
+
+Implement a deliberate view-event mechanism or deduplication.
+
+At minimum ensure route prefetch cannot fabricate CASE_VIEWED records.
+
+Explain the chosen design.
+
+==================================================
+15. PERMISSION_DENIED
+==================================================
+
+Be explicit that PERMISSION_DENIED is not yet implemented unless there is a real call site.
+
+Do not claim this acceptance criterion passes merely because the enum/event type exists.
+
+==================================================
+16. DO NOT CLAIM OLD ROOT CAUSE WITHOUT EVIDENCE
+==================================================
+
+The previous code definitely swallowed audit logging errors.
+
+But do not claim the exact database cause was missing service-role INSERT privilege unless you have the actual prior database/PostgREST error proving that.
+
+Describe unproven causes as hypotheses.
+
+==================================================
+17. MIGRATION
+==================================================
+
+Create a revised:
+
+supabase/migrations/003_security_event_logging.sql
+
+Do NOT apply it automatically.
+
+Show me the FULL revised migration before I run anything in Supabase.
+
+==================================================
+18. COMPLETION REPORT
+==================================================
+
+Report:
+
+1. Revised trust boundary
+2. Who can EXECUTE fn_log_security_event
+3. Whether anon can call it
+4. Whether authenticated browser users can call it
+5. How server user identity is verified
+6. How AAL2 is verified
+7. LOGIN_SUCCESS semantics
+8. LOGIN_FAILURE strategy
+9. security_events table GRANT/REVOKE status
+10. CASE_VIEWED anti-prefetch/dedup design
+11. PERMISSION_DENIED actual implementation status
+12. Full migration still requiring manual Supabase execution
+
+Do not declare the security logging feature live until I manually apply migration 003 and real security_events rows are verified.

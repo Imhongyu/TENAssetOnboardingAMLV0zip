@@ -16,6 +16,19 @@ export async function verifyEnrollmentAction(
 
   const supabase = await createClient();
 
+  // Verify caller has an authenticated session
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) redirect('/login');
+
+  // Resolve profile server-side — never accept user/firm identity from form data
+  const { data: profileData } = await supabase
+    .from('profiles')
+    .select('id, firm_id, is_active')
+    .eq('id', user.id)
+    .single();
+
+  const hasProfile = !!(profileData?.firm_id && profileData.is_active);
+
   // Create a challenge
   const { data: challengeData, error: challengeError } = await supabase.auth.mfa.challenge({
     factorId,
@@ -33,18 +46,35 @@ export async function verifyEnrollmentAction(
   });
 
   if (verifyError) {
-    // Log MFA_FAILURE during enrollment
-    await logSecurityEvent(supabase, 'MFA_FAILURE', {
-      success: false,
-      metadata: { context: 'enrollment' },
-    });
+    // Log MFA_FAILURE during enrollment (user is AAL1 authenticated)
+    if (hasProfile) {
+      await logSecurityEvent(
+        { userId: user.id, firmId: profileData!.firm_id! },
+        'MFA_FAILURE',
+        { metadata: { context: 'enrollment' } }
+      );
+    } else {
+      console.error(
+        `[verifyEnrollmentAction] Cannot log MFA_FAILURE: profile not found or inactive for user ${user.id}`
+      );
+    }
     return { error: 'Invalid code. Please check your authenticator app and try again.' };
   }
 
-  // Log MFA_ENROLLED — TOTP factor successfully enrolled and verified
-  await logSecurityEvent(supabase, 'MFA_ENROLLED', {
-    metadata: { context: 'enrollment' },
-  });
+  // TOTP enrollment and verification succeeded. Log MFA_ENROLLED.
+  // Note: enrollment verify does not require an existing AAL2 session — this IS
+  // the flow that establishes the TOTP factor for future AAL2 logins.
+  if (hasProfile) {
+    await logSecurityEvent(
+      { userId: user.id, firmId: profileData!.firm_id! },
+      'MFA_ENROLLED',
+      { metadata: { context: 'enrollment' } }
+    );
+  } else {
+    console.error(
+      `[verifyEnrollmentAction] Cannot log MFA_ENROLLED: profile not found or inactive for user ${user.id}`
+    );
+  }
 
   redirect('/dashboard');
 }
