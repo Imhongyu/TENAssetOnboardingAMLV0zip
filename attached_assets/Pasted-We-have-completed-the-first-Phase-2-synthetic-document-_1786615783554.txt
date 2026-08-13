@@ -1,0 +1,118 @@
+We have completed the first Phase 2 synthetic document upload test.
+
+IMPORTANT:
+DO NOT re-upload anything.
+DO NOT modify Migration 005.
+DO NOT modify the database schema, RLS policies, Storage bucket,
+atomic finalization function, audit architecture, MFA architecture,
+or security architecture.
+
+The secure upload itself SUCCEEDED.
+
+Verified directly in Supabase:
+
+Case:
+TAML-2026-0002
+
+Document:
+synthetic-phase2-test.pdf
+
+public.documents contains exactly one finalized row with:
+- document_type = Other
+- mime_type = application/pdf
+- file_size_bytes = 2132
+- status = Uploaded
+- valid structured storage_path
+- populated SHA-256
+
+public.document_upload_intents:
+- consumed_at is populated
+- consumed_at matches document creation time
+
+Therefore:
+prepare upload → signed upload → validation → SHA-256 →
+fn_finalize_document_upload → DOCUMENT row creation →
+intent consumption all succeeded.
+
+The application displayed this error AFTER finalization:
+
+"Document created but metadata fetch failed"
+
+and the live Documents panel still showed:
+
+CASE DOCUMENTS (0)
+
+==================================================
+TASK — DIAGNOSE AND FIX ONLY THE POST-FINALIZATION
+DOCUMENT METADATA READ / UI REFRESH
+==================================================
+
+Find the exact root cause.
+
+Inspect:
+
+1. the finalize API response
+2. the document metadata fetch immediately after finalize
+3. the live case Documents listing API/query
+4. user-session Supabase client vs admin client usage
+5. AAL2/RLS interaction
+6. returned column names/types
+7. case_id / document_id filtering
+8. response parsing
+9. client state refresh/revalidation after successful upload
+
+Do NOT weaken RLS to make the query work.
+
+Do NOT use the service-role client to bypass RLS for ordinary
+document listing just to hide the bug.
+
+Normal document metadata reads should continue to respect:
+- authenticated user
+- AAL2
+- active profile
+- same firm
+- same case
+- public.documents SELECT RLS
+
+If the problem is that the finalize endpoint tries to re-read the
+document through a different client/session unnecessarily, fix the
+flow safely.
+
+Preferred outcome:
+
+After fn_finalize_document_upload succeeds:
+
+1. return the finalized document metadata safely from the trusted
+   server response OR perform a correctly authenticated AAL2 metadata fetch
+2. update/revalidate the case Documents list
+3. UI displays CASE DOCUMENTS (1)
+4. show the finalized synthetic document row
+5. no duplicate upload
+6. no security-control weakening
+
+Do not modify the already-finalized database record manually.
+
+Also improve error handling so a future distinction is clear between:
+
+A. upload/finalization failed
+
+and
+
+B. upload/finalization succeeded but UI refresh/read-back failed
+
+A successful finalized upload must never invite the user to retry
+blindly and accidentally create a duplicate.
+
+Run:
+
+npx tsc --noEmit
+
+Return:
+
+1. exact root cause
+2. files changed
+3. why the fix preserves RLS/AAL2
+4. how duplicate retry risk is handled
+5. TypeScript result
+
+Do not change anything else.

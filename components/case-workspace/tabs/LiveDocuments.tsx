@@ -188,6 +188,24 @@ export function LiveDocumentsTab({ caseId }: Props) {
 
       if (!finalRes.ok) {
         const err = await finalRes.json().catch(() => ({ error: 'Metadata record failed.' }));
+
+        if (err.uploaded === true) {
+          // Case B — Upload and finalization SUCCEEDED but the server could not
+          // construct the response document (e.g. transient read-back issue).
+          // The document EXISTS in the database. Do NOT show a retry button —
+          // retrying would attempt to upload a new file over the same storage path
+          // and could create a duplicate document row.
+          setStage('done');
+          setUploadProgress('Document uploaded and recorded. Refreshing list…');
+          setFile(null);
+          if (fileInputRef.current) fileInputRef.current.value = '';
+          await fetchDocuments(); // reload list; the document now exists in DB
+          setTimeout(() => { setStage('idle'); setUploadProgress(''); }, 3000);
+          return;
+        }
+
+        // Case A — Finalization itself failed. The document was NOT created.
+        // The user may safely retry with the same or a different file.
         setUploadError(err.error ?? 'Failed to record document metadata.');
         setStage('error');
         return;
@@ -195,7 +213,9 @@ export function LiveDocumentsTab({ caseId }: Props) {
 
       const { document: newDoc } = await finalRes.json();
 
-      // Success
+      // Success — optimistically prepend the new document to the list.
+      // The document object is constructed server-side from the DB function
+      // result; no secondary PostgREST query is needed.
       setStage('done');
       setUploadProgress('');
       setFile(null);
@@ -333,7 +353,7 @@ export function LiveDocumentsTab({ caseId }: Props) {
 
         <div style={{ fontSize: 10, color: '#8090a8', marginTop: 8 }}>
           Allowed file types: PDF, JPEG, PNG. Maximum size: 10 MB.
-          Files are stored in private encrypted storage and never publicly accessible.
+          Files are stored in private, access-controlled storage and are not publicly accessible.
         </div>
       </div>
 

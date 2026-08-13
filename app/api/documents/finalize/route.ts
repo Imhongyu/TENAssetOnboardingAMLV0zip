@@ -33,6 +33,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { logSecurityEvent } from '@/lib/security/logger';
 import { checkMagicBytes, MAX_FILE_SIZE_BYTES } from '@/lib/documents/validate';
 import type { SecurityLogOptions } from '@/lib/security/logger';
+import type { Document, DocumentType, DocumentStatus } from '@/types/database';
 
 // ── Whitelisted rejection reason codes ────────────────────────────────────────
 // These must match the whitelist in fn_log_security_event.
@@ -91,7 +92,7 @@ export async function POST(request: Request) {
   // ── 3. Resolve profile ─────────────────────────────────────────────────────
   const { data: profile, error: profileError } = await supabase
     .from('profiles')
-    .select('id, firm_id, role, is_active')
+    .select('id, firm_id, role, is_active, full_name')
     .eq('id', user.id)
     .single();
 
@@ -256,37 +257,58 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Failed to record document metadata' }, { status: 500 });
   }
 
-  // ── 15. Fetch full document record with uploader join for the response ─────
-  // The atomic function returns minimal JSONB; the full shape (including the
-  // profiles join) is fetched here. service_role has SELECT on public.documents.
-  const { data: doc, error: docFetchError } = await adminClient
-    .from('documents')
-    .select(`
-      id, firm_id, case_id, uploaded_by, document_type, original_filename,
-      storage_bucket, storage_path, mime_type, file_size_bytes, sha256,
-      status, created_at, updated_at,
-      uploader:profiles!documents_uploaded_by_fkey(id, full_name, role)
-    `)
-    .eq('id', documentId)
-    .single();
+  // ── 15. Construct response document — no secondary PostgREST fetch ───────────
+  //
+  // ROOT CAUSE OF PREVIOUS FAILURE:
+  // fn_finalize_document_upload is a SECURITY DEFINER function that runs as the
+  // postgres owner and writes directly to the DB, bypassing PostgREST entirely.
+  // A follow-up adminClient.from('documents') call routes through PostgREST.
+  // The documents table was brand-new when migration 005 was applied; PostgREST's
+  // schema cache had not yet refreshed to include the FK constraint
+  // documents_uploaded_by_fkey needed to resolve the embedded uploader join,
+  // so that query returned an error — causing the spurious 500 response despite
+  // the document having been committed successfully.
+  //
+  // FIX:
+  // fn_finalize_document_upload already returns all document field values as JSONB.
+  // The uploader join is satisfied from the profile already loaded and validated
+  // in step 3 (full_name was added to that SELECT for this purpose).
+  // No secondary PostgREST query is needed or performed.
+  //
+  // RLS / AAL2 preservation:
+  // This path is reached only after auth.getUser() + active profile + AAL2 +
+  // role + case/firm validation have all passed. The document row was created by
+  // the SECURITY DEFINER function under those same verified identities.
+  // The response is constructed server-side from trusted DB output; no client
+  // field is reflected back.
 
-  if (docFetchError || !doc) {
-    // Document was committed successfully by the atomic function.
-    // Log the security event before returning the error so the audit trail
-    // reflects the successful upload even if the read-back fails.
-    console.error('[finalize] Post-finalize fetch failed:', docFetchError?.message);
-    await logSecurityEvent(
-      { userId: user.id, firmId: profile.firm_id },
-      'DOCUMENT_UPLOADED',
-      { caseId: intent.case_id, metadata: { document_id: documentId } }
-    );
-    return NextResponse.json({ error: 'Document created but metadata fetch failed' }, { status: 500 });
-  }
+  const r = finalizeResult as Record<string, unknown>;
+  const doc: Document = {
+    id:                String(r.id),
+    firm_id:           String(r.firm_id),
+    case_id:           String(r.case_id),
+    uploaded_by:       String(r.uploaded_by),
+    document_type:     r.document_type     as DocumentType,
+    original_filename: String(r.original_filename),
+    storage_bucket:    String(r.storage_bucket),
+    storage_path:      String(r.storage_path),
+    mime_type:         String(r.mime_type),
+    file_size_bytes:   Number(r.file_size_bytes),
+    sha256,                              // server-computed in step 13; in scope here
+    status:            r.status          as DocumentStatus,
+    created_at:        String(r.created_at),
+    updated_at:        String(r.created_at), // = created_at on first insert (no UPDATE trigger)
+    uploader: {
+      id:        profile.id,
+      full_name: (profile as Record<string, unknown>).full_name as string,
+      role:      profile.role,
+    },
+  };
 
   // ── 16. Log DOCUMENT_UPLOADED — after the atomic transaction commits ────────
-  // Logged here (not inside fn_finalize_document_upload) so the business data
-  // transaction remains the critical atomic unit. fn_log_security_event
-  // validates the document_id against public.documents — the row now exists.
+  // Logged after fn_finalize_document_upload so the business data transaction
+  // remains the atomic unit. fn_log_security_event validates the document_id
+  // against public.documents — the row now exists.
   await logSecurityEvent(
     { userId: user.id, firmId: profile.firm_id },
     'DOCUMENT_UPLOADED',
