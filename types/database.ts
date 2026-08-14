@@ -187,7 +187,94 @@ export interface ExtractionWithFields extends DocumentExtraction {
   fields: DocumentExtractedField[];
 }
 
-// API response shapes
+// ─── KYC Evidence Model (Phase 3A) ────────────────────────────────────────────
+
+export type KycValueType = 'TEXT' | 'DATE' | 'NUMBER' | 'BOOLEAN';
+
+/**
+ * Firm-specific mapping from an extracted document field name to a canonical
+ * KYC evidence key. Read-only for all application roles (admin via SQL Editor only).
+ */
+export interface KycFieldMapping {
+  id: string;
+  firm_id: string;
+  document_type: string;
+  extracted_field_name: string;
+  /** Canonical key in the form <category>.<semantic>, e.g. "address_proof.name". */
+  canonical_key: string;
+  value_type: KycValueType;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+/**
+ * Append-only canonical KYC evidence fact.
+ * Created automatically by the DB trigger on CONFIRMED/CORRECTED field verification.
+ * No UPDATE or DELETE for any application role.
+ *
+ * ⚠ value_text / value_date / value_number / value_boolean may contain PII.
+ * Never copy to audit logs, error messages, or console output.
+ */
+export interface KycEvidenceFact {
+  id: string;
+  firm_id: string;
+  case_id: string;
+  /** Canonical key, e.g. "address_proof.name". */
+  canonical_key: string;
+  value_type: KycValueType;
+  /** ⚠ PII. Only non-null when value_type = 'TEXT'. */
+  value_text:    string  | null;
+  /** ⚠ PII. Only non-null when value_type = 'DATE'. ISO 8601 date string. */
+  value_date:    string  | null;
+  /** ⚠ PII. Only non-null when value_type = 'NUMBER'. */
+  value_number:  number  | null;
+  /** Only non-null when value_type = 'BOOLEAN'. Reserved for future phases. */
+  value_boolean: boolean | null;
+  /** Provenance — which document/extraction/field produced this fact. */
+  source_document_id:        string;
+  source_extraction_id:      string;
+  source_extracted_field_id: string;
+  source_document_type:      string;
+  source_extraction_version: number;
+  source_verification_status: 'CONFIRMED' | 'CORRECTED';
+  verified_by:  string;
+  verified_at:  string;
+  created_at:   string;
+}
+
+/**
+ * Shape returned by GET /api/cases/[id]/kyc-evidence.
+ *
+ * evidence_state = 'CURRENT'    → source_extraction_id is the latest extraction for the document.
+ * evidence_state = 'SUPERSEDED' → a newer extraction exists; this fact is from an earlier version.
+ *
+ * NOTE: 'CURRENT'/'SUPERSEDED' describes extraction recency only — NOT a KYC determination.
+ */
+export interface KycEvidenceResponse {
+  id:            string;
+  canonical_key: string;
+  value_type:    string;
+  /** ⚠ PII. Typed effective value from the DB evidence fact. */
+  effective_value: string | number | boolean | null;
+  source: {
+    document_id:         string;
+    document_type:       string;
+    extraction_id:       string;
+    extraction_version:  number;
+    field_id:            string;
+    verification_status: string;
+    verified_by:         string;
+    verified_by_name:    string;
+    verified_at:         string;
+  };
+  /** Extraction recency indicator. Not a KYC decision. */
+  evidence_state: 'CURRENT' | 'SUPERSEDED';
+  created_at: string;
+}
+
+// ─── API response shapes ───────────────────────────────────────────────────────
+
 export interface ApiError {
   error: string;
   code?: string;

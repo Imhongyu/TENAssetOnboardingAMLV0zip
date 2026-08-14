@@ -1,0 +1,979 @@
+PHASE 3A — CANONICAL KYC DATA MODEL + VERIFIED-EVIDENCE MAPPING
+
+IMPLEMENTATION TASK.
+
+We have completed and accepted:
+
+Phase 1
+- Supabase authentication
+- email/password login
+- mandatory TOTP MFA / AAL2
+- multi-tenant firm architecture
+- firm-scoped RLS
+- audit_events
+- security_events
+- ADMIN / COMPLIANCE_OFFICER / RELATIONSHIP_MANAGER / VIEWER role model
+
+Phase 2 / 2B / 2C / 2D
+- private Supabase Storage
+- secure signed upload/read
+- document upload intents
+- document finalization
+- SHA-256
+- PDF/JPEG/PNG validation
+- size limits
+- MIME / extension / magic-byte consistency
+- document extraction
+- human field verification
+- CONFIRMED / CORRECTED / REJECTED / NOT_APPLICABLE
+- extraction versioning
+- stale-version protection
+- single-verification immutability
+- replay protection
+- security hardening
+
+Current live demo case:
+TAML-2026-0002
+
+case_id:
+1d1835ac-bc77-4ec7-9262-c1e02a774b46
+
+firm_id:
+f1000000-0000-0000-0000-000000000001
+
+Current useful synthetic Address Proof:
+document_id:
+6eb05d6f-4547-41c5-9ef1-8292881f29e0
+
+It has extraction history including the fields:
+- full_name
+- address
+- document_date
+- issuer_name
+
+IMPORTANT:
+All data remains SYNTHETIC / DUMMY ONLY.
+DO NOT upload or use real client personal data.
+
+============================================================
+OBJECTIVE
+============================================================
+
+Build Phase 3A:
+
+A secure, tenant-scoped, reusable canonical KYC evidence layer that converts HUMAN-REVIEWED document extraction fields into standardized KYC evidence facts with full provenance.
+
+This is NOT yet the PI Assessment Engine.
+This is NOT yet the AML Risk Engine.
+This is NOT yet sanctions/PEP screening.
+This is NOT yet form generation.
+This is NOT yet an AI compliance decision engine.
+
+The purpose is:
+
+DOCUMENT
+→ MACHINE EXTRACTION
+→ HUMAN FIELD REVIEW
+→ CANONICAL VERIFIED-EVIDENCE FACT
+→ future KYC / PI / AML / Forms engines
+
+The canonical evidence layer must be reusable for other financial-institution clients, even where their internal forms differ from TAML.
+
+============================================================
+CORE DESIGN PRINCIPLE
+============================================================
+
+Do NOT automatically turn document evidence into a regulatory conclusion.
+
+Example:
+
+An Address Proof containing:
+
+Full Name: Alex Demo
+
+does NOT automatically mean:
+
+legal_name = Alex Demo
+
+Instead it should become a document-specific evidence fact such as:
+
+address_proof.name
+
+Likewise:
+
+Address
+→ address_proof.address
+
+Document Date
+→ address_proof.document_date
+
+Issuer Name
+→ address_proof.issuer_name
+
+Later phases will decide whether these facts satisfy KYC requirements or match identity records.
+
+This distinction is critical.
+
+Human verification means:
+
+"The extracted value accurately reflects what appears in the source document."
+
+It does NOT mean:
+
+"The overall KYC requirement is satisfied."
+
+============================================================
+FIRST — INSPECT EXISTING IMPLEMENTATION
+============================================================
+
+Before editing anything:
+
+1. Inspect migrations 001–009.
+2. Inspect:
+   - documents
+   - document_extractions
+   - document_extracted_fields
+   - document_field_verification_history
+   - profiles
+   - firms
+   - cases
+   - audit_events
+   - security_events
+3. Inspect current RLS architecture.
+4. Inspect AAL2 policies.
+5. Inspect current role checks.
+6. Inspect current KYC tab implementation.
+7. Inspect current API patterns.
+8. Inspect current Supabase user-client/admin-client architecture.
+
+Do not duplicate an existing mechanism if one already exists.
+
+Preserve all Phase 1–2D controls.
+
+============================================================
+ARCHITECTURE
+============================================================
+
+Implement the following conceptual architecture.
+
+Names may be adjusted slightly ONLY if necessary to fit the existing schema, but explain any change.
+
+------------------------------------------------------------
+1. kyc_field_mappings
+------------------------------------------------------------
+
+Purpose:
+
+Firm-specific configuration that maps an extracted document field into a standardized canonical evidence key.
+
+This is what will allow SupraCortex to support other clients later without rewriting the KYC engine.
+
+Recommended columns:
+
+id UUID PK
+firm_id UUID NOT NULL
+document_type TEXT NOT NULL
+extracted_field_name TEXT NOT NULL
+canonical_key TEXT NOT NULL
+value_type TEXT NOT NULL
+is_active BOOLEAN NOT NULL DEFAULT true
+created_at timestamptz
+updated_at timestamptz
+
+Canonical value types initially:
+
+TEXT
+DATE
+NUMBER
+BOOLEAN
+
+Do not introduce arbitrary executable expressions or dynamic SQL.
+
+Create a uniqueness rule preventing duplicate active mappings for:
+
+firm_id
+document_type
+extracted_field_name
+canonical_key
+
+Seed ONLY the mappings we currently know are supported by actual TAML extraction behaviour:
+
+Address Proof + full_name
+→ address_proof.name
+→ TEXT
+
+Address Proof + address
+→ address_proof.address
+→ TEXT
+
+Address Proof + document_date
+→ address_proof.document_date
+→ DATE
+
+Address Proof + issuer_name
+→ address_proof.issuer_name
+→ TEXT
+
+Do NOT invent Identity Document extracted fields that do not yet exist in the current extractor.
+
+The architecture must support adding them later.
+
+------------------------------------------------------------
+2. kyc_evidence_facts
+------------------------------------------------------------
+
+Purpose:
+
+Store standardized document-derived KYC evidence only after a human reviewer has completed an acceptable verification action.
+
+Recommended columns:
+
+id UUID PK
+
+firm_id UUID NOT NULL
+case_id UUID NOT NULL
+
+canonical_key TEXT NOT NULL
+value_type TEXT NOT NULL
+
+value_text TEXT NULL
+value_date DATE NULL
+value_number NUMERIC NULL
+value_boolean BOOLEAN NULL
+
+source_document_id UUID NOT NULL
+source_extraction_id UUID NOT NULL
+source_extracted_field_id UUID NOT NULL
+
+source_document_type TEXT NOT NULL
+source_extraction_version INTEGER NOT NULL
+source_verification_status TEXT NOT NULL
+
+verified_by UUID NOT NULL
+verified_at timestamptz NOT NULL
+
+created_at timestamptz NOT NULL DEFAULT now()
+
+Requirements:
+
+A. Every evidence fact MUST have exact provenance.
+
+B. Never create evidence from:
+- PENDING
+- REJECTED
+- NOT_APPLICABLE
+
+C. Create evidence only from:
+- CONFIRMED
+- CORRECTED
+
+D. Effective value:
+
+CONFIRMED
+→ use candidate_value
+
+CORRECTED
+→ use verified_value
+
+E. Do not store:
+- raw PDF text
+- source snippets
+- entire document contents
+- signed URLs
+- Storage paths
+- SHA-256
+inside kyc_evidence_facts.
+
+Those remain available from their proper source tables where authorized.
+
+F. source_extracted_field_id + canonical_key must be unique so the mapping operation is idempotent.
+
+G. Evidence must be append-only from the ordinary user's perspective.
+
+No browser/user UPDATE or DELETE.
+
+------------------------------------------------------------
+3. VERSION / SUPERSESSION BEHAVIOUR
+------------------------------------------------------------
+
+Do NOT delete historical KYC evidence when a document is reprocessed.
+
+Example:
+
+Document extraction v10
+→ human reviewed
+→ KYC evidence created
+
+Then document is reprocessed:
+v11 created
+
+The v10 evidence remains historical.
+
+However, the API/UI must be able to identify whether an evidence fact comes from:
+
+CURRENT EXTRACTION VERSION
+
+or
+
+SUPERSEDED EXTRACTION VERSION
+
+Do this by comparing the source extraction version/ID against the latest extraction for the same document.
+
+Do not mutate historical evidence merely to mark it superseded if this can be derived at query time.
+
+Prefer derived/current-state logic.
+
+============================================================
+ATOMIC VERIFIED-EVIDENCE CREATION
+============================================================
+
+This is important.
+
+Do NOT rely on a browser action such as:
+
+"click Sync Evidence"
+
+as the primary production mechanism.
+
+Evidence creation should happen atomically with successful human verification.
+
+Preferred architecture:
+
+AFTER UPDATE trigger on document_extracted_fields
+
+when:
+
+OLD.verification_status = 'PENDING'
+
+and NEW.verification_status IN ('CONFIRMED', 'CORRECTED')
+
+The trigger should:
+
+1. find document_type
+2. find active mapping for the same firm
+3. determine effective value
+4. type-normalize safely
+5. insert kyc_evidence_facts
+6. use ON CONFLICT / uniqueness protection so it is idempotent
+
+The trigger function should be SECURITY DEFINER only if required by the existing privilege architecture.
+
+If SECURITY DEFINER is used:
+
+SET search_path = ''
+
+Use fully qualified object names.
+
+Do NOT make the trigger callable directly by browser users.
+
+REJECTED and NOT_APPLICABLE must generate NO KYC evidence row.
+
+The existing field verification operation must continue to be atomic.
+
+If KYC evidence creation fails unexpectedly during verification, determine whether the safest behaviour is:
+
+A. fail the entire verification transaction
+
+or
+
+B. allow verification but surface mapping failure
+
+For institutional compliance evidence integrity, strongly prefer A unless there is a compelling technical reason otherwise.
+
+Explain the choice in the final report.
+
+============================================================
+BACKFILL EXISTING SYNTHETIC VERIFIED FIELDS
+============================================================
+
+Migration 010 is being introduced after existing synthetic fields have already been human-reviewed.
+
+Therefore migration 010 should include a safe, idempotent backfill of existing eligible fields:
+
+CONFIRMED
+CORRECTED
+
+using the mapping table.
+
+Do NOT create evidence for:
+
+REJECTED
+NOT_APPLICABLE
+PENDING
+
+Backfill must use the exact same effective-value rules as the trigger.
+
+It must be safe to execute once.
+
+Do not modify the historical verification records.
+
+============================================================
+VALUE VALIDATION
+============================================================
+
+Implement conservative typed conversion.
+
+TEXT:
+trim surrounding whitespace.
+Do not rewrite the underlying text.
+
+DATE:
+only accept an unambiguous ISO-style value that the existing extraction system produces or a strictly defined parser.
+
+Do not guess ambiguous dates.
+
+NUMBER:
+strict numeric conversion only.
+
+BOOLEAN:
+strict accepted values only if introduced later.
+
+If a mapped value cannot safely convert to the configured value_type:
+
+FAIL the evidence mapping rather than silently changing data.
+
+Do not introduce AI interpretation.
+
+============================================================
+RLS / SECURITY
+============================================================
+
+kyc_field_mappings and kyc_evidence_facts must have RLS enabled.
+
+Preserve the existing tenant model.
+
+For kyc_evidence_facts SELECT:
+
+require:
+
+1. authenticated user
+2. active profile
+3. same firm
+4. case belongs to same firm
+5. AAL2
+6. permitted role
+
+Permitted read roles:
+
+ADMIN
+COMPLIANCE_OFFICER
+RELATIONSHIP_MANAGER
+VIEWER
+
+Follow existing role conventions exactly.
+
+No cross-firm access.
+
+Normal authenticated browser users must NOT directly:
+
+INSERT
+UPDATE
+DELETE
+TRUNCATE
+
+kyc_evidence_facts.
+
+For kyc_field_mappings:
+
+ordinary users may read mappings only if required by the application.
+
+Do NOT permit browser modification in Phase 3A.
+
+Configuration editing will be built later under Templates & Rules.
+
+Use server/service controlled writes only.
+
+Revoke unnecessary privileges.
+
+============================================================
+PII / AUDIT SAFETY
+============================================================
+
+KYC evidence values can contain personal data.
+
+Therefore:
+
+DO NOT put actual evidence values into:
+
+audit_events
+security_events
+console logs
+server logs
+error messages
+
+Examples of prohibited logged values:
+
+Alex Demo
+Unit 1208, 88 Sample Road
+passport number
+HKID
+DOB
+nationality
+bank account
+wealth figures
+
+If an audit event is needed, use metadata such as:
+
+document_id
+extraction_id
+field_id
+canonical_key
+verification_action
+
+but NOT the value itself.
+
+Review existing code touched in this phase for accidental console logging.
+
+============================================================
+AUDIT APPROACH
+============================================================
+
+Do not generate redundant noisy audit rows merely because the deterministic mapping trigger runs.
+
+The human verification action is already audited.
+
+kyc_evidence_facts itself provides provenance.
+
+If you believe a new:
+
+KYC_EVIDENCE_MAPPED
+
+audit event is necessary, explain why before implementing it.
+
+Default preference:
+DO NOT add a new audit event in Phase 3A unless genuinely necessary.
+
+============================================================
+API
+============================================================
+
+Create a live API for the KYC tab.
+
+Preferred route:
+
+GET /api/cases/[id]/kyc-evidence
+
+Requirements:
+
+- auth.getUser()
+- active profile
+- same firm
+- AAL2
+- permitted role
+- case belongs to firm
+- firm-scoped query
+- RLS remains defense-in-depth
+
+Return:
+
+canonical_key
+typed effective value
+value_type
+
+source:
+document_id
+document_type
+extraction_id
+extraction_version
+field_id
+verification_status
+verified_by
+verified_at
+
+current/superseded indicator
+
+Do NOT return:
+storage_path
+SHA-256
+signed URL
+raw extracted document text
+raw PDF content
+
+If reviewer display name is returned, resolve it safely from profiles.
+
+============================================================
+KYC TAB UI
+============================================================
+
+Replace any remaining prototype/static KYC content for the live case with live database-backed KYC evidence.
+
+Do not redesign the whole application.
+
+Maintain the existing TEN visual language.
+
+Suggested KYC tab structure:
+
+--------------------------------------------------
+KYC — VERIFIED DOCUMENT EVIDENCE
+--------------------------------------------------
+
+Banner:
+
+"Human-reviewed document evidence. These records reflect values observed in source documents and do not by themselves constitute KYC approval."
+
+Display a table/card with:
+
+Canonical Field
+Effective Value
+Source Document Type
+Extraction Version
+Verification
+Verified By
+Verified At
+Evidence State
+
+For evidence state:
+
+CURRENT
+or
+SUPERSEDED
+
+Use neutral wording.
+
+Do NOT use labels such as:
+
+KYC PASSED
+VERIFIED CLIENT
+APPROVED
+COMPLIANT
+
+because Phase 3A does not make that decision.
+
+For the current Address Proof demo, expected canonical evidence can include:
+
+address_proof.name
+address_proof.address
+
+depending on which current/latest extraction fields were CONFIRMED or CORRECTED.
+
+REJECTED and NOT_APPLICABLE fields must not appear as accepted evidence.
+
+Historical/superseded evidence may be shown under a collapsed:
+
+Historical Evidence
+
+section if practical.
+
+Keep UI scope modest.
+
+============================================================
+CURRENT SYNTHETIC DEMO EXPECTATION
+============================================================
+
+The Address Proof document has multiple extraction versions.
+
+Do NOT assume every previously reviewed field belongs to the latest extraction.
+
+The system must correctly distinguish:
+
+historical reviewed evidence
+
+from
+
+current extraction evidence.
+
+Use the live DB state.
+
+Do not hardcode v10.
+
+============================================================
+REUSABILITY FOR OTHER CLIENTS
+============================================================
+
+This phase must deliberately avoid hardcoding TAML document mapping logic inside React components or API routes.
+
+TAML mappings belong in:
+
+kyc_field_mappings
+
+The application engine should operate on:
+
+document_type
+field_name
+canonical_key
+value_type
+
+Later, another client may configure:
+
+Proof of Address
+Residential Address Evidence
+Utility Bill
+Bank Correspondence
+
+to map into the same canonical keys without modifying the core engine.
+
+Do not build the configuration UI yet.
+
+============================================================
+DO NOT BUILD IN PHASE 3A
+============================================================
+
+Do NOT implement:
+
+- PI HKD 8m logic
+- corporate HKD 40m logic
+- professional investor decision
+- annual income 30% investment test
+- proof-of-address 90-day rule
+- AML country risk
+- occupation risk
+- product risk
+- SOW/SOF adequacy
+- PEP screening
+- sanctions screening
+- adverse media
+- risk scoring
+- final AML rating
+- Section F Q16
+- forms population
+- suitability
+- approval workflow changes
+- AI/LLM reasoning
+- OCR expansion
+- malware scanning
+- client-specific form builder
+
+Those are later phases.
+
+============================================================
+MIGRATION
+============================================================
+
+Create:
+
+supabase/migrations/010_kyc_evidence_model.sql
+
+DO NOT modify migrations 001–009.
+
+Migration 010 must contain:
+
+- tables
+- constraints
+- indexes
+- RLS
+- policies
+- privilege revokes/grants
+- mapping seed for TAML
+- trigger/function
+- safe existing-data backfill
+- verification queries in header/comments
+
+Do NOT apply Migration 010 automatically.
+
+I will apply it manually through Supabase SQL Editor after reviewing your report.
+
+============================================================
+TESTING
+============================================================
+
+Create:
+
+scripts/smoke-test-kyc-evidence.ts
+
+or an equivalent isolated synthetic test script.
+
+At minimum test:
+
+1.
+Address Proof
+full_name
+CONFIRMED
+→ address_proof.name created
+
+2.
+Address Proof
+address
+CORRECTED
+→ address_proof.address created using verified_value
+
+3.
+REJECTED
+→ no evidence
+
+4.
+NOT_APPLICABLE
+→ no evidence
+
+5.
+PENDING
+→ no evidence
+
+6.
+duplicate trigger / duplicate invocation
+→ no duplicate evidence
+
+7.
+unknown field with no mapping
+→ no evidence
+
+8.
+wrong document type
+→ no incorrect mapping
+
+9.
+bad DATE value
+→ mapping fails safely / no guessed date
+
+10.
+same field across two extraction versions
+→ both historical records may exist
+→ only latest extraction is CURRENT
+
+11.
+cross-firm SELECT denied
+
+12.
+AAL1 SELECT denied
+
+13.
+VIEWER can read same-firm evidence at AAL2
+
+14.
+authenticated browser cannot INSERT evidence directly
+
+15.
+authenticated browser cannot UPDATE evidence
+
+16.
+authenticated browser cannot DELETE evidence
+
+17.
+no actual KYC value appears in audit_events from this phase
+
+18.
+no actual KYC value appears in security_events from this phase
+
+19.
+existing Address Proof reviewed synthetic fields backfill correctly
+
+20.
+existing extraction / verification history remains unchanged
+
+============================================================
+CODE QUALITY
+============================================================
+
+Run:
+
+npx tsc --noEmit
+
+Run:
+
+the new KYC evidence smoke test
+
+Run relevant existing document extraction smoke tests to ensure Phase 2 remains intact.
+
+Do not suppress TypeScript errors with unsafe any types unless already required by existing library behaviour and explained.
+
+============================================================
+OUTPUT REQUIRED
+============================================================
+
+Return a consolidated report.
+
+A. ARCHITECTURE
+
+Explain:
+- canonical evidence design
+- mapping architecture
+- why evidence does not equal KYC approval
+- how this supports other client firms
+
+B. FILES CHANGED
+
+Exact list.
+
+C. MIGRATION 010
+
+Summarize:
+- tables
+- functions
+- triggers
+- RLS
+- grants/revokes
+- seed mappings
+- backfill
+
+D. EXACT MAPPING RULES
+
+Show all seeded mappings.
+
+E. SECURITY
+
+Confirm:
+- AAL2
+- tenant isolation
+- allowed roles
+- browser DML restrictions
+- no service-role exposure
+- no sensitive logging
+- no Storage architecture change
+
+F. EVIDENCE LIFECYCLE
+
+Explain:
+
+extraction
+→ human verification
+→ mapping
+→ evidence creation
+→ reprocessing
+→ superseded/current determination
+
+G. TEST MATRIX
+
+Show PASS / FAIL for all 20 tests.
+
+H. EXISTING DATA
+
+Confirm exactly what existing synthetic reviewed fields would be backfilled after Migration 010 is applied.
+
+Do not guess — base this on current DB/code visibility.
+
+I. UI
+
+Describe exactly what changed in the KYC tab.
+
+J. PHASE 2 REGRESSION
+
+Confirm document upload, extraction, verification, replay protection and security controls are unchanged.
+
+K. TYPESCRIPT
+
+Report:
+
+npx tsc --noEmit
+
+L. MANUAL ACTION REQUIRED
+
+Explicitly state whether Migration 010 must be manually applied.
+
+If yes:
+
+DO NOT apply it automatically.
+
+Provide the exact verification queries I should run afterward.
+
+============================================================
+CRITICAL CONSTRAINTS
+============================================================
+
+DO NOT use real client data.
+
+DO NOT expose secrets.
+
+DO NOT modify historical audit/security records.
+
+DO NOT alter migrations 001–009.
+
+DO NOT weaken RLS.
+
+DO NOT bypass AAL2.
+
+DO NOT allow browser direct writes to KYC evidence.
+
+DO NOT automatically call document evidence "KYC verified".
+
+DO NOT implement Phase 3B/3C/3D functionality early.
+
+DO NOT apply Migration 010 automatically.
