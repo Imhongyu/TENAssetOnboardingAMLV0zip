@@ -1,0 +1,209 @@
+The diagnosis is accepted.
+
+Implement ONLY the Phase 2B field-verification immutability fix.
+
+==================================================
+CREATE NEW MIGRATION
+==================================================
+
+Create:
+
+supabase/migrations/008_enforce_single_field_verification.sql
+
+Do NOT edit migrations 001–007.
+
+Use CREATE OR REPLACE FUNCTION for:
+
+public.fn_verify_extracted_field(
+  UUID,
+  UUID,
+  UUID,
+  TEXT,
+  TEXT
+)
+
+Preserve the current deployed-equivalent function from Migration 007 exactly,
+except for the two additions below.
+
+==================================================
+CHANGE 1 — LOAD CURRENT VERIFICATION STATUS
+==================================================
+
+In the SELECT ... FOR UPDATE statement, add:
+
+f.verification_status
+
+Current equivalent:
+
+SELECT f.id, f.firm_id, f.case_id, f.document_id,
+       f.extraction_id, f.field_name, f.candidate_value
+INTO v_field
+FROM public.document_extracted_fields f
+WHERE f.id = p_field_id
+FOR UPDATE;
+
+Change to:
+
+SELECT f.id, f.firm_id, f.case_id, f.document_id,
+       f.extraction_id, f.field_name, f.candidate_value,
+       f.verification_status
+INTO v_field
+FROM public.document_extracted_fields f
+WHERE f.id = p_field_id
+FOR UPDATE;
+
+==================================================
+CHANGE 2 — PENDING-ONLY IMMUTABILITY GUARD
+==================================================
+
+Immediately AFTER:
+
+- field row has been locked FOR UPDATE
+- firm ownership has been checked
+- latest-extraction / superseded-version check has passed
+
+and BEFORE:
+
+- CONFIRMED candidate-value validation
+- CORRECTED verified-value validation
+- UPDATE
+- verification-history INSERT
+- audit INSERT
+
+add:
+
+IF v_field.verification_status <> 'PENDING' THEN
+  RAISE EXCEPTION
+    'fn_verify_extracted_field: field % has already been reviewed (current status: ''%''). Only PENDING fields may be verified. To amend a completed decision, reprocess the document to create a new extraction version.',
+    p_field_id,
+    v_field.verification_status;
+END IF;
+
+==================================================
+REQUIRED RESULT
+==================================================
+
+Only fields whose current database status is:
+
+PENDING
+
+may be changed by fn_verify_extracted_field.
+
+Once a field is:
+
+CONFIRMED
+CORRECTED
+REJECTED
+NOT_APPLICABLE
+
+it must be immutable through this function.
+
+A completed human decision must never be silently overwritten.
+
+==================================================
+CONCURRENCY REQUIREMENT
+==================================================
+
+Preserve the existing locking sequence:
+
+1. document-level pg_advisory_xact_lock
+2. SELECT field row FOR UPDATE
+3. validate user / firm / role / latest extraction
+4. check verification_status = PENDING
+5. validate requested new status/value
+6. UPDATE field
+7. append verification history
+8. append business audit event
+
+Do not weaken or reorder the advisory lock or FOR UPDATE protection.
+
+==================================================
+PRESERVE EXACTLY
+==================================================
+
+Preserve:
+
+- existing 5-parameter signature
+- RETURNS JSONB
+- SECURITY DEFINER
+- SET search_path = ''
+- active-profile checks
+- same-firm checks
+- ADMIN / COMPLIANCE_OFFICER role checks
+- advisory lock key and logic
+- FOR UPDATE semantics
+- stale/superseded extraction protection
+- allowed verification-status validation
+- CONFIRMED validation
+- CORRECTED validation
+- verified_value rules
+- verification history append-only design
+- Migration 007 audit event mapping, including:
+  NOT_APPLICABLE -> DOCUMENT_FIELD_NOT_APPLICABLE
+- privacy-safe audit metadata
+- return JSON structure
+- REVOKE EXECUTE from PUBLIC, anon, authenticated
+- GRANT EXECUTE to service_role
+
+==================================================
+DO NOT CHANGE
+==================================================
+
+Do NOT modify:
+
+- migrations 001–007
+- existing extraction versions v1–v10
+- any existing field status/value
+- verification history
+- existing audit_events
+- security_events
+- schema
+- RLS
+- privileges outside this function
+- application TypeScript
+- API routes
+- UI
+- auth / MFA
+- Storage
+
+Migration 008 must be prospective only.
+
+==================================================
+VERIFY
+==================================================
+
+Before finishing:
+
+1. Diff Migration 008 function against Migration 007.
+2. Confirm the ONLY behavioural differences are:
+   a. verification_status is loaded into the locked field record
+   b. non-PENDING fields are rejected before any write
+3. Confirm no historical DML exists in Migration 008.
+4. Confirm SECURITY DEFINER remains enabled.
+5. Confirm search_path remains empty.
+6. Confirm EXECUTE privileges remain postgres owner + service_role only.
+7. Confirm Migration 007 NOT_APPLICABLE audit classification is preserved.
+
+Run:
+
+npx tsc --noEmit
+
+==================================================
+RETURN
+==================================================
+
+Return:
+
+A. exact file created
+B. exact SELECT ... FOR UPDATE before / after
+C. exact new PENDING-only guard
+D. exact location of the guard in execution order
+E. concurrency explanation for two simultaneous reviewers
+F. confirmation no historical data is modified
+G. confirmation Migration 007 audit fix remains intact
+H. confirmation function security properties are unchanged
+I. confirmation no other files were changed
+J. npx tsc --noEmit result
+K. whether Migration 008 still needs manual execution in Supabase
+
+Do not make any other change.
