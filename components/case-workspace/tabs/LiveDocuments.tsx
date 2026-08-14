@@ -66,7 +66,7 @@ function extractionLabel(ex: ExtractionWithFields | undefined): string {
     case 'EXTRACTED': {
       const pending = ex.fields.filter(f => f.verification_status === 'PENDING').length;
       if (ex.fields.length === 0) return 'EXTRACTED';
-      if (pending === 0) return 'VERIFIED';
+      if (pending === 0) return 'REVIEW COMPLETE';
       return 'VERIFICATION PENDING';
     }
     case 'OCR_REQUIRED': return 'OCR REQUIRED';
@@ -81,7 +81,7 @@ function extractionLabelStyle(label: string): React.CSSProperties {
   switch (label) {
     case 'EXTRACTED':            return { background: '#e0f4fa', color: '#0e6f8e' };
     case 'VERIFICATION PENDING': return { background: '#fff0d5', color: '#a76300' };
-    case 'VERIFIED':             return { background: '#dff4e8', color: '#167641' };
+    case 'REVIEW COMPLETE':      return { background: '#dff4e8', color: '#167641' };
     case 'OCR REQUIRED':         return { background: '#fff0d5', color: '#a76300' };
     case 'FAILED':               return { background: '#fde2e2', color: '#b32626' };
     case 'PROCESSING':

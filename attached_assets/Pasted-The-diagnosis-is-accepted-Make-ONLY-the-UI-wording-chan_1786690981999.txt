@@ -1,0 +1,116 @@
+The diagnosis is accepted.
+
+Make ONLY the UI wording change described below.
+
+File:
+components/case-workspace/tabs/LiveDocuments.tsx
+
+==================================================
+CHANGE
+==================================================
+
+Inside:
+
+extractionLabel(ex: ExtractionWithFields | undefined)
+
+change the display label returned when:
+
+- extraction_status = 'EXTRACTED'
+- ex.fields.length > 0
+- pending === 0
+
+from:
+
+return 'VERIFIED';
+
+to:
+
+return 'REVIEW COMPLETE';
+
+==================================================
+IMPORTANT
+==================================================
+
+This is a DISPLAY-ONLY terminology change.
+
+Do NOT change the underlying database extraction status.
+
+document_extractions.extraction_status must continue to remain:
+
+EXTRACTED
+
+Do NOT introduce a new database enum/status called REVIEW_COMPLETE.
+
+The UI-derived label should continue to mean only:
+
+"All extracted candidate fields have received a human review action."
+
+It must NOT imply:
+
+- all fields were confirmed
+- the document passed compliance
+- the document is authentic
+- the information was independently verified
+- the case is approved
+
+A mixture such as:
+
+CONFIRMED
+CORRECTED
+REJECTED
+NOT_APPLICABLE
+
+with zero PENDING fields should display:
+
+REVIEW COMPLETE
+
+==================================================
+DO NOT CHANGE
+==================================================
+
+Do not modify:
+
+- database schema
+- Migration 005
+- Migration 006
+- extraction_status enum
+- RLS
+- privileges
+- fn_record_extraction
+- fn_verify_extracted_field
+- field verification logic
+- extraction logic
+- audit events
+- security events
+- authentication / MFA
+- Storage
+- APIs
+- any other UI behaviour
+
+Do not rename individual field statuses:
+
+CONFIRMED
+CORRECTED
+REJECTED
+NOT_APPLICABLE
+PENDING
+
+Those remain unchanged.
+
+==================================================
+TEST
+==================================================
+
+Run:
+
+npx tsc --noEmit
+
+Return:
+
+A. exact line changed
+B. confirmation this is UI-only
+C. confirmation database extraction_status remains EXTRACTED
+D. confirmation no other files were changed
+E. npx tsc --noEmit result
+
+Do not change anything else.
