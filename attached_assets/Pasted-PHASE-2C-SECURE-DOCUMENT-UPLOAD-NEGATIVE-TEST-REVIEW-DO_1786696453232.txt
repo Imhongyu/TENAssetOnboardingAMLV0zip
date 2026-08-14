@@ -1,0 +1,257 @@
+PHASE 2C — SECURE DOCUMENT UPLOAD NEGATIVE TEST REVIEW
+
+DO NOT CHANGE ANY CODE YET.
+
+We have completed and accepted:
+
+- Phase 1 authentication / MFA / tenant isolation
+- private document storage
+- signed upload / signed read
+- document extraction
+- human field verification
+- append-only verification history
+- audit privacy controls
+- Migration 007 NOT_APPLICABLE audit classification
+- Migration 008 single-decision field immutability
+
+All current testing continues with SYNTHETIC / DUMMY FILES ONLY.
+
+We are now beginning Phase 2C:
+SECURE DOCUMENT UPLOAD NEGATIVE ACCEPTANCE TESTING.
+
+==================================================
+GOAL
+==================================================
+
+Determine exactly what upload-security validation already exists and prepare
+a manual acceptance-test matrix.
+
+DO NOT implement anything yet.
+
+We need to test that malicious, malformed, unsupported, oversized, or
+mismatched uploads are rejected safely before we proceed toward production.
+
+==================================================
+INSPECT CURRENT IMPLEMENTATION
+==================================================
+
+Inspect all existing upload-related code, including where applicable:
+
+- upload preparation API
+- signed upload creation
+- upload intent creation
+- upload finalization
+- storage metadata validation
+- MIME validation
+- extension validation
+- magic-byte validation
+- size validation
+- zero-byte handling
+- filename sanitization
+- allowed document types
+- storage-path construction
+- upload intent expiry
+- duplicate/finalization protection
+- DOCUMENT_UPLOAD_REJECTED or equivalent logging
+- UI validation
+
+Identify exact files/functions involved.
+
+==================================================
+REPORT A — CURRENT ALLOWED FILE RULES
+==================================================
+
+State the exact current rules for:
+
+1. Allowed extensions
+2. Allowed MIME types
+3. Maximum file size
+4. Minimum file size / zero-byte rule
+5. PDF magic-byte validation
+6. JPEG magic-byte validation
+7. PNG magic-byte validation
+8. Filename sanitization
+9. Storage path restrictions
+10. Whether MIME declared by browser is trusted or independently checked
+11. Whether extension and actual content must agree
+12. Whether executable/archive/Office macro formats are rejected
+
+Use actual current code only.
+Do not infer controls that are not implemented.
+
+==================================================
+REPORT B — REJECTION TEST MATRIX
+==================================================
+
+Prepare a manual test matrix containing at least:
+
+TEST 1
+Valid synthetic PDF
+Expected: ACCEPT
+
+TEST 2
+Valid synthetic JPEG
+Expected: ACCEPT
+
+TEST 3
+Valid synthetic PNG
+Expected: ACCEPT
+
+TEST 4
+TXT file renamed to .pdf
+Expected: REJECT
+
+TEST 5
+PNG renamed to .pdf
+Expected: REJECT
+
+TEST 6
+PDF renamed to .jpg
+Expected: REJECT
+
+TEST 7
+.exe file
+Expected: REJECT
+
+TEST 8
+.zip file
+Expected: REJECT
+
+TEST 9
+.docm or macro-enabled Office file
+Expected: REJECT
+
+TEST 10
+zero-byte .pdf
+Expected: REJECT
+
+TEST 11
+file larger than 10 MB
+Expected: REJECT
+
+TEST 12
+unsupported MIME with allowed extension
+Expected: REJECT
+
+TEST 13
+filename containing path traversal:
+../../test.pdf
+Expected: REJECT or safely sanitize — state exact expected behaviour
+
+TEST 14
+filename with unusual/special characters
+Expected: state actual expected behaviour
+
+TEST 15
+expired upload intent
+Expected: finalization must fail
+
+TEST 16
+attempt to finalize same upload intent twice
+Expected: second finalization must fail
+
+For each test state:
+
+- where rejection should occur
+- expected HTTP status if known
+- expected user-visible message
+- whether a document row should be created
+- whether a Storage object could exist temporarily
+- whether an audit event should be created
+- whether a security event should be created
+- whether any orphan object cleanup issue exists
+
+==================================================
+REPORT C — CURRENT GAPS
+==================================================
+
+Clearly separate:
+
+ALREADY IMPLEMENTED
+
+from
+
+NOT YET IMPLEMENTED
+
+Pay particular attention to:
+
+- malware scanning
+- quarantine
+- antivirus engine
+- content disarm/reconstruction
+- encrypted PDF handling
+- password-protected files
+- malformed PDF handling
+- decompression bombs
+- polyglot files
+- orphaned signed uploads
+- cleanup of expired upload intents
+- rate limiting
+- repeated malicious upload attempts
+
+Do not claim MIME/magic-byte checking is malware scanning.
+
+==================================================
+REPORT D — PRIVACY / LOGGING
+==================================================
+
+Confirm whether rejected uploads can cause any of these to appear in logs:
+
+- original document content
+- extracted text
+- file binary/base64
+- SHA256
+- storage path
+- filename
+- client personal information
+
+State exactly what metadata is currently logged for rejected uploads.
+
+==================================================
+REPORT E — TEST FILE REQUIREMENTS
+==================================================
+
+Tell us which synthetic test files we need to create manually.
+
+Do NOT create malware or real malicious executable content.
+
+Tests must use harmless synthetic files that simulate:
+
+- wrong extension
+- wrong MIME/content
+- zero-byte
+- oversized file
+- unsupported format
+
+==================================================
+REPORT F — RECOMMENDATION
+==================================================
+
+Recommend the safest sequence for manual acceptance testing.
+
+We want to test existing controls BEFORE making any code changes.
+
+Do not implement malware scanning yet.
+Do not implement quarantine yet.
+Do not modify upload code yet.
+
+==================================================
+DO NOT CHANGE
+==================================================
+
+Do not modify:
+
+- database
+- migrations 001–008
+- RLS
+- privileges
+- Storage bucket
+- upload APIs
+- extraction code
+- verification code
+- audit/security logging
+- UI
+- auth / MFA
+- any existing test data
+
+RETURN DIAGNOSIS AND TEST PLAN ONLY.
