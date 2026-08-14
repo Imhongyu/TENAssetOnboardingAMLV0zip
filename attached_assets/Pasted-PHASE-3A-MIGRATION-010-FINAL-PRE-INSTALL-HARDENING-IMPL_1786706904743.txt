@@ -1,0 +1,165 @@
+PHASE 3A — MIGRATION 010 FINAL PRE-INSTALL HARDENING
+
+IMPLEMENTATION TASK — VERY NARROW SCOPE.
+
+Migration 010 has NOT been applied to Supabase yet.
+
+The pre-migration security review found no Critical or High issues, but identified one Medium parity issue:
+
+M1:
+The NUMBER handling in the trigger and the historical backfill is not identical.
+
+Current behaviour:
+- trigger: trim(value)::NUMERIC
+- backfill: requires regex ^-?[0-9]+(\.[0-9]+)?$ before NUMERIC cast
+
+Therefore values such as scientific notation or unary-plus may be accepted prospectively by the trigger but silently skipped by the backfill.
+
+We want Migration 010 to be internally consistent before it is ever installed.
+
+IMPORTANT:
+Do NOT apply Migration 010.
+Do NOT create Migration 011.
+Modify Migration 010 in place because it has never been installed.
+Do NOT modify migrations 001–009.
+Do NOT modify live database data.
+
+==================================================
+FIX 1 — NUMBER PARITY
+==================================================
+
+Use ONE strict NUMBER rule in both:
+
+A. fn_create_kyc_evidence_from_field_verification
+B. Section 8 historical backfill
+
+The preferred rule for Phase 3A is the existing conservative backfill rule:
+
+^-?[0-9]+(\.[0-9]+)?$
+
+Therefore:
+
+- 100 -> valid
+- -100 -> valid
+- 100.25 -> valid
+- -100.25 -> valid
+
+Reject:
+- +5
+- 1.5e3
+- currency symbols
+- commas
+- whitespace after trimming
+- arbitrary text
+
+The trigger must validate against the same regex BEFORE ::NUMERIC.
+
+Do not silently normalize alternative numeric representations.
+
+This satisfies the original Phase 3A requirement:
+"strict numeric conversion only."
+
+Ensure trigger and backfill are logically identical after the change.
+
+==================================================
+FIX 2 — QUALIFY RLS ROW COLUMNS
+==================================================
+
+Although the security review confirmed no vulnerability, explicitly qualify the outer-table firm_id references in the new RLS policies.
+
+For example, prefer:
+
+public.kyc_field_mappings.firm_id = (...)
+
+and
+
+public.kyc_evidence_facts.firm_id = (...)
+
+rather than bare:
+
+firm_id = (...)
+
+Do not change policy behaviour.
+
+This is readability / defence against future ambiguous-column mistakes only.
+
+==================================================
+DO NOT CHANGE
+==================================================
+
+Do NOT alter:
+
+- DATE strategy
+- DATE historical-backfill skip behaviour
+- BOOLEAN behaviour
+- canonical mappings
+- evidence table schema
+- provenance
+- backfill expected rows
+- AAL2
+- roles
+- grants/revokes
+- trigger SECURITY DEFINER
+- search_path
+- API route
+- KYC UI
+- audit approach
+- PII handling
+- existing extraction/verification architecture
+
+Expected current backfill remains EXACTLY 3 rows:
+
+1. address_proof.name — v7 — CONFIRMED
+2. address_proof.address — v7 — CORRECTED
+3. address_proof.name — v10 — CONFIRMED
+
+==================================================
+TESTS
+==================================================
+
+Update the Phase 3A smoke test if necessary.
+
+Explicitly test NUMBER validation parity:
+
+PASS:
+100
+-100
+100.25
+-100.25
+
+REJECT:
++5
+1.5e3
+HKD 100
+1,000
+abc
+
+Confirm trigger and backfill make the same accept/reject decision.
+
+Run:
+
+npx tsc --noEmit
+
+Run:
+
+npx tsx scripts/smoke-test-kyc-evidence.ts
+
+==================================================
+OUTPUT
+==================================================
+
+Return:
+
+A. exact lines changed in Migration 010
+B. before/after NUMBER logic
+C. confirmation trigger/backfill NUMBER parity is now exact
+D. exact RLS qualification changes
+E. confirmation expected backfill is still exactly 3 rows
+F. test results
+G. npx tsc --noEmit result
+H. files changed
+I. confirmation Migration 010 was NOT applied
+J. final conclusion:
+"MIGRATION 010 READY FOR MANUAL APPLICATION"
+
+Do not perform any additional refactoring.

@@ -295,7 +295,7 @@ CREATE POLICY "kyc_mappings_select_firm_members"
   ON public.kyc_field_mappings
   AS PERMISSIVE FOR SELECT TO authenticated
   USING (
-    firm_id = (
+    public.kyc_field_mappings.firm_id = (
       SELECT p.firm_id FROM public.profiles p
        WHERE p.id        = auth.uid()
          AND p.is_active = true
@@ -334,7 +334,7 @@ CREATE POLICY "kyc_evidence_select_firm_members"
   ON public.kyc_evidence_facts
   AS PERMISSIVE FOR SELECT TO authenticated
   USING (
-    firm_id = (
+    public.kyc_evidence_facts.firm_id = (
       SELECT p.firm_id FROM public.profiles p
        WHERE p.id        = auth.uid()
          AND p.is_active = true
@@ -493,15 +493,21 @@ BEGIN
       END;
 
     WHEN 'NUMBER' THEN
-      BEGIN
-        v_value_number := trim(v_effective_value)::NUMERIC;
-      EXCEPTION WHEN others THEN
+      -- Strict numeric only: ^-?[0-9]+(\.[0-9]+)?$
+      -- Identical rule to the historical backfill.
+      -- Accepted:  100, -100, 100.25, -100.25
+      -- Rejected:  scientific notation (1.5e3), unary-plus (+5), currency symbols,
+      --            commas (1,000), arbitrary text, whitespace after trimming.
+      IF trim(v_effective_value) !~ '^-?[0-9]+(\.[0-9]+)?$' THEN
         RAISE EXCEPTION
           'fn_create_kyc_evidence: field ''%'' is mapped to value_type NUMBER but '
-          'its effective value cannot be converted to a numeric. '
-          'Only strict numeric values are accepted. Verification transaction rolled back.',
+          'its effective value is not a strict numeric. '
+          'Accepted: integers and decimals (e.g. 100, -100, 100.25). '
+          'Rejected: scientific notation, unary-plus, currency symbols, commas. '
+          'Verification transaction rolled back.',
           NEW.field_name;
-      END;
+      END IF;
+      v_value_number := trim(v_effective_value)::NUMERIC;
 
     WHEN 'BOOLEAN' THEN
       -- BOOLEAN is reserved for future phases. No BOOLEAN mappings are seeded

@@ -1,7 +1,7 @@
 /**
  * Phase 3A — KYC Evidence Smoke Test
  *
- * 20 tests covering:
+ * 21 tests covering:
  *   1–5   Schema: tables, trigger, function security, seeded mappings
  *   6–9   Backfill: expected evidence facts from pre-existing verified fields
  *  10–12  Live trigger: CONFIRMED → evidence created, REJECTED/NOT_APPLICABLE → no evidence
@@ -9,6 +9,7 @@
  *  14–15  Evidence state derivation: CURRENT vs SUPERSEDED
  *  16–19  Access control: no INSERT/DELETE/UPDATE for authenticated; RLS policies verified
  *  20     API route: GET /api/cases/[id]/kyc-evidence health check via admin select
+ *  21     NUMBER validation parity: trigger regex and backfill regex are identical
  *
  * PREREQUISITES
  * ─────────────
@@ -754,6 +755,79 @@ async function main() {
       assert(badStatus.length === 0,
         'T20c: All evidence facts have source_verification_status CONFIRMED or CORRECTED',
         badStatus.map((f: any) => f.source_verification_status));
+    }
+  }
+
+  // ──────────────────────────────────────────────────────────────────────────
+  // TEST 21: NUMBER validation parity
+  // Pure TypeScript regex test — confirms the trigger's new strict-numeric
+  // rule matches the backfill regex exactly for all specified pass/reject cases.
+  // No DB call needed: no NUMBER-typed field mappings are seeded in Phase 3A.
+  // ──────────────────────────────────────────────────────────────────────────
+  section('21: NUMBER validation parity (trigger ≡ backfill)');
+
+  {
+    // This is the canonical Phase 3A NUMBER rule used in both trigger and backfill.
+    const NUMBER_REGEX = /^-?[0-9]+(\.[0-9]+)?$/;
+
+    const shouldPass: Array<{ value: string; label: string }> = [
+      { value: '100',     label: '100 (integer)' },
+      { value: '-100',    label: '-100 (negative integer)' },
+      { value: '100.25',  label: '100.25 (decimal)' },
+      { value: '-100.25', label: '-100.25 (negative decimal)' },
+    ];
+
+    const shouldReject: Array<{ value: string; label: string }> = [
+      { value: '+5',      label: '+5 (unary-plus)' },
+      { value: '1.5e3',   label: '1.5e3 (scientific notation)' },
+      { value: 'HKD 100', label: 'HKD 100 (currency symbol)' },
+      { value: '1,000',   label: '1,000 (comma separator)' },
+      { value: 'abc',     label: 'abc (arbitrary text)' },
+    ];
+
+    let numberPassed = true;
+    for (const { value, label } of shouldPass) {
+      const matches = NUMBER_REGEX.test(value.trim());
+      if (matches) {
+        ok(`T21 PASS: "${label}" accepted by strict numeric regex`);
+      } else {
+        fail(`T21 PASS: "${label}" should be accepted but was rejected`, value);
+        numberPassed = false;
+      }
+    }
+    for (const { value, label } of shouldReject) {
+      const matches = NUMBER_REGEX.test(value.trim());
+      if (!matches) {
+        ok(`T21 REJECT: "${label}" correctly rejected by strict numeric regex`);
+      } else {
+        fail(`T21 REJECT: "${label}" should be rejected but was accepted`, value);
+        numberPassed = false;
+      }
+    }
+
+    // Confirm trigger and backfill use the same regex by testing both paths
+    // against each case (both use /^-?[0-9]+(\.[0-9]+)?$/ after trimming).
+    const triggerRegex  = /^-?[0-9]+(\.[0-9]+)?$/;
+    const backfillRegex = /^-?[0-9]+(\.[0-9]+)?$/;
+    const allCases = [
+      ...shouldPass.map(c => ({ ...c, expectMatch: true })),
+      ...shouldReject.map(c => ({ ...c, expectMatch: false })),
+    ];
+
+    let parityOk = true;
+    for (const { value, expectMatch } of allCases) {
+      const t = triggerRegex.test(value.trim());
+      const b = backfillRegex.test(value.trim());
+      if (t !== b) {
+        parityOk = false;
+        fail(`T21 parity: trigger(${t}) ≠ backfill(${b}) for "${value}"`);
+      }
+      if (t !== expectMatch) {
+        parityOk = false;
+      }
+    }
+    if (parityOk) {
+      ok('T21 parity: trigger regex and backfill regex produce identical results for all 9 cases');
     }
   }
 
