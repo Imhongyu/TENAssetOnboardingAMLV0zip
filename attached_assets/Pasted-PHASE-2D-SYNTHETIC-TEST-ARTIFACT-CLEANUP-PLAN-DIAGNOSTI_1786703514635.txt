@@ -1,0 +1,66 @@
+PHASE 2D — SYNTHETIC TEST ARTIFACT CLEANUP PLAN
+
+DIAGNOSTIC / PLAN ONLY.
+DO NOT EXECUTE ANY DELETE OR UPDATE.
+DO NOT MODIFY APPLICATION CODE.
+DO NOT CREATE OR MODIFY MIGRATIONS.
+
+Phase 2D document-upload hardening has passed acceptance.
+
+We now want to clean ONLY synthetic artifacts created specifically by the Phase 2C / Phase 2D server/API tests.
+
+IMPORTANT:
+Preserve the normal demo documents that we intentionally use for UI demonstrations unless they were created solely as disposable server-test artifacts.
+
+Definitely inspect these recent replay-test identifiers:
+
+document_id:
+46663c27-ca2a-4e09-b721-83ebab26d649
+
+actual upload intent id:
+a2bb9899-6aea-4c35-a4a5-f662561cd517
+
+Target case:
+1d1835ac-bc77-4ec7-9262-c1e02a774b46
+TAML-2026-0002
+
+Goal:
+
+1. Inspect all rows connected to Phase 2C/2D disposable server tests across:
+   - documents
+   - document_upload_intents
+   - document_extractions
+   - document_extracted_fields
+   - document_field_verification_history
+   - audit_events
+   - security_events
+   - storage.objects
+
+2. Distinguish:
+   A. demo/test documents we should KEEP for continued UI demonstrations
+   B. disposable technical test artifacts that should be CLEANED
+
+3. Pay particular attention to database-only test documents where no matching Storage object exists.
+
+4. Do NOT propose deleting historical audit/security evidence indiscriminately.
+   Explain which audit/security records should normally remain immutable even when a disposable test document is removed.
+
+5. Return:
+   A. inventory of disposable artifacts
+   B. inventory of demo artifacts to preserve
+   C. FK / trigger dependencies
+   D. exact proposed cleanup order
+   E. one transaction-safe SQL cleanup script
+   F. verification SELECT queries to run before COMMIT
+   G. rollback strategy
+
+6. The cleanup SQL must start with:
+   BEGIN;
+
+7. It must NOT contain COMMIT.
+   We will inspect the results manually before deciding whether to commit.
+
+8. Do NOT execute the SQL yourself.
+
+No real client data is involved.
+Do not expose secrets.
