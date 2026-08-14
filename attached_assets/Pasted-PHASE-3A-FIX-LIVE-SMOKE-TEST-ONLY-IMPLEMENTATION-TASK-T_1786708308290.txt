@@ -1,0 +1,183 @@
+PHASE 3A — FIX LIVE SMOKE TEST ONLY
+
+IMPLEMENTATION TASK — TEST SCRIPT ONLY.
+
+The Phase 3A live smoke test produced:
+
+34 passed
+7 failed
+
+The failure analysis found NO application defect and NO database defect.
+
+Migration 010 is already applied successfully and MUST NOT be changed.
+
+Confirmed smoke-test issues:
+
+1. T3/T4 incorrectly attempt to inspect PostgreSQL system catalogs through PostgREST.
+2. T10/T11/T12/T13 pass p_fields using JSON.stringify(), causing double-serialization.
+3. T14 then fails as a consequence because the latest synthetic extraction contains no fields.
+
+IMPORTANT:
+Modify ONLY:
+
+scripts/smoke-test-kyc-evidence.ts
+
+Do NOT:
+- modify Migration 010
+- create Migration 011
+- modify application/API/UI code
+- change database schema
+- delete existing synthetic rows
+- delete v14/v15/v16
+- modify audit_events or security_events
+- expose secrets
+
+==================================================
+FIX 1 — T3 / T4 SYSTEM CATALOG CHECKS
+==================================================
+
+PostgREST cannot expose pg_proc, pg_trigger, pg_policies or arbitrary information_schema/system-catalog objects in the normal API schema.
+
+Do NOT create a new RPC merely for smoke-test introspection.
+
+T3 and T4 should instead behave as MANUAL-VERIFICATION checks when system catalog inspection is unavailable through PostgREST.
+
+We have already manually verified in Supabase SQL Editor that:
+
+- fn_create_kyc_evidence_from_field_verification exists
+- SECURITY DEFINER = true
+- search_path = ''
+- trigger is installed
+- direct EXECUTE is unavailable to anon/authenticated/service_role
+
+Update T3/T4 so:
+
+- inability to query system catalogs through PostgREST is NOT counted as FAIL;
+- output clearly says:
+  MANUAL VERIFIED / POSTGREST CATALOG ACCESS NOT AVAILABLE
+- do not falsely claim that service_role API access proves the catalog property.
+
+Do not weaken the actual database test coverage elsewhere.
+
+==================================================
+FIX 2 — REMOVE p_fields DOUBLE SERIALIZATION
+==================================================
+
+Find every fn_record_extraction RPC invocation in the Phase 3A smoke test.
+
+Replace:
+
+p_fields: JSON.stringify([...])
+
+with:
+
+p_fields: [...]
+
+Pass the JavaScript array/object directly to Supabase RPC.
+
+Do this for all affected setup calls, including T10, T11 and T13 and any other occurrence in this script.
+
+Do not change the production API route — it is already correct.
+
+==================================================
+FIX 3 — T10–T14 ROBUSTNESS
+==================================================
+
+After fixing p_fields:
+
+T10 must prove:
+- a fresh synthetic extraction is created
+- full_name field exists
+- verification CONFIRMED succeeds
+- exactly one canonical address_proof.name evidence fact is produced
+- provenance points to that field/extraction
+
+Add a CORRECTED live-trigger test if the existing T10–T13 suite does not already prove it.
+
+It must prove:
+- address field exists
+- CORRECTED succeeds
+- kyc_evidence_facts uses verified_value rather than candidate_value
+
+T11/T12/T13 must prove:
+- REJECTED -> no evidence
+- NOT_APPLICABLE -> no evidence
+- PENDING -> no evidence
+- DATE conversion failure rolls back safely where applicable
+
+T14 must determine CURRENT dynamically.
+
+Do NOT hardcode v16, v17 or any extraction version.
+
+Determine the latest extraction created by the successful test and confirm:
+- evidence from that extraction is CURRENT
+- earlier evidence remains SUPERSEDED
+
+The test must remain valid even if future synthetic extraction versions already exist.
+
+==================================================
+FIX 4 — TEST-ARTIFACT IDENTIFIERS
+==================================================
+
+At the end of the test report, print a compact inventory of synthetic artifacts created by this smoke-test run:
+
+- extraction IDs
+- extraction versions
+- field IDs
+- evidence fact IDs
+
+This is for later controlled cleanup.
+
+Do not delete them.
+
+Do not print actual KYC evidence values in this artifact inventory.
+
+==================================================
+RUN TESTS
+==================================================
+
+Run:
+
+npx tsc --noEmit
+
+Then:
+
+npx tsx scripts/smoke-test-kyc-evidence.ts
+
+==================================================
+EXPECTED RESULT
+==================================================
+
+Return:
+
+A. files changed
+
+Expected:
+scripts/smoke-test-kyc-evidence.ts only
+
+B. exact p_fields changes
+
+C. T3/T4 handling before and after
+
+D. full Phase 3A test matrix
+
+E. explicitly confirm live trigger success for:
+- CONFIRMED
+- CORRECTED
+
+F. explicitly confirm no evidence for:
+- REJECTED
+- NOT_APPLICABLE
+- PENDING
+
+G. explicitly confirm CURRENT / SUPERSEDED derivation
+
+H. report synthetic artifact IDs created by this successful run
+
+I. npx tsc --noEmit result
+
+J. application code changed: YES/NO
+K. migration changed: YES/NO
+L. database schema changed: YES/NO
+
+Do not implement any additional changes.

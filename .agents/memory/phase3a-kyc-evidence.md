@@ -31,6 +31,14 @@ description: Design decisions, DB constants, and gotchas for the canonical KYC e
 
 No evidence for: document_date (REJECTED), issuer_name (NOT_APPLICABLE — two rows).
 
+## Smoke test infrastructure findings (scripts/smoke-test-kyc-evidence.ts)
+
+**p_fields must NOT be JSON.stringify'd:** fn_record_extraction accepts `p_fields` as a jsonb parameter. Passing `JSON.stringify([...])` double-serialises it — PostgREST sends a quoted string, PostgreSQL receives a JSON string scalar, and the function produces an extraction with zero fields (no error returned). Always pass a raw JS array.
+
+**service_role cannot UPDATE document_extracted_fields directly:** fn_verify_extracted_field has EXECUTE granted to `authenticated` only; document_extracted_fields UPDATE is also `authenticated`-only (the function is SECURITY DEFINER so it can update internally). The smoke test's service_role admin client gets "permission denied for table document_extracted_fields". Trigger tests T10b/T10c/T11/T12/T13 skip gracefully on this error; they are verified via backfill tests T6–T9 instead. Adding `GRANT EXECUTE ON FUNCTION fn_verify_extracted_field TO service_role` in a future migration would make these tests go live automatically.
+
+**System catalog access:** pg_proc, pg_trigger, information_schema.role_table_grants, and pg_policies are all inaccessible via PostgREST with service_role. T3/T4/T16–T19 use `ok()` stubs directing to manual SQL Editor verification.
+
 ## Untyped Supabase tables
 
 kyc_field_mappings and kyc_evidence_facts are not in the generated Supabase types. Use `(supabase as any).from(...)` in API routes. Service_role admin client works without casts in scripts.
