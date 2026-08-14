@@ -1,0 +1,891 @@
+PROJECT CONTINUITY / HANDOVER SYSTEM
+POST-PHASE-3A OFFICIAL CHECKPOINT
+
+IMPLEMENTATION TASK — DOCUMENTATION ONLY.
+
+DO NOT modify application code.
+DO NOT modify database schema.
+DO NOT apply any migration.
+DO NOT create a new migration.
+DO NOT modify migrations 001–010.
+DO NOT change Supabase.
+DO NOT modify audit_events or security_events.
+DO NOT delete test data.
+DO NOT expose secrets.
+
+We have reached an important project checkpoint.
+
+The TEN Asset Account Opening / AML Assessment Workbench has just formally completed:
+
+PHASE 3A — CANONICAL KYC EVIDENCE MODEL
+
+We now want to establish a permanent project continuity system so that the project does NOT depend on one ChatGPT conversation or one Replit Agent session for institutional memory.
+
+============================================================
+OBJECTIVE
+============================================================
+
+Create and populate these three permanent files:
+
+docs/PROJECT_HANDOVER.md
+docs/MIGRATION_REGISTER.md
+docs/DEVELOPMENT_ROADMAP.md
+
+These documents must be based on the ACTUAL repository, migrations, current implementation and known project state.
+
+Before writing them:
+
+1. Inspect the repository.
+2. Inspect migrations 001–010.
+3. Inspect current API routes.
+4. Inspect the current database types/schema representation in code.
+5. Inspect document/security/KYC code.
+6. Inspect test scripts.
+7. Inspect existing README / AGENTS.md / CLAUDE.md if useful.
+8. Do NOT assume that something is implemented merely because it is described in this prompt.
+9. Where repository evidence differs from this checkpoint, FLAG the discrepancy rather than silently rewriting history.
+
+============================================================
+OFFICIAL PROJECT IDENTITY
+============================================================
+
+Product:
+
+TEN Asset Management Limited
+Account Opening / AML Assessment Workbench
+
+Current environment:
+
+DEMO / DEVELOPMENT
+
+Real client personal data must NOT be uploaded yet.
+
+Current principle:
+
+Synthetic / dummy data only until production security hardening and UAT controls are complete.
+
+============================================================
+CURRENT OFFICIAL DEVELOPMENT CHECKPOINT
+============================================================
+
+The project has formally completed:
+
+PHASE 1
+Authentication / security / tenancy foundation
+
+Including:
+- Supabase authentication
+- email + password
+- mandatory TOTP MFA
+- AAL2 protection
+- multi-tenant firm architecture
+- active profile checks
+- firm-scoped RLS
+- role model
+- business audit_events
+- security_events
+- server-side service-role architecture
+- demo / synthetic-data restrictions
+
+Roles currently used:
+
+ADMIN
+COMPLIANCE_OFFICER
+RELATIONSHIP_MANAGER
+VIEWER
+
+------------------------------------------------------------
+
+PHASE 2
+Secure Documents foundation
+
+Including:
+- private Supabase Storage bucket
+- signed upload flow
+- signed read/view/download flow
+- document_upload_intents
+- document metadata
+- SHA-256
+- controlled MIME types
+- PDF / JPEG / PNG
+- maximum 10 MB
+- file extension / MIME / magic-byte checking
+- upload finalization
+- consumed upload intents
+- document audit
+- document security events
+- no permanent public URL
+- no browser service-role exposure
+
+------------------------------------------------------------
+
+PHASE 2B
+Document extraction + human verification
+
+Including:
+- PDF parsing
+- extraction versions
+- document_extractions
+- document_extracted_fields
+- field candidate extraction
+- field confidence
+- human review
+- CONFIRMED
+- CORRECTED
+- REJECTED
+- NOT_APPLICABLE
+- immutable completed decisions
+- reprocess to create new extraction version
+- verification history
+- audit integration
+
+------------------------------------------------------------
+
+PHASE 2C / 2D
+Document-security hardening
+
+Including:
+- replay protection
+- single finalization
+- consumed intent protection
+- no duplicate document creation
+- upload rejection handling
+- INVALID_SIGNATURE rejection
+- unsupported format rejection
+- zero-byte rejection
+- oversized file rejection
+- special filename handling
+- security-event reason codes
+- REPLAY_ATTEMPT
+- Phase 2D acceptance testing
+- controlled cleanup of disposable test artifacts
+
+------------------------------------------------------------
+
+PHASE 3A
+Canonical KYC Evidence Model
+
+STATUS:
+FORMALLY COMPLETE / ACCEPTED
+
+Architecture:
+
+DOCUMENT
+→ EXTRACTION
+→ HUMAN FIELD VERIFICATION
+→ CANONICAL KYC EVIDENCE
+→ FUTURE KYC / PI / AML / FORMS ENGINES
+
+Key principle:
+
+Human verification means:
+"The extracted value accurately reflects the source document."
+
+It DOES NOT mean:
+"KYC requirement satisfied"
+or
+"client approved"
+or
+"regulatory threshold passed"
+
+New Phase 3A components include:
+
+kyc_field_mappings
+kyc_evidence_facts
+
+Firm-specific mapping architecture.
+
+Current TAML Address Proof mappings:
+
+Address Proof + full_name
+→ address_proof.name
+→ TEXT
+
+Address Proof + address
+→ address_proof.address
+→ TEXT
+
+Address Proof + document_date
+→ address_proof.document_date
+→ DATE
+
+Address Proof + issuer_name
+→ address_proof.issuer_name
+→ TEXT
+
+Evidence created only from:
+
+CONFIRMED
+CORRECTED
+
+No evidence from:
+
+PENDING
+REJECTED
+NOT_APPLICABLE
+
+CORRECTED uses verified_value.
+
+CONFIRMED uses candidate_value.
+
+Evidence contains exact provenance.
+
+Historical evidence is retained.
+
+CURRENT / SUPERSEDED state is derived by comparing source extraction against latest extraction for the document.
+
+Evidence itself does NOT equal KYC approval.
+
+------------------------------------------------------------
+PHASE 3A LIVE ACCEPTANCE
+------------------------------------------------------------
+
+The final live smoke test successfully exercised the real production path:
+
+service_role
+→ fn_verify_extracted_field
+→ document_extracted_fields UPDATE
+→ Phase 3A trigger
+→ kyc_evidence_facts
+
+Final acceptance:
+
+63 passed
+0 failed
+
+Live tests confirmed:
+
+CONFIRMED → evidence PASS
+CORRECTED → evidence PASS
+REJECTED → no evidence PASS
+NOT_APPLICABLE → no evidence PASS
+PENDING → no evidence PASS
+invalid DATE → complete transaction rollback PASS
+CURRENT derivation PASS
+SUPERSEDED derivation PASS
+TypeScript clean
+
+Phase 3A test artifacts were subsequently cleaned.
+
+Final live Address Proof state after cleanup:
+
+remaining extraction versions:
+v1 through v10
+
+latest extraction:
+v10
+
+remaining KYC evidence facts:
+3
+
+CURRENT:
+1
+
+SUPERSEDED:
+2
+
+The useful baseline evidence remains:
+
+v7:
+address_proof.name — CONFIRMED — SUPERSEDED
+
+v7:
+address_proof.address — CORRECTED — SUPERSEDED
+
+v10:
+address_proof.name — CONFIRMED — CURRENT
+
+============================================================
+CURRENT IMPORTANT LIVE IDS
+============================================================
+
+TAML firm:
+
+f1000000-0000-0000-0000-000000000001
+
+Live test case:
+
+TAML-2026-0002
+
+case_id:
+
+1d1835ac-bc77-4ec7-9262-c1e02a774b46
+
+Synthetic Address Proof document:
+
+6eb05d6f-4547-41c5-9ef1-8292881f29e0
+
+Demo Administrator Auth UID:
+
+dc9e4c55-21a2-4048-833a-3adfdafb8fc1
+
+Document IDs / test IDs should only be included in PROJECT_HANDOVER.md when they are still useful for future testing.
+
+Do not include obsolete disposable IDs unless needed under a historical appendix.
+
+============================================================
+MIGRATION STATUS
+============================================================
+
+The current official migration sequence is:
+
+001_v1_phase1.sql
+APPLIED
+
+002_audit_triggers.sql
+APPLIED
+
+003_security_event_logging.sql
+APPLIED
+
+004_add_ready_for_approval_status.sql
+APPLIED
+
+005_secure_documents.sql
+APPLIED
+
+006_document_extraction.sql
+APPLIED
+
+007_fix_not_applicable_audit_event.sql
+APPLIED
+
+008_enforce_single_field_verification.sql
+APPLIED
+
+009_add_replay_attempt_reason.sql
+APPLIED
+
+010_kyc_evidence_model.sql
+APPLIED
+
+CRITICAL:
+
+Migrations 001–010 are historical once applied.
+
+DO NOT recommend editing an already-applied migration in future development.
+
+Any future schema change must normally use:
+
+011_...
+012_...
+013_...
+
+etc.
+
+If repository evidence contradicts any status above:
+FLAG IT.
+
+Do not silently change the register.
+
+============================================================
+1. docs/PROJECT_HANDOVER.md
+============================================================
+
+Create a detailed operational handover document.
+
+It should include:
+
+# Project Identity
+
+# Current Official Checkpoint
+
+Current phase:
+Phase 3A COMPLETE
+
+Next phase:
+Phase 3B — KYC Completeness & Document Consistency Engine
+
+# Completed Phases
+
+Detailed summary of:
+Phase 1
+Phase 2
+Phase 2B
+Phase 2C/2D
+Phase 3A
+
+# Current Architecture
+
+Include a clear flow diagram in Markdown:
+
+User
+↓
+Auth / MFA / AAL2
+↓
+Case
+↓
+Secure Documents
+↓
+Extraction
+↓
+Human Verification
+↓
+Canonical KYC Evidence
+↓
+Future engines
+
+Also describe:
+
+browser
+server/API
+service role
+Supabase RLS
+Storage
+business audit
+security audit
+
+# Current Database Model
+
+List the important current tables and purpose.
+
+At minimum inspect and document:
+
+firms
+profiles
+funds
+cases
+case_number_counters
+audit_events
+security_events
+documents
+document_upload_intents
+document_extractions
+document_extracted_fields
+document_field_verification_history
+kyc_field_mappings
+kyc_evidence_facts
+
+Do not invent columns.
+
+# Authentication / Authorization
+
+Document:
+MFA
+AAL2
+roles
+firm isolation
+RLS
+service-role restrictions
+
+# Document Security
+
+Document the actual upload/view architecture.
+
+# Extraction / Verification
+
+Document versioning and immutable review decisions.
+
+# Canonical KYC Evidence
+
+Document mappings, provenance and current/superseded logic.
+
+# Current UI
+
+Summarize existing live screens/tabs.
+
+# Current Tests / Acceptance Status
+
+Include important accepted test results.
+
+# Known Limitations / Production Gaps
+
+Must explicitly include items still NOT production-ready.
+
+Examples to inspect/confirm:
+
+- malware scanning / quarantine
+- orphan upload cleanup
+- persistent/shared signed-URL idempotency if still relevant
+- production deployment hardening
+- UAT
+- real-client-data readiness
+- external screening integrations
+- PI engine
+- AML engine
+- forms engine
+- exception workflow
+- approval engine
+- AI reasoning layer
+
+Do not mark something complete unless it actually is.
+
+# Current Synthetic Test Baseline
+
+Include only useful current IDs.
+
+# Manual Actions / Operational Notes
+
+# Things That Must Never Be Reverted
+
+Include:
+
+- do not weaken MFA/AAL2
+- do not expose service-role key
+- do not allow broad browser DML
+- do not remove firm isolation
+- do not make private documents public
+- do not turn machine extraction into automatic compliance approval
+- do not overwrite historical extraction versions
+- do not overwrite completed field-verification decisions
+- do not modify already-applied migrations
+- preserve audit/security separation
+- evidence ≠ KYC approval
+- no real client personal data yet
+
+# Next Development Step
+
+Phase 3B.
+
+# Continuation Instructions
+
+Include a ready-to-copy prompt for a future ChatGPT conversation:
+
+"Continue the TEN Asset Account Opening / AML Assessment Workbench project from the previous conversation. Treat docs/PROJECT_HANDOVER.md, docs/MIGRATION_REGISTER.md and docs/DEVELOPMENT_ROADMAP.md as the authoritative project state. Do not revert completed architecture or modify already-applied migrations. First reconstruct architecture, live migration state, current tests, current phase and next unfinished task. Flag any conflict before changing anything."
+
+============================================================
+2. docs/MIGRATION_REGISTER.md
+============================================================
+
+Create a migration ledger.
+
+Recommended columns:
+
+Number
+Filename
+Purpose
+Status
+Applied to Supabase?
+Date / checkpoint if known
+Important notes
+Immutable?
+
+List migrations 001–010.
+
+Status for all currently:
+APPLIED
+
+Clearly state:
+
+"APPLIED migrations are historical and must not be edited for future changes. New schema changes require a new migration."
+
+Include:
+
+NEXT AVAILABLE MIGRATION NUMBER:
+011
+
+Also create a small section:
+
+Migration Rules
+
+including:
+
+- local file ≠ applied database state
+- always verify live Supabase after applying
+- never assume a migration was applied merely because a file exists
+- applied migrations are immutable
+- rollback/fix uses a new migration
+
+============================================================
+3. docs/DEVELOPMENT_ROADMAP.md
+============================================================
+
+Create the long-term product roadmap.
+
+Separate:
+
+COMPLETED
+
+CURRENT / NEXT
+
+FUTURE
+
+Use phases.
+
+The roadmap should broadly follow:
+
+PHASE 1
+Security / tenancy foundation
+COMPLETE
+
+PHASE 2
+Secure documents
+COMPLETE
+
+PHASE 2B
+Extraction / human verification
+COMPLETE
+
+PHASE 2C / 2D
+Document security hardening
+COMPLETE
+
+PHASE 3A
+Canonical KYC evidence
+COMPLETE
+
+PHASE 3B
+KYC completeness + document consistency
+NEXT
+
+Then future phases should include, in a sensible sequence:
+
+PHASE 3C
+Professional Investor Assessment Engine
+
+TAML-specific concepts later include:
+individual PI portfolio threshold
+corporate PI portfolio/assets thresholds
+but do NOT implement them now.
+
+PHASE 3D
+AML / Risk Assessment Engine
+
+Including future areas:
+SOW
+SOF
+geographic risk
+occupation/business risk
+client risk
+product risk
+transaction/subscription reasonableness
+risk rating
+
+Future TAML firm rule:
+AML Section F Q16
+"Holding cash or assets"
+refers to TAML licensed corporation.
+Expected TAML answer:
+NO
+
+But DO NOT implement it in this documentation task.
+
+PHASE 3E
+Exceptions / Missing Information / Compliance Review
+
+PHASE 3F
+Forms Engine / form population
+
+Support client-specific forms.
+
+The architecture should allow another financial institution to use different internal forms without rewriting the core KYC/AML engine.
+
+PHASE 4
+Approval Workflow / maker-checker / compliance signoff
+
+PHASE 5
+AI Assistance / reasoning layer
+
+AI remains advisory.
+Human judgment remains final.
+
+PHASE 6
+External integrations
+
+Examples:
+screening
+sanctions
+PEP
+adverse media
+data providers
+CRM / fund admin / custodian integrations where appropriate
+
+PHASE 7
+Client-specific configuration / Templates & Rules
+
+PHASE 8
+Reporting / exports / management dashboards
+
+PHASE 9
+Production security hardening
+
+Including:
+malware scanning/quarantine
+persistent distributed idempotency where required
+production secrets/key management
+monitoring
+backup/recovery
+incident response
+penetration/security testing
+privacy controls
+retention
+data deletion policies
+operational controls
+
+PHASE 10
+UAT / Deployment / Production Readiness
+
+Include:
+synthetic UAT
+controlled pilot
+security signoff
+compliance signoff
+real-client-data readiness gate
+production deployment
+
+Do not invent dates.
+
+Do not estimate completion dates unless explicitly marked as planning placeholders.
+
+============================================================
+FUTURE MULTI-CLIENT DESIGN PRINCIPLE
+============================================================
+
+All three documents should recognize that this is NOT intended to remain a one-off TAML codebase.
+
+The intended architecture is:
+
+CORE PLATFORM
+
++
+firm configuration
++
+document mappings
++
+rules
++
+templates/forms
++
+workflow configuration
+
+Therefore a future client may have different:
+
+- onboarding forms
+- PI forms
+- AML questionnaires
+- subscription documents
+- KYC requirements
+- internal approval workflows
+- document names
+- rules
+
+without requiring the core platform to be rebuilt.
+
+However:
+
+tenant data must always remain isolated.
+
+============================================================
+SOURCE-OF-TRUTH HIERARCHY
+============================================================
+
+Document this hierarchy explicitly:
+
+1. Live Supabase database state
+   authoritative for deployed schema/data/security state
+
+2. Replit repository
+   authoritative for application implementation and migration history
+
+3. docs/PROJECT_HANDOVER.md
+   authoritative human-readable checkpoint
+
+4. docs/MIGRATION_REGISTER.md
+   authoritative migration ledger
+
+5. docs/DEVELOPMENT_ROADMAP.md
+   authoritative product direction
+
+6. ChatGPT / Replit Agent conversations
+   working guidance, NOT sole source of truth
+
+If a conflict is discovered:
+do not silently choose.
+FLAG it for human review.
+
+============================================================
+VERSION / CHECKPOINT
+============================================================
+
+At the top of PROJECT_HANDOVER.md include:
+
+Official checkpoint:
+POST-PHASE-3A
+
+Current phase:
+Phase 3A COMPLETE
+
+Next:
+Phase 3B
+
+Latest applied migration:
+010_kyc_evidence_model.sql
+
+Next migration number:
+011
+
+Environment:
+DEMO / DEVELOPMENT
+
+Real client PII:
+PROHIBITED
+
+============================================================
+DO NOT IMPLEMENT PHASE 3B
+============================================================
+
+This task is documentation only.
+
+Do NOT start:
+
+- KYC completeness rules
+- document consistency rules
+- PI engine
+- AML engine
+- forms
+- exceptions
+- approval workflow
+- AI reasoning
+
+============================================================
+QUALITY REVIEW
+============================================================
+
+After creating the three files:
+
+1. Re-read all three.
+2. Cross-check against repository/migrations.
+3. Ensure there are no references to obsolete discarded test state.
+4. Ensure Migration 010 is marked APPLIED.
+5. Ensure Phase 3A is marked COMPLETE.
+6. Ensure Phase 3B is NEXT.
+7. Ensure migrations 001–010 are marked immutable/applied.
+8. Ensure real PII remains prohibited.
+9. Ensure no secrets are included.
+10. Ensure no code/database changes occurred.
+
+============================================================
+OUTPUT REQUIRED
+============================================================
+
+Return:
+
+A. files created
+
+Expected exactly:
+
+docs/PROJECT_HANDOVER.md
+docs/MIGRATION_REGISTER.md
+docs/DEVELOPMENT_ROADMAP.md
+
+B. one-paragraph summary of each file
+
+C. current official checkpoint extracted from PROJECT_HANDOVER.md
+
+D. migration register summary 001–010
+
+E. next available migration number
+
+F. next development phase
+
+G. any discrepancy found between repository evidence and the supplied checkpoint
+
+H. confirm:
+application code changed: NO
+migration files changed: NO
+database changed: NO
+Supabase changed: NO
+
+I. provide the exact future continuation prompt written into PROJECT_HANDOVER.md
+
+Do not perform any other work.
