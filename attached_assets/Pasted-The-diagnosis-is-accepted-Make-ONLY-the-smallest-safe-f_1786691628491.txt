@@ -1,0 +1,139 @@
+The diagnosis is accepted.
+
+Make ONLY the smallest safe fix to the Review / Process / Hide button logic.
+
+File:
+components/case-workspace/tabs/LiveDocuments.tsx
+
+==================================================
+CHANGE
+==================================================
+
+Find the document-row button handler currently equivalent to:
+
+onClick={() => {
+  if (isSelected) { setSelectedDocId(null); return; }
+  if (!isProcessing) handleProcess(doc.id);
+}}
+
+Replace it with:
+
+onClick={() => {
+  if (isSelected) {
+    setSelectedDocId(null);
+    return;
+  }
+
+  if (ex) {
+    setSelectedDocId(doc.id);
+    return;
+  }
+
+  if (!isProcessing) {
+    handleProcess(doc.id);
+  }
+}}
+
+==================================================
+INTENDED BEHAVIOUR
+==================================================
+
+The three states must now be strictly separated:
+
+1. HIDE
+   Condition:
+   isSelected === true
+
+   Action:
+   setSelectedDocId(null)
+
+   Must NOT call /process.
+
+2. REVIEW
+   Condition:
+   extraction exists (ex is truthy)
+   and panel is not selected/open
+
+   Action:
+   setSelectedDocId(doc.id)
+
+   Must ONLY expand/read the existing latest extraction.
+
+   Must NOT call:
+   POST /api/documents/[id]/process
+
+3. PROCESS
+   Condition:
+   no extraction exists
+
+   Action:
+   handleProcess(doc.id)
+
+   This is permitted to call:
+   POST /api/documents/[id]/process
+
+The separate ↺ Reprocess button inside ExtractionPanel must remain unchanged
+and must continue to be the only intentional way to create a new extraction
+version after an extraction already exists.
+
+==================================================
+DO NOT CHANGE
+==================================================
+
+Do NOT modify:
+
+- handleProcess()
+- ExtractionPanel Reprocess handler
+- GET /api/documents/[id]/extractions
+- POST /api/documents/[id]/process
+- extraction/versioning logic
+- field extraction logic
+- verification logic
+- verification history
+- database schema
+- Migration 005
+- Migration 006
+- RLS
+- privileges
+- audit events
+- security events
+- auth / MFA
+- Storage
+- v7
+- v8
+- v9
+- v10
+
+Do NOT delete any historical extraction versions.
+
+v7 must remain preserved as the historical completed-review version.
+
+v8-v10 must remain preserved as test evidence of the former UI bug.
+
+Do not reprocess any document automatically.
+
+==================================================
+TEST
+==================================================
+
+Run:
+
+npx tsc --noEmit
+
+Also inspect the final handler and confirm logically that:
+
+- Review cannot reach handleProcess()
+- Hide cannot reach handleProcess()
+- Process can reach handleProcess() only when ex does not exist
+- Reprocess remains unchanged
+
+Return:
+
+A. exact lines changed
+B. final onClick handler
+C. confirmation Review is UI/read-only
+D. confirmation no API/database changes were made
+E. confirmation v7-v10 were untouched
+F. npx tsc --noEmit result
+
+Do not change anything else.

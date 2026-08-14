@@ -479,8 +479,19 @@ export function LiveDocumentsTab({ caseId }: Props) {
                           </button>
                           <button
                             onClick={() => {
-                              if (isSelected) { setSelectedDocId(null); return; }
-                              if (!isProcessing) handleProcess(doc.id);
+                              if (isSelected) {
+                                setSelectedDocId(null);
+                                return;
+                              }
+
+                              if (ex) {
+                                setSelectedDocId(doc.id);
+                                return;
+                              }
+
+                              if (!isProcessing) {
+                                handleProcess(doc.id);
+                              }
                             }}
                             disabled={isProcessing}
                             style={S.btnSmall(isProcessing)}
