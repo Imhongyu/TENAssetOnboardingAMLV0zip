@@ -31,12 +31,13 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { logSecurityEvent } from '@/lib/security/logger';
-import { checkMagicBytes, MAX_FILE_SIZE_BYTES } from '@/lib/documents/validate';
+import { checkMagicBytes, checkExtensionMimeConsistency, MAX_FILE_SIZE_BYTES } from '@/lib/documents/validate';
 import type { SecurityLogOptions } from '@/lib/security/logger';
 import type { Document, DocumentType, DocumentStatus } from '@/types/database';
 
 // ── Whitelisted rejection reason codes ────────────────────────────────────────
-// These must match the whitelist in fn_log_security_event.
+// Must match v_allowed_reason_codes in fn_log_security_event.
+// REPLAY_ATTEMPT was added in migration 009.
 type RejectReason =
   | 'INVALID_MIME'
   | 'INVALID_EXTENSION'
@@ -45,7 +46,8 @@ type RejectReason =
   | 'ZERO_BYTE_FILE'
   | 'INTENT_EXPIRED'
   | 'HASH_FAILED'
-  | 'FINALIZATION_FAILED';
+  | 'FINALIZATION_FAILED'
+  | 'REPLAY_ATTEMPT';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -144,14 +146,22 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Upload intent firm mismatch' }, { status: 403 });
   }
 
-  // Application expiry — independent of the Supabase Storage token lifetime
+  // Application expiry — independent of the Supabase Storage token lifetime.
+  // Fix 2: call deleteOrphan before logging — the browser may have already PUT
+  // the file to Storage before the intent expired. deleteOrphan is tolerant of
+  // object-not-found (404) so it is safe even if no PUT was ever made.
   if (new Date(intent.expires_at) <= new Date()) {
+    await deleteOrphan(adminClient, intent.storage_path);
     await logRejection(user.id, profile.firm_id, intent.case_id, 'INTENT_EXPIRED');
     return NextResponse.json({ error: 'Upload intent has expired. Please start a new upload.' }, { status: 422 });
   }
 
-  // Intent must not be already consumed
+  // Intent must not be already consumed.
+  // Fix 3: log REPLAY_ATTEMPT before returning 409 so that duplicate / automated
+  // replay attempts are captured in security_events.
+  // REPLAY_ATTEMPT is whitelisted in fn_log_security_event since migration 009.
   if (intent.consumed_at !== null) {
+    await logRejection(user.id, profile.firm_id, intent.case_id, 'REPLAY_ATTEMPT');
     return NextResponse.json({ error: 'Upload intent has already been used' }, { status: 409 });
   }
 
@@ -165,6 +175,21 @@ export async function POST(request: Request) {
 
   if (caseError || !caseRow) {
     return NextResponse.json({ error: 'Case not found or access denied' }, { status: 404 });
+  }
+
+  // ── 9a. Extension-vs-MIME consistency check (defence-in-depth) ───────────────
+  // The same check runs in validateUploadRequest() at prepare-upload time.
+  // Re-running it here (using stored intent fields, not browser-supplied values)
+  // catches the case where a malicious actor bypassed prepare-upload and directly
+  // inserted an intent with mismatched fields.
+  // deleteOrphan is called because the browser may have already PUT the file.
+  if (!checkExtensionMimeConsistency(intent.original_filename, intent.declared_mime_type)) {
+    await deleteOrphan(adminClient, intent.storage_path);
+    await logRejection(user.id, profile.firm_id, intent.case_id, 'INVALID_EXTENSION');
+    return NextResponse.json(
+      { error: 'File extension does not match the declared file type.' },
+      { status: 422 }
+    );
   }
 
   // ── 10. Download object from Storage via admin client ─────────────────────

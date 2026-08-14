@@ -9,3 +9,4 @@
 - [Phase 2B integration bugs fixed](phase2b-bugs.md) — four bugs found and fixed post-migration: p_fields double-serialization, Review button calling process, VERIFIED label, NOT_APPLICABLE audit event.
 - [PDF parser serverExternalPackages](pdf-parser-config.md) — pdf-parse + @napi-rs/canvas must be in serverExternalPackages in next.config.js; use PDFParse class API (v2), not callable; destroy() in finally.
 - [extractLabeledValue pattern](extract-labeled-value.md) — line-bounded label helper required for all document type branches; old [A-Za-z\s] patterns cross line boundaries via \s matching \n.
+- [Phase 2D upload hardening](phase2d-upload-hardening.md) — MIME/ext dual-layer check; sanitizeFilename ext-preservation; REPLAY_ATTEMPT needs migration 009; service_role privilege boundary table.

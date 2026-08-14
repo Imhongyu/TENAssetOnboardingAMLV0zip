@@ -1,0 +1,232 @@
+PHASE 2D — DOCUMENT UPLOAD HARDENING BATCH 1
+
+IMPLEMENTATION TASK.
+
+We completed Phase 2C browser and server/API negative testing.
+
+IMPORTANT:
+Use synthetic/dummy data only.
+Do not expose secrets.
+Do not change existing historical audit/security records.
+Do not delete existing test records in this task.
+Do not modify migrations 001–008.
+Preserve all existing auth, MFA, RLS, Storage, audit, extraction and verification behaviour.
+
+Confirmed gaps to fix in this batch:
+
+1. Extension-vs-MIME consistency is not enforced.
+2. INTENT_EXPIRED finalize path does not immediately delete an uploaded orphan.
+3. Replay/double-finalization HTTP 409 is not security-logged.
+4. sanitizeFilename can truncate away the original valid extension.
+5. Server-side prepare-upload validation rejections should be security-logged where appropriate.
+
+Do NOT implement malware scanning, quarantine, CDR, rate limiting, scheduled cron infrastructure, or encrypted-PDF handling in this task.
+
+==================================================
+FIX 1 — EXTENSION / MIME CONSISTENCY
+==================================================
+
+In lib/documents/validate.ts, introduce a single canonical mapping:
+
+application/pdf -> .pdf
+image/jpeg      -> .jpg, .jpeg
+image/png       -> .png
+
+Requirements:
+
+A. validateUploadRequest() must reject when the filename extension does not correspond to the declared MIME.
+
+Examples that MUST reject:
+- test.pdf + image/png
+- test.jpg + application/pdf
+- test.png + image/jpeg
+
+Examples that MUST pass:
+- test.pdf + application/pdf
+- test.jpg + image/jpeg
+- test.jpeg + image/jpeg
+- test.png + image/png
+
+B. Do not rely only on prepare-upload.
+
+Finalize must independently revalidate the stored intent metadata before accepting the object so that the control is defense-in-depth.
+
+Use the existing intent's:
+- original_filename / sanitized_filename as appropriate
+- declared MIME
+- actual MIME/magic-byte result
+
+Do not trust new browser-supplied values during finalize.
+
+C. Existing magic-byte validation remains unchanged and continues to verify actual bytes against MIME.
+
+D. Return a generic safe user error. Do not expose internal path, bucket, hash, or server details.
+
+==================================================
+FIX 2 — EXPIRED INTENT ORPHAN DELETION
+==================================================
+
+In:
+app/api/documents/finalize/route.ts
+
+For the INTENT_EXPIRED branch:
+
+Before returning HTTP 422:
+1. call the existing safe deleteOrphan() helper using the server-stored intent storage_path;
+2. then log DOCUMENT_UPLOAD_REJECTED with reason INTENT_EXPIRED;
+3. then return the current safe user error.
+
+deleteOrphan must remain tolerant of object-not-found.
+
+Do not delete any finalized document object.
+
+==================================================
+FIX 3 — REPLAY / DOUBLE-FINALIZATION SECURITY LOG
+==================================================
+
+For:
+intent.consumed_at IS NOT NULL
+
+The HTTP 409 path must create a security rejection event before returning.
+
+First inspect the existing RejectReason union and fn_log_security_event validation.
+
+Preferred approach:
+- If an existing safe reason such as FINALIZATION_FAILED can represent this without ambiguity, reuse it and include only a safe non-sensitive stage indicator if permitted.
+- If a distinct REPLAY_ATTEMPT reason is materially better, create a new migration 009 ONLY for the required whitelist/function change.
+
+Do not modify migrations 001–008.
+
+Do not log:
+- filename
+- storage path
+- hash
+- extracted content
+- client data
+- signed URL
+- tokens
+
+Use IDs only where already permitted by the security event contract.
+
+==================================================
+FIX 4 — PRESERVE EXTENSION WHEN SANITIZING / TRUNCATING
+==================================================
+
+Harden sanitizeFilename().
+
+Current problem:
+a very long filename may be sliced to 200 characters and lose its .pdf/.jpg/.jpeg/.png extension.
+
+Required behaviour:
+
+- sanitize stem and extension separately
+- preserve a valid allowed extension
+- total sanitized filename <= 200 characters
+- path separators cannot survive
+- traversal tokens cannot create additional path segments
+- filename never becomes empty
+- unicode may continue to be conservatively normalized/replaced according to current policy
+- do not loosen existing character restrictions
+
+Examples:
+very-long-name....pdf -> truncated stem + .pdf
+very-long-name....jpeg -> truncated stem + .jpeg
+
+Maintain deterministic output.
+
+==================================================
+FIX 5 — SERVER-SIDE PREPARE REJECTION LOGGING
+==================================================
+
+Inspect:
+app/api/documents/prepare-upload/route.ts
+
+A malicious caller can bypass the browser UI and call prepare-upload directly.
+
+For server-side validation rejection at prepare-upload:
+- write a DOCUMENT_UPLOAD_REJECTED security event where the existing security-event contract permits it;
+- use a safe reason code;
+- do not store filename, MIME string if not permitted, path, hash, content, or other client data.
+
+Browser-only blocking does not need to generate a server event because no request reached the server.
+
+The security boundary is the server route.
+
+==================================================
+TESTS REQUIRED
+==================================================
+
+Create/update synthetic automated tests.
+
+At minimum test:
+
+1. .pdf + application/pdf -> PASS
+2. .jpg + image/jpeg -> PASS
+3. .jpeg + image/jpeg -> PASS
+4. .png + image/png -> PASS
+
+5. .pdf + image/png -> REJECT
+6. .jpg + application/pdf -> REJECT
+7. .png + image/jpeg -> REJECT
+
+8. valid PNG bytes + .pdf filename + image/png declared -> REJECT before final document creation
+
+9. 250+ character .pdf filename:
+   sanitized output <= 200 chars
+   ends with .pdf
+
+10. traversal filenames continue to remain safe:
+../../evil.pdf
+folder/test.pdf
+folder\test.pdf
+%2e%2e%2fevil.pdf
+
+11. expired-intent branch calls orphan cleanup safely
+
+12. consumed/replay branch logs a security rejection and creates no second document
+
+Run:
+npx tsc --noEmit
+
+Run relevant existing test/smoke scripts.
+
+==================================================
+OUTPUT REQUIRED
+==================================================
+
+Return:
+
+A. FILES CHANGED
+
+B. EXACT CHANGES BY FILE
+
+C. WHETHER MIGRATION 009 WAS REQUIRED
+If yes:
+- exact reason
+- full migration filename
+- DO NOT apply it automatically
+- provide manual Supabase instructions
+
+D. TEST MATRIX
+PASS/FAIL for all 12 tests above.
+
+E. SECURITY CONFIRMATION
+Confirm:
+- no secrets exposed
+- no sensitive values added to audit_events/security_events
+- RLS unchanged
+- auth/MFA unchanged
+- Storage private
+- service role remains server-only
+
+F. HISTORICAL DATA
+Confirm no existing document, extraction, field-verification, audit, or security rows were modified.
+
+G. TYPESCRIPT
+npx tsc --noEmit result.
+
+IMPORTANT:
+Do not implement rate limiting.
+Do not implement malware scanning.
+Do not implement cron/scheduler yet.
+Do not clean up Phase 2C test records yet.

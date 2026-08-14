@@ -40,6 +40,7 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { validateUploadRequest, sanitizeFilename } from '@/lib/documents/validate';
+import { logSecurityEvent } from '@/lib/security/logger';
 
 const INTENT_EXPIRY_MINUTES = 15;
 
@@ -109,6 +110,19 @@ export async function POST(request: Request) {
   // ── 7. File metadata validation ────────────────────────────────────────────
   const validation = validateUploadRequest({ mimeType, fileSizeBytes, originalFilename, documentType });
   if (!validation.ok) {
+    // Fix 5: Log DOCUMENT_UPLOAD_REJECTED for file-security violations (MIME,
+    // extension, size) so that malicious direct callers are captured in
+    // security_events. Only logged when a mapped reason_code is present —
+    // document-category validation failures (invalid documentType) have no
+    // whitelisted reason_code and are not logged.
+    // At this point caseId, user.id, and profile.firm_id are all verified.
+    if (validation.reasonCode) {
+      await logSecurityEvent(
+        { userId: user.id, firmId: profile.firm_id },
+        'DOCUMENT_UPLOAD_REJECTED',
+        { caseId, metadata: { reason_code: validation.reasonCode } }
+      );
+    }
     return NextResponse.json({ error: validation.error }, { status: 422 });
   }
 
