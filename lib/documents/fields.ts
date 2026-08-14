@@ -84,6 +84,54 @@ function maskMiddle(s: string): string {
 
 // ── Pattern helpers ────────────────────────────────────────────────────────────
 
+/**
+ * Locate a field value that appears on the SAME LINE immediately after an
+ * explicit label, trying each label in order (most-specific first).
+ *
+ * Guarantees:
+ *   • CRLF and bare CR are normalised to LF before matching.
+ *   • Non-breaking spaces (U+00A0) are normalised to ordinary spaces.
+ *   • Labels are matched case-insensitively with optional whitespace around ':'.
+ *   • Capture is bounded by `[^\n]+` — never crosses a line boundary.
+ *   • Result is trimmed; returns null when empty.
+ *
+ * Returns the extracted value and a privacy-safe snippet (≤ 150 chars) of
+ * only the matched label+value line, suitable for source_snippet.
+ */
+function extractLabeledValue(
+  text: string,
+  labels: string[],
+): { value: string; snippetText: string } | null {
+  // Normalise line endings and non-breaking spaces once, before any matching.
+  const norm = text
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n')
+    .replace(/\u00a0/g, ' ');
+
+  for (const label of labels) {
+    // Escape any regex-special characters in the label string, then allow
+    // internal whitespace runs to match one-or-more whitespace chars.
+    const escapedLabel = label
+      .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      .replace(/\s+/g, '\\s+');
+
+    // (?:^|\n) anchors to the start of a line.
+    // \s* : \s* tolerates optional spaces around the colon.
+    // ([^\n]+) captures exactly one line — never bleeds into the next.
+    const re = new RegExp(`(?:^|\\n)${escapedLabel}\\s*:\\s*([^\\n]+)`, 'i');
+    const m = re.exec(norm);
+    if (m && m[1]) {
+      const value = m[1].trim();
+      if (value) {
+        // Snippet: the matched line only, trimmed, capped at 150 characters.
+        const lineText = m[0].replace(/^\n/, '').trim();
+        return { value, snippetText: lineText.slice(0, 150) };
+      }
+    }
+  }
+  return null;
+}
+
 function tryLabeledMatch(
   text: string,
   labelPattern: RegExp,
@@ -236,35 +284,60 @@ function extractIdentityDocumentFields(text: string): CandidateField[] {
 function extractAddressProofFields(text: string): CandidateField[] {
   const fields: CandidateField[] = [];
 
-  // full_name
-  const name = tryLabeledMatch(text,
-    /(?:full\s+name|account\s+name|name(?:\s+of\s+account\s+holder)?)[:\s]+([A-Za-z][A-Za-z\s\-\.]{2,59})/im,
-    'full_name');
-  if (name) fields.push(name);
+  // full_name — most specific label first; "Name" last to avoid false matches
+  // on lines like "Issuer Name:" that contain "Name" as a suffix.
+  const name = extractLabeledValue(text, ['Full Name', 'Name']);
+  if (name) {
+    fields.push({
+      field_name:       'full_name',
+      candidate_value:  name.value,
+      normalized_value: null,
+      confidence:       CONF_LABELED,
+      source_page:      null,
+      source_snippet:   name.snippetText,
+    });
+  }
 
-  // address — look for multi-word address after a label
-  const addr = tryLabeledMatch(text,
-    /(?:address|service\s+address|registered\s+address)[:\s]+([A-Za-z0-9][A-Za-z0-9\s\,\.\-\/\#]{10,200})/im,
-    'address');
+  // address — anchored to its own line, so "Residential Address Confirmation"
+  // (a heading with no colon) is never accidentally matched.
+  const addr = extractLabeledValue(text, ['Address', 'Residential Address', 'Mailing Address']);
   if (addr) {
-    addr.candidate_value = addr.candidate_value?.slice(0, 200) ?? null;
-    fields.push(addr);
+    fields.push({
+      field_name:       'address',
+      candidate_value:  addr.value.slice(0, 200),
+      normalized_value: null,
+      confidence:       CONF_LABELED,
+      source_page:      null,
+      source_snippet:   addr.snippetText,
+    });
   }
 
-  // document_date
-  const docDate = tryLabeledMatch(text,
-    /(?:statement\s+date|bill(?:ing)?\s+date|date\s+of\s+statement|as\s+at|as\s+of)[:\s]+(\d{1,2}[\s\/\-\.]\w+[\s\/\-\.]\d{2,4}|\d{4}-\d{2}-\d{2})/im,
-    'document_date');
+  // document_date — "Document Date" added; "Date" kept last as a broad fallback.
+  const docDate = extractLabeledValue(text, ['Document Date', 'Statement Date', 'Date']);
   if (docDate) {
-    docDate.normalized_value = normaliseDate(docDate.candidate_value ?? '');
-    fields.push(docDate);
+    fields.push({
+      field_name:       'document_date',
+      candidate_value:  docDate.value,
+      normalized_value: normaliseDate(docDate.value),
+      confidence:       CONF_LABELED,
+      source_page:      null,
+      source_snippet:   docDate.snippetText,
+    });
   }
 
-  // issuer_name
-  const issuer = tryContextMatch(text,
-    /^([A-Z][A-Za-z\s&\-\.]{4,60}(?:Ltd|Limited|Bank|Utility|Power|Gas|Telecom|Communications|Insurance)?\.?)\s*$/m,
-    'issuer_name', CONF_LOOSE);
-  if (issuer) fields.push(issuer);
+  // issuer_name — explicit labeled match replaces the previous CONF_LOOSE
+  // ALL-CAPS heuristic that matched the document heading instead of the label.
+  const issuer = extractLabeledValue(text, ['Issuer Name', 'Issuer', 'Provider']);
+  if (issuer) {
+    fields.push({
+      field_name:       'issuer_name',
+      candidate_value:  issuer.value,
+      normalized_value: null,
+      confidence:       CONF_LABELED,
+      source_page:      null,
+      source_snippet:   issuer.snippetText,
+    });
+  }
 
   return fields;
 }

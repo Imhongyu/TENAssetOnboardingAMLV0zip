@@ -1,0 +1,245 @@
+We have completed the Phase 2B PDF parser fix.
+
+DO NOT change any database migration, Supabase schema, RLS, security,
+authentication, audit, storage, process API authorization, or UI architecture.
+
+The PDF parser is working correctly.
+
+For the synthetic Address Proof document, pdf-parse produced this exact
+synthetic-only extracted text:
+
+SUPRACORTEX TEST UTILITIES LIMITED
+Synthetic Residential Address Confirmation
+SYNTHETIC TEST DOCUMENT - NO REAL CLIENT PERSONAL DATA
+Full Name: Alex Demo
+Address: Unit 1208, 88 Sample Road, Kowloon, Hong Kong
+Document Date: 10 August 2026
+Issuer Name: SupraCortex Test Utilities Limited
+Reference: SYN-ADDR-0001
+This synthetic notice is created solely to test secure document extraction and human verification in
+the TEN Asset Account Opening / AML Assessment Workbench. The information above is fictional
+and must not be used for any real onboarding, KYC, AML, suitability, professional investor,
+banking, or regulatory purpose.
+Document Type for test upload: Address Proof
+SYNTHETIC / DUMMY DATA ONLY - PHASE 2B TEST FILE
+
+However, extractCandidateFields() returned ZERO fields.
+
+The document record's document_type is exactly:
+
+Address Proof
+
+==================================================
+OBJECTIVE
+==================================================
+
+Diagnose and fix ONLY the deterministic field extraction logic in:
+
+lib/documents/fields.ts
+
+Do not hardcode any of the synthetic values above.
+
+The extractor must robustly recognize ordinary labelled text like:
+
+Full Name: <value>
+Address: <value>
+Document Date: <value>
+Issuer Name: <value>
+
+==================================================
+1. FIRST IDENTIFY THE ROOT CAUSE
+==================================================
+
+Inspect the existing Address Proof branch and determine why the above text
+returns zero fields.
+
+Specifically check:
+
+- whether the document type switch/branch matches exactly "Address Proof"
+- whether another label such as "Proof of Address" was used by mistake
+- whether regexes incorrectly expect values on another line
+- whether regexes are case-sensitive
+- whether whitespace/newline normalization breaks label matching
+- whether a greedy pattern consumes subsequent lines
+- whether the current helper only matches ALL-CAPS or another unintended format
+
+Report the exact root cause before describing the fix.
+
+==================================================
+2. IMPLEMENT A ROBUST LABELLED-VALUE HELPER
+==================================================
+
+If appropriate, create/reuse a small deterministic helper such as:
+
+extractLabeledValue(text, labels)
+
+It should:
+
+- preserve line boundaries
+- normalize CRLF to LF
+- normalize non-breaking spaces to ordinary spaces
+- match labels case-insensitively
+- tolerate optional whitespace around ":"
+- capture ONLY the remainder of that same logical line
+- trim the result
+- return null if empty
+- never cross into the next field/line
+
+Example behaviour:
+
+Full Name: Alex Demo
+→ Alex Demo
+
+Address : Unit 1208, 88 Sample Road, Kowloon, Hong Kong
+→ Unit 1208, 88 Sample Road, Kowloon, Hong Kong
+
+Document Date: 10 August 2026
+→ 10 August 2026
+
+Issuer Name: SupraCortex Test Utilities Limited
+→ SupraCortex Test Utilities Limited
+
+Do not make the regex document-specific beyond the permitted label aliases.
+
+==================================================
+3. ADDRESS PROOF FIELD MAPPING
+==================================================
+
+For document_type = "Address Proof", support:
+
+full_name
+labels:
+- Full Name
+- Name
+
+address
+labels:
+- Address
+- Residential Address
+- Mailing Address
+
+document_date
+labels:
+- Document Date
+- Statement Date
+- Date
+
+issuer_name
+labels:
+- Issuer Name
+- Issuer
+- Provider
+
+Prefer the most specific labels first.
+
+Do not infer values if no deterministic label match exists.
+
+==================================================
+4. CONFIDENCE
+==================================================
+
+Explicit labelled matches should continue to use the existing:
+
+0.85 = LABELED_MATCH
+
+Do not increase confidence beyond the existing documented scheme.
+
+==================================================
+5. SOURCE SNIPPET
+==================================================
+
+Keep source_snippet privacy-safe in size:
+
+- maximum 150 characters in application logic
+- database maximum remains 200
+
+For a labelled match, snippet may contain only the matched labelled line or a
+short surrounding context.
+
+Do not include the full document.
+
+==================================================
+6. NO HARDCODING
+==================================================
+
+Do NOT hardcode:
+
+Alex Demo
+Unit 1208...
+10 August 2026
+SupraCortex Test Utilities Limited
+SYN-ADDR-0001
+
+Those values are only synthetic test examples.
+
+==================================================
+7. ADD A SYNTHETIC UNIT/SMOKE TEST
+==================================================
+
+Add a small test or executable smoke test using the exact synthetic text above.
+
+Expected extraction for Address Proof:
+
+full_name:
+Alex Demo
+
+address:
+Unit 1208, 88 Sample Road, Kowloon, Hong Kong
+
+document_date:
+10 August 2026
+
+issuer_name:
+SupraCortex Test Utilities Limited
+
+Expected:
+4 candidate fields
+all LABELED_MATCH / confidence 0.85
+
+The test must contain synthetic data only.
+
+Do not print the entire extracted document in normal production logs.
+
+==================================================
+8. DO NOT CHANGE
+==================================================
+
+Do not modify:
+
+- next.config.js
+- pdf-parse integration
+- extract.ts
+- Migration 005
+- Migration 006
+- RLS
+- DB functions
+- privileges
+- verification history
+- audit events
+- security events
+- process authorization
+- document upload
+- Storage
+- UI workflow
+- any AI/LLM functionality
+
+==================================================
+9. TESTS
+==================================================
+
+Run:
+
+npx tsc --noEmit
+
+Run the synthetic field-extraction smoke test.
+
+Return:
+
+A. exact root cause
+B. exact files changed
+C. Address Proof branch before/after
+D. labelled-value helper design
+E. synthetic smoke-test output
+F. npx tsc --noEmit result
+
+Do not change anything else.
