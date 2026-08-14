@@ -1,0 +1,82 @@
+We have now verified the live database after the Address Proof field-extraction fix.
+
+DO NOT CHANGE ANY CODE YET.
+
+The synthetic Address Proof has been processed five times.
+
+Supabase shows:
+
+version 1 -> field_count 0
+version 2 -> field_count 0
+version 3 -> field_count 0
+version 4 -> field_count 0
+version 5 -> field_count 0
+
+However, the direct smoke test of lib/documents/fields.ts returns exactly:
+
+full_name
+address
+document_date
+issuer_name
+
+4 fields total.
+
+Therefore the problem is NOT the UI and NOT the field extractor in isolation.
+
+Please inspect ONLY the live integration path:
+
+app/api/documents/[id]/process/route.ts
+→ extractCandidateFields(...)
+→ fn_record_extraction RPC
+
+DO NOT modify anything yet.
+
+Report:
+
+A. The exact TypeScript signature of extractCandidateFields()
+
+B. The exact line in process/route.ts that calls extractCandidateFields(),
+including the argument order and values passed.
+
+C. The exact runtime document_type value being supplied for the Address Proof
+document.
+
+D. Whether extractCandidateFields() receives:
+- the actual extracted text
+- "Address Proof"
+in the expected argument positions.
+
+E. Immediately after extractCandidateFields(), what is the expected value and
+length of the candidates array for this synthetic document?
+
+F. The exact RPC payload sent to fn_record_extraction, especially the
+p_fields / candidate-fields parameter.
+
+G. Confirm whether the fields array is:
+1. already empty before RPC,
+or
+2. contains 4 fields before RPC but becomes empty/not inserted in PostgreSQL.
+
+H. Inspect the fn_record_extraction parameter name and JSON structure expected
+for p_fields and compare it with the process route payload.
+
+I. Identify the exact root cause.
+
+DO NOT:
+- change files
+- reprocess documents
+- modify Migration 006
+- change Supabase
+- change RLS
+- change security/audit
+- add logging containing extracted text or candidate values
+
+Safe diagnostic logging may report only:
+document_type
+extraction_status
+candidate_field_count
+field names
+
+Do not log candidate values or extracted text.
+
+Return the diagnosis only.
