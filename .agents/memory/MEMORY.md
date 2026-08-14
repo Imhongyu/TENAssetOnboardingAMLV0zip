@@ -5,4 +5,7 @@
 - [Case audit trigger architecture](audit-trigger-arch.md) — CASE_CREATED/UPDATED/STATUS_CHANGED written by DB trigger fn_audit_case_changes, not application code; migration 002_audit_triggers.sql.
 - [Security event logging architecture](security-event-logging.md) — security_events written via fn_log_security_event() SECURITY DEFINER RPC, never direct admin client; logger at lib/security/logger.ts; migration 003.
 - [Phase 2A — Secure Document Storage](phase2-documents.md) — signed upload URL flow, storage path design, document_id in metadata, migration 005 structure.
-- [Phase 2B — Document Extraction & Verification](phase2b-extraction.md) — privacy rules, SECURITY DEFINER fn design, pdf-parse quirk, migration 006 (not applied).
+- [Phase 2B — Document Extraction & Verification](phase2b-extraction.md) — privacy rules, SECURITY DEFINER fn design, pdf-parse quirk, migrations 006+007.
+- [Phase 2B integration bugs fixed](phase2b-bugs.md) — four bugs found and fixed post-migration: p_fields double-serialization, Review button calling process, VERIFIED label, NOT_APPLICABLE audit event.
+- [PDF parser serverExternalPackages](pdf-parser-config.md) — pdf-parse + @napi-rs/canvas must be in serverExternalPackages in next.config.js; use PDFParse class API (v2), not callable; destroy() in finally.
+- [extractLabeledValue pattern](extract-labeled-value.md) — line-bounded label helper required for all document type branches; old [A-Za-z\s] patterns cross line boundaries via \s matching \n.

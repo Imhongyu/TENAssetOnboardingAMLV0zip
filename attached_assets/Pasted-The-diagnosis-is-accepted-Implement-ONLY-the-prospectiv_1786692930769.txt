@@ -1,0 +1,135 @@
+The diagnosis is accepted.
+
+Implement ONLY the prospective audit-event classification fix described below.
+
+==================================================
+GOAL
+==================================================
+
+When a human reviewer selects:
+
+NOT_APPLICABLE
+
+for an extracted document field, the business audit event must be:
+
+DOCUMENT_FIELD_NOT_APPLICABLE
+
+instead of:
+
+DOCUMENT_FIELD_REJECTED
+
+This is ONLY an audit-event classification correction.
+
+==================================================
+CREATE NEW MIGRATION
+==================================================
+
+Create:
+
+supabase/migrations/007_fix_not_applicable_audit_event.sql
+
+Do NOT edit migration 006.
+
+In migration 007, use:
+
+CREATE OR REPLACE FUNCTION public.fn_verify_extracted_field(...)
+
+using the exact current function signature and preserving the entire existing
+function body and security design verbatim except for this one CASE arm.
+
+Change only:
+
+WHEN 'NOT_APPLICABLE' THEN 'DOCUMENT_FIELD_REJECTED'
+
+to:
+
+WHEN 'NOT_APPLICABLE' THEN 'DOCUMENT_FIELD_NOT_APPLICABLE'
+
+==================================================
+PRESERVE EXACTLY
+==================================================
+
+Preserve:
+
+- SECURITY DEFINER
+- SET search_path = ''
+- all parameter types and order
+- all validation
+- active-user checks
+- firm checks
+- role checks
+- latest-extraction / superseded-version protection
+- advisory lock logic
+- FOR UPDATE locking
+- verification_status update logic
+- verified_value handling
+- verification history append-only insert
+- business audit insert structure
+- privacy protections
+- all GRANT / REVOKE behaviour
+- all ownership/security characteristics
+- return JSON structure
+
+Do NOT modify the defensive ELSE branch unless absolutely required.
+
+The only intended semantic difference is:
+
+NOT_APPLICABLE
+→ DOCUMENT_FIELD_NOT_APPLICABLE
+
+==================================================
+DO NOT CHANGE
+==================================================
+
+Do NOT modify:
+
+- migration 001–006
+- existing audit_events rows
+- historical NOT_APPLICABLE audit records
+- document_extracted_fields
+- document_field_verification_history
+- extraction logic
+- versioning logic
+- RLS
+- privileges
+- security_events
+- fn_log_security_event
+- application TypeScript
+- UI
+- APIs
+- authentication / MFA
+- Storage
+
+Historical rows misclassified as DOCUMENT_FIELD_REJECTED must remain untouched.
+
+==================================================
+VERIFY MIGRATION SAFETY
+==================================================
+
+Before finishing:
+
+1. Compare the old and new fn_verify_extracted_field bodies.
+2. Confirm the ONLY behavioural difference is the NOT_APPLICABLE audit-event string.
+3. Confirm function remains SECURITY DEFINER.
+4. Confirm search_path remains ''.
+5. Confirm function privileges remain restricted exactly as before.
+
+Run:
+
+npx tsc --noEmit
+
+==================================================
+RETURN
+==================================================
+
+Return:
+
+A. exact file created
+B. exact CASE line before / after
+C. confirmation no historical audit row was updated
+D. confirmation all function security properties are preserved
+E. confirmation no other files were changed
+F. npx tsc --noEmit result
+G. whether migration 007 still needs to be manually executed in Supabase SQL Editor
+
+Do not make any other change.
