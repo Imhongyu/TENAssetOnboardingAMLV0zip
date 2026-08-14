@@ -1,0 +1,318 @@
+PHASE 3A — LIVE TRIGGER TEST PATH CORRECTION
+
+DIAGNOSTIC + TEST-SCRIPT FIX ONLY.
+
+DO NOT modify application code.
+DO NOT modify Migration 010.
+DO NOT create Migration 011.
+DO NOT change database schema.
+DO NOT change grants or privileges.
+DO NOT delete existing synthetic test artifacts.
+DO NOT alter audit_events or security_events.
+
+The latest smoke test reports:
+
+47 passed, 0 failed
+
+BUT:
+- T10b–T13 were SKIPPED
+- live verification trigger was NOT exercised
+- zero new kyc_evidence_facts were created
+
+The report says this happened because service_role cannot UPDATE
+document_extracted_fields directly.
+
+That direct UPDATE restriction is intentional.
+
+IMPORTANT EXISTING ARCHITECTURE:
+
+Human field verification must occur through:
+
+public.fn_verify_extracted_field(
+  p_field_id UUID,
+  p_user_id UUID,
+  p_firm_id UUID,
+  p_verification_status TEXT,
+  p_verified_value TEXT
+)
+
+This function is SECURITY DEFINER and was previously configured so:
+- postgres: EXECUTE
+- service_role: EXECUTE
+- PUBLIC: no EXECUTE
+- anon: no EXECUTE
+- authenticated: no EXECUTE
+
+Therefore the smoke test must NOT directly UPDATE
+document_extracted_fields.
+
+==================================================
+A — FIRST DIAGNOSE
+==================================================
+
+Inspect the current live-test implementation for T10–T13.
+
+Report:
+
+1. Is the test directly calling:
+   admin.from('document_extracted_fields').update(...)
+   or equivalent?
+
+2. Is it calling:
+   admin.rpc('fn_verify_extracted_field', ...)?
+
+3. If it calls the RPC, show the exact parameters.
+
+4. Explain why the current run produced:
+   permission denied
+
+5. Inspect migration 008 / current code and confirm the expected
+   fn_verify_extracted_field EXECUTE privileges.
+
+Do not change anything until this diagnosis is clear.
+
+==================================================
+B — CORRECT THE TEST PATH
+==================================================
+
+Modify ONLY:
+
+scripts/smoke-test-kyc-evidence.ts
+
+The live trigger tests must use the same controlled verification pathway
+used by the application architecture:
+
+admin/service-role client
+→ rpc('fn_verify_extracted_field', ...)
+→ SECURITY DEFINER function
+→ document_extracted_fields UPDATE
+→ trg_kyc_evidence_from_verification
+→ kyc_evidence_facts
+
+Do NOT grant direct UPDATE on document_extracted_fields.
+
+Do NOT weaken permissions.
+
+Use the existing synthetic Demo Administrator identity:
+
+user_id:
+dc9e4c55-21a2-4048-833a-3adfdafb8fc1
+
+firm_id:
+f1000000-0000-0000-0000-000000000001
+
+Use only fresh synthetic extraction/field rows created by this smoke-test run.
+
+==================================================
+C — REQUIRED LIVE ASSERTIONS
+==================================================
+
+The test must genuinely execute, not SKIP, these paths:
+
+1. CONFIRMED
+
+Create fresh synthetic extraction containing a mapped:
+full_name
+
+Verify via fn_verify_extracted_field with:
+CONFIRMED
+
+Assert:
+- RPC succeeds
+- field status becomes CONFIRMED
+- exactly one new kyc_evidence_facts row exists
+- canonical_key = address_proof.name
+- source_extracted_field_id matches
+- source_extraction_id matches
+- source_verification_status = CONFIRMED
+- verified_by matches Demo Administrator
+- evidence is CURRENT at the moment of assertion
+
+2. CORRECTED
+
+Create fresh extraction containing mapped:
+address
+
+Verify via fn_verify_extracted_field with:
+CORRECTED
+
+Use distinct synthetic candidate_value and verified_value.
+
+Assert:
+- RPC succeeds
+- exactly one evidence row created
+- canonical_key = address_proof.address
+- evidence stores verified_value, NOT candidate_value
+- source_verification_status = CORRECTED
+
+Do NOT print either value into logs/report.
+
+3. REJECTED
+
+Fresh mapped field.
+
+Verify via RPC as REJECTED.
+
+Assert:
+- verification succeeds
+- zero evidence rows created
+
+4. NOT_APPLICABLE
+
+Fresh mapped field.
+
+Verify via RPC as NOT_APPLICABLE.
+
+Assert:
+- verification succeeds
+- zero evidence rows created
+
+5. PENDING
+
+Fresh mapped field but do not verify it.
+
+Assert:
+- zero evidence rows created
+
+6. DATE failure rollback
+
+Fresh mapped document_date field with a deliberately non-ISO synthetic value.
+
+Attempt CONFIRMED via fn_verify_extracted_field.
+
+Assert:
+- RPC fails because evidence mapping cannot safely create DATE
+- field remains PENDING
+- no verification_history row committed for that attempted action
+- no audit verification row committed for that attempted action
+- no kyc_evidence_facts row created
+
+This proves transaction atomicity.
+
+==================================================
+D — CURRENT / SUPERSEDED
+==================================================
+
+Do not hardcode extraction versions.
+
+After creating a fresh successfully verified extraction:
+
+- prove its evidence is CURRENT
+
+Then create a newer synthetic extraction for the same document.
+
+Without deleting/mutating the prior evidence:
+
+- prove prior evidence becomes SUPERSEDED by derived query-time logic
+
+This must be a real assertion, not a SKIP.
+
+==================================================
+E — NO GRACEFUL SKIPS FOR CORE TRIGGER TESTS
+==================================================
+
+For the following core tests:
+
+CONFIRMED
+CORRECTED
+REJECTED
+NOT_APPLICABLE
+PENDING
+DATE rollback
+CURRENT
+SUPERSEDED
+
+permission denied, missing field, RPC error, or setup failure must be reported as FAIL.
+
+Do NOT convert these core acceptance checks to ok()/SKIP.
+
+System-catalog introspection checks such as pg_proc may remain manual-verification-only.
+
+==================================================
+F — TEST ARTIFACT INVENTORY
+==================================================
+
+At the end print IDs only for artifacts created by this run:
+
+- extraction IDs + versions
+- field IDs
+- evidence fact IDs
+
+Do NOT print evidence values.
+
+Do NOT clean them up yet.
+
+==================================================
+G — RUN
+==================================================
+
+Run:
+
+npx tsc --noEmit
+
+Then:
+
+npx tsx scripts/smoke-test-kyc-evidence.ts
+
+==================================================
+H — OUTPUT
+==================================================
+
+Return:
+
+A. Root cause of previous permission-denied/skips
+
+B. Confirmation of current live EXECUTE privilege on
+fn_verify_extracted_field
+
+C. Exact test-script change
+
+D. Full test result
+
+E. Live CONFIRMED trigger:
+PASS / FAIL / SKIP
+
+F. Live CORRECTED trigger:
+PASS / FAIL / SKIP
+
+G. REJECTED no-evidence:
+PASS / FAIL / SKIP
+
+H. NOT_APPLICABLE no-evidence:
+PASS / FAIL / SKIP
+
+I. PENDING no-evidence:
+PASS / FAIL / SKIP
+
+J. DATE atomic rollback:
+PASS / FAIL / SKIP
+
+K. CURRENT derivation:
+PASS / FAIL / SKIP
+
+L. SUPERSEDED derivation:
+PASS / FAIL / SKIP
+
+M. New evidence facts created by successful live trigger tests:
+count
+
+N. Synthetic artifact IDs
+
+O. npx tsc --noEmit result
+
+P. Files changed
+
+Expected:
+scripts/smoke-test-kyc-evidence.ts only
+
+Q. Application code changed:
+NO
+
+R. Migration changed:
+NO
+
+S. Database schema changed:
+NO
+
+IMPORTANT:
+A core trigger test reported as SKIP does NOT count as acceptance.

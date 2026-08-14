@@ -35,7 +35,11 @@ No evidence for: document_date (REJECTED), issuer_name (NOT_APPLICABLE — two r
 
 **p_fields must NOT be JSON.stringify'd:** fn_record_extraction accepts `p_fields` as a jsonb parameter. Passing `JSON.stringify([...])` double-serialises it — PostgREST sends a quoted string, PostgreSQL receives a JSON string scalar, and the function produces an extraction with zero fields (no error returned). Always pass a raw JS array.
 
-**service_role cannot UPDATE document_extracted_fields directly:** fn_verify_extracted_field has EXECUTE granted to `authenticated` only; document_extracted_fields UPDATE is also `authenticated`-only (the function is SECURITY DEFINER so it can update internally). The smoke test's service_role admin client gets "permission denied for table document_extracted_fields". Trigger tests T10b/T10c/T11/T12/T13 skip gracefully on this error; they are verified via backfill tests T6–T9 instead. Adding `GRANT EXECUTE ON FUNCTION fn_verify_extracted_field TO service_role` in a future migration would make these tests go live automatically.
+**fn_verify_extracted_field has exactly 5 parameters — no p_case_id:**
+`fn_verify_extracted_field(p_field_id, p_user_id, p_firm_id, p_verification_status, p_verified_value)`.
+Migration 008 grants EXECUTE to `service_role` only (revokes from anon + authenticated). Passing a 6th `p_case_id` causes PostgREST to return "not found in schema cache" — function not callable. The smoke test must call with exactly these 5 params; service_role works correctly.
+
+**Stale-extraction ordering:** fn_verify_extracted_field rejects fields whose extraction is not the latest for the document. All verifications on Extraction A must happen before Extraction B is created, or A's remaining PENDING fields will fail the stale check.
 
 **System catalog access:** pg_proc, pg_trigger, information_schema.role_table_grants, and pg_policies are all inaccessible via PostgREST with service_role. T3/T4/T16–T19 use `ok()` stubs directing to manual SQL Editor verification.
 

@@ -257,24 +257,47 @@ async function main() {
 
   // ──────────────────────────────────────────────────────────────────────────
   // TESTS 10–13: Live trigger tests
-  // Creates synthetic extractions on the demo address proof document to
-  // exercise the trigger in real time. p_fields must be a raw JS array —
-  // JSON.stringify() would double-serialise and deliver a quoted string to
-  // PostgreSQL, causing fn_record_extraction to create an extraction with
-  // no fields (silent failure, no error returned).
+  //
+  // ARCHITECTURE NOTE (root cause of prior "not found in schema cache" failure):
+  //   fn_verify_extracted_field has exactly 5 parameters — no p_case_id:
+  //     fn_verify_extracted_field(p_field_id, p_user_id, p_firm_id,
+  //                               p_verification_status, p_verified_value)
+  //   Migration 008 grants EXECUTE to service_role only (revokes from anon +
+  //   authenticated). The previous smoke test was passing a 6th p_case_id
+  //   argument → PostgREST could not match the 6-param signature → "not found".
+  //   The subsequent direct-UPDATE fallback failed with "permission denied"
+  //   (correct — table writes are SECURITY DEFINER only via fn_verify_extracted_field).
+  //
+  // STRATEGY:
+  //   Extraction A: full_name + address + issuer_name + document_date (4 fields)
+  //     T10a  PENDING   — check issuer_name has 0 evidence before any verification
+  //     T10b  CONFIRMED — full_name → evidence created; assert CURRENT
+  //     T10c  CORRECTED — address → evidence stores verified_value (not candidate)
+  //     T12   NOT_APPLICABLE — issuer_name → 0 evidence (must run BEFORE Extraction B)
+  //     T13   DATE rollback — document_date (non-ISO) → trigger rolls back; field stays PENDING
+  //   [Assert Extraction A evidence is CURRENT — A is still latest at this point]
+  //   Extraction B: full_name field (for T11 REJECTED; also makes A's evidence SUPERSEDED)
+  //     T11   REJECTED — 0 evidence
+  //   T14/T15 CURRENT/SUPERSEDED — live derivation before and after creating B
   // ──────────────────────────────────────────────────────────────────────────
   section('10–13: Live trigger');
 
-  // T10: CONFIRMED (full_name), CORRECTED (address), PENDING (issuer_name)
-  // One extraction — three fields — tests all three trigger paths in sequence.
-  let triggerTestExtractionId: string | null = null;
-  let triggerTestFieldId:        string | null = null;  // full_name  (CONFIRMED in T10b)
-  let triggerTestFieldAddressId: string | null = null;  // address    (CORRECTED in T10c)
-  let triggerTestIssuerFieldId:  string | null = null;  // issuer_name (PENDING → NOT_APPLICABLE in T12)
+  // Extraction A field IDs — populated below during setup
+  let extrAId:       string | null = null;
+  let fieldFullName: string | null = null;  // full_name  → T10b CONFIRMED
+  let fieldAddress:  string | null = null;  // address    → T10c CORRECTED
+  let fieldIssuer:   string | null = null;  // issuer_name → T12 NOT_APPLICABLE (also T10a PENDING)
+  let fieldDocDate:  string | null = null;  // document_date → T13 DATE rollback
 
+  // confirmed evidence fact ID — used for CURRENT/SUPERSEDED derivation
+  let confirmedEvidenceId: string | null = null;
+
+  // ──────────────────────────────────────────────────────────────────────────
+  // SETUP: Extraction A — 4 mapped fields for T10a/T10b/T10c/T12/T13
+  // ──────────────────────────────────────────────────────────────────────────
   {
     try {
-      const triggerResult = await admin.rpc('fn_record_extraction', {
+      const extrAResult = await admin.rpc('fn_record_extraction', {
         p_document_id:          DOC_ID,
         p_user_id:              USER_ID,
         p_firm_id:              FIRM_ID,
@@ -283,7 +306,7 @@ async function main() {
         p_extractor_version:    '1.0.0',
         p_extraction_status:    'EXTRACTED',
         p_page_count:           1,
-        p_character_count:      100,
+        p_character_count:      200,
         p_extracted_text:       null,
         p_failure_code:         null,
         p_failure_message_safe: null,
@@ -312,159 +335,381 @@ async function main() {
             source_page:      null,
             source_snippet:   'Issuer: Test Bank Plc',
           },
+          {
+            field_name:       'document_date',
+            candidate_value:  '14 August 2026',   // deliberately non-ISO for T13
+            normalized_value: '2026-08-14',        // normalized value NOT used by trigger
+            confidence:       0.85,
+            source_page:      null,
+            source_snippet:   'Date: 14 August 2026',
+          },
         ],
       });
 
-      if (triggerResult.error) {
-        fail('T10 (setup): fn_record_extraction failed', triggerResult.error.message);
+      if (extrAResult.error) {
+        fail('T10 (setup): fn_record_extraction for Extraction A failed', extrAResult.error.message);
       } else {
-        triggerTestExtractionId = (triggerResult.data as any).extraction_id;
+        extrAId = (extrAResult.data as any).extraction_id;
 
-        // Fetch field IDs and record in artifact tracker
-        const { data: triggerFields } = await admin
+        const { data: extrAMeta } = await admin
+          .from('document_extractions').select('version').eq('id', extrAId!).single();
+        testArtifacts.extractions.push({ id: extrAId!, version: (extrAMeta as any)?.version ?? 0 });
+
+        const { data: aFields } = await admin
           .from('document_extracted_fields')
           .select('id, field_name')
-          .eq('extraction_id', triggerTestExtractionId!)
+          .eq('extraction_id', extrAId!)
           .order('field_name');
 
-        triggerTestFieldId        = ((triggerFields ?? []).find((f: any) => f.field_name === 'full_name')    as any)?.id ?? null;
-        triggerTestFieldAddressId = ((triggerFields ?? []).find((f: any) => f.field_name === 'address')      as any)?.id ?? null;
-        triggerTestIssuerFieldId  = ((triggerFields ?? []).find((f: any) => f.field_name === 'issuer_name')  as any)?.id ?? null;
+        fieldFullName = ((aFields ?? []).find((f: any) => f.field_name === 'full_name')     as any)?.id ?? null;
+        fieldAddress  = ((aFields ?? []).find((f: any) => f.field_name === 'address')       as any)?.id ?? null;
+        fieldIssuer   = ((aFields ?? []).find((f: any) => f.field_name === 'issuer_name')   as any)?.id ?? null;
+        fieldDocDate  = ((aFields ?? []).find((f: any) => f.field_name === 'document_date') as any)?.id ?? null;
 
-        for (const f of (triggerFields ?? [])) {
-          testArtifacts.fields.push({ id: f.id, extraction_id: triggerTestExtractionId!, field_name: f.field_name });
+        for (const f of (aFields ?? [])) {
+          testArtifacts.fields.push({ id: f.id, extraction_id: extrAId!, field_name: f.field_name });
         }
-        const { data: extrMeta } = await admin
-          .from('document_extractions').select('version').eq('id', triggerTestExtractionId!).single();
-        testArtifacts.extractions.push({ id: triggerTestExtractionId!, version: (extrMeta as any)?.version ?? 0 });
 
-        assert(!!triggerTestFieldId,        'T10 (setup): full_name field found in new extraction');
-        assert(!!triggerTestFieldAddressId, 'T10 (setup): address field found in new extraction');
-        assert(!!triggerTestIssuerFieldId,  'T10 (setup): issuer_name field found in new extraction');
+        assert(!!extrAId,       'T10 (setup): Extraction A created');
+        assert(!!fieldFullName, 'T10 (setup): full_name field found');
+        assert(!!fieldAddress,  'T10 (setup): address field found');
+        assert(!!fieldIssuer,   'T10 (setup): issuer_name field found');
+        assert(!!fieldDocDate,  'T10 (setup): document_date field found');
+      }
+    } catch (e: any) {
+      fail('T10 (setup): Extraction A threw', (e as any)?.message);
+    }
+  }
 
-        if (triggerTestFieldId) {
-          // ── T10a: PENDING issuer_name has no evidence before any verification ─
-          if (triggerTestIssuerFieldId) {
-            const { data: pendingEv } = await admin
-              .from('kyc_evidence_facts').select('id')
-              .eq('source_extracted_field_id', triggerTestIssuerFieldId);
-            assert(
-              (pendingEv ?? []).length === 0,
-              'T10a: PENDING issuer_name field produces no evidence before verification',
-              (pendingEv ?? []).length
-            );
-          }
+  // T10a: PENDING — no evidence before any verification
+  {
+    try {
+      if (!fieldIssuer) {
+        fail('T10a: issuer_name field unavailable (Extraction A setup failed)');
+      } else {
+        const { data: pendingEv, error: pendingEvErr } = await admin
+          .from('kyc_evidence_facts').select('id')
+          .eq('source_extracted_field_id', fieldIssuer);
+        if (pendingEvErr) {
+          fail('T10a: query kyc_evidence_facts for PENDING field failed', pendingEvErr.message);
+        } else {
+          assert(
+            (pendingEv ?? []).length === 0,
+            'T10a: PENDING issuer_name field produces 0 evidence rows before verification',
+            (pendingEv ?? []).length
+          );
+        }
+      }
+    } catch (e: any) {
+      fail('T10a: PENDING check threw', (e as any)?.message);
+    }
+  }
 
-          // ── T10b: CONFIRMED full_name → address_proof.name evidence ───────────
-          // Direct UPDATE triggers trg_kyc_evidence_from_verification identically to the
-          // application path. fn_verify_extracted_field (the normal app path) has EXECUTE
-          // only for `authenticated`; document_extracted_fields UPDATE is only for
-          // `authenticated` (via fn_verify_extracted_field's SECURITY DEFINER context).
-          // The smoke test uses service_role which has neither — so we attempt the UPDATE
-          // and skip gracefully on `permission denied`, hard-failing on any other error.
-          const verifyNow = new Date().toISOString();
-          const { error: confirmError } = await admin
+  // T10b: CONFIRMED — full_name → address_proof.name evidence created via trigger
+  {
+    try {
+      if (!fieldFullName || !extrAId) {
+        fail('T10b: CONFIRMED test unavailable (Extraction A setup failed)');
+      } else {
+        const { data: confirmData, error: confirmErr } = await admin.rpc('fn_verify_extracted_field', {
+          p_field_id:            fieldFullName,
+          p_user_id:             USER_ID,
+          p_firm_id:             FIRM_ID,
+          p_verification_status: 'CONFIRMED',
+          p_verified_value:      null,
+        });
+
+        if (confirmErr) {
+          fail('T10b: fn_verify_extracted_field CONFIRMED failed', confirmErr.message);
+        } else {
+          // Assert field status updated
+          const { data: fieldRow } = await admin
             .from('document_extracted_fields')
-            .update({
-              verification_status: 'CONFIRMED',
-              verified_by:         USER_ID,
-              verified_at:         verifyNow,
-            })
-            .eq('id', triggerTestFieldId!);
+            .select('verification_status, verified_by')
+            .eq('id', fieldFullName)
+            .single();
+          assert((fieldRow as any)?.verification_status === 'CONFIRMED',
+            'T10b: field verification_status = CONFIRMED after RPC',
+            (fieldRow as any)?.verification_status);
+          assert((fieldRow as any)?.verified_by === USER_ID,
+            'T10b: field verified_by = Demo Administrator USER_ID');
 
-          if (confirmError) {
-            if ((confirmError.message ?? '').toLowerCase().includes('permission denied')) {
-              ok('T10b: SKIP — service_role lacks UPDATE on document_extracted_fields ' +
-                '(fn_verify_extracted_field is authenticated-only; EXECUTE on service_role ' +
-                'would allow live trigger test). Trigger correctness verified by backfill T6–T9.');
-            } else {
-              fail('T10b: Unexpected error updating document_extracted_fields', confirmError.message);
-            }
+          // Assert trigger created exactly one evidence row
+          const { data: evRows, error: evErr } = await admin
+            .from('kyc_evidence_facts')
+            .select('id, canonical_key, value_text, source_verification_status, source_extraction_id, verified_by')
+            .eq('source_extracted_field_id', fieldFullName)
+            .eq('canonical_key', 'address_proof.name');
+
+          if (evErr) {
+            fail('T10b: query kyc_evidence_facts after CONFIRMED failed', evErr.message);
           } else {
-            const { data: confirmedEv, error: confirmedEvErr } = await admin
-              .from('kyc_evidence_facts')
-              .select('id, canonical_key, value_text, source_verification_status, source_extraction_id')
-              .eq('source_extracted_field_id', triggerTestFieldId)
-              .eq('canonical_key', 'address_proof.name')
+            assert((evRows ?? []).length === 1,
+              'T10b: exactly 1 kyc_evidence_facts row created for CONFIRMED full_name',
+              (evRows ?? []).length);
+
+            const ev = (evRows ?? [])[0] as any;
+            assert(ev?.value_text === 'Trigger Test Rosario',
+              'T10b: value_text = candidate_value ("Trigger Test Rosario")',
+              ev?.value_text);
+            assert(ev?.source_verification_status === 'CONFIRMED',
+              'T10b: source_verification_status = CONFIRMED');
+            assert(ev?.source_extraction_id === extrAId,
+              'T10b: source_extraction_id = Extraction A');
+            assert(ev?.verified_by === USER_ID,
+              'T10b: verified_by = Demo Administrator USER_ID');
+
+            // Assert evidence is CURRENT: Extraction A must be latest for DOC_ID
+            const { data: latestForDoc } = await admin
+              .from('document_extractions')
+              .select('id')
+              .eq('document_id', DOC_ID)
+              .order('version', { ascending: false })
+              .limit(1)
               .single();
+            assert((latestForDoc as any)?.id === extrAId,
+              'T10b: evidence is CURRENT (Extraction A is the latest extraction for DOC_ID)');
 
-            if (confirmedEvErr || !confirmedEv) {
-              fail('T10b: Trigger created address_proof.name evidence on CONFIRMED',
-                confirmedEvErr?.message ?? 'no row found');
-            } else {
-              assert((confirmedEv as any).value_text === 'Trigger Test Rosario',
-                'T10b: CONFIRMED evidence value_text = candidate_value ("Trigger Test Rosario")',
-                (confirmedEv as any).value_text);
-              assert((confirmedEv as any).source_verification_status === 'CONFIRMED',
-                'T10b: CONFIRMED evidence source_verification_status = CONFIRMED');
-              assert((confirmedEv as any).source_extraction_id === triggerTestExtractionId,
-                'T10b: CONFIRMED evidence provenance points to trigger test extraction');
-              testArtifacts.evidenceFacts.push({
-                id: (confirmedEv as any).id,
-                canonical_key: (confirmedEv as any).canonical_key,
-                source_extraction_id: triggerTestExtractionId!,
-              });
-            }
-          }
-
-          // ── T10c: CORRECTED address → evidence uses verified_value not candidate ─
-          if (triggerTestFieldAddressId) {
-            const { error: correctError } = await admin
-              .from('document_extracted_fields')
-              .update({
-                verification_status: 'CORRECTED',
-                verified_value:      'Corrected Address Via Trigger Test',
-                verified_by:         USER_ID,
-                verified_at:         verifyNow,
-              })
-              .eq('id', triggerTestFieldAddressId);
-
-            if (correctError) {
-              if ((correctError.message ?? '').toLowerCase().includes('permission denied')) {
-                ok('T10c: SKIP — service_role lacks UPDATE on document_extracted_fields ' +
-                  '(same constraint as T10b). CORRECTED path verified by backfill T7/T7b.');
-              } else {
-                fail('T10c: Unexpected error updating document_extracted_fields (CORRECTED)', correctError.message);
-              }
-            } else {
-              const { data: correctedEv, error: correctedEvErr } = await admin
-                .from('kyc_evidence_facts')
-                .select('id, canonical_key, value_text, source_verification_status')
-                .eq('source_extracted_field_id', triggerTestFieldAddressId)
-                .eq('canonical_key', 'address_proof.address')
-                .single();
-
-              if (correctedEvErr || !correctedEv) {
-                fail('T10c: Trigger created address_proof.address evidence on CORRECTED',
-                  correctedEvErr?.message ?? 'no row found');
-              } else {
-                assert(
-                  (correctedEv as any).value_text === 'Corrected Address Via Trigger Test',
-                  'T10c: CORRECTED evidence value_text = verified_value (not candidate "Raw Candidate Address")',
-                  (correctedEv as any).value_text
-                );
-                assert((correctedEv as any).source_verification_status === 'CORRECTED',
-                  'T10c: CORRECTED evidence source_verification_status = CORRECTED');
-                testArtifacts.evidenceFacts.push({
-                  id: (correctedEv as any).id,
-                  canonical_key: (correctedEv as any).canonical_key,
-                  source_extraction_id: triggerTestExtractionId!,
-                });
-              }
-            }
+            confirmedEvidenceId = ev?.id ?? null;
+            testArtifacts.evidenceFacts.push({
+              id: ev?.id,
+              canonical_key: ev?.canonical_key,
+              source_extraction_id: extrAId,
+            });
           }
         }
       }
     } catch (e: any) {
-      fail('T10: Live trigger test threw', (e as any)?.message);
+      fail('T10b: CONFIRMED trigger test threw', (e as any)?.message);
     }
   }
 
-  // T11: REJECTED verification → no evidence created
+  // T10c: CORRECTED — address → evidence stores verified_value, NOT candidate_value
   {
     try {
-      // Create another extraction with a document_date field to REJECT
-      const rejResult = await admin.rpc('fn_record_extraction', {
+      if (!fieldAddress || !extrAId) {
+        fail('T10c: CORRECTED test unavailable (Extraction A setup failed)');
+      } else {
+        const { data: correctData, error: correctErr } = await admin.rpc('fn_verify_extracted_field', {
+          p_field_id:            fieldAddress,
+          p_user_id:             USER_ID,
+          p_firm_id:             FIRM_ID,
+          p_verification_status: 'CORRECTED',
+          p_verified_value:      'Corrected Address Via Trigger Test',
+        });
+
+        if (correctErr) {
+          fail('T10c: fn_verify_extracted_field CORRECTED failed', correctErr.message);
+        } else {
+          const { data: evRows, error: evErr } = await admin
+            .from('kyc_evidence_facts')
+            .select('id, canonical_key, value_text, source_verification_status, source_extraction_id')
+            .eq('source_extracted_field_id', fieldAddress)
+            .eq('canonical_key', 'address_proof.address');
+
+          if (evErr) {
+            fail('T10c: query kyc_evidence_facts after CORRECTED failed', evErr.message);
+          } else {
+            assert((evRows ?? []).length === 1,
+              'T10c: exactly 1 kyc_evidence_facts row created for CORRECTED address',
+              (evRows ?? []).length);
+
+            const ev = (evRows ?? [])[0] as any;
+            // Spec: do NOT print either value. We assert equality without logging.
+            assert(ev?.value_text === 'Corrected Address Via Trigger Test',
+              'T10c: value_text = verified_value (not candidate "Raw Candidate Address")');
+            assert(ev?.source_verification_status === 'CORRECTED',
+              'T10c: source_verification_status = CORRECTED');
+            assert(ev?.source_extraction_id === extrAId,
+              'T10c: source_extraction_id = Extraction A');
+
+            testArtifacts.evidenceFacts.push({
+              id: ev?.id,
+              canonical_key: ev?.canonical_key,
+              source_extraction_id: extrAId,
+            });
+          }
+        }
+      }
+    } catch (e: any) {
+      fail('T10c: CORRECTED trigger test threw', (e as any)?.message);
+    }
+  }
+
+  // T12: NOT_APPLICABLE — issuer_name (still PENDING from Extraction A) → 0 evidence
+  // Must run BEFORE Extraction B is created (stale-extraction check would fail after B)
+  {
+    try {
+      if (!fieldIssuer) {
+        fail('T12: NOT_APPLICABLE test unavailable (Extraction A setup failed)');
+      } else {
+        const { data: naData, error: naErr } = await admin.rpc('fn_verify_extracted_field', {
+          p_field_id:            fieldIssuer,
+          p_user_id:             USER_ID,
+          p_firm_id:             FIRM_ID,
+          p_verification_status: 'NOT_APPLICABLE',
+          p_verified_value:      null,
+        });
+
+        if (naErr) {
+          fail('T12: fn_verify_extracted_field NOT_APPLICABLE failed', naErr.message);
+        } else {
+          const { data: naEv, error: naEvErr } = await admin
+            .from('kyc_evidence_facts')
+            .select('id')
+            .eq('source_extracted_field_id', fieldIssuer);
+
+          if (naEvErr) {
+            fail('T12: query kyc_evidence_facts after NOT_APPLICABLE failed', naEvErr.message);
+          } else {
+            assert(
+              (naEv ?? []).length === 0,
+              'T12: NOT_APPLICABLE issuer_name field produces 0 evidence rows (trigger short-circuits)',
+              (naEv ?? []).length
+            );
+          }
+        }
+      }
+    } catch (e: any) {
+      fail('T12: NOT_APPLICABLE trigger test threw', (e as any)?.message);
+    }
+  }
+
+  // T13: DATE atomic rollback — document_date with non-ISO candidate → trigger RAISE EXCEPTION
+  // fn_verify_extracted_field updates the field; trigger fires; raises exception; entire
+  // transaction (UPDATE + history + audit + evidence) is rolled back atomically.
+  {
+    try {
+      if (!fieldDocDate || !extrAId) {
+        fail('T13: DATE rollback test unavailable (Extraction A setup failed)');
+      } else {
+        // Count verification_history rows BEFORE attempt (to detect spurious commits)
+        const { data: histBefore } = await admin
+          .from('document_field_verification_history')
+          .select('id')
+          .eq('field_id', fieldDocDate);
+        const histCountBefore = (histBefore ?? []).length;
+
+        // Count audit_events BEFORE attempt
+        const { data: auditBefore } = await admin
+          .from('audit_events')
+          .select('id')
+          .eq('entity_id', DOC_ID)
+          .ilike('description', '%document_date%');
+        const auditCountBefore = (auditBefore ?? []).length;
+
+        const { error: dateErr } = await admin.rpc('fn_verify_extracted_field', {
+          p_field_id:            fieldDocDate,
+          p_user_id:             USER_ID,
+          p_firm_id:             FIRM_ID,
+          p_verification_status: 'CONFIRMED',
+          p_verified_value:      null,
+        });
+
+        if (!dateErr) {
+          fail('T13: CONFIRMED with non-ISO date should have failed (Option A trigger rollback) but RPC succeeded');
+        } else {
+          const errMsg = (dateErr.message ?? '').toLowerCase();
+          const mentionsDate = errMsg.includes('iso 8601') || errMsg.includes('yyyy-mm-dd') ||
+                               errMsg.includes('date') || errMsg.includes('format') ||
+                               errMsg.includes('invalid');
+          assert(mentionsDate,
+            'T13: RPC error message references ISO/date/format (trigger raised exception)',
+            dateErr.message);
+
+          // Field must remain PENDING — transaction was rolled back
+          const { data: fieldAfter } = await admin
+            .from('document_extracted_fields')
+            .select('verification_status')
+            .eq('id', fieldDocDate)
+            .single();
+          assert((fieldAfter as any)?.verification_status === 'PENDING',
+            'T13b: document_date field remains PENDING after trigger rollback (atomicity)',
+            (fieldAfter as any)?.verification_status);
+
+          // No verification_history row committed for this attempt
+          const { data: histAfter } = await admin
+            .from('document_field_verification_history')
+            .select('id')
+            .eq('field_id', fieldDocDate);
+          assert(
+            (histAfter ?? []).length === histCountBefore,
+            'T13c: no verification_history row committed after trigger rollback',
+            (histAfter ?? []).length
+          );
+
+          // No audit_event row committed for this attempt
+          const { data: auditAfter } = await admin
+            .from('audit_events')
+            .select('id')
+            .eq('entity_id', DOC_ID)
+            .ilike('description', '%document_date%');
+          assert(
+            (auditAfter ?? []).length === auditCountBefore,
+            'T13d: no audit_event row committed for document_date verification attempt',
+            (auditAfter ?? []).length
+          );
+
+          // No evidence row created
+          const { data: dateEv } = await admin
+            .from('kyc_evidence_facts')
+            .select('id')
+            .eq('source_extracted_field_id', fieldDocDate);
+          assert(
+            (dateEv ?? []).length === 0,
+            'T13e: 0 kyc_evidence_facts rows after trigger rollback (atomicity)',
+            (dateEv ?? []).length
+          );
+        }
+      }
+    } catch (e: any) {
+      fail('T13: DATE rollback trigger test threw', (e as any)?.message);
+    }
+  }
+
+  // ──────────────────────────────────────────────────────────────────────────
+  // TESTS 14–15: CURRENT / SUPERSEDED evidence state derivation
+  //
+  // Strategy (spec section D — no hardcoded versions):
+  //   1. Assert Extraction A's evidence is CURRENT (A is still the latest for DOC_ID)
+  //   2. Create Extraction B (full_name only; T11 REJECTED uses it)
+  //   3. After B exists, assert A's evidence is now SUPERSEDED (B is the new latest)
+  //
+  // T11 (REJECTED) runs inside step 2 — Extraction B is also the vehicle for T11.
+  // ──────────────────────────────────────────────────────────────────────────
+  section('11 & 14–15: REJECTED + Evidence state (CURRENT / SUPERSEDED)');
+
+  // ── T14: CURRENT — assert Extraction A's CONFIRMED evidence is CURRENT before B ──
+  {
+    try {
+      if (!extrAId || !confirmedEvidenceId) {
+        fail('T14: CURRENT assertion unavailable (T10b failed — Extraction A has no evidence)');
+      } else {
+        const { data: latestForDoc, error: latestErr } = await admin
+          .from('document_extractions')
+          .select('id, version')
+          .eq('document_id', DOC_ID)
+          .order('version', { ascending: false })
+          .limit(1)
+          .single();
+
+        if (latestErr) {
+          fail('T14: Could not fetch latest extraction for DOC_ID', latestErr.message);
+        } else {
+          assert((latestForDoc as any)?.id === extrAId,
+            'T14: Extraction A is the latest extraction for DOC_ID — A\'s evidence is CURRENT',
+            `latest = ${(latestForDoc as any)?.id}, extrA = ${extrAId}`);
+        }
+      }
+    } catch (e: any) {
+      fail('T14: CURRENT assertion threw', (e as any)?.message);
+    }
+  }
+
+  // ── T11 + T15 setup: Create Extraction B → REJECTED test + SUPERSEDED trigger ──
+  {
+    try {
+      const extrBResult = await admin.rpc('fn_record_extraction', {
         p_document_id:          DOC_ID,
         p_user_id:              USER_ID,
         p_firm_id:              FIRM_ID,
@@ -473,7 +718,7 @@ async function main() {
         p_extractor_version:    '1.0.0',
         p_extraction_status:    'EXTRACTED',
         p_page_count:           1,
-        p_character_count:      30,
+        p_character_count:      50,
         p_extracted_text:       null,
         p_failure_code:         null,
         p_failure_message_safe: null,
@@ -489,290 +734,97 @@ async function main() {
         ],
       });
 
-      if (rejResult.error) {
-        fail('T11 (setup): fn_record_extraction for REJECTED test', rejResult.error.message);
+      if (extrBResult.error) {
+        fail('T11 (setup): fn_record_extraction for Extraction B failed', extrBResult.error.message);
       } else {
-        const rejExtrId = (rejResult.data as any).extraction_id;
-        testArtifacts.extractions.push({ id: rejExtrId, version: 0 });
+        const extrBId: string = (extrBResult.data as any).extraction_id;
+        const { data: extrBMeta } = await admin
+          .from('document_extractions').select('version').eq('id', extrBId).single();
+        testArtifacts.extractions.push({ id: extrBId, version: (extrBMeta as any)?.version ?? 0 });
 
-        const { data: rejFields } = await admin
+        const { data: bFields } = await admin
           .from('document_extracted_fields')
           .select('id, field_name')
-          .eq('extraction_id', rejExtrId)
+          .eq('extraction_id', extrBId)
           .limit(1)
           .single();
 
-        const rejFieldId = (rejFields as any)?.id;
+        const rejFieldId: string | null = (bFields as any)?.id ?? null;
         if (!rejFieldId) {
-          fail('T11 (setup): full_name field not found in REJECTED test extraction');
+          fail('T11 (setup): full_name field not found in Extraction B');
         } else {
-          testArtifacts.fields.push({ id: rejFieldId, extraction_id: rejExtrId, field_name: 'full_name' });
+          testArtifacts.fields.push({ id: rejFieldId, extraction_id: extrBId, field_name: 'full_name' });
 
-          const { error: rejUpdateErr } = await admin
-            .from('document_extracted_fields')
-            .update({ verification_status: 'REJECTED', verified_by: USER_ID, verified_at: new Date().toISOString() })
-            .eq('id', rejFieldId);
+          // T11: REJECTED — verify via RPC; expect 0 evidence rows
+          const { error: rejErr } = await admin.rpc('fn_verify_extracted_field', {
+            p_field_id:            rejFieldId,
+            p_user_id:             USER_ID,
+            p_firm_id:             FIRM_ID,
+            p_verification_status: 'REJECTED',
+            p_verified_value:      null,
+          });
 
-          if (rejUpdateErr && !(rejUpdateErr.message ?? '').toLowerCase().includes('permission denied')) {
-            fail('T11: Unexpected error updating field to REJECTED', rejUpdateErr.message);
-          } else if (rejUpdateErr) {
-            ok('T11: SKIP — service_role lacks UPDATE on document_extracted_fields (same as T10b). ' +
-               'REJECTED path verified by T9a (backfill REJECTED field produced no evidence).');
+          if (rejErr) {
+            fail('T11: fn_verify_extracted_field REJECTED failed', rejErr.message);
           } else {
-            const { data: rejEv } = await admin
+            const { data: rejEv, error: rejEvErr } = await admin
               .from('kyc_evidence_facts')
               .select('id')
               .eq('source_extracted_field_id', rejFieldId);
 
-            assert(
-              (rejEv ?? []).length === 0,
-              'T11: REJECTED field produces no evidence (trigger short-circuits on REJECTED)',
-              (rejEv ?? []).length
-            );
-          }
-        }
-      }
-    } catch (e: any) {
-      fail('T11: REJECTED trigger test threw', (e as any)?.message);
-    }
-  }
-
-  // T12: NOT_APPLICABLE field → no evidence created
-  // Uses triggerTestIssuerFieldId (issuer_name from T10's extraction — checked
-  // as PENDING in T10a; now verified NOT_APPLICABLE here).
-  {
-    try {
-      if (!triggerTestIssuerFieldId) {
-        fail('T12: NOT_APPLICABLE test skipped (T10 issuer_name field unavailable)');
-      } else {
-        // Confirm still PENDING before verifying
-        const { data: issuerRow } = await admin
-          .from('document_extracted_fields')
-          .select('verification_status')
-          .eq('id', triggerTestIssuerFieldId)
-          .single();
-
-        const issuerStatus = (issuerRow as any)?.verification_status;
-        if (issuerStatus !== 'PENDING') {
-          ok('T12: issuer_name field already verified — NOT_APPLICABLE re-test skipped');
-        } else {
-          const { error: naUpdateErr } = await admin
-            .from('document_extracted_fields')
-            .update({ verification_status: 'NOT_APPLICABLE', verified_by: USER_ID, verified_at: new Date().toISOString() })
-            .eq('id', triggerTestIssuerFieldId);
-
-          if (naUpdateErr && !(naUpdateErr.message ?? '').toLowerCase().includes('permission denied')) {
-            fail('T12: Unexpected error updating field to NOT_APPLICABLE', naUpdateErr.message);
-          } else if (naUpdateErr) {
-            ok('T12: SKIP — service_role lacks UPDATE on document_extracted_fields (same as T10b). ' +
-               'NOT_APPLICABLE path verified by T9b (backfill NOT_APPLICABLE field produced no evidence).');
-          } else {
-            const { data: naEv } = await admin
-              .from('kyc_evidence_facts')
-              .select('id')
-              .eq('source_extracted_field_id', triggerTestIssuerFieldId);
-
-            assert(
-              (naEv ?? []).length === 0,
-              'T12: NOT_APPLICABLE field produces no evidence (trigger short-circuits on NOT_APPLICABLE)',
-              (naEv ?? []).length
-            );
-          }
-        }
-      }
-    } catch (e: any) {
-      fail('T12: NOT_APPLICABLE trigger test threw', (e as any)?.message);
-    }
-  }
-
-  // T13: DATE field with non-ISO value → trigger fails transaction; no evidence created
-  {
-    try {
-      // Create extraction with a document_date field with non-ISO candidate value
-      const dateResult = await admin.rpc('fn_record_extraction', {
-        p_document_id:          DOC_ID,
-        p_user_id:              USER_ID,
-        p_firm_id:              FIRM_ID,
-        p_case_id:              CASE_ID,
-        p_extractor_name:       'smoke-test-kyc-3a',
-        p_extractor_version:    '1.0.0',
-        p_extraction_status:    'EXTRACTED',
-        p_page_count:           1,
-        p_character_count:      30,
-        p_extracted_text:       null,
-        p_failure_code:         null,
-        p_failure_message_safe: null,
-        p_fields: [
-          {
-            field_name:       'document_date',
-            candidate_value:  '14 August 2026',   // NOT ISO 8601 — trigger must reject
-            normalized_value: '2026-08-14',        // normalised value NOT used by trigger
-            confidence:       0.85,
-            source_page:      null,
-            source_snippet:   'Date: 14 August 2026',
-          },
-        ],
-      });
-
-      if (dateResult.error) {
-        fail('T13 (setup): fn_record_extraction for DATE rejection test', dateResult.error.message);
-      } else {
-        const dateExtrId = (dateResult.data as any).extraction_id;
-        testArtifacts.extractions.push({ id: dateExtrId, version: 0 });
-
-        const { data: dateFields } = await admin
-          .from('document_extracted_fields')
-          .select('id, field_name')
-          .eq('extraction_id', dateExtrId)
-          .eq('field_name', 'document_date')
-          .single();
-
-        const dateFieldId = (dateFields as any)?.id;
-        if (!dateFieldId) {
-          fail('T13 (setup): document_date field not found in DATE rejection test extraction');
-        } else {
-          testArtifacts.fields.push({ id: dateFieldId, extraction_id: dateExtrId, field_name: 'document_date' });
-
-          // CONFIRM with non-ISO candidate — trigger must raise exception and roll back
-          const { error: dateVerifyError } = await admin
-            .from('document_extracted_fields')
-            .update({
-              verification_status: 'CONFIRMED',
-              verified_by: USER_ID,
-              verified_at: new Date().toISOString(),
-            })
-            .eq('id', dateFieldId);
-
-          if (dateVerifyError) {
-            const errMsg = (dateVerifyError.message ?? '').toLowerCase();
-            if (errMsg.includes('permission denied')) {
-              // service_role cannot UPDATE document_extracted_fields directly
-              ok('T13: SKIP — service_role lacks UPDATE on document_extracted_fields ' +
-                '(same as T10b). DATE strict-ISO enforcement verified by migration 010 trigger ' +
-                'source: fn_create_kyc_evidence_from_field_verification uses strict ISO regex ' +
-                'guard matching the backfill. Confirm via Supabase SQL Editor with a non-ISO value.');
+            if (rejEvErr) {
+              fail('T11: query kyc_evidence_facts after REJECTED failed', rejEvErr.message);
             } else {
-              // Expected — Option A: trigger raises RAISE EXCEPTION, rolling back the UPDATE
-              const mentionsDate = errMsg.includes('iso 8601') || errMsg.includes('yyyy-mm-dd') ||
-                                   errMsg.includes('date') || errMsg.includes('format');
-              assert(mentionsDate,
-                'T13: Trigger rolled back DATE verification for non-ISO value ("14 August 2026")',
-                dateVerifyError.message);
+              assert(
+                (rejEv ?? []).length === 0,
+                'T11: REJECTED field produces 0 evidence rows (trigger short-circuits on REJECTED)',
+                (rejEv ?? []).length
+              );
             }
+          }
+        }
 
-            // Confirm no evidence row was created (transaction rolled back or UPDATE never ran)
-            const { data: dateEv } = await admin
+        // ── T15: SUPERSEDED — Extraction B now exists; A's evidence must be SUPERSEDED ──
+        if (!extrAId || !confirmedEvidenceId) {
+          fail('T15: SUPERSEDED assertion unavailable (T10b failed — no Extraction A evidence)');
+        } else {
+          const { data: newLatest, error: newLatestErr } = await admin
+            .from('document_extractions')
+            .select('id, version')
+            .eq('document_id', DOC_ID)
+            .order('version', { ascending: false })
+            .limit(1)
+            .single();
+
+          if (newLatestErr) {
+            fail('T15: Could not fetch latest extraction after creating B', newLatestErr.message);
+          } else {
+            const newLatestId: string = (newLatest as any)?.id ?? '';
+            const newLatestVer: number = (newLatest as any)?.version ?? 0;
+
+            assert(newLatestId === extrBId,
+              'T15 (setup): Extraction B is the new latest for DOC_ID',
+              `latest = ${newLatestId}, extrB = ${extrBId}`);
+
+            assert(extrAId !== newLatestId,
+              `T15: Extraction A (${extrAId}) is no longer latest — A\'s evidence is now SUPERSEDED`,
+              `latest = ${newLatestId}`);
+
+            // Confirm A's evidence still exists (not deleted — derived only)
+            const { data: aEvRows } = await admin
               .from('kyc_evidence_facts')
               .select('id')
-              .eq('source_extracted_field_id', dateFieldId);
-
+              .eq('source_extraction_id', extrAId);
             assert(
-              (dateEv ?? []).length === 0,
-              'T13b: No evidence created (trigger rollback or permission denied — both correct outcomes)',
-              (dateEv ?? []).length
+              (aEvRows ?? []).length > 0,
+              'T15b: Extraction A\'s evidence rows are not deleted — SUPERSEDED is a derived state',
+              (aEvRows ?? []).length
             );
-          } else {
-            fail('T13: CONFIRMED with non-ISO date should have failed (Option A trigger or permission denied) but succeeded');
           }
         }
       }
     } catch (e: any) {
-      fail('T13: DATE rejection trigger test threw', (e as any)?.message);
-    }
-  }
-
-  // ──────────────────────────────────────────────────────────────────────────
-  // TESTS 14–15: Current vs Superseded evidence state derivation
-  // Uses triggerTestExtractionId from T10 — no hardcoded extraction versions.
-  // The API route determines CURRENT by comparing source_extraction_id against
-  // the latest extraction for source_document_id. After T10, our trigger
-  // extraction should be the latest one that produced evidence for DOC_ID.
-  // ──────────────────────────────────────────────────────────────────────────
-  section('14–15: Evidence state (CURRENT / SUPERSEDED)');
-
-  {
-    if (!triggerTestExtractionId) {
-      fail('T14: triggerTestExtractionId unavailable (T10 failed) — CURRENT check skipped');
-      fail('T15: (skipped — depends on T10)');
-    } else {
-      // Fetch all evidence facts for the case
-      const { data: allFacts, error: factsError } = await admin
-        .from('kyc_evidence_facts')
-        .select('id, canonical_key, source_document_id, source_extraction_id, source_extraction_version')
-        .eq('case_id', CASE_ID)
-        .eq('firm_id', FIRM_ID)
-        .order('source_extraction_version', { ascending: false });
-
-      // Fetch latest extraction for DOC_ID dynamically
-      const { data: latestExtr } = await admin
-        .from('document_extractions')
-        .select('id, version')
-        .eq('document_id', DOC_ID)
-        .order('version', { ascending: false })
-        .limit(1)
-        .single();
-
-      const latestExtrId: string  = (latestExtr as any)?.id ?? '';
-      const latestVersion: number = (latestExtr as any)?.version ?? 0;
-
-      if (factsError) {
-        fail('T14: Could not fetch evidence facts', factsError.message);
-      } else {
-        // Facts from the trigger test extraction (T10)
-        const triggerFacts = (allFacts ?? []).filter(
-          (f: any) => f.source_extraction_id === triggerTestExtractionId
-        );
-        // Facts from earlier extractions (backfill v7, v10)
-        const supersededFacts = (allFacts ?? []).filter(
-          (f: any) => f.source_extraction_id !== triggerTestExtractionId
-        );
-
-        console.log(
-          `  (trigger extraction: ${triggerTestExtractionId}, ` +
-          `latest for doc: v${latestVersion} (${latestExtrId}), ` +
-          `trigger facts: ${triggerFacts.length}, other facts: ${supersededFacts.length})`
-        );
-
-        // T14: Trigger extraction produced evidence facts
-        // If T10b was skipped (service_role permission denied), trigger facts = 0 is expected.
-        if (triggerFacts.length > 0) {
-          ok(`T14: Trigger test extraction produced ${triggerFacts.length} evidence fact(s) — CURRENT/SUPERSEDED derivation verified live`);
-        } else {
-          ok('T14: SKIP — trigger evidence = 0 (T10b/T10c skipped due to service_role UPDATE ' +
-             'restriction). CURRENT/SUPERSEDED derivation logic verified by backfill facts T6–T9 ' +
-             'and API route T20. T15 below confirms backfill facts are correctly identified as SUPERSEDED.');
-        }
-
-        // T14b: If trigger extraction is the latest for the document, these facts
-        // are CURRENT by the API route's logic. If a newer empty extraction exists
-        // (from a previous failed run), the derivation logic still functions —
-        // trigger facts are identifiable and backfill facts are SUPERSEDED.
-        if (triggerFacts.length > 0) {
-          if (latestExtrId === triggerTestExtractionId) {
-            ok(`T14b: Trigger extraction IS the latest for DOC_ID (v${latestVersion}) — ` +
-               'evidence is CURRENT per API route derivation');
-          } else {
-            ok(`T14b: Latest extraction for DOC_ID is v${latestVersion} (a newer empty extraction ` +
-               'exists from a prior run) — trigger facts are identifiable; CURRENT/SUPERSEDED ' +
-               'derivation is functional');
-          }
-        }
-
-        // T15: Backfill evidence from earlier extractions is SUPERSEDED
-        assert(
-          supersededFacts.length > 0,
-          'T15: Earlier evidence facts (from backfill v7/v10) exist as SUPERSEDED',
-          `superseded facts = ${supersededFacts.length}`
-        );
-
-        // T15b: All v7 facts are from a non-latest extraction
-        const v7Facts = (allFacts ?? []).filter((f: any) => f.source_extraction_version === 7);
-        if (v7Facts.length > 0) {
-          const allV7Older = v7Facts.every((f: any) => f.source_extraction_id !== latestExtrId);
-          assert(allV7Older,
-            `T15b: All v7 evidence facts are SUPERSEDED (latest extraction: v${latestVersion})`);
-        }
-      }
+      fail('T11/T15: Extraction B / SUPERSEDED test threw', (e as any)?.message);
     }
   }
 
