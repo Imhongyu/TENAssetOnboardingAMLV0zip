@@ -1,0 +1,112 @@
+We have confirmed a serious Phase 2B workflow bug.
+
+DO NOT CHANGE ANY CODE YET.
+
+Supabase history for synthetic-address-proof-phase2b.pdf is:
+
+v1  field_count 0
+v2  field_count 0
+v3  field_count 0
+v4  field_count 0
+v5  field_count 0
+
+v6  field_count 4   pending 4   reviewed 0
+v7  field_count 4   pending 0   reviewed 4   <-- completed human review
+
+v8  field_count 4   pending 4   reviewed 0
+v9  field_count 4   pending 4   reviewed 0
+v10 field_count 4   pending 4   reviewed 0
+
+created_at:
+
+v8  2026-08-14 07:06:34 UTC
+v9  2026-08-14 07:07:19 UTC
+v10 2026-08-14 07:08:01 UTC
+
+These correspond approximately to 15:06, 15:07 and 15:08 HKT during recent
+page refresh / Review-panel interactions.
+
+IMPORTANT:
+
+Clicking Review, expanding/collapsing the extraction panel, fetching extraction
+details, or refreshing the page MUST NEVER create a new extraction version.
+
+Only an explicit user action on:
+- Process
+- Reprocess
+
+may call POST /api/documents/[id]/process and create a new version.
+
+==================================================
+DIAGNOSE ONLY — DO NOT MODIFY CODE
+==================================================
+
+Inspect specifically:
+
+components/case-workspace/tabs/LiveDocuments.tsx
+
+and the APIs:
+
+GET /api/documents/[id]/extractions
+POST /api/documents/[id]/process
+
+Report:
+
+A. Exact handler for the Review button.
+
+B. Exact handler for Hide.
+
+C. Exact handler for Reprocess.
+
+D. Every call site in LiveDocuments.tsx that invokes:
+   /api/documents/[id]/process
+
+E. Every call site that invokes:
+   /api/documents/[id]/extractions
+
+F. Whether clicking Review can directly or indirectly reach the process endpoint.
+
+G. Whether any useEffect / refresh / fallback logic calls process when:
+   - extraction data is missing
+   - fields are empty
+   - panel is expanded
+   - document list reloads
+   - latest extraction is fetched
+   - component remounts
+
+H. Determine exactly what created v8, v9 and v10.
+
+I. Check whether event propagation could cause Review to trigger the Reprocess
+handler or another parent click handler.
+
+J. Check whether any button is missing type="button" and therefore accidentally
+submitting a surrounding form.
+
+K. Check whether React event bubbling, stale closures, or shared handler logic
+could invoke process unintentionally.
+
+L. Confirm that GET /extractions itself is read-only and cannot create versions.
+
+M. Recommend the smallest safe fix so that:
+   - Review = read/expand only
+   - Hide = UI collapse only
+   - page refresh = read only
+   - GET /extractions = read only
+   - Process/Reprocess = ONLY actions permitted to POST /process
+
+DO NOT:
+- modify the database
+- delete v8-v10
+- modify Migration 006
+- alter extraction/versioning logic
+- alter verification history
+- alter RLS
+- alter security/audit
+- alter v7
+- reprocess the document
+- make any code change yet
+
+Return diagnosis only.
+
+Also state whether v7 remains intact and can continue to serve as the historical
+completed-review version.
