@@ -1,0 +1,223 @@
+PHASE 2C — SERVER/API NEGATIVE TEST BATCH
+DIAGNOSTIC / TESTING ONLY — DO NOT MODIFY APPLICATION CODE OR DATABASE SCHEMA YET.
+
+Context:
+We have completed the browser/file-picker upload acceptance tests for the TAML Account Opening / AML Assessment Workbench.
+
+Passed browser tests:
+- valid PDF / JPEG / PNG accepted
+- fake PDF/plain-text rejected
+- PNG renamed as PDF rejected through normal browser path
+- PDF renamed as JPG rejected through normal browser path
+- EXE blocked client-side
+- ZIP blocked client-side
+- DOCM blocked client-side
+- TXT blocked client-side
+- zero-byte PDF blocked client-side
+- >10 MB valid JPEG blocked client-side
+- valid PDF with spaces / # / [] in filename accepted safely
+- rejected files created no public.documents rows and no storage.objects residue
+- valid special filename PDF created exactly one document row and one linked storage object
+
+IMPORTANT:
+Use synthetic/dummy test data only.
+Do not use real client data.
+Do not expose or print secrets, service role keys, JWTs, cookies, access tokens, signed URLs, or passwords.
+Do not modify migrations 001–008.
+Do not modify production data.
+Do not delete existing historical test records.
+Do not change application code in this task.
+Testing/diagnosis only.
+
+Target case:
+TAML-2026-0002
+case_id:
+1d1835ac-bc77-4ec7-9262-c1e02a774b46
+
+Target firm:
+f1000000-0000-0000-0000-000000000001
+
+Please inspect the existing implementation first and then safely test the following four areas.
+
+==================================================
+TEST A — EXPIRED UPLOAD INTENT
+==================================================
+
+Goal:
+Confirm an expired document_upload_intent cannot be finalized.
+
+Requirements:
+1. Determine the exact current schema and function/API flow for upload intents.
+2. Create a synthetic test intent only if this can be done safely without changing schema.
+3. Ensure the intent is expired before finalization.
+4. Attempt finalization once.
+5. Expected:
+   - finalization rejected
+   - no public.documents row created
+   - no successful DOCUMENT_UPLOADED event
+   - no unintended storage residue attributable to the test, or clearly report if an orphan can remain
+6. Roll back / clean up only synthetic test artifacts where safe.
+7. Do not touch existing uploaded documents.
+
+==================================================
+TEST B — DOUBLE FINALIZATION / REPLAY
+==================================================
+
+Goal:
+Confirm the same upload intent cannot successfully finalize twice.
+
+Requirements:
+1. Use a fresh synthetic upload intent.
+2. First finalization should succeed exactly once.
+3. Second finalization using the same intent must fail because consumed_at is already set.
+4. Verify:
+   - exactly one public.documents row
+   - exactly one successful business document creation audit event
+   - exactly one successful DOCUMENT_UPLOADED security event
+   - intent consumed exactly once
+   - second finalize does not create a duplicate document
+5. If actual Storage upload is required, use only a tiny synthetic valid file.
+6. Do not delete historical records; clearly identify any synthetic record created by this test.
+
+==================================================
+TEST C — CRAFTED MIME / EXTENSION MISMATCH
+==================================================
+
+Goal:
+Test the server boundary, not browser MIME behavior.
+
+We need to know whether a crafted caller could submit:
+
+filename:
+synthetic-crafted-mismatch.pdf
+
+but explicitly declare:
+image/png
+
+while the actual bytes are a valid PNG.
+
+The normal browser path rejected this because browser metadata followed the filename/content handling, but that does NOT prove the API/server rejects a deliberately crafted request.
+
+Inspect the prepare/finalize routes and determine:
+
+1. Does prepare validate extension against declared MIME?
+2. Does finalize compare:
+   - original filename extension
+   - declared MIME
+   - actual/magic-byte MIME
+   against each other?
+3. Can a crafted request get a signed upload URL for a .pdf filename with image/png declared MIME?
+4. If safely testable, perform the test using synthetic PNG bytes.
+5. Expected institutional behavior:
+   REJECT because filename extension, declared MIME, and actual MIME must be mutually consistent.
+
+Report PASS or FAIL.
+If FAIL, identify the exact file/function/condition responsible.
+DO NOT FIX IT YET.
+
+==================================================
+TEST D — FILENAME / PATH MANIPULATION
+==================================================
+
+Goal:
+Confirm client-controlled filename input cannot escape the intended storage path structure.
+
+Inspect prepare/finalize validation for filenames such as:
+
+../../evil.pdf
+..\..\evil.pdf
+folder/test.pdf
+folder\test.pdf
+%2e%2e%2fevil.pdf
+synthetic..pdf
+leading-and-trailing spaces
+unicode filename
+
+Do not upload anything dangerous.
+
+Determine:
+1. Whether the server accepts raw path separators
+2. Whether sanitization strips / replaces path traversal tokens
+3. Whether storage_path always remains exactly:
+
+<firm_id>/<case_id>/<document_id>/<sanitized_filename>
+
+4. Whether a caller can influence firm_id, case_id, document_id path segments
+5. Whether encoded traversal can survive normalization
+
+If safe, perform synthetic test requests against the prepare route.
+Expected:
+- traversal/path separators rejected or safely normalized
+- no object can escape the 4-segment firm/case/document/filename structure
+- no public.documents row from rejected tests
+- no unexpected Storage object residue
+
+DO NOT FIX ANYTHING YET.
+
+==================================================
+OUTPUT REQUIRED
+==================================================
+
+Return one consolidated report with:
+
+A. TEST MATRIX
+
+For each:
+- Test A Expired intent
+- Test B Double finalization
+- Test C Crafted MIME/extension mismatch
+- Test D Filename/path manipulation
+
+show:
+PASS / FAIL / NOT TESTABLE
+what was actually executed
+expected behavior
+actual behavior
+DB side effects
+Storage side effects
+audit/security-event side effects
+
+B. EXACT EVIDENCE
+
+For each test give:
+- relevant file(s)
+- function/API route
+- exact guard/condition responsible
+- SQL query or test command used
+- sanitized result
+- no secrets
+
+C. GAPS FOUND
+
+List each confirmed weakness separately and classify:
+- Critical
+- High
+- Medium
+- Low
+- Hardening only
+
+D. NO CHANGES CONFIRMATION
+
+Explicitly state:
+- application files changed: yes/no
+- migrations changed: yes/no
+- database schema changed: yes/no
+- existing historical records modified: yes/no
+
+E. RECOMMENDED FIXES
+
+For any failures, recommend the smallest safe fix only.
+DO NOT implement the fixes yet.
+
+F. TYPESCRIPT
+
+If you create a temporary local test script, run:
+npx tsc --noEmit
+
+Report result.
+
+IMPORTANT:
+Do not make application changes in this task.
+Do not create a new migration.
+Do not use real data.
+Do not expose secrets.
