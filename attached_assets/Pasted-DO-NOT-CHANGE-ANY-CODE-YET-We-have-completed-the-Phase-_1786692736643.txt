@@ -1,0 +1,94 @@
+DO NOT CHANGE ANY CODE YET.
+
+We have completed the Phase 2B audit privacy test.
+
+Privacy result:
+All tested audit_events rows returned FALSE for:
+- extracted name
+- original address
+- corrected address
+- issuer name
+
+So privacy-safe audit logging appears to be working.
+
+However, we found one semantic audit-event inconsistency.
+
+For the field:
+
+issuer_name
+
+The human verification action was:
+
+NOT_APPLICABLE
+
+The field database status correctly became:
+
+NOT_APPLICABLE
+
+But audit_events contains:
+
+event_type = DOCUMENT_FIELD_REJECTED
+
+description = "Document field not_applicable: issuer_name"
+
+Please diagnose only.
+
+==================================================
+QUESTIONS
+==================================================
+
+A. Locate the exact code / SQL that creates business audit events for:
+- CONFIRMED
+- CORRECTED
+- REJECTED
+- NOT_APPLICABLE
+
+B. Explain why NOT_APPLICABLE currently produces:
+
+DOCUMENT_FIELD_REJECTED
+
+instead of a distinct NOT_APPLICABLE event type.
+
+C. Confirm whether this behaviour originates in:
+- fn_verify_extracted_field
+- a trigger
+- application code
+- or another function
+
+D. List the currently supported DOCUMENT_FIELD_* event_type values.
+
+E. Determine whether introducing:
+
+DOCUMENT_FIELD_NOT_APPLICABLE
+
+would require:
+- database migration
+- enum/check-constraint change
+- audit UI change
+- application TypeScript change
+- security-event change
+
+F. Recommend the smallest and safest institutional-grade fix.
+
+G. Confirm that this is only an audit classification problem and that:
+- field verification_status remains correct
+- verification history remains correct
+- verified_value remains NULL
+- no extracted client value leaked into audit_events
+
+==================================================
+DO NOT CHANGE
+==================================================
+
+Do not modify:
+- database
+- migrations
+- fn_verify_extracted_field
+- verification history
+- RLS
+- privileges
+- security events
+- application code
+- existing audit records
+
+Return diagnosis only.
