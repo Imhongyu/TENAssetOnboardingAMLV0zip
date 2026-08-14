@@ -183,7 +183,7 @@ export async function POST(
       p_extracted_text:        extraction.extractedText ?? null,
       p_failure_code:          extraction.failureCode ?? null,
       p_failure_message_safe:  extraction.failureSafeMessage ?? null,
-      p_fields:                JSON.stringify(fieldsJson),
+      p_fields:                fieldsJson,
     });
 
   if (recordError || !recordResult) {
