@@ -1,0 +1,220 @@
+PHASE 3A — POST-ACCEPTANCE SYNTHETIC ARTIFACT CLEANUP PLAN
+
+DIAGNOSTIC / PLAN ONLY.
+
+DO NOT DELETE ANYTHING.
+DO NOT UPDATE ANYTHING.
+DO NOT MODIFY APPLICATION CODE.
+DO NOT MODIFY MIGRATION 010.
+DO NOT CREATE MIGRATION 011.
+DO NOT ALTER audit_events OR security_events.
+
+Phase 3A has now PASSED live acceptance:
+
+63 passed
+0 failed
+
+The final successful smoke-test run created:
+
+Extraction A:
+27430fd0-1a70-4dc0-807e-3cd5894b1a6d
+version 26
+
+Extraction B:
+52174688-c95e-4c37-99f6-9d5ea4e25cf8
+version 27
+
+Trigger-created evidence facts:
+fe787a44-...
+804a443b-...
+
+There were ALSO earlier failed / partial Phase 3A smoke-test runs that created synthetic extraction versions between the original live state and v27, including empty or disposable extractions.
+
+Target Address Proof document:
+
+6eb05d6f-4547-41c5-9ef1-8292881f29e0
+
+Target case:
+
+1d1835ac-bc77-4ec7-9262-c1e02a774b46
+
+==================================================
+OBJECTIVE
+==================================================
+
+Build a complete READ-ONLY inventory of Phase 3A disposable synthetic test artifacts and prepare a safe cleanup plan.
+
+We want to preserve the useful baseline/demo evidence and remove technical smoke-test clutter.
+
+==================================================
+A — INVENTORY ALL EXTRACTION VERSIONS
+==================================================
+
+For document:
+
+6eb05d6f-4547-41c5-9ef1-8292881f29e0
+
+List every extraction version currently present.
+
+For each show:
+
+- extraction_id
+- version
+- created_at
+- parser/model metadata if available
+- field count
+- verification-history row count
+- kyc_evidence_facts count
+- audit_events count referencing it where identifiable
+- whether it appears to belong to:
+  BASELINE DEMO
+  FAILED TEST RUN
+  SUCCESSFUL PHASE 3A TEST RUN
+  UNKNOWN
+
+Do not print actual KYC values.
+
+==================================================
+B — PRESERVE BASELINE
+==================================================
+
+We currently expect the useful original historical evidence to include:
+
+v7:
+- address_proof.name CONFIRMED
+- address_proof.address CORRECTED
+
+v10:
+- address_proof.name CONFIRMED
+
+These should be PRESERVED unless live database evidence clearly proves otherwise.
+
+Do not alter:
+
+- their extracted fields
+- verification history
+- KYC evidence facts
+- related audit evidence
+
+==================================================
+C — IDENTIFY DISPOSABLE PHASE 3A ARTIFACTS
+==================================================
+
+Identify all extraction versions created purely by Phase 3A smoke testing after the baseline.
+
+Pay particular attention to:
+
+- empty extractions created by earlier JSON double-serialization failures
+- partial test extractions
+- v26
+- v27
+- any versions between v10 and v27 created exclusively for smoke testing
+
+For every candidate cleanup extraction, list dependent rows in:
+
+document_extracted_fields
+document_field_verification_history
+kyc_evidence_facts
+
+Do NOT assume CASCADE behaviour.
+Inspect actual foreign keys.
+
+==================================================
+D — AUDIT / SECURITY IMMUTABILITY
+==================================================
+
+Do NOT propose deleting:
+
+audit_events
+security_events
+
+unless there is an extraordinary technical reason.
+
+Default:
+preserve them as historical test evidence.
+
+Explain whether deleting a synthetic extraction/field/evidence row would:
+
+- violate a foreign key
+- leave an audit reference intentionally pointing to a historical entity ID
+- affect immutable audit semantics
+
+==================================================
+E — DETERMINE POST-CLEANUP LATEST EXTRACTION
+==================================================
+
+If all Phase 3A smoke-test extraction versions after the baseline are removed, determine which extraction would become the latest remaining extraction.
+
+Explain what this would mean for:
+
+CURRENT / SUPERSEDED
+
+classification of the preserved evidence.
+
+Do not mutate evidence-state fields because state should remain derived.
+
+==================================================
+F — SAFE CLEANUP SQL
+==================================================
+
+Prepare ONE transaction-safe SQL cleanup script.
+
+Requirements:
+
+1. Begins:
+BEGIN;
+
+2. Contains preflight assertions.
+
+3. Deletes only confirmed Phase 3A disposable synthetic rows.
+
+4. Uses exact UUIDs, not broad version ranges, unless there is an extremely strong reason.
+
+5. Correct dependency order.
+
+6. Does NOT touch:
+   audit_events
+   security_events
+   documents
+   Storage
+   baseline v7/v10 evidence
+
+7. Contains post-delete assertions.
+
+8. Must NOT contain COMMIT.
+
+We will manually inspect results before committing.
+
+==================================================
+G — FINAL VERIFICATION QUERY
+==================================================
+
+Provide a read-only verification query showing after proposed cleanup:
+
+- remaining extraction versions
+- remaining field counts
+- remaining verification-history count
+- remaining KYC evidence facts
+- latest remaining extraction
+- CURRENT / SUPERSEDED state of preserved evidence
+
+==================================================
+H — OUTPUT
+==================================================
+
+Return:
+
+A. complete extraction-version inventory
+B. exact disposable extraction IDs
+C. exact dependent field IDs/counts
+D. exact disposable KYC evidence IDs
+E. baseline artifacts to preserve
+F. FK dependency analysis
+G. audit/security preservation analysis
+H. proposed cleanup order
+I. transaction-safe SQL WITHOUT COMMIT
+J. post-cleanup expected state
+K. files changed: NO
+L. database changed: NO
+
+Do not execute cleanup.
