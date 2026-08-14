@@ -1,0 +1,1835 @@
+PHASE 3B — KYC COMPLETENESS & DOCUMENT CONSISTENCY ENGINE
+
+IMPLEMENTATION TASK.
+
+============================================================
+AUTHORITATIVE PROJECT STATE
+============================================================
+
+Before doing anything, read:
+
+docs/PROJECT_HANDOVER.md
+docs/MIGRATION_REGISTER.md
+docs/DEVELOPMENT_ROADMAP.md
+
+Treat these as the authoritative human-readable project checkpoint.
+
+Current known-good repository checkpoint:
+
+POST-PHASE-3A-PASS
+
+Commit:
+
+d78fab974a555e1286dceb8111e06add8b6f12fb
+
+Official checkpoint:
+
+POST-PHASE-3A
+
+Current phase:
+
+Phase 3A — COMPLETE / ACCEPTED
+
+Next phase:
+
+Phase 3B — KYC Completeness & Document Consistency Engine
+
+Latest applied migration:
+
+010_kyc_evidence_model.sql
+
+Next migration number:
+
+011
+
+Environment:
+
+DEMO / DEVELOPMENT
+
+REAL CLIENT PERSONAL DATA:
+
+PROHIBITED
+
+============================================================
+CRITICAL MIGRATION RULE
+============================================================
+
+Migrations 001–010 are already APPLIED to Supabase.
+
+They are historical and IMMUTABLE.
+
+DO NOT modify migrations 001–010.
+
+All Phase 3B database changes must be implemented in:
+
+supabase/migrations/011_kyc_completeness_consistency.sql
+
+DO NOT apply Migration 011 automatically.
+
+I will inspect the implementation report first and apply it manually through Supabase SQL Editor.
+
+============================================================
+PHASE 3A FOUNDATION
+============================================================
+
+Phase 3A created the canonical evidence model:
+
+DOCUMENT
+→ EXTRACTION
+→ HUMAN VERIFICATION
+→ CANONICAL KYC EVIDENCE
+
+Important tables:
+
+public.kyc_field_mappings
+public.kyc_evidence_facts
+
+Evidence is created ONLY from:
+
+CONFIRMED
+CORRECTED
+
+Evidence is NOT created from:
+
+PENDING
+REJECTED
+NOT_APPLICABLE
+
+CONFIRMED:
+candidate_value is used.
+
+CORRECTED:
+verified_value is used.
+
+Every evidence fact contains provenance.
+
+Historical evidence is retained.
+
+CURRENT / SUPERSEDED is derived by comparing the evidence fact's source extraction with the latest extraction for its source document.
+
+Evidence ≠ KYC approval.
+
+============================================================
+CURRENT CLEAN SYNTHETIC BASELINE
+============================================================
+
+TAML firm:
+
+f1000000-0000-0000-0000-000000000001
+
+Live synthetic case:
+
+TAML-2026-0002
+
+case_id:
+
+1d1835ac-bc77-4ec7-9262-c1e02a774b46
+
+Synthetic Address Proof:
+
+document_id:
+
+6eb05d6f-4547-41c5-9ef1-8292881f29e0
+
+Demo Administrator:
+
+dc9e4c55-21a2-4048-833a-3adfdafb8fc1
+
+After Phase 3A acceptance cleanup:
+
+Address Proof extraction versions:
+v1–v10
+
+latest:
+v10
+
+KYC evidence facts:
+3
+
+Current:
+1
+
+Superseded:
+2
+
+Useful evidence baseline:
+
+v7:
+address_proof.name
+CONFIRMED
+SUPERSEDED
+
+v7:
+address_proof.address
+CORRECTED
+SUPERSEDED
+
+v10:
+address_proof.name
+CONFIRMED
+CURRENT
+
+No accepted current:
+
+address_proof.address
+
+No accepted:
+
+address_proof.document_date
+
+The previous extracted document_date was REJECTED.
+
+Issuer Name was NOT_APPLICABLE.
+
+============================================================
+PHASE 3B OBJECTIVE
+============================================================
+
+Build a deterministic, tenant-configurable engine that answers:
+
+1. What documentary KYC requirements are currently satisfied?
+
+2. What required evidence is missing?
+
+3. Does useful evidence exist only in a superseded extraction?
+
+4. Is time-sensitive evidence still fresh enough to use?
+
+5. Are multiple current documentary evidence sources mutually consistent?
+
+6. Does the case require human follow-up because documentary evidence is incomplete or conflicting?
+
+It must NOT answer:
+
+"KYC approved"
+
+"Client approved"
+
+"PI qualified"
+
+"AML low risk"
+
+"AML approved"
+
+"Suitable"
+
+"Compliant"
+
+============================================================
+CORE PRINCIPLE
+============================================================
+
+Phase 3B evaluates:
+
+DOCUMENTARY EVIDENCE COVERAGE
+
+and
+
+DOCUMENTARY EVIDENCE CONSISTENCY
+
+It does NOT make the regulatory conclusion.
+
+Example:
+
+A current address_proof.name exists.
+
+Phase 3B may say:
+
+"Required name evidence present."
+
+It must NOT say:
+
+"Identity verified."
+
+Likewise:
+
+A proof-of-address document date within 90 days may satisfy a configured documentary freshness requirement.
+
+It must NOT mean:
+
+"Overall KYC is approved."
+
+============================================================
+MULTI-CLIENT ARCHITECTURE
+============================================================
+
+Do NOT hardcode TAML rules inside React components or API routes.
+
+The architecture must remain:
+
+CORE PLATFORM
+
++
+FIRM CONFIGURATION
+
+Each future client may have different:
+
+KYC requirements
+document names
+freshness periods
+internal forms
+document mappings
+consistency checks
+approval workflows
+
+without requiring the core engine to be rewritten.
+
+Phase 3B rules therefore belong in database configuration.
+
+============================================================
+FIRST — INSPECT EXISTING IMPLEMENTATION
+============================================================
+
+Before editing:
+
+1. Read docs/PROJECT_HANDOVER.md.
+2. Read docs/MIGRATION_REGISTER.md.
+3. Read docs/DEVELOPMENT_ROADMAP.md.
+4. Inspect migrations 001–010.
+5. Inspect actual cases table columns.
+6. Inspect actual documents table columns.
+7. Inspect kyc_field_mappings.
+8. Inspect kyc_evidence_facts.
+9. Inspect GET /api/cases/[id]/kyc-evidence.
+10. Inspect KYC tab.
+11. Inspect current Supabase user/admin client architecture.
+12. Inspect current RLS/AAL2 patterns.
+13. Inspect test scripts.
+
+Do not guess column names.
+
+If the repository conflicts with this prompt:
+FLAG the conflict before silently changing architecture.
+
+============================================================
+NEW TABLE 1 — kyc_requirement_rules
+============================================================
+
+Create:
+
+public.kyc_requirement_rules
+
+Purpose:
+
+Firm-configurable documentary completeness/freshness requirements.
+
+Recommended columns:
+
+id UUID PRIMARY KEY
+
+firm_id UUID NOT NULL
+
+requirement_code TEXT NOT NULL
+
+label TEXT NOT NULL
+
+description TEXT NULL
+
+requirement_kind TEXT NOT NULL
+
+document_type TEXT NULL
+
+canonical_key TEXT NULL
+
+max_age_days INTEGER NULL
+
+requires_current_evidence BOOLEAN NOT NULL DEFAULT true
+
+applicable_case_types TEXT[] NULL
+
+is_required BOOLEAN NOT NULL DEFAULT true
+
+sort_order INTEGER NOT NULL DEFAULT 100
+
+is_active BOOLEAN NOT NULL DEFAULT true
+
+created_at timestamptz NOT NULL DEFAULT now()
+
+updated_at timestamptz NOT NULL DEFAULT now()
+
+Allowed requirement_kind:
+
+DOCUMENT_PRESENT
+EVIDENCE_PRESENT
+EVIDENCE_FRESHNESS
+
+============================================================
+REQUIREMENT CONSTRAINTS
+============================================================
+
+DOCUMENT_PRESENT requires:
+
+document_type IS NOT NULL
+
+canonical_key IS NULL
+
+max_age_days IS NULL
+
+EVIDENCE_PRESENT requires:
+
+canonical_key IS NOT NULL
+
+max_age_days IS NULL
+
+EVIDENCE_FRESHNESS requires:
+
+canonical_key IS NOT NULL
+
+max_age_days IS NOT NULL
+max_age_days > 0
+
+Do NOT permit executable SQL fragments.
+
+Do NOT permit arbitrary expressions.
+
+Do NOT implement JSON rule programs.
+
+Configuration must be data, not executable code.
+
+Create uniqueness preventing duplicate active:
+
+firm_id + requirement_code
+
+Use a partial unique index if appropriate.
+
+============================================================
+NEW TABLE 2 — kyc_consistency_rules
+============================================================
+
+Create:
+
+public.kyc_consistency_rules
+
+Purpose:
+
+Firm-configurable rules for comparing multiple CURRENT evidence facts.
+
+Recommended columns:
+
+id UUID PRIMARY KEY
+
+firm_id UUID NOT NULL
+
+rule_code TEXT NOT NULL
+
+label TEXT NOT NULL
+
+description TEXT NULL
+
+canonical_keys TEXT[] NOT NULL
+
+comparison_mode TEXT NOT NULL
+
+minimum_evidence_count INTEGER NOT NULL DEFAULT 2
+
+distinct_source_documents BOOLEAN NOT NULL DEFAULT true
+
+applicable_case_types TEXT[] NULL
+
+sort_order INTEGER NOT NULL DEFAULT 100
+
+is_active BOOLEAN NOT NULL DEFAULT true
+
+created_at timestamptz NOT NULL DEFAULT now()
+
+updated_at timestamptz NOT NULL DEFAULT now()
+
+Allowed comparison_mode:
+
+EXACT_TEXT
+NORMALIZED_TEXT
+DATE
+NUMBER
+BOOLEAN
+
+Constraints:
+
+canonical_keys must contain at least one key.
+
+minimum_evidence_count >= 2.
+
+No arbitrary code / SQL.
+
+Unique active:
+
+firm_id + rule_code
+
+============================================================
+TAML SEED REQUIREMENTS
+============================================================
+
+Seed ONLY the following Phase 3B TAML rules.
+
+These are configuration, not hardcoded engine behaviour.
+
+------------------------------------------------------------
+1. ADDRESS_PROOF_DOCUMENT_PRESENT
+------------------------------------------------------------
+
+label:
+
+Address proof document present
+
+kind:
+
+DOCUMENT_PRESENT
+
+document_type:
+
+Address Proof
+
+is_required:
+true
+
+------------------------------------------------------------
+2. ADDRESS_PROOF_NAME_CURRENT
+------------------------------------------------------------
+
+label:
+
+Current address-proof name evidence
+
+kind:
+
+EVIDENCE_PRESENT
+
+canonical_key:
+
+address_proof.name
+
+requires_current_evidence:
+true
+
+is_required:
+true
+
+------------------------------------------------------------
+3. ADDRESS_PROOF_ADDRESS_CURRENT
+------------------------------------------------------------
+
+label:
+
+Current address evidence
+
+kind:
+
+EVIDENCE_PRESENT
+
+canonical_key:
+
+address_proof.address
+
+requires_current_evidence:
+true
+
+is_required:
+true
+
+------------------------------------------------------------
+4. ADDRESS_PROOF_FRESHNESS_90D
+------------------------------------------------------------
+
+label:
+
+Address proof within 90 days
+
+kind:
+
+EVIDENCE_FRESHNESS
+
+canonical_key:
+
+address_proof.document_date
+
+max_age_days:
+
+90
+
+requires_current_evidence:
+true
+
+is_required:
+true
+
+IMPORTANT:
+
+This is a documentary freshness rule only.
+
+Do NOT convert this to an overall KYC approval.
+
+============================================================
+TAML SEED CONSISTENCY RULES
+============================================================
+
+Seed:
+
+------------------------------------------------------------
+1. ADDRESS_PROOF_NAME_CONSISTENCY
+------------------------------------------------------------
+
+canonical_keys:
+
+['address_proof.name']
+
+comparison_mode:
+
+NORMALIZED_TEXT
+
+minimum_evidence_count:
+
+2
+
+distinct_source_documents:
+
+true
+
+------------------------------------------------------------
+2. ADDRESS_PROOF_ADDRESS_CONSISTENCY
+------------------------------------------------------------
+
+canonical_keys:
+
+['address_proof.address']
+
+comparison_mode:
+
+NORMALIZED_TEXT
+
+minimum_evidence_count:
+
+2
+
+distinct_source_documents:
+
+true
+
+These rules compare multiple CURRENT evidence sources if/when they exist.
+
+With only one current name evidence fact today, the correct result is:
+
+INSUFFICIENT_EVIDENCE
+
+NOT:
+
+CONSISTENT
+
+A single value cannot prove consistency across sources.
+
+============================================================
+CASE-TYPE APPLICABILITY
+============================================================
+
+Support optional:
+
+applicable_case_types TEXT[]
+
+Inspect the actual cases schema to determine the correct case type / entity type field.
+
+NULL means:
+
+rule applies to all case types.
+
+Do not hardcode current TAML demo case type into the engine.
+
+The initial TAML seeded rules may use NULL applicability if that is safest with the current schema.
+
+============================================================
+CURRENT EVIDENCE DEFINITION
+============================================================
+
+A kyc_evidence_facts row is CURRENT only when:
+
+source_extraction_id
+
+equals the latest extraction ID for:
+
+source_document_id
+
+Do NOT use maximum evidence created_at.
+
+Do NOT mutate evidence facts to mark them current/superseded.
+
+Current/superseded remains derived.
+
+============================================================
+REQUIREMENT RESULT STATUSES
+============================================================
+
+Use deterministic statuses.
+
+Allowed statuses:
+
+SATISFIED
+
+MISSING
+
+SUPERSEDED_ONLY
+
+STALE
+
+FUTURE_DATED
+
+Do not use vague statuses such as:
+
+PASS
+APPROVED
+COMPLIANT
+
+------------------------------------------------------------
+DOCUMENT_PRESENT
+------------------------------------------------------------
+
+SATISFIED when at least one same-case document of configured document_type exists in an acceptable live document status.
+
+Inspect current document status model.
+
+Do not count deleted/invalid documents if such statuses exist.
+
+MISSING otherwise.
+
+------------------------------------------------------------
+EVIDENCE_PRESENT
+------------------------------------------------------------
+
+When requires_current_evidence = true:
+
+SATISFIED:
+one or more matching CURRENT evidence facts exist.
+
+SUPERSEDED_ONLY:
+matching historical evidence exists but no CURRENT evidence exists.
+
+MISSING:
+no matching evidence exists at all.
+
+When requires_current_evidence = false:
+
+historical evidence may satisfy the requirement.
+
+But initial TAML evidence rules require current evidence.
+
+------------------------------------------------------------
+EVIDENCE_FRESHNESS
+------------------------------------------------------------
+
+Expected canonical evidence type:
+
+DATE
+
+Use typed value_date.
+
+Do NOT parse raw text again.
+
+For CURRENT matching DATE evidence:
+
+document_date > evaluation date
+→ FUTURE_DATED
+
+age_days <= max_age_days
+→ SATISFIED
+
+age_days > max_age_days
+→ STALE
+
+If only superseded matching date evidence exists and current is required:
+
+SUPERSEDED_ONLY
+
+If no matching accepted date evidence exists:
+
+MISSING
+
+Do NOT guess a date.
+
+Do NOT use rejected extraction values.
+
+============================================================
+EVALUATION DATE
+============================================================
+
+Return the exact date used by the engine as:
+
+as_of_date
+
+Use one consistent server/database date for the evaluation.
+
+Do not calculate age using browser-local time.
+
+Prefer the existing server/database time convention.
+
+Document the time-zone assumption in the report.
+
+Do not introduce a firm-timezone schema change in Phase 3B unless the repository already supports it.
+
+============================================================
+OVERALL COVERAGE SUMMARY
+============================================================
+
+Return:
+
+required_count
+
+satisfied_count
+
+unsatisfied_count
+
+coverage_status
+
+Allowed coverage_status:
+
+COMPLETE
+
+INCOMPLETE
+
+COMPLETE means:
+
+all active required applicable rules are SATISFIED.
+
+IMPORTANT:
+
+UI wording must make clear:
+
+"COMPLETE" means documentary evidence requirements are complete under current configured rules.
+
+It does NOT mean:
+
+KYC APPROVED.
+
+============================================================
+CONSISTENCY ENGINE
+============================================================
+
+Consistency rules operate on CURRENT evidence only.
+
+Historical/superseded evidence must NOT create a current conflict.
+
+For each active applicable rule:
+
+Collect CURRENT evidence facts whose canonical_key is included in canonical_keys.
+
+If distinct_source_documents = true:
+
+only treat evidence from distinct source_document_id values as separate comparison sources.
+
+Allowed result statuses:
+
+CONSISTENT
+CONFLICT
+INSUFFICIENT_EVIDENCE
+
+------------------------------------------------------------
+INSUFFICIENT_EVIDENCE
+------------------------------------------------------------
+
+If qualifying evidence source count is less than:
+
+minimum_evidence_count
+
+return:
+
+INSUFFICIENT_EVIDENCE
+
+Do NOT call it consistent.
+
+------------------------------------------------------------
+NORMALIZED_TEXT
+------------------------------------------------------------
+
+Use conservative deterministic normalization only.
+
+Recommended:
+
+Unicode normalize NFKC
+trim
+collapse repeated whitespace
+lowercase
+
+Do NOT:
+infer abbreviations
+translate
+remove meaningful digits
+guess aliases
+use fuzzy AI matching
+
+Example:
+
+"Alex Demo"
+and
+"  alex   demo "
+
+may compare equal.
+
+But:
+
+"Alex Demo"
+and
+"Alex Demo Holdings Limited"
+
+must remain different.
+
+------------------------------------------------------------
+EXACT_TEXT
+------------------------------------------------------------
+
+Compare exact typed text after no semantic rewriting.
+
+------------------------------------------------------------
+DATE / NUMBER / BOOLEAN
+------------------------------------------------------------
+
+Compare typed evidence values.
+
+Do not stringify and fuzzy-compare.
+
+============================================================
+CONSISTENCY OVERALL STATUS
+============================================================
+
+Return:
+
+REVIEW_REQUIRED
+
+if any consistency rule = CONFLICT.
+
+Return:
+
+NO_CONFLICTS_DETECTED
+
+if at least one rule was genuinely evaluated
+and all evaluable rules are CONSISTENT
+and no conflicts exist.
+
+Return:
+
+NOT_EVALUABLE
+
+if every applicable rule is INSUFFICIENT_EVIDENCE.
+
+Do NOT label:
+
+KYC PASS.
+
+============================================================
+NO AUTOMATIC EXCEPTION CREATION YET
+============================================================
+
+Phase 3B may identify:
+
+missing evidence
+stale evidence
+future-dated evidence
+conflicts
+
+But DO NOT create persistent Exceptions rows yet.
+
+That belongs to Phase 3E.
+
+Phase 3B results are derived live.
+
+============================================================
+NO PERSISTED ASSESSMENT SNAPSHOT YET
+============================================================
+
+Do NOT create a kyc_assessment_results table unless there is a compelling existing architectural requirement.
+
+Preferred Phase 3B design:
+
+configuration persisted
+
++
+
+assessment dynamically calculated
+
+This prevents stale assessment rows.
+
+Persistent compliance-review snapshots / signoff belong to later phases.
+
+============================================================
+RLS
+============================================================
+
+Enable RLS on:
+
+kyc_requirement_rules
+kyc_consistency_rules
+
+Use the established two-policy pattern where appropriate.
+
+SELECT requires:
+
+authenticated user
+active profile
+same firm
+AAL2
+permitted role
+
+Permitted read roles:
+
+ADMIN
+COMPLIANCE_OFFICER
+RELATIONSHIP_MANAGER
+VIEWER
+
+Qualify row columns explicitly:
+
+public.kyc_requirement_rules.firm_id
+
+public.kyc_consistency_rules.firm_id
+
+Do not use ambiguous:
+
+firm_id = firm_id
+
+============================================================
+TABLE PRIVILEGES
+============================================================
+
+Browser users must NOT directly:
+
+INSERT
+UPDATE
+DELETE
+TRUNCATE
+
+either rule table.
+
+Phase 3B has no browser rule editor.
+
+Templates & Rules editing is a later phase.
+
+Grant only what is actually required.
+
+Avoid unnecessary:
+
+REFERENCES
+TRIGGER
+
+privileges.
+
+Do not expose service-role secrets.
+
+============================================================
+API
+============================================================
+
+Create:
+
+GET /api/cases/[id]/kyc-completeness
+
+or a similarly clear route if existing routing conventions require a slight name change.
+
+Do not remove:
+
+GET /api/cases/[id]/kyc-evidence
+
+The new route must perform:
+
+auth.getUser()
+
+active profile validation
+
+AAL2 check
+
+allowed role check
+
+same-firm case validation
+
+firm-scoped rule queries
+
+firm/case-scoped document/evidence queries
+
+RLS remains defense-in-depth.
+
+============================================================
+API RESPONSE
+============================================================
+
+Recommended structure:
+
+{
+  asOfDate,
+
+  coverage: {
+    status,
+    requiredCount,
+    satisfiedCount,
+    unsatisfiedCount,
+    requirements: [...]
+  },
+
+  consistency: {
+    status,
+    rules: [...]
+  }
+}
+
+Requirement result may contain:
+
+requirementCode
+label
+kind
+status
+documentType
+canonicalKey
+maxAgeDays
+ageDays
+qualifyingEvidenceCount
+historicalEvidenceCount
+sourceDocumentIds
+sourceEvidenceIds
+
+Do NOT include unnecessary evidence values.
+
+Consistency result may contain:
+
+ruleCode
+label
+status
+evidenceCount
+distinctSourceDocumentCount
+canonicalKeys
+sourceDocumentIds
+sourceEvidenceIds
+
+Do NOT include actual conflicting KYC values in this API unless genuinely necessary.
+
+Preferred:
+refer the reviewer to the existing Evidence table.
+
+============================================================
+PII / LOGGING SAFETY
+============================================================
+
+Do NOT write evidence values to:
+
+console.log
+console.error
+audit_events
+security_events
+error strings
+
+Safe metadata includes:
+
+case_id
+document_id
+evidence_id
+canonical_key
+rule_code
+status
+
+Not safe:
+
+name
+address
+DOB
+HKID
+passport
+wealth
+bank account
+actual evidence value
+
+Review every new logging call.
+
+============================================================
+AUDIT
+============================================================
+
+Phase 3B GET evaluation is deterministic/read-only.
+
+Do NOT create noisy business-audit events every time the KYC tab loads.
+
+Do not create:
+
+KYC_COMPLETENESS_CALCULATED
+
+on every GET.
+
+Later human review/signoff will be audited.
+
+============================================================
+KYC TAB UI
+============================================================
+
+Extend the existing LIVE KYC tab.
+
+Do not redesign the entire application.
+
+Maintain current TEN visual language.
+
+The tab should contain these sections:
+
+==================================================
+1. DOCUMENTARY KYC STATUS
+==================================================
+
+Strong disclaimer:
+
+"Documentary completeness and consistency checks only. This does not constitute KYC approval, Professional Investor determination, AML risk assessment, suitability approval, or compliance sign-off."
+
+Summary cards:
+
+Evidence Requirements
+e.g. 2 / 4 satisfied
+
+Coverage Status
+COMPLETE / INCOMPLETE
+
+Consistency
+NOT EVALUABLE / NO CONFLICTS DETECTED / REVIEW REQUIRED
+
+As-of Date
+
+Do not use a green "KYC APPROVED" style.
+
+==================================================
+2. REQUIREMENT CHECKS
+==================================================
+
+Columns:
+
+Requirement
+Type
+Status
+Evidence
+Freshness
+Follow-up
+
+Status badges:
+
+SATISFIED
+MISSING
+SUPERSEDED ONLY
+STALE
+FUTURE DATED
+
+Suggested human-readable follow-up text:
+
+MISSING:
+Required documentary evidence not available.
+
+SUPERSEDED_ONLY:
+Evidence exists only in an older extraction; review current document extraction.
+
+STALE:
+Documentary evidence exceeds configured freshness period.
+
+FUTURE_DATED:
+Document date requires review.
+
+SATISFIED:
+Current documentary requirement met.
+
+Do not create persistent Exceptions yet.
+
+==================================================
+3. CONSISTENCY CHECKS
+==================================================
+
+Show:
+
+Rule
+Sources
+Result
+
+Possible:
+
+CONSISTENT
+CONFLICT
+INSUFFICIENT EVIDENCE
+
+For conflict:
+
+"Current documentary evidence contains differing values. Human review required."
+
+Do not automatically select a winning value.
+
+==================================================
+4. VERIFIED DOCUMENT EVIDENCE
+==================================================
+
+Preserve the Phase 3A current + historical evidence sections.
+
+Do not remove provenance.
+
+============================================================
+EXPECTED CURRENT TAML DEMO RESULT
+============================================================
+
+Based on the clean baseline after Phase 3A:
+
+ADDRESS_PROOF_DOCUMENT_PRESENT
+→ expected SATISFIED
+
+ADDRESS_PROOF_NAME_CURRENT
+→ expected SATISFIED
+
+ADDRESS_PROOF_ADDRESS_CURRENT
+→ expected SUPERSEDED_ONLY
+
+because address_proof.address exists in v7 but not current v10
+
+ADDRESS_PROOF_FRESHNESS_90D
+→ expected MISSING
+
+because no accepted address_proof.document_date evidence currently exists
+
+Therefore expected coverage:
+
+required_count = 4
+satisfied_count = 2
+unsatisfied_count = 2
+coverage_status = INCOMPLETE
+
+Consistency:
+
+ADDRESS_PROOF_NAME_CONSISTENCY
+→ INSUFFICIENT_EVIDENCE
+
+ADDRESS_PROOF_ADDRESS_CONSISTENCY
+→ INSUFFICIENT_EVIDENCE
+
+Overall:
+
+NOT_EVALUABLE
+
+Do not hardcode these results.
+
+They must emerge from the data and rules.
+
+============================================================
+PURE EVALUATION FUNCTIONS
+============================================================
+
+Keep core evaluation logic testable.
+
+Prefer isolated utilities such as:
+
+lib/kyc/completeness.ts
+lib/kyc/consistency.ts
+
+or repository-equivalent structure.
+
+Functions should be deterministic and side-effect-free where practical.
+
+Do not put core logic entirely inside React components.
+
+============================================================
+TEST SCRIPT
+============================================================
+
+Create:
+
+scripts/smoke-test-kyc-completeness.ts
+
+Do NOT modify the accepted Phase 3A smoke test unless strictly necessary.
+
+============================================================
+PHASE 3B TEST MATRIX
+============================================================
+
+At minimum test:
+
+1.
+kyc_requirement_rules exists
+
+2.
+kyc_consistency_rules exists
+
+3.
+RLS enabled on both
+
+4.
+exactly 4 active TAML requirement rules seeded
+
+5.
+exactly 2 active TAML consistency rules seeded
+
+6.
+authenticated can SELECT same-firm rules at AAL2
+
+7.
+authenticated cannot INSERT requirement rules
+
+8.
+authenticated cannot UPDATE requirement rules
+
+9.
+authenticated cannot DELETE requirement rules
+
+10.
+authenticated cannot INSERT consistency rules
+
+11.
+cross-firm access denied
+
+12.
+AAL1 access denied
+
+13.
+VIEWER AAL2 same-firm read allowed
+
+14.
+DOCUMENT_PRESENT returns SATISFIED for current synthetic Address Proof
+
+15.
+current address_proof.name returns SATISFIED
+
+16.
+superseded-only address_proof.address returns SUPERSEDED_ONLY
+
+17.
+missing accepted document_date returns MISSING
+
+18.
+current evidence is preferred over historical evidence
+
+19.
+superseded evidence does not satisfy current-required rule
+
+20.
+freshness exactly max_age_days old returns SATISFIED
+
+21.
+freshness max_age_days + 1 returns STALE
+
+22.
+future date returns FUTURE_DATED
+
+23.
+no date evidence returns MISSING
+
+24.
+consistency with fewer than minimum sources returns INSUFFICIENT_EVIDENCE
+
+25.
+two normalized-text values differing only in case/whitespace return CONSISTENT
+
+26.
+two genuinely different normalized-text values return CONFLICT
+
+27.
+EXACT_TEXT does not normalize differences
+
+28.
+DATE comparison uses typed dates
+
+29.
+NUMBER comparison uses typed numbers
+
+30.
+BOOLEAN comparison uses typed booleans
+
+31.
+superseded evidence does not create current consistency conflict
+
+32.
+overall coverage COMPLETE only when every required applicable requirement is SATISFIED
+
+33.
+one missing required requirement produces INCOMPLETE
+
+34.
+one consistency conflict produces REVIEW_REQUIRED
+
+35.
+all consistency rules insufficient produces NOT_EVALUABLE
+
+36.
+at least one evaluated consistent rule and no conflict produces NO_CONFLICTS_DETECTED
+
+37.
+API live TAML result = 4 required / 2 satisfied / INCOMPLETE
+
+38.
+API consistency live TAML result = NOT_EVALUABLE
+
+39.
+API does not return storage_path
+
+40.
+API does not return SHA-256
+
+41.
+API does not return raw extracted document text
+
+42.
+API does not return source snippets
+
+43.
+API does not expose service-role information
+
+44.
+new Phase 3B logic writes no KYC values into audit_events
+
+45.
+new Phase 3B logic writes no KYC values into security_events
+
+46.
+Phase 3A evidence facts remain unchanged
+
+47.
+Phase 3A current/superseded semantics remain unchanged
+
+48.
+existing document upload/extraction/verification architecture unchanged
+
+============================================================
+TEST DATA SAFETY
+============================================================
+
+Prefer pure evaluator tests for synthetic conflict/freshness scenarios.
+
+Do not create dozens of unnecessary new database extraction versions merely to test deterministic calculation functions.
+
+Use the existing clean live baseline for live integration checks.
+
+If any synthetic DB test artifacts must be created:
+
+identify every ID in the final report
+
+and do NOT clean them automatically.
+
+============================================================
+DATE TESTING
+============================================================
+
+Avoid tests that become unstable simply because calendar time moves.
+
+For pure evaluator tests:
+
+pass an explicit synthetic as-of date.
+
+For live API:
+
+verify the API reports its actual as_of_date.
+
+Do not hardcode today's date into permanent production logic.
+
+============================================================
+TYPE SAFETY
+============================================================
+
+Add explicit TypeScript types for:
+
+requirement configuration
+requirement result
+consistency configuration
+consistency result
+overall coverage response
+
+Avoid unsafe any.
+
+============================================================
+NO AI IN PHASE 3B
+============================================================
+
+Do NOT call:
+
+OpenAI
+Gemini
+LLM
+embedding
+vector search
+
+Phase 3B is deterministic compliance workflow logic.
+
+AI remains a future advisory layer.
+
+============================================================
+DO NOT BUILD PHASE 3C+
+============================================================
+
+Do NOT implement:
+
+Professional Investor thresholds
+HKD 8 million PI logic
+HKD 40 million corporate asset logic
+PI approval
+AML risk scoring
+SOW assessment
+SOF assessment
+country risk
+PEP
+sanctions
+adverse media
+AML Section F Q16
+investment vs income 30% test
+risk profiling
+suitability
+forms population
+persistent exceptions
+approval workflow
+maker-checker
+AI reasoning
+
+Those are later phases.
+
+============================================================
+MIGRATION 011
+============================================================
+
+Create:
+
+supabase/migrations/011_kyc_completeness_consistency.sql
+
+Include:
+
+tables
+constraints
+indexes
+RLS
+policies
+grants/revokes
+TAML seed requirements
+TAML seed consistency rules
+verification queries in header/comments
+
+DO NOT apply Migration 011 automatically.
+
+============================================================
+MIGRATION SECURITY REVIEW
+============================================================
+
+Before completing:
+
+inspect intended final privileges for:
+
+PUBLIC
+anon
+authenticated
+service_role
+postgres
+
+for both new tables.
+
+Explicitly report:
+
+SELECT
+INSERT
+UPDATE
+DELETE
+TRUNCATE
+REFERENCES
+TRIGGER
+
+Do not assume defaults.
+
+============================================================
+RLS REVIEW
+============================================================
+
+Before completing, inspect every Phase 3B RLS policy for:
+
+ambiguous columns
+tautologies
+cross-firm leakage
+missing active-profile check
+missing AAL2
+incorrect role list
+unexpected browser write path
+
+============================================================
+REGRESSION
+============================================================
+
+Run existing relevant smoke tests that do NOT modify production data destructively.
+
+At minimum run:
+
+npx tsc --noEmit
+
+and:
+
+npx tsx scripts/smoke-test-kyc-completeness.ts
+
+If Migration 011 is not yet applied, database-dependent Phase 3B tests may legitimately report the tables as absent.
+
+In that case:
+
+separate PRE-MIGRATION EXPECTED failures from actual implementation defects.
+
+Do not disguise missing-table failures as success.
+
+============================================================
+DOCUMENTATION
+============================================================
+
+DO NOT update:
+
+docs/PROJECT_HANDOVER.md
+docs/MIGRATION_REGISTER.md
+docs/DEVELOPMENT_ROADMAP.md
+
+yet.
+
+We update those only AFTER Phase 3B passes live acceptance.
+
+============================================================
+OUTPUT REQUIRED
+============================================================
+
+Return one consolidated report.
+
+A. OVERALL ARCHITECTURE
+
+Explain:
+
+requirements
+freshness
+consistency
+dynamic evaluation
+multi-client configuration
+
+B. FILES CHANGED
+
+Exact list.
+
+C. MIGRATION 011
+
+Describe:
+
+tables
+constraints
+indexes
+RLS
+privileges
+seed data
+
+D. EXACT TAML RULES SEEDED
+
+Show all 4 requirement rules.
+
+Show all 2 consistency rules.
+
+E. REQUIREMENT STATUS LOGIC
+
+Explain exactly:
+
+SATISFIED
+MISSING
+SUPERSEDED_ONLY
+STALE
+FUTURE_DATED
+
+F. CONSISTENCY LOGIC
+
+Explain exactly:
+
+CONSISTENT
+CONFLICT
+INSUFFICIENT_EVIDENCE
+
+G. CURRENT / SUPERSEDED
+
+Confirm use of source document latest extraction.
+
+H. EXPECTED LIVE TAML RESULT
+
+Confirm, based on current known baseline:
+
+4 required
+2 satisfied
+INCOMPLETE
+
+and:
+
+consistency NOT_EVALUABLE
+
+If repository/live visibility suggests otherwise:
+FLAG it rather than hardcoding.
+
+I. SECURITY
+
+Confirm:
+
+AAL2
+firm isolation
+active profile
+roles
+browser DML denied
+no service-role exposure
+no sensitive logging
+
+J. PRIVILEGE MATRIX
+
+For both new tables and all relevant roles.
+
+K. RLS POLICY LIST
+
+Policy name
+type
+command
+roles
+USING
+WITH CHECK
+
+L. API
+
+Exact route and response structure.
+
+M. UI
+
+Exact KYC tab changes.
+
+N. TEST MATRIX
+
+Full results.
+
+Clearly distinguish:
+
+PASS
+FAIL
+PRE-MIGRATION EXPECTED
+
+O. TYPESCRIPT
+
+npx tsc --noEmit
+
+P. REGRESSION
+
+Confirm Phase 1–3A architecture was not weakened.
+
+Q. EXISTING DATA
+
+Confirm Migration 011 does NOT modify historical:
+
+documents
+extractions
+fields
+verification history
+KYC evidence
+audit events
+security events
+
+R. MIGRATION APPLICATION
+
+Explicitly state:
+
+Migration 011 applied:
+NO
+
+Manual application required:
+YES
+
+S. POST-APPLICATION VERIFICATION
+
+Provide consolidated SQL queries I should run after manually applying Migration 011.
+
+T. FILE / DATABASE CONFIRMATION
+
+Application code changed:
+YES — only Phase 3B implementation files
+
+Migrations 001–010 changed:
+NO
+
+Migration 011 created:
+YES
+
+Database changed:
+NO
+
+Supabase changed:
+NO
+
+Do not perform Phase 3C work.

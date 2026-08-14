@@ -273,6 +273,132 @@ export interface KycEvidenceResponse {
   created_at: string;
 }
 
+// ─── KYC Completeness & Consistency (Phase 3B) ────────────────────────────────
+
+/**
+ * Firm-configurable documentary completeness / freshness requirement.
+ * Read-only for all application roles; written via postgres owner (SQL Editor).
+ *
+ * requirement_kind constraints:
+ *   DOCUMENT_PRESENT   → document_type IS NOT NULL, canonical_key IS NULL, max_age_days IS NULL
+ *   EVIDENCE_PRESENT   → canonical_key IS NOT NULL, max_age_days IS NULL
+ *   EVIDENCE_FRESHNESS → canonical_key IS NOT NULL, max_age_days IS NOT NULL > 0
+ */
+export interface KycRequirementRule {
+  id: string;
+  firm_id: string;
+  requirement_code: string;
+  label: string;
+  description: string | null;
+  requirement_kind: 'DOCUMENT_PRESENT' | 'EVIDENCE_PRESENT' | 'EVIDENCE_FRESHNESS';
+  document_type: string | null;
+  canonical_key: string | null;
+  max_age_days: number | null;
+  requires_current_evidence: boolean;
+  applicable_case_types: string[] | null;
+  is_required: boolean;
+  sort_order: number;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+/**
+ * Firm-configurable rule for comparing multiple CURRENT evidence facts across sources.
+ * A single value cannot prove consistency — minimum_evidence_count >= 2.
+ */
+export interface KycConsistencyRule {
+  id: string;
+  firm_id: string;
+  rule_code: string;
+  label: string;
+  description: string | null;
+  canonical_keys: string[];
+  comparison_mode: 'EXACT_TEXT' | 'NORMALIZED_TEXT' | 'DATE' | 'NUMBER' | 'BOOLEAN';
+  minimum_evidence_count: number;
+  distinct_source_documents: boolean;
+  applicable_case_types: string[] | null;
+  sort_order: number;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+/**
+ * Status of a single documentary requirement evaluation.
+ * These describe documentary evidence coverage only — NOT KYC approval.
+ */
+export type RequirementStatus =
+  | 'SATISFIED'        // documentary requirement met
+  | 'MISSING'          // no matching evidence or document found
+  | 'SUPERSEDED_ONLY'  // evidence exists only from a superseded extraction
+  | 'STALE'            // date evidence exceeds configured freshness period
+  | 'FUTURE_DATED';    // date evidence has a future date — requires review
+
+export interface KycRequirementResult {
+  requirementCode: string;
+  label: string;
+  kind: 'DOCUMENT_PRESENT' | 'EVIDENCE_PRESENT' | 'EVIDENCE_FRESHNESS';
+  status: RequirementStatus;
+  documentType: string | null;
+  canonicalKey: string | null;
+  maxAgeDays: number | null;
+  /** Age in days of evaluated date evidence (EVIDENCE_FRESHNESS only). */
+  ageDays: number | null;
+  qualifyingEvidenceCount: number;
+  historicalEvidenceCount: number;
+  sourceDocumentIds: string[];
+  sourceEvidenceIds: string[];
+  /** Human-readable follow-up text for the reviewer. Not a regulatory conclusion. */
+  followUpText: string | null;
+}
+
+/**
+ * Status of a single documentary consistency rule evaluation.
+ * CONFLICT means human review of the inconsistency is required.
+ */
+export type ConsistencyStatus = 'CONSISTENT' | 'CONFLICT' | 'INSUFFICIENT_EVIDENCE';
+
+export interface KycConsistencyResult {
+  ruleCode: string;
+  label: string;
+  status: ConsistencyStatus;
+  evidenceCount: number;
+  distinctSourceDocumentCount: number;
+  canonicalKeys: string[];
+  sourceDocumentIds: string[];
+  sourceEvidenceIds: string[];
+}
+
+/**
+ * Response shape for GET /api/cases/[id]/kyc-completeness.
+ *
+ * Evaluates DOCUMENTARY EVIDENCE COVERAGE and DOCUMENTARY EVIDENCE CONSISTENCY.
+ * Does NOT determine KYC approval, client approval, PI qualification, AML risk,
+ * suitability, or compliance sign-off.
+ *
+ * asOfDate: server-side UTC date used for all age calculations (YYYY-MM-DD).
+ * coverage.status = 'COMPLETE' means all active required applicable rules are SATISFIED.
+ *   It does NOT mean KYC is approved.
+ */
+export interface KycCompletenessResponse {
+  /** Server-side UTC date used for this evaluation (YYYY-MM-DD). */
+  asOfDate: string;
+  coverage: {
+    /** COMPLETE = all active required applicable rules SATISFIED. NOT a KYC determination. */
+    status: 'COMPLETE' | 'INCOMPLETE';
+    requiredCount: number;
+    satisfiedCount: number;
+    unsatisfiedCount: number;
+    requirements: KycRequirementResult[];
+  };
+  consistency: {
+    /** REVIEW_REQUIRED = conflict. NO_CONFLICTS_DETECTED = all evaluable consistent. NOT_EVALUABLE = no qualifying sources. */
+    status: 'REVIEW_REQUIRED' | 'NO_CONFLICTS_DETECTED' | 'NOT_EVALUABLE';
+    rules: KycConsistencyResult[];
+  };
+}
+
 // ─── API response shapes ───────────────────────────────────────────────────────
 
 export interface ApiError {
