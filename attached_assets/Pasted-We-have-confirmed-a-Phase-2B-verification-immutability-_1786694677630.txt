@@ -1,0 +1,150 @@
+We have confirmed a Phase 2B verification immutability control gap.
+
+DO NOT CHANGE ANY CODE YET.
+
+==================================================
+CONFIRMED TEST RESULT
+==================================================
+
+Latest extraction: v10
+Field: issuer_name
+
+Legitimate current state:
+verification_status = NOT_APPLICABLE
+verified_value = NULL
+verification_history_rows = 1
+
+We then performed a rollback-safe direct RPC test attempting:
+
+NOT_APPLICABLE → CONFIRMED
+
+using public.fn_verify_extracted_field(...)
+
+The function unexpectedly accepted the second verification action.
+
+The test transaction deliberately raised an exception afterward, so all
+changes rolled back.
+
+Post-test verification confirms the field remains:
+
+verification_status = NOT_APPLICABLE
+verified_value = NULL
+verification_history_rows = 1
+
+Therefore no permanent data was changed.
+
+==================================================
+REQUIRED CONTROL
+==================================================
+
+A field should be human-actionable ONLY while:
+
+verification_status = 'PENDING'
+
+Once it becomes any terminal status:
+
+- CONFIRMED
+- CORRECTED
+- REJECTED
+- NOT_APPLICABLE
+
+it must be immutable through fn_verify_extracted_field.
+
+A correction must be made through a new extraction/version or a future
+explicit controlled amendment workflow — never by silently overwriting a
+completed field decision.
+
+==================================================
+DIAGNOSE ONLY
+==================================================
+
+Inspect the CURRENT deployed-equivalent function source in:
+
+supabase/migrations/007_fix_not_applicable_audit_event.sql
+
+and the original function in:
+
+supabase/migrations/006_document_extraction.sql
+
+Report:
+
+A. Exact SELECT ... FOR UPDATE statement that loads the field.
+
+B. Whether verification_status is included in v_field.
+
+C. Every existing guard after the FOR UPDATE row lock.
+
+D. Confirm whether there is currently any condition equivalent to:
+
+IF v_field.verification_status <> 'PENDING' THEN
+  RAISE EXCEPTION ...
+END IF;
+
+E. Explain precisely why a NOT_APPLICABLE field can currently be changed to
+CONFIRMED.
+
+F. Determine the safest location for a PENDING-only guard.
+
+The desired ordering should preserve concurrency safety:
+
+1. acquire document-level advisory lock
+2. SELECT field row FOR UPDATE
+3. validate user / firm / role / document / latest extraction
+4. reject if verification_status is not PENDING
+5. validate requested new status/value
+6. UPDATE field
+7. append verification history
+8. append audit event
+
+Tell me whether you agree with that ordering or recommend a different exact
+location.
+
+G. Check concurrency behaviour:
+If two authorised reviewers attempt to verify the same PENDING field at nearly
+the same time, confirm whether the combination of advisory lock + FOR UPDATE +
+PENDING guard would ensure:
+- first transaction succeeds
+- second transaction sees terminal status after acquiring the lock
+- second transaction is rejected
+- only one verification-history row is written
+
+H. Check whether introducing the PENDING-only guard requires:
+- new migration
+- schema change
+- enum/check change
+- TypeScript/API change
+- UI change
+- RLS change
+- privilege change
+- audit/security-event change
+
+I. Recommend the smallest institutional-grade fix.
+
+J. Confirm the fix must NOT retroactively change any existing:
+- field values
+- verification statuses
+- verification history
+- audit events
+- extraction versions
+
+==================================================
+DO NOT CHANGE
+==================================================
+
+Do not modify:
+
+- any migration
+- database
+- fn_verify_extracted_field
+- application code
+- UI
+- APIs
+- RLS
+- privileges
+- auth / MFA
+- audit_events
+- security_events
+- verification history
+- existing v1-v10 data
+
+Return diagnosis only.
