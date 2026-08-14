@@ -1,0 +1,229 @@
+PHASE 3A — PRE-MIGRATION 010 SECURITY REVIEW
+
+DIAGNOSTIC ONLY.
+DO NOT MODIFY ANY FILE.
+DO NOT APPLY MIGRATION 010.
+DO NOT CREATE MIGRATION 011.
+DO NOT CHANGE DATABASE DATA.
+
+Review the exact current file:
+
+supabase/migrations/010_kyc_evidence_model.sql
+
+We are about to manually apply this migration to live Supabase, so perform a narrow institutional-grade preflight review.
+
+==================================================
+A — TRIGGER FUNCTION SECURITY
+==================================================
+
+Inspect:
+fn_create_kyc_evidence_from_field_verification
+
+Report exactly:
+
+1. SECURITY DEFINER yes/no
+2. SET search_path value
+3. function owner assumptions
+4. explicit REVOKE / GRANT statements
+5. who currently would have EXECUTE after migration:
+   - PUBLIC
+   - anon
+   - authenticated
+   - service_role
+   - postgres
+
+If PUBLIC/anon/authenticated retain EXECUTE, flag it.
+
+Do NOT fix yet.
+
+==================================================
+B — TABLE PRIVILEGE MATRIX
+==================================================
+
+For BOTH:
+
+public.kyc_field_mappings
+public.kyc_evidence_facts
+
+show the intended privileges after migration for:
+
+PUBLIC
+anon
+authenticated
+service_role
+postgres
+
+For each role show:
+
+SELECT
+INSERT
+UPDATE
+DELETE
+TRUNCATE
+REFERENCES
+TRIGGER
+
+We want no unintended browser-side DML.
+
+Do not assume PostgreSQL defaults; inspect the migration statements.
+
+==================================================
+C — RLS POLICY REVIEW
+==================================================
+
+List every policy created on both new tables.
+
+For each policy report:
+
+- policy name
+- PERMISSIVE / RESTRICTIVE
+- command
+- roles
+- exact USING expression
+- exact WITH CHECK expression, if any
+
+Then specifically check for:
+
+1. ambiguous/unqualified columns
+2. tautologies such as:
+   firm_id = firm_id
+3. missing case-to-firm validation
+4. missing active-profile validation
+5. missing AAL2
+6. role mismatch
+7. possibility of cross-firm reads
+8. browser write path accidentally enabled
+
+Do not modify anything.
+
+==================================================
+D — TRIGGER / BACKFILL PARITY
+==================================================
+
+Compare the live migration code for:
+
+1. trigger-time effective value selection
+2. backfill effective value selection
+3. TEXT normalization
+4. DATE conversion
+5. NUMBER conversion
+6. BOOLEAN handling
+7. mapping lookup conditions
+8. idempotency / ON CONFLICT behavior
+
+Confirm whether trigger and backfill are logically identical.
+
+If they differ, show the exact difference and classify severity.
+
+==================================================
+E — DATE BEHAVIOUR
+==================================================
+
+Show exact SQL used to parse DATE values.
+
+Confirm:
+
+- ISO YYYY-MM-DD accepted
+- 10 August 2026 rejected
+- 14/08/2026 rejected
+- impossible dates rejected
+- no locale guessing
+- failure rolls back verification transaction for mapped fields
+
+Also confirm whether candidate_value or normalized_value is used for CONFIRMED.
+
+Do NOT change this design yet.
+
+==================================================
+F — BACKFILL PREVIEW
+==================================================
+
+Without changing the database, determine from the current known schema/code what Migration 010's backfill intends to create.
+
+Expected from current synthetic Address Proof history:
+
+1.
+address_proof.name
+CONFIRMED
+v7
+SUPERSEDED
+
+2.
+address_proof.address
+CORRECTED
+v7
+SUPERSEDED
+
+3.
+address_proof.name
+CONFIRMED
+v10
+CURRENT
+
+Confirm whether exactly these 3 rows are expected.
+
+Also confirm:
+- no REJECTED evidence
+- no NOT_APPLICABLE evidence
+- no PENDING evidence
+
+==================================================
+G — AUDIT / PII REVIEW
+==================================================
+
+Inspect all code added for Phase 3A.
+
+Confirm whether any canonical evidence VALUE could appear in:
+
+audit_events
+security_events
+console.log
+console.error
+server error strings
+
+IDs / canonical_key are acceptable.
+Actual personal-data values are not.
+
+List every logging call touched by Phase 3A.
+
+==================================================
+H — MIGRATION SAFETY
+==================================================
+
+Confirm migration 010 contains no:
+
+DROP of existing tables
+DELETE of historical data
+UPDATE of historical audit/security data
+change to migrations 001–009
+change to existing document/extraction verification semantics
+
+Identify every INSERT that migration 010 will execute and why.
+
+==================================================
+I — REQUIRED OUTPUT
+==================================================
+
+Return:
+
+1. OVERALL:
+SAFE TO APPLY
+or
+DO NOT APPLY YET
+
+2. Findings table:
+Critical / High / Medium / Low / Hardening
+
+3. Exact evidence for each finding
+
+4. Whether any change is required before Migration 010 is manually applied
+
+5. If no change required, explicitly say:
+"MIGRATION 010 READY FOR MANUAL APPLICATION"
+
+6. Confirm:
+Files changed: NO
+Database changed: NO
+Migration applied: NO
+
+Do not implement fixes in this task.
