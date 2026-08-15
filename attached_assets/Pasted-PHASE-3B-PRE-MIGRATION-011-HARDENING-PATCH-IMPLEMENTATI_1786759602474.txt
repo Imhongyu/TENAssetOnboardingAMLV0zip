@@ -1,0 +1,342 @@
+PHASE 3B — PRE-MIGRATION 011 HARDENING PATCH
+
+IMPLEMENTATION TASK.
+
+DO NOT apply Migration 011.
+DO NOT create Migration 012.
+DO NOT change Supabase.
+DO NOT change database data.
+DO NOT modify migrations 001–010.
+DO NOT start Phase 3C.
+DO NOT update the handover documents yet.
+
+Current state:
+
+Phase 3B implementation exists locally.
+
+Pre-migration smoke result:
+
+20 passed
+0 failed
+31 PRE-MIGRATION EXPECTED
+
+A diagnostic review identified:
+
+F2 — DOCUMENT_PRESENT uses a negative status exclusion.
+Severity: Hardening.
+
+F3 — kyc_evidence_facts fetch has no explicit ORDER BY.
+Severity: Low, currently protected by Phase 3A unique constraint.
+
+F4 — Migration 011 EVIDENCE_* CHECK constraints do not require document_type IS NULL.
+Severity: Hardening.
+
+Implement ONLY the narrow fixes below.
+
+============================================================
+1. MIGRATION 011 — REQUIREMENT KIND CONSTRAINT HARDENING
+============================================================
+
+Edit only:
+
+supabase/migrations/011_kyc_completeness_consistency.sql
+
+Migration 011 has NOT been applied yet, so it is still permissible to correct it.
+
+Do NOT touch migrations 001–010.
+
+Update:
+
+chk_req_kind_evidence_present
+
+so EVIDENCE_PRESENT requires:
+
+canonical_key IS NOT NULL
+document_type IS NULL
+max_age_days IS NULL
+
+Expected logical form:
+
+CONSTRAINT chk_req_kind_evidence_present CHECK (
+  requirement_kind <> 'EVIDENCE_PRESENT' OR (
+    canonical_key IS NOT NULL
+    AND document_type IS NULL
+    AND max_age_days IS NULL
+  )
+)
+
+Update:
+
+chk_req_kind_evidence_freshness
+
+so EVIDENCE_FRESHNESS requires:
+
+canonical_key IS NOT NULL
+document_type IS NULL
+max_age_days IS NOT NULL
+max_age_days > 0
+
+Expected logical form:
+
+CONSTRAINT chk_req_kind_evidence_freshness CHECK (
+  requirement_kind <> 'EVIDENCE_FRESHNESS' OR (
+    canonical_key IS NOT NULL
+    AND document_type IS NULL
+    AND max_age_days IS NOT NULL
+    AND max_age_days > 0
+  )
+)
+
+Do not change the seeded TAML rules unless necessary.
+
+The existing seed rows should already satisfy these constraints.
+
+============================================================
+2. DOCUMENT_PRESENT — FAIL-CLOSED STATUS ALLOWLIST
+============================================================
+
+Edit:
+
+lib/kyc/completeness.ts
+
+Current documents.status values are:
+
+Uploaded
+Processing
+Verified
+Rejected
+
+Replace the current negative condition:
+
+status !== 'Rejected'
+
+with an explicit positive allowlist.
+
+The qualifying statuses for DOCUMENT_PRESENT are exactly:
+
+Uploaded
+Processing
+Verified
+
+Rejected must not qualify.
+
+Prefer a typed constant rather than repeating string literals if that fits the current code cleanly.
+
+For example conceptually:
+
+const DOCUMENT_PRESENT_ALLOWED_STATUSES = [
+  'Uploaded',
+  'Processing',
+  'Verified',
+] as const;
+
+Then evaluate membership explicitly.
+
+Do NOT add imagined future statuses.
+
+Do NOT change the meaning of DOCUMENT_PRESENT into document verification.
+
+This rule checks documentary presence only.
+
+Therefore:
+
+Uploaded → qualifies
+Processing → qualifies
+Verified → qualifies
+Rejected → does not qualify
+
+============================================================
+3. CONSISTENCY INPUT DETERMINISM
+============================================================
+
+Edit:
+
+app/api/cases/[id]/kyc-completeness/route.ts
+
+For the kyc_evidence_facts SELECT used by Phase 3B, add an explicit deterministic order.
+
+Preferred:
+
+.order('id', { ascending: true })
+
+unless repository typing/API conventions require an equivalent deterministic order.
+
+Do not change current/superseded semantics.
+
+Do not modify evidence rows.
+
+Do not add new deduplication semantics.
+
+Do not add ambiguity exceptions.
+
+Reason:
+
+Migration 010 already guarantees at most one CURRENT evidence fact for a given:
+
+case_id
+source_extraction_id
+canonical_key
+
+so there is no present correctness bug.
+
+This change only removes implicit PostgreSQL row-order dependence.
+
+============================================================
+4. TESTS
+============================================================
+
+Update:
+
+scripts/smoke-test-kyc-completeness.ts
+
+only where useful to cover these changes.
+
+Add/confirm pure tests for DOCUMENT_PRESENT:
+
+Uploaded → SATISFIED
+Processing → SATISFIED
+Verified → SATISFIED
+Rejected → MISSING
+
+Also add a fail-closed test for an unexpected synthetic status if this can be done safely in the evaluator unit test without weakening production types.
+
+For example, test-only casting is acceptable.
+
+Unexpected status must NOT satisfy DOCUMENT_PRESENT.
+
+Do not create database rows for this test.
+
+For Migration 011 constraint hardening:
+
+ensure the migration source contains:
+
+document_type IS NULL
+
+for both:
+
+chk_req_kind_evidence_present
+chk_req_kind_evidence_freshness
+
+If the smoke script already performs migration-source structural checks, extend them.
+
+If not, do not create an overcomplicated SQL parser merely for this.
+
+The live constraint behaviour will be tested after manual migration application.
+
+============================================================
+5. REGRESSION / SECURITY
+============================================================
+
+Confirm after the patch:
+
+- user-JWT client remains the only client in kyc-completeness route
+- no createAdminClient import introduced
+- RLS remains defense-in-depth
+- AAL2 unchanged
+- same-firm validation unchanged
+- roles unchanged
+- no browser DML introduced
+- no evidence values logged
+- no audit/security event values logged
+- Phase 3A evidence model unchanged
+- migrations 001–010 unchanged
+- Migration 011 still NOT applied
+
+============================================================
+6. RUN
+============================================================
+
+Run:
+
+npx tsc --noEmit
+
+Run:
+
+npx tsx scripts/smoke-test-kyc-completeness.ts
+
+Because Migration 011 is still not installed:
+
+database-dependent tests must remain clearly classified:
+
+PRE-MIGRATION EXPECTED
+
+Do not convert missing-table tests into PASS.
+
+Expected:
+
+0 real failures.
+
+============================================================
+7. GIT DIFF REVIEW
+============================================================
+
+Before returning:
+
+show/review the diff and confirm changes are limited to the intended files.
+
+Expected changed files should be no more than:
+
+supabase/migrations/011_kyc_completeness_consistency.sql
+lib/kyc/completeness.ts
+app/api/cases/[id]/kyc-completeness/route.ts
+scripts/smoke-test-kyc-completeness.ts
+
+If another file changed, explain exactly why.
+
+============================================================
+OUTPUT REQUIRED
+============================================================
+
+Return:
+
+A. FILES CHANGED
+
+B. MIGRATION 011 CONSTRAINTS
+Show exact final CHECK constraint logic for:
+- EVIDENCE_PRESENT
+- EVIDENCE_FRESHNESS
+
+C. DOCUMENT STATUS LOGIC
+Show exact final allowlist.
+
+D. DETERMINISTIC EVIDENCE QUERY
+Show the exact ORDER BY added.
+
+E. TEST RESULTS
+PASS / FAIL / PRE-MIGRATION EXPECTED
+
+F. TYPESCRIPT
+npx tsc --noEmit result
+
+G. SECURITY REGRESSION
+Confirm:
+user JWT only
+RLS intact
+AAL2 intact
+firm isolation intact
+no browser DML
+no sensitive logging
+
+H. MIGRATION STATE
+
+Migration 011 applied:
+NO
+
+Manual application still required:
+YES
+
+I. CONFIRM
+
+Migrations 001–010 changed:
+NO
+
+Database changed:
+NO
+
+Supabase changed:
+NO
+
+Phase 3C work:
+NO
+
+Do not apply Migration 011.

@@ -143,14 +143,34 @@ export function evaluateRequirement(
   }
 }
 
+/**
+ * Explicit allowlist of document statuses that satisfy DOCUMENT_PRESENT.
+ *
+ * Fail-closed: any status not listed here — including hypothetical future
+ * statuses — does NOT qualify. This is safer than a negative exclusion
+ * (status !== 'Rejected'), which would accept unknown future statuses silently.
+ *
+ * Current documents.status schema (Migration 005):
+ *   'Uploaded'   — accepted into the system, not yet processed
+ *   'Processing' — extraction in progress
+ *   'Verified'   — at least one extraction field has been reviewed
+ *   'Rejected'   — document rejected; does NOT satisfy this rule
+ */
+const DOCUMENT_PRESENT_ALLOWED_STATUSES: readonly string[] = [
+  'Uploaded',
+  'Processing',
+  'Verified',
+] as const;
+
 /** Evaluate a DOCUMENT_PRESENT rule. */
 function evaluateDocumentPresent(
   rule: RequirementRule,
   docs: DocumentForEval[],
 ): RequirementResult {
-  // Acceptable statuses: Uploaded, Processing, Verified (not Rejected).
+  // Only explicitly listed live statuses qualify. Rejected does not. Fail-closed.
   const matching = docs.filter(
-    d => d.document_type === rule.document_type && d.status !== 'Rejected',
+    d => d.document_type === rule.document_type &&
+         DOCUMENT_PRESENT_ALLOWED_STATUSES.includes(d.status),
   );
 
   const status: RequirementStatus = matching.length > 0 ? 'SATISFIED' : 'MISSING';

@@ -196,12 +196,17 @@ CREATE TABLE public.kyc_requirement_rules (
   ),
   CONSTRAINT chk_req_kind_evidence_present CHECK (
     requirement_kind <> 'EVIDENCE_PRESENT' OR (
-      canonical_key IS NOT NULL AND max_age_days IS NULL
+      canonical_key IS NOT NULL
+      AND document_type IS NULL
+      AND max_age_days IS NULL
     )
   ),
   CONSTRAINT chk_req_kind_evidence_freshness CHECK (
     requirement_kind <> 'EVIDENCE_FRESHNESS' OR (
-      canonical_key IS NOT NULL AND max_age_days IS NOT NULL AND max_age_days > 0
+      canonical_key IS NOT NULL
+      AND document_type IS NULL
+      AND max_age_days IS NOT NULL
+      AND max_age_days > 0
     )
   )
 );

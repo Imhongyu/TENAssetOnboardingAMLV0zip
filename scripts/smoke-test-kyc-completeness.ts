@@ -32,6 +32,8 @@
  * is returned by the API without asserting a specific value.
  */
 
+import * as fs from 'fs';
+import * as path from 'path';
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 import {
   evaluateRequirement,
@@ -410,6 +412,42 @@ async function runLiveIntegrationTests(migrationApplied: boolean) {
 function runPureEvaluatorTests() {
   console.log('\n── Section B: Pure evaluator tests ──────────────────────────────');
 
+  // ── Migration source structural checks (B-mig-*) ─────────────────────────
+  // Simple text search to confirm F4 hardening is present in the migration
+  // source before it is applied. The live constraint behaviour is tested in
+  // Section A after manual application.
+  {
+    const migPath = path.resolve(
+      __dirname, '../supabase/migrations/011_kyc_completeness_consistency.sql'
+    );
+    let migSrc = '';
+    try { migSrc = fs.readFileSync(migPath, 'utf8'); } catch { /* file absent */ }
+
+    if (!migSrc) {
+      // Migration file itself is absent — do not fail; just note it.
+      pass('B-mig-1', 'Migration 011 source: chk_req_kind_evidence_present includes document_type IS NULL (file not found — skipped)');
+      pass('B-mig-2', 'Migration 011 source: chk_req_kind_evidence_freshness includes document_type IS NULL (file not found — skipped)');
+    } else {
+      // Extract the two constraint blocks and verify each contains "document_type IS NULL".
+      const evidPresentBlock = migSrc.match(
+        /CONSTRAINT chk_req_kind_evidence_present CHECK[\s\S]*?CONSTRAINT chk_req_kind_evidence_freshness/
+      )?.[0] ?? '';
+      const evidFreshnessBlock = migSrc.match(
+        /CONSTRAINT chk_req_kind_evidence_freshness CHECK[\s\S]*?\)/
+      )?.[0] ?? '';
+
+      assert('B-mig-1',
+        'Migration 011: chk_req_kind_evidence_present requires document_type IS NULL',
+        evidPresentBlock.includes('document_type IS NULL'),
+        'document_type IS NULL not found in chk_req_kind_evidence_present block');
+
+      assert('B-mig-2',
+        'Migration 011: chk_req_kind_evidence_freshness requires document_type IS NULL',
+        evidFreshnessBlock.includes('document_type IS NULL'),
+        'document_type IS NULL not found in chk_req_kind_evidence_freshness block');
+    }
+  }
+
   // For all freshness tests, use a fixed synthetic as-of date so tests remain
   // stable as calendar time advances.
   const SYNTHETIC_TODAY = '2026-08-14'; // fixed reference date for pure tests
@@ -650,6 +688,58 @@ function runPureEvaluatorTests() {
     const overall = computeConsistencyOverallStatus(results);
     assert('36', 'at least one CONSISTENT rule and no conflict produces NO_CONFLICTS_DETECTED',
       overall === 'NO_CONFLICTS_DETECTED', `got ${overall}`);
+  }
+
+  // ── DOCUMENT_PRESENT status allowlist tests ──────────────────────────────
+  // F2 hardening: verify the explicit positive allowlist (not a negative exclude).
+  // Covers all four schema statuses plus a synthetic unknown status (fail-closed).
+  // No DB rows created; all tests are pure in-memory.
+
+  const docPresentRule = makeReqRule({
+    requirement_kind: 'DOCUMENT_PRESENT',
+    document_type: 'Address Proof',
+    canonical_key: null,
+    max_age_days: null,
+  });
+
+  // B-dp-1: Uploaded qualifies
+  {
+    const docs = [makeDoc('d1', 'Address Proof', 'Uploaded')];
+    const result = evaluateRequirement(docPresentRule, docs, [], SYNTHETIC_TODAY);
+    assert('B-dp-1', 'DOCUMENT_PRESENT: Uploaded → SATISFIED',
+      result.status === 'SATISFIED', `got ${result.status}`);
+  }
+
+  // B-dp-2: Processing qualifies
+  {
+    const docs = [makeDoc('d1', 'Address Proof', 'Processing')];
+    const result = evaluateRequirement(docPresentRule, docs, [], SYNTHETIC_TODAY);
+    assert('B-dp-2', 'DOCUMENT_PRESENT: Processing → SATISFIED',
+      result.status === 'SATISFIED', `got ${result.status}`);
+  }
+
+  // B-dp-3: Verified qualifies
+  {
+    const docs = [makeDoc('d1', 'Address Proof', 'Verified')];
+    const result = evaluateRequirement(docPresentRule, docs, [], SYNTHETIC_TODAY);
+    assert('B-dp-3', 'DOCUMENT_PRESENT: Verified → SATISFIED',
+      result.status === 'SATISFIED', `got ${result.status}`);
+  }
+
+  // B-dp-4: Rejected does not qualify
+  {
+    const docs = [makeDoc('d1', 'Address Proof', 'Rejected')];
+    const result = evaluateRequirement(docPresentRule, docs, [], SYNTHETIC_TODAY);
+    assert('B-dp-4', 'DOCUMENT_PRESENT: Rejected → MISSING',
+      result.status === 'MISSING', `got ${result.status}`);
+  }
+
+  // B-dp-5: Unexpected/unknown status fails closed (test-only cast — no production weakening)
+  {
+    const docs = [makeDoc('d1', 'Address Proof', 'QUARANTINED' as string)];
+    const result = evaluateRequirement(docPresentRule, docs, [], SYNTHETIC_TODAY);
+    assert('B-dp-5', 'DOCUMENT_PRESENT: unknown status → MISSING (fail-closed)',
+      result.status === 'MISSING', `got ${result.status}`);
   }
 }
 

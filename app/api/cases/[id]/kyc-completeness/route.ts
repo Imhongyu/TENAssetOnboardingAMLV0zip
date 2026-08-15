@@ -205,7 +205,11 @@ export async function GET(
       'source_document_id, source_extraction_id'
     )
     .eq('case_id', caseId)
-    .eq('firm_id', firmId);
+    .eq('firm_id', firmId)
+    // Deterministic ordering: UUID id is stable across queries.
+    // Migration 010 guarantees at most one CURRENT fact per (source_extraction_id,
+    // canonical_key), so this only matters for future defensive robustness.
+    .order('id', { ascending: true });
 
   if (factsError) {
     console.error('[kyc-completeness] evidence facts fetch error:', (factsError as any).message);
