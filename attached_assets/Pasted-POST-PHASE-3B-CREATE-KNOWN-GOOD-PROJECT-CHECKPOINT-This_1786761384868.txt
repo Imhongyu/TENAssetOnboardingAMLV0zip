@@ -1,0 +1,157 @@
+POST-PHASE-3B — CREATE KNOWN-GOOD PROJECT CHECKPOINT
+
+This is a repository/checkpoint task only.
+
+DO NOT modify application code.
+DO NOT modify database schema.
+DO NOT create a migration.
+DO NOT change Supabase.
+DO NOT modify the three handover documents.
+DO NOT expose secrets.
+
+The project has formally reached:
+
+POST-PHASE-3B
+
+Phase 3B:
+COMPLETE / ACCEPTED
+
+Latest applied migration:
+
+011_kyc_completeness_consistency.sql
+
+Next migration:
+
+012
+
+Next phase:
+
+Phase 3C — Professional Investor Assessment Engine
+
+The permanent continuity documents are current:
+
+docs/PROJECT_HANDOVER.md
+docs/MIGRATION_REGISTER.md
+docs/DEVELOPMENT_ROADMAP.md
+
+============================================================
+OBJECTIVE
+============================================================
+
+Create a known-good repository checkpoint representing the exact current project state.
+
+Preferred checkpoint/tag name:
+
+POST-PHASE-3B-PASS
+
+Recommended commit message:
+
+POST-PHASE-3B-PASS: Phase 3B KYC completeness and consistency accepted; migration 011 applied; continuity docs updated
+
+============================================================
+BEFORE CHECKPOINTING
+============================================================
+
+1. Confirm git/repository working-tree state.
+
+2. Confirm these files exist:
+
+docs/PROJECT_HANDOVER.md
+docs/MIGRATION_REGISTER.md
+docs/DEVELOPMENT_ROADMAP.md
+
+3. Confirm migration exists:
+
+supabase/migrations/011_kyc_completeness_consistency.sql
+
+4. Confirm the documentation states:
+
+Official checkpoint:
+POST-PHASE-3B
+
+Current phase:
+Phase 3B COMPLETE
+
+Next phase:
+Phase 3C
+
+Latest applied migration:
+011_kyc_completeness_consistency.sql
+
+Next migration:
+012
+
+5. Run:
+
+npx tsc --noEmit
+
+Expected:
+EXIT 0
+
+6. Do not change code merely to create the checkpoint.
+
+============================================================
+CHECKPOINT
+============================================================
+
+If Git is available:
+
+- ensure the current intended Phase 3B implementation + documentation state is committed
+- create tag:
+
+POST-PHASE-3B-PASS
+
+The tag must point to the known-good commit containing:
+
+- accepted Phase 3B implementation
+- Migration 011
+- updated continuity documents
+
+Do not move or delete:
+
+POST-PHASE-3A-PASS
+
+That historical checkpoint must remain intact.
+
+============================================================
+OUTPUT REQUIRED
+============================================================
+
+Return:
+
+A. checkpoint created:
+YES / NO
+
+B. commit identifier
+
+C. checkpoint/tag name
+
+D. git status before
+
+E. git status after
+
+F. npx tsc --noEmit result
+
+G. files modified by this task
+
+Expected:
+NONE, unless a commit is required for already-existing uncommitted Phase 3B files/docs
+
+If a commit is required, list exactly what was committed.
+
+H. confirm historical tag remains:
+
+POST-PHASE-3A-PASS
+
+I. application code changed by this checkpoint task:
+NO
+
+J. database changed:
+NO
+
+K. Supabase changed:
+NO
+
+If checkpointing cannot be completed safely, stop and report why.
+
+Do not start Phase 3C.
