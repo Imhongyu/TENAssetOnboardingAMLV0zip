@@ -1,0 +1,197 @@
+PHASE 3C-1 BUGFIX — CREATE MIGRATION 013 ONLY
+
+The previous task failed before making any changes.
+
+Create ONLY:
+
+supabase/migrations/013_fix_pi_advisory_lock_signature.sql
+
+DO NOT modify migrations 001–012.
+DO NOT apply Migration 013.
+DO NOT change Supabase.
+DO NOT change database data.
+DO NOT start Phase 3C-2.
+DO NOT modify application code unless absolutely necessary.
+
+============================================================
+BUG TO FIX
+============================================================
+
+Migration 012 contains an invalid PostgreSQL advisory-lock call:
+
+pg_advisory_xact_lock(bigint, bigint)
+
+PostgreSQL supports:
+
+pg_advisory_xact_lock(bigint)
+
+or
+
+pg_advisory_xact_lock(integer, integer)
+
+The live UI produced:
+
+function pg_advisory_xact_lock(bigint, bigint) does not exist
+
+============================================================
+STEP 1 — INSPECT
+============================================================
+
+Search Migration 012 for every:
+
+pg_advisory_xact_lock
+
+Identify all affected RPC functions.
+
+Expected candidates:
+
+fn_set_pi_case_classification
+fn_record_pi_eligibility_assessment
+fn_record_pi_fx_conversion
+
+Patch every affected function, not just the classification function.
+
+============================================================
+STEP 2 — FIX
+============================================================
+
+For each affected RPC, replace the invalid two-BIGINT advisory lock
+with ONE deterministic BIGINT lock key.
+
+Use a distinct namespace per action.
+
+Conceptually:
+
+SELECT pg_catalog.pg_advisory_xact_lock(
+  pg_catalog.hashtextextended(
+    '<ACTION_NAMESPACE>:' ||
+    v_firm_id::text ||
+    ':' ||
+    <scope_uuid>::text,
+    0
+  )
+);
+
+Use namespaces:
+
+PI_CASE_CLASSIFICATION
+PI_ELIGIBILITY_ASSESSMENT
+PI_FX_CONVERSION
+
+Use the correct scope UUID for each function:
+
+classification:
+case_id
+
+eligibility:
+pi_financial_evidence_id
+
+FX:
+pi_financial_evidence_id
+
+Do NOT use:
+
+pg_advisory_xact_lock(bigint, bigint)
+
+Do NOT cast two hashes to INTEGER.
+
+============================================================
+MIGRATION 013
+============================================================
+
+Migration 013 should use CREATE OR REPLACE FUNCTION for ONLY the
+affected RPC functions.
+
+Preserve their exact existing function signatures.
+
+Preserve ALL existing behavior from Migration 012:
+
+- SECURITY DEFINER
+- SET search_path = ''
+- auth.uid() validation
+- active profile validation
+- AAL2 validation
+- same-firm validation
+- ADMIN / COMPLIANCE_OFFICER only
+- append/supersede history
+- partial unique-index behavior
+- audit events
+- privacy controls
+- return values
+
+Do not change business logic.
+
+After CREATE OR REPLACE, explicitly preserve privileges:
+
+REVOKE EXECUTE FROM:
+PUBLIC
+anon
+service_role
+
+GRANT EXECUTE TO:
+authenticated
+
+No direct PI table DML grants.
+
+============================================================
+VERIFY
+============================================================
+
+After creating Migration 013:
+
+1. Search the new migration for:
+   pg_advisory_xact_lock
+
+2. Confirm every call has exactly ONE BIGINT argument.
+
+3. Confirm no:
+   pg_advisory_xact_lock(bigint, bigint)
+   pattern remains in the replacement functions.
+
+4. Confirm Migration 012 remains unchanged:
+   git diff HEAD -- supabase/migrations/012_pi_financial_evidence_monetary.sql
+
+5. Run:
+   npx tsc --noEmit
+
+Expected:
+EXIT 0
+
+6. Run:
+   npx tsx scripts/smoke-test-pi-monetary.ts
+
+Expected:
+25 PASS
+0 FAIL
+
+============================================================
+OUTPUT
+============================================================
+
+Return only:
+
+A. affected RPC functions
+
+B. old invalid lock expression
+
+C. new one-BIGINT lock expression/design
+
+D. files changed
+
+Expected:
+supabase/migrations/013_fix_pi_advisory_lock_signature.sql only
+
+E. Migration 012 unchanged:
+YES / NO
+
+F. TypeScript:
+PASS / FAIL
+
+G. Smoke:
+PASS / FAIL
+
+H. Migration 013 applied:
+NO
+
+I. Next migration number:
+014
