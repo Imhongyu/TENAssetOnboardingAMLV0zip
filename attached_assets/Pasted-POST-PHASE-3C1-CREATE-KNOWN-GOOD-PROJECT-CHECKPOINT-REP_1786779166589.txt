@@ -1,0 +1,207 @@
+POST-PHASE-3C1 — CREATE KNOWN-GOOD PROJECT CHECKPOINT
+
+REPOSITORY / CHECKPOINT TASK ONLY.
+
+DO NOT modify application code.
+DO NOT modify migrations.
+DO NOT modify documentation.
+DO NOT change Supabase.
+DO NOT change database data.
+DO NOT create Migration 014.
+DO NOT start Phase 3C-2.
+DO NOT implement CPI.
+DO NOT implement exemption engine.
+
+============================================================
+AUTHORITATIVE STATE
+============================================================
+
+Official documentation checkpoint:
+
+POST-PHASE-3C1
+
+Phase:
+
+Phase 3C-1 — COMPLETE / ACCEPTED
+
+Latest applied migration:
+
+013_fix_pi_advisory_lock_signature.sql
+
+Migration 012:
+
+012_pi_financial_evidence_monetary.sql
+APPLIED / IMMUTABLE
+
+Migration 013:
+
+013_fix_pi_advisory_lock_signature.sql
+APPLIED / IMMUTABLE
+
+Next migration:
+
+014
+
+Next phase:
+
+Phase 3C-2 — Corporate Professional Investor Assessment Readiness
+
+Continuity documents:
+
+docs/PROJECT_HANDOVER.md
+docs/MIGRATION_REGISTER.md
+docs/DEVELOPMENT_ROADMAP.md
+
+============================================================
+OBJECTIVE
+============================================================
+
+Create a known-good Git checkpoint representing the exact current
+Phase 3C-1 accepted project state.
+
+Checkpoint / tag name:
+
+POST-PHASE-3C1-PASS
+
+Recommended commit message:
+
+POST-PHASE-3C1-PASS: Phase 3C-1 PI monetary assessment accepted; migrations 012-013 applied; continuity docs updated
+
+============================================================
+BEFORE CHECKPOINTING
+============================================================
+
+1. Check:
+
+git status --short
+
+2. Confirm migrations 001–013 exist.
+
+3. Confirm historical migrations 001–013 are not modified relative to
+their intended repository state.
+
+4. Confirm these documentation files exist:
+
+docs/PROJECT_HANDOVER.md
+docs/MIGRATION_REGISTER.md
+docs/DEVELOPMENT_ROADMAP.md
+
+5. Confirm docs state:
+
+Official checkpoint:
+POST-PHASE-3C1
+
+Phase 3C-1:
+COMPLETE
+
+Phase 3C-2:
+NEXT
+
+Latest applied migration:
+013_fix_pi_advisory_lock_signature.sql
+
+Next migration:
+014
+
+6. Run:
+
+npx tsc --noEmit
+
+Expected:
+EXIT 0
+
+7. Run:
+
+npx tsx scripts/smoke-test-pi-monetary.ts
+
+Expected:
+25 PASS
+0 FAIL
+
+Legacy PRE-MIGRATION labels may still be displayed by that script;
+do not treat them as a failure because Migration 012 is already applied
+and the separate live acceptance run completed 116/116.
+
+============================================================
+CHECKPOINT
+============================================================
+
+If there are legitimate uncommitted Phase 3C-1 implementation,
+Migration 013, UI-fix, classification-control, or documentation changes:
+
+commit them together as the final accepted Phase 3C-1 state.
+
+Do NOT commit unrelated temporary / attached_assets prompt files.
+
+Then create annotated Git tag:
+
+POST-PHASE-3C1-PASS
+
+The tag must point to the final known-good commit containing:
+
+- Phase 3C-1 implementation
+- Migration 012
+- Migration 013
+- PI UI wiring fix
+- human PI classification control
+- updated continuity documentation
+
+============================================================
+PRESERVE HISTORICAL TAGS
+============================================================
+
+Confirm these remain intact:
+
+POST-PHASE-3A-PASS
+
+POST-PHASE-3B-PASS
+
+Do not move, delete or recreate them.
+
+============================================================
+OUTPUT REQUIRED
+============================================================
+
+Return:
+
+A. checkpoint created:
+YES / NO
+
+B. final commit identifier
+
+C. tag name
+
+D. git status before
+
+E. files committed in this checkpoint
+
+F. git status after
+
+G. TypeScript result
+
+H. PI smoke-test result
+
+I. historical tags confirmed:
+
+POST-PHASE-3A-PASS
+POST-PHASE-3B-PASS
+
+J. confirm new tag:
+
+POST-PHASE-3C1-PASS
+
+K. confirm:
+
+application code changed by checkpoint task: NO
+
+migration files changed by checkpoint task: NO
+
+documentation changed by checkpoint task: NO
+
+database changed: NO
+
+Supabase changed: NO
+
+Phase 3C-2 started: NO
+
+If checkpointing cannot be completed safely, STOP and explain why.
