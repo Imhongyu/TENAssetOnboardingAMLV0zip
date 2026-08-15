@@ -100,21 +100,37 @@ export async function GET(
     return NextResponse.json({ error: 'Case not found' }, { status: 404 });
   }
 
-  // ── Fetch active PI classification + cpi_status ───────────────────────────
-  const { data: piClassification } = await supabase
+  // ── Fetch active PI classification ───────────────────────────────────────
+  // Two-step query: classification row first, then cpi_status from config.
+  // Avoids a single embedded join whose schema-cache correctness depends on
+  // PostgREST having refreshed after the ALTER TABLE that added cpi_status.
+  const { data: piClassRow, error: piClassErr } = await supabase
     .from('pi_case_classifications')
-    .select(`
-      id, classification_code,
-      pi_classification_config!inner(cpi_status)
-    `)
+    .select('id, classification_code, classification_config_id')
     .eq('case_id', caseId)
     .eq('firm_id', profile.firm_id)
     .is('superseded_at', null)
     .maybeSingle();
 
-  const activeClassificationId = piClassification?.id ?? null;
-  const activeClassificationCode = piClassification?.classification_code ?? null;
-  const cpiStatus = (piClassification as any)?.pi_classification_config?.cpi_status ?? null;
+  if (piClassErr) {
+    console.error('[cpi-assessment GET] pi_case_classifications query error:', piClassErr);
+  }
+
+  let cpiStatus: 'CPI_APPLICABLE' | 'CPI_NOT_APPLICABLE' | 'CPI_MANUAL_MAPPING_REQUIRED' | null = null;
+  if (piClassRow?.classification_config_id) {
+    const { data: configRow, error: configErr } = await supabase
+      .from('pi_classification_config')
+      .select('cpi_status')
+      .eq('id', piClassRow.classification_config_id)
+      .single();
+    if (configErr) {
+      console.error('[cpi-assessment GET] pi_classification_config cpi_status query error:', configErr);
+    }
+    cpiStatus = ((configRow as any)?.cpi_status ?? null) as typeof cpiStatus;
+  }
+
+  const activeClassificationId = piClassRow?.id ?? null;
+  const activeClassificationCode = piClassRow?.classification_code ?? null;
 
   // ── Fetch available scopes + active CPI assessments (parallel) ────────────
   const [scopesResult, assessmentsResult] = await Promise.all([

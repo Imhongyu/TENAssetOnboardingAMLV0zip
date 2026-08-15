@@ -1,0 +1,301 @@
+PHASE 3C-2 — LIVE INTEGRATION BUG
+CPI SECTION FAILS TO RECOGNISE EXISTING PI CLASSIFICATION
+
+TARGETED DEBUG / FIX TASK.
+
+Migration 014 is already APPLIED successfully.
+
+DO NOT modify Migration 014.
+DO NOT create Migration 015 unless a genuine database-schema defect is proven.
+DO NOT modify migrations 001–014.
+DO NOT add any cpi_scope_config rows.
+DO NOT change the existing PI classification.
+DO NOT implement CPI Pass / Fail.
+DO NOT implement the exemption engine.
+DO NOT update continuity docs.
+DO NOT create a Git checkpoint yet.
+
+============================================================
+OBSERVED LIVE STATE
+============================================================
+
+Case:
+
+TAML-2026-0002
+
+case_id:
+
+1d1835ac-bc77-4ec7-9262-c1e02a774b46
+
+Existing Phase 3C-1 PI classification is visibly working:
+
+Classification:
+Corporate (Standard)
+
+Code:
+CORPORATE_STANDARD
+
+This classification was previously created successfully through the
+human PI classification workflow.
+
+Phase 3C-1 monetary assessment also continues to work.
+
+However, after Migration 014 was applied, the new CPI section displays:
+
+"A PI classification must be set before the CPI assessment section is
+available. Complete the PI Classification step first."
+
+This is WRONG.
+
+Because:
+
+CORPORATE_STANDARD already exists
+and should map to:
+
+cpi_status = CPI_APPLICABLE
+
+Since cpi_scope_config is intentionally empty, the expected CPI UI is:
+
+"CPI Scope Configuration Required"
+
+or equivalent.
+
+============================================================
+OBJECTIVE
+============================================================
+
+Find why the Phase 3C-2 CPI GET/API/UI path does not recognise the
+existing active pi_case_classifications row.
+
+Fix only the actual integration defect.
+
+============================================================
+STEP 1 — VERIFY LIVE DATABASE STATE
+============================================================
+
+Read only.
+
+For case:
+
+1d1835ac-bc77-4ec7-9262-c1e02a774b46
+
+verify:
+
+1. active pi_case_classifications row exists
+
+2. superseded_at IS NULL
+
+3. classification_config_id is populated
+
+4. joined pi_classification_config.classification_code is:
+
+CORPORATE_STANDARD
+
+5. joined pi_classification_config.cpi_status is:
+
+CPI_APPLICABLE
+
+6. firm_id matches TAML
+
+Report the IDs and status fields.
+
+Do NOT modify data.
+
+============================================================
+STEP 2 — COMPARE PHASE 3C-1 AND PHASE 3C-2 READ PATHS
+============================================================
+
+Inspect the working:
+
+GET /api/cases/[id]/pi-assessment
+
+and compare it with:
+
+GET /api/cases/[id]/cpi-assessment
+
+Determine exactly how each route locates the active:
+
+pi_case_classifications
+
+record.
+
+The new CPI route should use the existing human classification record,
+not cases.client_type and not an inferred classification.
+
+Look for:
+
+wrong column names
+wrong joins
+wrong .single() / .maybeSingle()
+wrong superseded_at filter
+wrong firm filter
+wrong relation select syntax
+incorrect destructuring
+incorrect property naming
+classification_config vs classification_config_id mismatch
+PostgREST relation-name mismatch
+RLS/read-client mismatch
+incorrect null handling
+incorrect mapping from cpi_status
+stale TypeScript field names
+
+============================================================
+STEP 3 — INSPECT UI DECISION LOGIC
+============================================================
+
+Inspect:
+
+components/case-workspace/tabs/CPIAssessment.tsx
+
+Determine exactly what condition causes this message:
+
+"A PI classification must be set before the CPI assessment section is
+available."
+
+Report which returned API field is null/undefined or incorrect.
+
+Then trace that field back to the API response.
+
+============================================================
+STEP 4 — CHECK API RESPONSE FOR THIS LIVE CASE
+============================================================
+
+Using the existing authenticated/user-JWT application path where
+possible, inspect the CPI assessment GET result for:
+
+TAML-2026-0002
+
+Report only safe structural fields such as:
+
+has_active_pi_classification
+pi_case_classification_id
+classification_code
+cpi_status
+available_scope_count
+assessment_count
+
+Do NOT output secrets.
+Do NOT output sensitive client data.
+
+Expected safe response conceptually:
+
+has_active_pi_classification = true
+classification_code = CORPORATE_STANDARD
+cpi_status = CPI_APPLICABLE
+available_scope_count = 0
+
+============================================================
+STEP 5 — FIX MINIMUM CODE ONLY
+============================================================
+
+If this is an application/API integration defect:
+
+fix the minimum necessary file(s).
+
+Prefer correcting the CPI API/read mapping rather than duplicating
+classification logic in the UI.
+
+Do NOT alter the existing Phase 3C-1 classification workflow.
+
+Do NOT create a new classification.
+
+Do NOT insert CPI scopes.
+
+If a DB schema defect is unexpectedly found:
+
+STOP and report it.
+
+Do NOT create Migration 015 automatically.
+
+============================================================
+STEP 6 — REGRESSION / TEST
+============================================================
+
+After correction run:
+
+npx tsc --noEmit
+
+Run:
+
+npx tsx scripts/smoke-test-cpi-readiness.ts
+
+Now that Migration 014 is applied, run the DB-dependent Group 2 checks
+if the script supports the live environment safely.
+
+Report Group 1 and Group 2 separately.
+
+Also verify Phase 3C-1 remains intact.
+
+============================================================
+EXPECTED LIVE UI AFTER FIX
+============================================================
+
+For:
+
+TAML-2026-0002
+
+PI Classification:
+
+Corporate Standard
+
+CPI status:
+
+CPI_APPLICABLE
+
+cpi_scope_config rows:
+
+0
+
+Expected Section 7:
+
+CPI Assessment Readiness
+
+HUMAN ASSESSMENT REQUIRED
+
+CPI Scope Configuration Required
+
+"No product/market scopes have been configured for this firm"
+or equivalent.
+
+It must NOT say:
+
+"A PI classification must be set..."
+
+It must NOT invent a scope.
+
+============================================================
+OUTPUT REQUIRED
+============================================================
+
+Return:
+
+A. live active PI classification DB state
+
+B. live cpi_status
+
+C. root cause
+
+D. files changed
+
+E. exact fix
+
+F. CPI GET response safe structural summary
+
+G. expected UI after fix
+
+H. TypeScript result
+
+I. Group 1 test result
+
+J. Group 2 live DB test result
+
+K. Phase 3C-1 regression result
+
+L. confirm:
+
+Migration 014 changed: NO
+Migration 015 created: NO
+cpi_scope_config rows added: NO
+PI classification changed: NO
+database data changed: NO
+CPI determination implemented: NO
