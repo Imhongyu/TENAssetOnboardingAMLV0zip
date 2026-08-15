@@ -1,0 +1,667 @@
+PHASE 3C-2 — PRE-APPLY AUDIT OF MIGRATION 014
+
+READ-ONLY AUDIT TASK.
+
+DO NOT modify files.
+DO NOT apply Migration 014.
+DO NOT change Supabase.
+DO NOT change database data.
+DO NOT modify migrations 001–013.
+DO NOT update documentation.
+DO NOT create a Git tag.
+
+============================================================
+AUTHORITATIVE BASELINE
+============================================================
+
+Known-good checkpoint:
+
+POST-PHASE-3C1-PASS
+
+Commit:
+
+725450e09bf14a6db1915bfb0220b7b21ec7557d
+
+Latest APPLIED migration:
+
+013_fix_pi_advisory_lock_signature.sql
+
+Migration 014:
+
+supabase/migrations/014_cpi_assessment_readiness.sql
+
+Status:
+
+CREATED
+NOT APPLIED
+
+Phase 3C-2 implementation files now exist.
+
+============================================================
+OBJECTIVE
+============================================================
+
+Perform a complete pre-apply audit of Migration 014 and the Phase 3C-2
+implementation.
+
+Do NOT fix anything during this task.
+
+If you find any discrepancy, report it clearly so we can decide whether
+a correction is needed BEFORE Migration 014 is applied.
+
+============================================================
+1. MIGRATION 014 TABLE INVENTORY
+============================================================
+
+Confirm Migration 014 creates exactly these 7 tables:
+
+1. cpi_scope_config
+2. cpi_questionnaire_versions
+3. cpi_assessments
+4. cpi_readiness_item_config
+5. cpi_readiness_responses
+6. cpi_decision_makers
+7. cpi_evidence_links
+
+Confirm no unexpected CPI tables are created.
+
+============================================================
+2. PHASE 3C-1 ALTER
+============================================================
+
+Confirm Migration 014 alters only the intended Phase 3C-1 config table:
+
+public.pi_classification_config
+
+with:
+
+cpi_status
+
+Allowed values:
+
+CPI_APPLICABLE
+CPI_NOT_APPLICABLE
+CPI_MANUAL_MAPPING_REQUIRED
+
+Confirm exact 9-code mapping:
+
+INDIVIDUAL_SOLE
+→ CPI_NOT_APPLICABLE
+
+INDIVIDUAL_JOINT_NON_ASSOCIATE
+→ CPI_NOT_APPLICABLE
+
+INDIVIDUAL_WHOLLY_OWNED_CORP
+→ CPI_MANUAL_MAPPING_REQUIRED
+
+CORPORATE_STANDARD
+→ CPI_APPLICABLE
+
+CORPORATE_WHOLLY_OWNING
+→ CPI_APPLICABLE
+
+PARTNERSHIP
+→ CPI_APPLICABLE
+
+TRUST_CORPORATION
+→ CPI_APPLICABLE
+
+INVESTMENT_HOLDING_CORP
+→ CPI_APPLICABLE
+
+INSTITUTIONAL_PI
+→ CPI_NOT_APPLICABLE
+
+Confirm there is NO UNDETERMINED row assumption.
+
+============================================================
+3. QUESTIONNAIRE VERSIONING
+============================================================
+
+Confirm:
+
+cpi_questionnaire_versions exists
+
+TAML_ANNEX3_V1 seeded exactly once
+
+cpi_assessments references questionnaire_version_id
+
+cpi_readiness_item_config references questionnaire_version_id
+
+Evaluator/API loads items for the assessment's specific questionnaire
+version.
+
+A later V2 questionnaire must NOT change readiness of an existing V1
+assessment.
+
+============================================================
+4. PI CLASSIFICATION PROVENANCE
+============================================================
+
+Confirm:
+
+cpi_assessments references:
+
+pi_case_classification_id
+
+which points to the actual human:
+
+pi_case_classifications.id
+
+Creation RPC verifies:
+
+same firm
+same case
+active classification
+superseded_at IS NULL
+
+and then resolves:
+
+pi_classification_config.cpi_status
+
+Confirm CPI assessment is NOT anchored only to classification_config.
+
+============================================================
+5. MULTI-SCOPE / DUPLICATE-SCOPE RULE
+============================================================
+
+Confirm:
+
+multiple different CPI scopes may be active for one case.
+
+But only one active assessment for the SAME:
+
+firm_id
+case_id
+cpi_scope_config_id
+
+Confirm partial unique index:
+
+WHERE superseded_at IS NULL
+
+Confirm assessment_key persists across superseded versions.
+
+============================================================
+6. SCOPE CONFIG / SNAPSHOTS
+============================================================
+
+Confirm:
+
+cpi_scope_config is initially empty for TAML.
+
+No invented product/market scope rows.
+
+Confirm cpi_assessments snapshots:
+
+scope_code
+scope_label
+product scope description
+market scope description
+
+Confirm snapshots are immutable through application write paths.
+
+============================================================
+7. READINESS SOURCE OF TRUTH
+============================================================
+
+Confirm:
+
+NO readiness_status column exists on cpi_assessments.
+
+Readiness is derived live.
+
+Allowed readiness states only:
+
+PENDING
+INFORMATION_INCOMPLETE
+INFORMATION_COMPLETE
+NOT_EVALUABLE
+
+Confirm no stored CPI readiness result is treated as authoritative.
+
+============================================================
+8. CRITICAL EVIDENCE_REFERENCE REVIEW
+============================================================
+
+This requires special attention.
+
+The locked architecture originally specified:
+
+For response_type = EVIDENCE_REFERENCE:
+
+response_status = ANSWERED
+response_value = NULL
+
+AND completeness additionally requires at least one ACTIVE_CURRENT
+evidence link.
+
+However the implementation completion report says:
+
+"EVIDENCE_REFERENCE completeness gated on hasResponse — these items
+never produce an ANSWERED row; completeness must check evidence links
+directly."
+
+Audit the ACTUAL implementation and answer:
+
+A. Does an EVIDENCE_REFERENCE item create a row in
+   cpi_readiness_responses?
+
+B. If YES:
+   what response_status/value is stored?
+
+C. If NO:
+   explain why the response table does not represent these questionnaire
+   items and how audit/history of the human action is preserved.
+
+D. Does the UI explicitly record a human action for the evidence item,
+   or is linking evidence alone treated as the response?
+
+E. Is this implementation intentionally different from the locked Step
+   1C architecture?
+
+F. Which model is safer and more internally consistent with the rest of
+   Phase 3C-2?
+
+Do NOT modify code.
+
+Return a recommendation:
+
+KEEP IMPLEMENTATION
+
+or
+
+CORRECTION REQUIRED BEFORE MIGRATION 014
+
+============================================================
+9. DECISION-MAKER COMPLETENESS REVIEW
+============================================================
+
+The completion report says:
+
+"API route pre-computes dm.information_complete; evaluator trusts it."
+
+Audit the exact architecture.
+
+Answer:
+
+A. Where is the authoritative completeness rule implemented?
+
+B. Is the rule duplicated in API and evaluator?
+
+C. Can a caller-supplied information_complete value ever reach the
+   evaluator without being recomputed from DB fields?
+
+D. Is information_complete derived only from:
+
+person_reference
+role_title
+responsibility_description
+experience_duration_years
+
+and at least one of:
+
+investment_experience_summary
+financial_sector_experience_summary
+
+E. Is the machine checking INFORMATION PRESENCE only and NOT experience
+sufficiency?
+
+F. Would moving the full computation into the pure evaluator produce a
+cleaner single source of truth?
+
+Do NOT change code.
+
+Return:
+
+KEEP IMPLEMENTATION
+
+or
+
+CORRECTION REQUIRED BEFORE MIGRATION 014
+
+============================================================
+10. RESPONSE VALIDATION
+============================================================
+
+Confirm actual DB/RPC validation:
+
+YES_NO + ANSWERED:
+value only YES or NO
+
+TEXT + ANSWERED:
+non-empty trimmed text
+
+NOT_APPLICABLE:
+value NULL
+and allow_not_applicable must be true
+
+EVIDENCE_REFERENCE:
+report ACTUAL implemented rule from Section 8.
+
+Confirm one active response per:
+
+firm
+assessment
+config_item
+
+with superseded history retained.
+
+============================================================
+11. DECISION-MAKER VERSION HISTORY
+============================================================
+
+Confirm:
+
+decision_maker_key exists
+
+ADD_NEW
+REVISE
+REMOVE
+
+are implemented safely.
+
+Confirm:
+
+old versions preserved
+
+one active row per:
+
+firm
+assessment
+decision_maker_key
+
+Multiple different decision makers may be active simultaneously.
+
+============================================================
+12. EVIDENCE LINKS
+============================================================
+
+Confirm evidence link anchor is:
+
+cpi_assessment_id
++
+config_item_id
+
+NOT response version.
+
+Allowed source types exactly:
+
+DOCUMENT
+KYC_FACT
+PI_EVIDENCE
+
+Confirm:
+
+EXTRACTION rejected
+
+exactly one source FK
+
+removed_at
+removed_by
+
+history retained after unlink.
+
+============================================================
+13. EVIDENCE CURRENTNESS
+============================================================
+
+Audit ACTUAL implementation.
+
+For:
+
+KYC_FACT
+PI_EVIDENCE
+
+confirm existing fail-closed CURRENT/SUPERSEDED logic is reused.
+
+For DOCUMENT:
+
+list the ACTUAL document status vocabulary found in repository/schema.
+
+Then state exactly which statuses the implementation counts as current
+supporting evidence.
+
+Confirm no invented statuses.
+
+============================================================
+14. ADVISORY LOCKS
+============================================================
+
+Search Migration 014 for EVERY:
+
+pg_advisory_xact_lock
+
+Confirm every call uses exactly one BIGINT argument via:
+
+pg_catalog.hashtextextended(..., 0)
+
+Confirm ZERO occurrences of:
+
+pg_advisory_xact_lock(bigint, bigint)
+
+Report every lock namespace and function.
+
+============================================================
+15. SECURITY DEFINER / PRIVILEGES
+============================================================
+
+For every human write RPC confirm:
+
+SECURITY DEFINER
+
+SET search_path = ''
+
+AAL2
+
+active profile
+
+same-firm ownership
+
+ADMIN / COMPLIANCE_OFFICER only
+
+REVOKE EXECUTE FROM:
+
+PUBLIC
+anon
+service_role
+
+GRANT EXECUTE TO:
+
+authenticated
+
+Confirm RM / VIEWER cannot write.
+
+============================================================
+16. RLS / TABLE PRIVILEGES
+============================================================
+
+For all 7 tables confirm:
+
+AAL2 restrictive policy
+
+firm-isolation SELECT policy
+
+authenticated direct INSERT/UPDATE/DELETE denied
+
+service_role direct human-workflow DML denied where designed
+
+No browser direct CPI table DML.
+
+============================================================
+17. AUDIT PRIVACY
+============================================================
+
+Confirm generic audit events never contain:
+
+scope descriptions
+response_value
+person_reference/name
+role/responsibility text
+experience summaries
+qualification text
+experience duration
+link_note
+document contents
+financial amounts
+
+Return exact CPI event codes implemented.
+
+============================================================
+18. HUMAN-DETERMINATION BOUNDARY
+============================================================
+
+Search schema, functions, API and UI.
+
+Confirm Phase 3C-2 does NOT implement:
+
+CPI_PASS
+CPI_FAIL
+human_determination
+PI_APPROVED
+QUALIFIED
+COMPLIANT
+
+Confirm:
+
+HUMAN_ASSESSMENT_REQUIRED
+
+remains visible in UI.
+
+============================================================
+19. UI SAFE INITIAL STATE
+============================================================
+
+Current TAML-2026-0002 classification:
+
+CORPORATE_STANDARD
+
+CPI applicable.
+
+But:
+
+cpi_scope_config has no TAML rows after Migration 014.
+
+Confirm expected UI is:
+
+CPI Scope Configuration Required
+
+or equivalent.
+
+Confirm UI does NOT invent a scope.
+
+IMPORTANT:
+
+Do NOT recommend inserting a TAML scope row immediately after migration.
+
+We first want to visually verify the safe empty-scope state.
+
+============================================================
+20. TEST RESULTS
+============================================================
+
+Run:
+
+npx tsc --noEmit
+
+Run:
+
+npx tsx scripts/smoke-test-cpi-readiness.ts
+
+Report separately:
+
+PURE / GROUP 1:
+PASS / FAIL
+
+PRE-MIGRATION / GROUP 2:
+expected count
+
+Do not treat expected DB failures as implementation failures before
+Migration 014 is applied.
+
+============================================================
+21. HISTORICAL MIGRATION SAFETY
+============================================================
+
+Confirm:
+
+git diff HEAD -- supabase/migrations/001*
+through
+supabase/migrations/013*
+
+or equivalent integrity check.
+
+Migrations 001–013 must remain unchanged.
+
+Report:
+
+Migration 014 applied:
+NO
+
+============================================================
+FINAL VERDICT
+============================================================
+
+Return exactly one:
+
+SAFE TO APPLY MIGRATION 014
+
+or
+
+DO NOT APPLY MIGRATION 014 — CORRECTION REQUIRED
+
+If correction is required, list the minimum files/lines affected.
+
+============================================================
+OUTPUT REQUIRED
+============================================================
+
+A. migration inventory
+
+B. 9-code mapping
+
+C. questionnaire versioning
+
+D. classification provenance
+
+E. scope/duplicate protection
+
+F. derived readiness
+
+G. EVIDENCE_REFERENCE audit result
+
+H. decision-maker completeness audit result
+
+I. response validation
+
+J. decision-maker versioning
+
+K. evidence-link model
+
+L. evidence-currentness
+
+M. advisory-lock verification
+
+N. SECURITY DEFINER / privileges
+
+O. RLS
+
+P. audit privacy
+
+Q. human-determination boundary
+
+R. UI safe-state expectation
+
+S. TypeScript result
+
+T. smoke-test result
+
+U. migrations 001–013 unchanged
+
+V. final verdict
+
+W. confirm:
+
+files changed: NO
+Migration 014 applied: NO
+database changed: NO
+Supabase changed: NO
