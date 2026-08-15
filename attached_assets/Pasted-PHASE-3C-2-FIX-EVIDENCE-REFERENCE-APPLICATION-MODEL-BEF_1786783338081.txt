@@ -1,0 +1,275 @@
+PHASE 3C-2 — FIX EVIDENCE_REFERENCE APPLICATION MODEL BEFORE MIGRATION 014
+
+TARGETED CORRECTION ONLY.
+
+DO NOT modify Migration 014.
+DO NOT apply Migration 014.
+DO NOT modify migrations 001–013.
+DO NOT change Supabase.
+DO NOT change the database.
+DO NOT modify unrelated files.
+DO NOT update continuity documentation.
+DO NOT create a Git tag.
+
+============================================================
+AUTHORITATIVE DECISION
+============================================================
+
+Use the locked Step 1C EVIDENCE_REFERENCE model.
+
+For an EVIDENCE_REFERENCE questionnaire item to be complete, BOTH must
+exist:
+
+1. an active cpi_readiness_responses row with:
+
+response_status = 'ANSWERED'
+response_value = NULL
+
+AND
+
+2. at least one ACTIVE_CURRENT cpi_evidence_links row for:
+
+cpi_assessment_id
++
+config_item_id
+
+Evidence links alone are NOT sufficient.
+
+The response row records the human compliance action.
+
+The evidence link records the supporting provenance.
+
+These are deliberately separate.
+
+============================================================
+FILE 1
+============================================================
+
+Modify only as needed:
+
+lib/pi/cpi-evaluator.ts
+
+For response_type = EVIDENCE_REFERENCE:
+
+item completeness requires:
+
+hasResponse
+AND
+hasActiveCurrentEvidence
+
+where hasResponse means an active response with:
+
+response_status = 'ANSWERED'
+
+Do not use response_value as an EVIDENCE_LINKED sentinel.
+
+response_value remains NULL.
+
+If the ANSWERED row exists but there is no ACTIVE_CURRENT evidence:
+
+INFORMATION_INCOMPLETE
+
+If evidence exists but there is no ANSWERED response row:
+
+INFORMATION_INCOMPLETE
+
+Only both together satisfy the item.
+
+============================================================
+FILE 2
+============================================================
+
+Modify only as needed:
+
+components/case-workspace/tabs/CPIAssessment.tsx
+
+EvidenceSection must support the explicit human response action.
+
+Preferred workflow:
+
+1. User links evidence.
+2. User explicitly marks the EVIDENCE_REFERENCE item as addressed /
+   confirmed.
+3. UI POSTs to:
+
+/api/cases/[id]/cpi-readiness-response
+
+with:
+
+response_status = 'ANSWERED'
+response_value = null
+
+Do NOT silently infer the human response merely because evidence was
+linked.
+
+The user should make an explicit compliance action.
+
+Use concise institutional wording such as:
+
+"Mark Supporting Information as Addressed"
+
+or an equivalent clear control.
+
+When already answered, display that state.
+
+If evidence is later removed, KEEP the historical ANSWERED response
+row.
+
+The live evaluator will then return INFORMATION_INCOMPLETE because no
+ACTIVE_CURRENT evidence remains.
+
+Do NOT automatically delete/supersede the human response merely because
+the linked evidence was removed.
+
+This preserves:
+
+human action history
++
+evidence history
+
+as separate audit dimensions.
+
+============================================================
+SECURITY
+============================================================
+
+Reuse the existing:
+
+POST /api/cases/[id]/cpi-readiness-response
+
+Do NOT create a new API route.
+
+Existing API/RPC security remains:
+
+AAL2
+same firm
+ADMIN / COMPLIANCE_OFFICER write
+RM / VIEWER read only
+user-JWT
+no service-role human writes
+
+============================================================
+DATABASE / MIGRATION
+============================================================
+
+Migration 014 already supports:
+
+EVIDENCE_REFERENCE
++
+ANSWERED
++
+NULL response_value
+
+Therefore:
+
+DO NOT change:
+
+supabase/migrations/014_cpi_assessment_readiness.sql
+
+Do not create Migration 015.
+
+Migration 014 remains NOT APPLIED.
+
+============================================================
+TESTS
+============================================================
+
+Update:
+
+scripts/smoke-test-cpi-readiness.ts
+
+as needed.
+
+Add/confirm pure tests:
+
+1.
+EVIDENCE_REFERENCE
+ANSWERED response + ACTIVE_CURRENT evidence
+→ complete
+
+2.
+EVIDENCE_REFERENCE
+ANSWERED response + no evidence
+→ incomplete
+
+3.
+EVIDENCE_REFERENCE
+no ANSWERED response + ACTIVE_CURRENT evidence
+→ incomplete
+
+4.
+EVIDENCE_REFERENCE
+ANSWERED response + ACTIVE_SOURCE_SUPERSEDED evidence
+→ incomplete
+
+5.
+EVIDENCE_REFERENCE
+ANSWERED response + REMOVED evidence
+→ incomplete
+
+6.
+response_value for EVIDENCE_REFERENCE remains NULL.
+
+Run:
+
+npx tsx scripts/smoke-test-cpi-readiness.ts
+
+Run:
+
+npx tsc --noEmit
+
+============================================================
+VERIFY
+============================================================
+
+Confirm:
+
+Migration 014 unchanged.
+
+Migrations 001–013 unchanged.
+
+No DB changes.
+
+No Supabase changes.
+
+No CPI PASS/FAIL implementation.
+
+No exemption-engine implementation.
+
+============================================================
+OUTPUT REQUIRED
+============================================================
+
+Return:
+
+A. files changed
+
+Expected only:
+
+lib/pi/cpi-evaluator.ts
+components/case-workspace/tabs/CPIAssessment.tsx
+scripts/smoke-test-cpi-readiness.ts
+
+if the test file requires updating.
+
+B. exact EVIDENCE_REFERENCE completeness rule
+
+C. explicit human UI action implemented
+
+D. behavior when evidence is later removed
+
+E. pure smoke-test totals
+
+F. PRE-MIGRATION DB-test count
+
+G. TypeScript result
+
+H. confirm Migration 014 unchanged
+
+I. confirm migrations 001–013 unchanged
+
+J. confirm:
+
+Migration 014 applied: NO
+database changed: NO
+Supabase changed: NO

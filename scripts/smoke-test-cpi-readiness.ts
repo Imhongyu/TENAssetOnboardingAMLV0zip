@@ -471,18 +471,98 @@ expect(
   'INFORMATION_COMPLETE',
 );
 
-// ── 1.9 EVIDENCE_REFERENCE items ─────────────────────────────────────────────
+// ── 1.9 EVIDENCE_REFERENCE items — Step 1C model ─────────────────────────────
+// Both an ANSWERED response row (response_value=NULL) AND at least one
+// ACTIVE_CURRENT evidence link are required. Either alone is insufficient.
 
-section('1.9 EVIDENCE_REFERENCE items — evidence link completeness');
+section('1.9 EVIDENCE_REFERENCE items — Step 1C model (ANSWERED response + ACTIVE_CURRENT evidence)');
 
 const evidenceItem = mkItem({
   id: 'evid-001', item_code: 'AREA_D_SUPPORTING_DOCUMENTS', area: 'D',
   response_type: 'EVIDENCE_REFERENCE',
 });
+const evidenceAnsweredResponse = mkResponse({
+  config_item_id: 'evid-001',
+  response_status: 'ANSWERED',
+  response_value: null, // must remain NULL for EVIDENCE_REFERENCE
+});
+const evidenceActiveCurrentLink = mkEvidenceLink({ config_item_id: 'evid-001', link_state: 'ACTIVE_CURRENT' });
 
-// No links → incomplete
+// Test 1: ANSWERED response + ACTIVE_CURRENT evidence → complete (both conditions met)
 expect(
-  'EVIDENCE_REFERENCE item, no links → is_complete = false',
+  'EVIDENCE_REFERENCE: ANSWERED response + ACTIVE_CURRENT evidence → is_complete = true',
+  evaluateCpiReadiness(baseInput({
+    configItems: [evidenceItem],
+    activeResponses: [evidenceAnsweredResponse],
+    activeDecisionMakers: [mkDecisionMaker()],
+    evidenceLinks: [evidenceActiveCurrentLink],
+  })).item_readiness[0]?.is_complete,
+  true,
+);
+
+// Test 2: ANSWERED response + no evidence → incomplete (missing link)
+expect(
+  'EVIDENCE_REFERENCE: ANSWERED response + no evidence → is_complete = false',
+  evaluateCpiReadiness(baseInput({
+    configItems: [evidenceItem],
+    activeResponses: [evidenceAnsweredResponse],
+    activeDecisionMakers: [mkDecisionMaker()],
+    evidenceLinks: [],
+  })).item_readiness[0]?.is_complete,
+  false,
+);
+
+// Test 3: No ANSWERED response + ACTIVE_CURRENT evidence → incomplete (missing human action)
+expect(
+  'EVIDENCE_REFERENCE: no ANSWERED response + ACTIVE_CURRENT evidence → is_complete = false',
+  evaluateCpiReadiness(baseInput({
+    configItems: [evidenceItem],
+    activeResponses: [],
+    activeDecisionMakers: [mkDecisionMaker()],
+    evidenceLinks: [evidenceActiveCurrentLink],
+  })).item_readiness[0]?.is_complete,
+  false,
+);
+
+// Test 4: ANSWERED response + ACTIVE_SOURCE_SUPERSEDED link → incomplete (evidence stale)
+expect(
+  'EVIDENCE_REFERENCE: ANSWERED response + ACTIVE_SOURCE_SUPERSEDED link → is_complete = false',
+  evaluateCpiReadiness(baseInput({
+    configItems: [evidenceItem],
+    activeResponses: [evidenceAnsweredResponse],
+    activeDecisionMakers: [mkDecisionMaker()],
+    evidenceLinks: [mkEvidenceLink({ config_item_id: 'evid-001', link_state: 'ACTIVE_SOURCE_SUPERSEDED' })],
+  })).item_readiness[0]?.is_complete,
+  false,
+);
+
+// Test 5: ANSWERED response + REMOVED evidence → incomplete (evidence gone; response history kept)
+expect(
+  'EVIDENCE_REFERENCE: ANSWERED response + REMOVED evidence → is_complete = false',
+  evaluateCpiReadiness(baseInput({
+    configItems: [evidenceItem],
+    activeResponses: [evidenceAnsweredResponse],
+    activeDecisionMakers: [mkDecisionMaker()],
+    evidenceLinks: [mkEvidenceLink({ config_item_id: 'evid-001', link_state: 'REMOVED' })],
+  })).item_readiness[0]?.is_complete,
+  false,
+);
+
+// Test 6: response_value for EVIDENCE_REFERENCE is NULL (not used as sentinel)
+expect(
+  'EVIDENCE_REFERENCE: response_value is NULL in the ANSWERED response row',
+  evaluateCpiReadiness(baseInput({
+    configItems: [evidenceItem],
+    activeResponses: [evidenceAnsweredResponse],
+    activeDecisionMakers: [mkDecisionMaker()],
+    evidenceLinks: [evidenceActiveCurrentLink],
+  })).item_readiness[0]?.response_status,
+  'ANSWERED',
+);
+
+// Also confirm no links + no response → incomplete (neither condition met)
+expect(
+  'EVIDENCE_REFERENCE: no response + no evidence → is_complete = false',
   evaluateCpiReadiness(baseInput({
     configItems: [evidenceItem],
     activeResponses: [],
@@ -492,50 +572,14 @@ expect(
   false,
 );
 
-// One ACTIVE_CURRENT link → complete
+// INFORMATION_COMPLETE when both conditions satisfied + complete DM
 expect(
-  'EVIDENCE_REFERENCE item, one ACTIVE_CURRENT link → is_complete = true',
+  'EVIDENCE_REFERENCE: ANSWERED + ACTIVE_CURRENT + complete DM → INFORMATION_COMPLETE',
   evaluateCpiReadiness(baseInput({
     configItems: [evidenceItem],
-    activeResponses: [],
+    activeResponses: [evidenceAnsweredResponse],
     activeDecisionMakers: [mkDecisionMaker()],
-    evidenceLinks: [mkEvidenceLink({ config_item_id: 'evid-001', link_state: 'ACTIVE_CURRENT' })],
-  })).item_readiness[0]?.is_complete,
-  true,
-);
-
-// Only REMOVED link → incomplete
-expect(
-  'EVIDENCE_REFERENCE item, only REMOVED link → is_complete = false',
-  evaluateCpiReadiness(baseInput({
-    configItems: [evidenceItem],
-    activeResponses: [],
-    activeDecisionMakers: [mkDecisionMaker()],
-    evidenceLinks: [mkEvidenceLink({ config_item_id: 'evid-001', link_state: 'REMOVED' })],
-  })).item_readiness[0]?.is_complete,
-  false,
-);
-
-// Only ACTIVE_SOURCE_SUPERSEDED link → incomplete (not ACTIVE_CURRENT)
-expect(
-  'EVIDENCE_REFERENCE item, only ACTIVE_SOURCE_SUPERSEDED link → is_complete = false',
-  evaluateCpiReadiness(baseInput({
-    configItems: [evidenceItem],
-    activeResponses: [],
-    activeDecisionMakers: [mkDecisionMaker()],
-    evidenceLinks: [mkEvidenceLink({ config_item_id: 'evid-001', link_state: 'ACTIVE_SOURCE_SUPERSEDED' })],
-  })).item_readiness[0]?.is_complete,
-  false,
-);
-
-// INFORMATION_COMPLETE when evidenceItem has ACTIVE_CURRENT link
-expect(
-  'EVIDENCE_REFERENCE with ACTIVE_CURRENT link + complete DM → INFORMATION_COMPLETE',
-  evaluateCpiReadiness(baseInput({
-    configItems: [evidenceItem],
-    activeResponses: [],
-    activeDecisionMakers: [mkDecisionMaker()],
-    evidenceLinks: [mkEvidenceLink({ config_item_id: 'evid-001', link_state: 'ACTIVE_CURRENT' })],
+    evidenceLinks: [evidenceActiveCurrentLink],
   })).status,
   'INFORMATION_COMPLETE',
 );
@@ -607,9 +651,11 @@ const areaDItem = mkItem({
   response_type: 'EVIDENCE_REFERENCE',
 });
 
+// Step 1C: Area D requires ANSWERED response (response_value=NULL) + ACTIVE_CURRENT evidence
 const fullResponses = [
   mkResponse({ config_item_id: 'a-001', response_status: 'ANSWERED', response_value: 'YES' }),
   mkResponse({ config_item_id: 'c-001', response_status: 'ANSWERED', response_value: 'YES' }),
+  mkResponse({ config_item_id: 'd-001', response_status: 'ANSWERED', response_value: null }),
 ];
 const evidenceLinks = [mkEvidenceLink({ config_item_id: 'd-001', link_state: 'ACTIVE_CURRENT' })];
 
@@ -624,7 +670,7 @@ expect(
   'INFORMATION_COMPLETE',
 );
 
-// Missing Area D evidence → INFORMATION_INCOMPLETE
+// Missing Area D evidence → INFORMATION_INCOMPLETE (ANSWERED response present but no link)
 expect(
   'all areas except Area D evidence → INFORMATION_INCOMPLETE',
   evaluateCpiReadiness(baseInput({
@@ -632,6 +678,22 @@ expect(
     activeResponses: fullResponses,
     activeDecisionMakers: [mkDecisionMaker()],
     evidenceLinks: [],
+  })).status,
+  'INFORMATION_INCOMPLETE',
+);
+
+// Missing Area D ANSWERED response → INFORMATION_INCOMPLETE (link present but no human action)
+expect(
+  'Area D evidence linked but no ANSWERED response → INFORMATION_INCOMPLETE',
+  evaluateCpiReadiness(baseInput({
+    configItems: [areaAItem, areaCItem, areaDItem],
+    activeResponses: [
+      mkResponse({ config_item_id: 'a-001', response_status: 'ANSWERED', response_value: 'YES' }),
+      mkResponse({ config_item_id: 'c-001', response_status: 'ANSWERED', response_value: 'YES' }),
+      // no Area D response
+    ],
+    activeDecisionMakers: [mkDecisionMaker()],
+    evidenceLinks,
   })).status,
   'INFORMATION_INCOMPLETE',
 );

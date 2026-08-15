@@ -144,8 +144,6 @@ export function evaluateCpiReadiness(input: CpiEvaluatorInput): CpiReadinessResu
     if (hasResponse) totalResponses++;
 
     // Evidence completeness for EVIDENCE_REFERENCE items.
-    // These items have no ANSWERED response row — completeness is derived
-    // purely from the presence of at least one ACTIVE_CURRENT evidence link.
     const hasActiveCurrentEvidence =
       item.response_type === 'EVIDENCE_REFERENCE'
         ? (currentLinksByItemId.get(item.id) ?? 0) > 0
@@ -156,9 +154,14 @@ export function evaluateCpiReadiness(input: CpiEvaluatorInput): CpiReadinessResu
     if (!isApplicable) {
       isComplete = true; // not applicable → not a gap
     } else if (item.response_type === 'EVIDENCE_REFERENCE') {
-      // Evidence items: complete when at least one ACTIVE_CURRENT link exists.
-      // No ANSWERED response row is expected for this type.
-      isComplete = hasActiveCurrentEvidence;
+      // Step 1C model: BOTH an ANSWERED response row (response_value = NULL)
+      // AND at least one ACTIVE_CURRENT evidence link are required.
+      //   • The response row records the explicit human compliance action.
+      //   • The evidence link records the supporting provenance.
+      // Either alone is insufficient. If evidence is later removed the response
+      // row is preserved (history), but the evaluator returns incomplete because
+      // hasActiveCurrentEvidence becomes false.
+      isComplete = hasResponse && hasActiveCurrentEvidence;
     } else if (hasResponse) {
       isComplete = true;
     }

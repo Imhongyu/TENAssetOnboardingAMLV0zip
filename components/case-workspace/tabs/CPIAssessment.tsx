@@ -827,8 +827,10 @@ function AssessmentDetail({
                     isWriter={isWriter}
                     submitting={submitting}
                     hasActiveCurrentEvidence={ir?.has_active_current_evidence ?? false}
+                    currentResponse={response ?? null}
+                    onMarkAddressed={() => onSubmitResponse(assessment.id, item.id, 'ANSWERED', null)}
                     onRemove={onRemoveEvidenceLink}
-                    onAdded={() => {}} // parent fetches on remove; for add we use the link form
+                    onAdded={() => {}}
                   />
                 )}
               </div>
@@ -977,6 +979,8 @@ function EvidenceSection({
   isWriter,
   submitting,
   hasActiveCurrentEvidence,
+  currentResponse,
+  onMarkAddressed,
   onRemove,
   onAdded,
 }: {
@@ -987,9 +991,12 @@ function EvidenceSection({
   isWriter: boolean;
   submitting: boolean;
   hasActiveCurrentEvidence: boolean;
+  currentResponse: CpiReadinessResponse | null;
+  onMarkAddressed: () => void;
   onRemove: (id: string) => void;
   onAdded: () => void;
 }) {
+  const isAddressed = currentResponse?.response_status === 'ANSWERED';
   const [showForm, setShowForm] = useState(false);
   const [sourceType, setSourceType] = useState<'DOCUMENT' | 'KYC_FACT' | 'PI_EVIDENCE'>('DOCUMENT');
   const [sourceId, setSourceId] = useState('');
@@ -1051,9 +1058,50 @@ function EvidenceSection({
 
   return (
     <div>
-      {!hasActiveCurrentEvidence && (
-        <div style={{ fontSize: 12, color: '#dc2626', marginBottom: 6 }}>
-          ⚠ No active current evidence linked — item is incomplete
+      {/* ── Step 1C status: both conditions must be satisfied ── */}
+      <div style={{ display: 'flex', flexDirection: 'column' as const, gap: 6, marginBottom: 10 }}>
+        {/* Condition 1 — human compliance action */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <span style={{
+            display: 'inline-block', width: 16, height: 16, borderRadius: '50%',
+            background: isAddressed ? '#22c55e' : '#e5e7eb',
+            flexShrink: 0,
+          }} />
+          <span style={{ fontSize: 12, color: isAddressed ? '#15803d' : '#6b7280' }}>
+            {isAddressed
+              ? `✓ Marked as addressed by compliance officer`
+              : 'Compliance officer action required — item not yet marked as addressed'}
+          </span>
+        </div>
+        {/* Condition 2 — active current evidence */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <span style={{
+            display: 'inline-block', width: 16, height: 16, borderRadius: '50%',
+            background: hasActiveCurrentEvidence ? '#22c55e' : '#e5e7eb',
+            flexShrink: 0,
+          }} />
+          <span style={{ fontSize: 12, color: hasActiveCurrentEvidence ? '#15803d' : '#6b7280' }}>
+            {hasActiveCurrentEvidence
+              ? '✓ At least one active current evidence record linked'
+              : 'No active current evidence linked'}
+          </span>
+        </div>
+      </div>
+
+      {/* Mark as Addressed — explicit human compliance action (Step 1C) */}
+      {isWriter && !isAddressed && (
+        <div style={{ marginBottom: 10 }}>
+          <button
+            style={{ ...S.btn('primary'), fontSize: 12, padding: '6px 12px' }}
+            disabled={submitting}
+            onClick={onMarkAddressed}
+          >
+            Mark Supporting Information as Addressed
+          </button>
+          <div style={{ fontSize: 11, color: '#9ca3af', marginTop: 4 }}>
+            This records your compliance action separately from the evidence link provenance.
+            Both are required for this item to be complete.
+          </div>
         </div>
       )}
 
