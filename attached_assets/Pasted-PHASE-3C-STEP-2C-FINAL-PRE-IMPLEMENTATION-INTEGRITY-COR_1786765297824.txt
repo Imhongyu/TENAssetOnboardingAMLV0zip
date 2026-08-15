@@ -1,0 +1,563 @@
+PHASE 3C — STEP 2C
+FINAL PRE-IMPLEMENTATION INTEGRITY CORRECTION
+
+READ-ONLY DESIGN TASK ONLY.
+
+DO NOT create Migration 012.
+DO NOT modify files.
+DO NOT modify migrations 001–011.
+DO NOT change Supabase.
+DO NOT change database data.
+DO NOT implement application code.
+DO NOT update continuity docs.
+DO NOT start Phase 3D.
+
+Current Step 2B conclusion:
+
+READY TO IMPLEMENT MIGRATION 012
+
+Before implementation, resolve the following final integrity issues.
+
+============================================================
+1. SUPERSEDE ORDER / PARTIAL UNIQUE INDEX
+============================================================
+
+The Step 2B design uses partial unique indexes such as:
+
+WHERE superseded_by IS NULL
+
+to enforce one active record.
+
+But the proposed SECURITY DEFINER functions say:
+
+1. INSERT new active row
+2. UPDATE old active row SET superseded_by = new_id
+
+This can violate the partial unique index because both rows are active
+at INSERT time.
+
+Correct this for:
+
+pi_case_classifications
+pi_eligibility_assessments
+pi_fx_conversions
+
+Recommend a transaction-safe lifecycle model.
+
+Preferred approach to assess:
+
+Use:
+
+superseded_at TIMESTAMPTZ NULL
+superseded_by UUID NULL
+
+Active row means:
+
+superseded_at IS NULL
+
+Function sequence:
+
+1. acquire advisory lock / SELECT ... FOR UPDATE on active record scope
+2. generate new UUID
+3. UPDATE old active row:
+   superseded_at = now()
+4. INSERT new row using pre-generated UUID
+5. UPDATE old row:
+   superseded_by = new UUID
+6. write audit event
+7. commit atomically
+
+Partial unique index:
+
+WHERE superseded_at IS NULL
+
+Because the transaction is atomic, external readers never see an
+intermediate committed state.
+
+Alternatively propose a better append-only model if there is one.
+
+Explain exact concurrency protection.
+
+============================================================
+2. FINANCIAL EVIDENCE CURRENT / SUPERSEDED SEMANTICS
+============================================================
+
+Correct Step 2B.
+
+The financial-evidence model MUST follow the accepted Phase 3A
+semantics.
+
+A pi_financial_evidence fact is CURRENT only when:
+
+source_extraction_id
+
+equals the ACTUAL LATEST extraction ID for:
+
+source_document_id
+
+based on document_extractions.version.
+
+Do NOT define CURRENT as:
+
+latest extraction that happens to contain a complete PI triplet.
+
+Example:
+
+Document v3 creates valid PI financial evidence.
+
+Then v4 is created but PI amount/currency/date are incomplete.
+
+Correct result:
+
+v3 evidence = SUPERSEDED
+v4 = no current PI evidence yet
+
+The engine must therefore report missing / incomplete current evidence.
+
+It must NOT continue counting v3 merely because v4 has no complete
+financial fact.
+
+This is a fail-closed rule.
+
+Confirm how the API derives this efficiently.
+
+============================================================
+3. PI FINANCIAL EVIDENCE IDEMPOTENCY
+============================================================
+
+The trigger's:
+
+IF EXISTS (...)
+
+check is not sufficient against concurrency.
+
+Add a database uniqueness guarantee.
+
+Recommended:
+
+UNIQUE or UNIQUE INDEX on:
+
+firm_id
+source_extraction_id
+metric_type
+
+or a stricter equivalent if case_id/document_id should also appear.
+
+Explain the exact key chosen.
+
+Two concurrent verification transactions must never create duplicate
+financial facts.
+
+The trigger should handle duplicate-conflict behavior safely.
+
+============================================================
+4. POSTGRESQL VALUE VALIDATION
+============================================================
+
+Remove conceptual use of:
+
+TRY CAST
+
+PostgreSQL does not provide SQL Server-style TRY_CAST semantics.
+
+Design strict validation before casting.
+
+Amount:
+
+Use the same conservative numeric format philosophy as Phase 3A.
+
+Accept only normalized numeric strings such as:
+
+100
+100.25
+
+If negative financial evidence is not supported in Phase 3C-1,
+reject negative values.
+
+Do NOT accept:
+
+currency symbols
+commas
+scientific notation
+text
+
+Currency:
+
+A regex such as:
+
+^[A-Z]{3}$
+
+only validates FORMAT.
+
+Do not describe that alone as validating actual ISO 4217 membership.
+
+Either:
+
+A. call it THREE_LETTER_CURRENCY_CODE_FORMAT
+
+or
+
+B. introduce a real controlled currency-code reference list.
+
+Prefer the smallest safe Phase 3C-1 design.
+
+Date:
+
+Require strict ISO:
+
+YYYY-MM-DD
+
+and a real valid PostgreSQL DATE.
+
+Malformed value must cause complete field-verification rollback if the
+triplet is otherwise ready for financial fact creation.
+
+============================================================
+5. TOTAL-ASSETS DOCUMENT SOURCE
+============================================================
+
+Do NOT seed these mappings automatically:
+
+Source of Wealth → TOTAL_ASSETS
+Source of Funds → TOTAL_ASSETS
+
+merely because those document types currently share
+extractFinancialStatementFields.
+
+That code reuse does not establish regulatory evidence semantics.
+
+Design a safe Route B evidence source.
+
+Preferred option:
+
+Introduce a dedicated document type in Migration 012 such as:
+
+Financial Statement
+
+or, if clearer:
+
+Audited Financial Statements
+
+Inspect existing DB DocumentType CHECK constraint and TypeScript type
+before deciding the exact value.
+
+The document type should route to the financial-statement extractor.
+
+Seed TOTAL_ASSETS field mapping only for the dedicated accepted
+financial-statement document type.
+
+Do not reinterpret Source of Wealth / Source of Funds as audited
+financial statements.
+
+If introducing the document type creates unacceptable scope, then
+Route B should return INSUFFICIENT_EVIDENCE until a suitable document
+type exists.
+
+Recommend one.
+
+============================================================
+6. RPC WRITE ROLES
+============================================================
+
+AAL2 + same-firm membership is not sufficient for human regulatory
+actions.
+
+For Phase 3C-1, restrict these SECURITY DEFINER RPCs to:
+
+ADMIN
+COMPLIANCE_OFFICER
+
+only:
+
+fn_set_pi_case_classification
+fn_record_pi_eligibility_assessment
+fn_record_pi_fx_conversion
+
+RELATIONSHIP_MANAGER:
+read only
+
+VIEWER:
+read only
+
+Inside each SECURITY DEFINER function verify:
+
+auth.uid()
+active profile
+AAL2
+firm match
+permitted role
+
+Do not trust a role supplied as a function argument.
+
+Direct EXECUTE privileges must also be reviewed.
+
+============================================================
+7. SECURITY DEFINER HARDENING
+============================================================
+
+For every SECURITY DEFINER function in Migration 012:
+
+- set search_path = ''
+- fully qualify table/function references
+- revoke EXECUTE from PUBLIC
+- revoke EXECUTE from anon
+- grant EXECUTE only to the role genuinely requiring it
+- do not grant direct table DML merely because an RPC needs to write
+
+For trigger-only SECURITY DEFINER functions:
+
+direct EXECUTE should be revoked from:
+
+PUBLIC
+anon
+authenticated
+service_role
+
+unless PostgreSQL ownership semantics require a narrowly documented
+exception.
+
+Follow the hardened Phase 3A pattern.
+
+============================================================
+8. AUDIT EVENT COMPATIBILITY
+============================================================
+
+Inspect the ACTUAL existing audit_events event-type constraint /
+whitelist from migrations 001–011.
+
+Before proposing:
+
+PI_CASE_CLASSIFICATION_SET
+PI_ELIGIBILITY_ASSESSED
+PI_FX_CONVERSION_RECORDED
+
+confirm that these values are accepted.
+
+If existing audit_events has a CHECK constraint or allowed-event
+function that would reject them:
+
+Migration 012 must update the whitelist safely.
+
+Do NOT modify historical migrations.
+
+Do not put financial amounts, FX rates or human notes into audit
+details.
+
+============================================================
+9. AUDIT EVENT CONTENT
+============================================================
+
+For privacy, audit rows may contain:
+
+case_id
+financial_evidence_id
+classification code
+action status
+actor id
+
+Do NOT include:
+
+original_amount
+hkd_equivalent
+fx_rate
+bank/account values
+compliance note
+raw document values
+
+Review whether:
+
+is_qualifying
+
+should be included in audit details.
+
+If it is considered a sensitive compliance conclusion, prefer logging
+that an eligibility assessment occurred without duplicating the
+determination value in generic audit details.
+
+The actual assessment remains in pi_eligibility_assessments.
+
+============================================================
+10. REGULATORY BASELINE SOURCE REFERENCE
+============================================================
+
+Correct the source semantics.
+
+The monetary thresholds used for Phase 3C-1 are regulatory parameters
+under:
+
+Securities and Futures (Professional Investor) Rules
+Cap. 571D
+
+which operate with the Professional Investor definition in Schedule 1
+to the SFO.
+
+Do NOT store only:
+
+"SFO Schedule 1 Part 3"
+
+as though the numerical thresholds themselves are directly defined
+there.
+
+Design source_reference fields that can accurately identify:
+
+jurisdiction
+instrument / rules
+relevant section
+effective date
+version / superseded date
+
+Do not invent section numbers if repository/source review has not
+confirmed them.
+
+============================================================
+11. EFFECTIVE DATE
+============================================================
+
+The SFO and its subsidiary legislation commenced on:
+
+1 April 2003
+
+However, before Migration 012 is written:
+
+confirm whether:
+
+2003-04-01
+
+is the correct effective date to use for each initial regulatory
+baseline row.
+
+If the current PI Rules were subsequently amended without changing the
+monetary amount, decide whether baseline version history should reflect
+legal amendments even where threshold_hkd remained unchanged.
+
+Do not over-engineer legal version history in Phase 3C-1, but do not
+make a misleading source record.
+
+============================================================
+12. TAML SIX-MONTH POLICY
+============================================================
+
+Keep this explicitly labelled:
+
+TAML FIRM POLICY
+
+not statutory law.
+
+The existing source says:
+
+financial evidence within the past six months
+
+and multiple-account statements from the same calendar month.
+
+Do not silently turn "past six months" into:
+
+current month + previous five calendar months
+
+unless that exact interpretation is intentionally adopted.
+
+Preferred Phase 3C-1 interpretation:
+
+ROLLING_CALENDAR_MONTHS
+
+Example:
+
+assessment date 2026-08-15
+eligible if:
+as_of_date >= 2026-02-15
+
+while the separate aggregation rule still requires all aggregated
+statements to share the same YYYY-MM.
+
+If there is a reason to retain CALENDAR_MONTH_INCLUSIVE instead,
+explain why.
+
+The schema should make the mode explicit so it can be changed without
+rewriting evaluator logic.
+
+============================================================
+13. EXEMPTION ENGINE FUTURE COMPATIBILITY
+============================================================
+
+Do NOT implement exemptions in Migration 012.
+
+But confirm that the Phase 3C-1 classification/result architecture can
+later feed a separate:
+
+PI EXEMPTION / REGULATORY CONSEQUENCES ENGINE
+
+The future engine must be able to consume:
+
+PI classification
+monetary PI result
+CPI assessment status/product-market scope
+15.3B consent/precondition status
+SPI status / Streamlining Threshold / Product Categories
+
+and produce statuses such as:
+
+ELIGIBLE
+PRECONDITIONS_MISSING
+AVAILABLE_TO_DISAPPLY
+DISAPPLIED
+NOT_AVAILABLE
+STREAMLINED
+MANUAL_REVIEW
+
+Do not implement this now.
+
+Just ensure Migration 012 does not make it difficult later.
+
+============================================================
+14. OUTPUT REQUIRED
+============================================================
+
+Return:
+
+A. corrected supersede / concurrency algorithm
+
+B. corrected CURRENT / SUPERSEDED financial-evidence definition
+
+C. final idempotency unique key
+
+D. exact numeric/currency/date validation design
+
+E. final Route B document-source decision
+
+F. exact RPC permitted roles
+
+G. SECURITY DEFINER EXECUTE matrix
+
+H. audit-events compatibility finding
+
+I. audit event privacy decision
+
+J. regulatory baseline source-reference correction
+
+K. regulatory baseline effective-date decision
+
+L. final TAML 6-month implementation semantics
+
+M. exemption-engine future compatibility confirmation
+
+N. revised Migration 012 table inventory if anything changes
+
+O. remaining blockers
+
+P. FINAL VERDICT
+
+Conclude exactly one:
+
+READY TO IMPLEMENT MIGRATION 012
+
+or
+
+DO NOT IMPLEMENT YET
+
+Q. CONFIRMATION
+
+files changed: NO
+migration created: NO
+database changed: NO
+Supabase changed: NO
+
+Do not implement anything.
