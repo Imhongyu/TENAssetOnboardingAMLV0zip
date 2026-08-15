@@ -1,0 +1,512 @@
+PHASE 3C-1 — POST-MIGRATION 012 LIVE ACCEPTANCE TEST
+
+Migration 012 has now been manually applied successfully in Supabase.
+
+Supabase result:
+
+Success. No rows returned
+
+============================================================
+OBJECTIVE
+============================================================
+
+Run the full Phase 3C-1 post-migration live acceptance test.
+
+DO NOT modify application code.
+DO NOT modify Migration 012.
+DO NOT create Migration 013.
+DO NOT change database data except for strictly controlled synthetic
+test rows required by the smoke test.
+DO NOT use real client data.
+DO NOT start Phase 3C-2.
+DO NOT update handover docs yet.
+DO NOT create a Git checkpoint yet.
+
+============================================================
+1. RUN SMOKE TEST
+============================================================
+
+Run:
+
+npx tsx scripts/smoke-test-pi-monetary.ts
+
+All previously:
+
+PRE-MIGRATION EXPECTED
+
+checks should now execute against the live database.
+
+Report exact totals:
+
+PASS
+FAIL
+PRE-MIGRATION EXPECTED
+
+Expected:
+
+PRE-MIGRATION EXPECTED = 0
+
+============================================================
+2. RUN TYPESCRIPT
+============================================================
+
+Run:
+
+npx tsc --noEmit
+
+Expected:
+
+EXIT 0
+
+============================================================
+3. VERIFY MIGRATION 012 LIVE OBJECTS
+============================================================
+
+Confirm live database contains exactly these 9 new tables:
+
+pi_regulatory_baselines
+pi_threshold_config
+pi_evidence_policy_config
+pi_classification_config
+pi_financial_field_mappings
+pi_case_classifications
+pi_financial_evidence
+pi_eligibility_assessments
+pi_fx_conversions
+
+============================================================
+4. VERIFY SEEDS
+============================================================
+
+Confirm exactly:
+
+Regulatory baselines:
+3 active rows
+
+TAML threshold configs:
+3 active rows
+
+TAML evidence policy:
+2 active rows
+
+TAML PI classifications:
+9 active selectable rows
+
+TAML financial field mappings:
+3 active rows
+
+Confirm:
+
+UNDETERMINED not seeded
+
+Source of Wealth → TOTAL_ASSETS not seeded
+
+Source of Funds → TOTAL_ASSETS not seeded
+
+============================================================
+5. VERIFY DOCUMENT TYPE
+============================================================
+
+Confirm live database now accepts:
+
+Financial Statement
+
+through:
+
+public.documents document_type constraint
+
+and:
+
+fn_validate_intent_insert()
+
+Confirm all prior document types remain accepted.
+
+============================================================
+6. VERIFY REGULATORY FLOOR
+============================================================
+
+Using synthetic / transactional test only:
+
+attempt a firm threshold below regulatory baseline.
+
+Expected:
+
+REJECTED
+
+Then test threshold equal to baseline.
+
+Expected:
+
+ACCEPTED
+
+Do not leave synthetic config rows behind.
+
+============================================================
+7. VERIFY RLS / PRIVILEGES
+============================================================
+
+Confirm:
+
+authenticated direct INSERT = denied
+authenticated direct UPDATE = denied
+authenticated direct DELETE = denied
+
+on PI tables.
+
+Confirm service_role direct DML grants = 0.
+
+Confirm SELECT behavior:
+
+AAL2 same-firm permitted
+AAL1 blocked
+cross-firm blocked
+
+for firm-scoped PI tables.
+
+============================================================
+8. VERIFY RPC AUTHORIZATION
+============================================================
+
+Using synthetic controlled test context:
+
+ADMIN:
+allowed
+
+COMPLIANCE_OFFICER:
+allowed
+
+RELATIONSHIP_MANAGER:
+denied
+
+VIEWER:
+denied
+
+Cross-firm:
+denied
+
+AAL1:
+denied
+
+for:
+
+fn_set_pi_case_classification
+
+fn_record_pi_eligibility_assessment
+
+fn_record_pi_fx_conversion
+
+Do not leave disposable records behind.
+
+============================================================
+9. VERIFY ATOMIC FINANCIAL EVIDENCE
+============================================================
+
+Exercise using synthetic extracted fields only.
+
+Test:
+
+amount verified alone
+→ no fact
+
+amount + currency
+→ no fact
+
+all amount + currency + date verified
+→ exactly one fact
+
+arbitrary verification order
+→ exactly one fact
+
+CORRECTED amount
+→ uses verified_value
+
+CORRECTED currency
+→ uses verified_value
+
+CORRECTED date
+→ uses verified_value
+
+PENDING sibling
+→ no fact
+
+REJECTED sibling
+→ no fact
+
+NOT_APPLICABLE sibling
+→ no fact
+
+different extraction IDs
+→ cannot combine
+
+malformed numeric
+→ rollback
+
+zero
+→ rollback
+
+invalid currency format
+→ rollback
+
+malformed date
+→ rollback
+
+impossible date
+→ rollback
+
+duplicate/idempotent retry
+→ still exactly one fact
+
+============================================================
+10. CURRENT / SUPERSEDED
+============================================================
+
+Prove live fail-closed semantics:
+
+vN creates complete financial evidence.
+
+Create newer extraction vN+1 with incomplete PI triplet.
+
+Expected:
+
+old financial fact = SUPERSEDED
+
+new extraction = no current PI fact
+
+engine result:
+no CURRENT evidence for that document/metric.
+
+Do not permit fallback to old fact.
+
+============================================================
+11. CLASSIFICATION ROUTING
+============================================================
+
+Verify live evaluator/API behavior:
+
+no classification
+→ CLASSIFICATION_REQUIRED
+
+INDIVIDUAL_SOLE
+→ PORTFOLIO route
+
+CORPORATE_STANDARD
+→ Route A + Route B
+
+INSTITUTIONAL_PI
+→ INSTITUTIONAL_REVIEW_REQUIRED
+
+complex classifications
+→ MANUAL_ROUTE_REQUIRED
+
+============================================================
+12. MONETARY TESTS
+============================================================
+
+Confirm live/pure evaluator results:
+
+Individual exact HKD 8,000,000
+→ THRESHOLD_SUPPORTED
+
+Individual HKD 7,999,999
+→ THRESHOLD_NOT_SUPPORTED
+
+unassessed Route A fact
+→ does not contribute
+
+excluded Route A fact
+→ does not contribute
+
+non-HKD without FX
+→ FOREIGN_CURRENCY_REVIEW_REQUIRED
+
+HKD evidence
+→ original_amount used directly
+
+Corporate Route A exact HKD 8m
+→ THRESHOLD_SUPPORTED
+
+Corporate Route B exact HKD 40m
+→ THRESHOLD_SUPPORTED
+
+Route B:
+does not require eligibility assessment
+
+one corporate route supported
+→ overall THRESHOLD_SUPPORTED
+
+no evidence
+→ INSUFFICIENT_EVIDENCE
+
+stale evidence
+→ does not contribute
+
+superseded evidence
+→ never contributes
+
+============================================================
+13. TAML POLICY
+============================================================
+
+Using assessment date:
+
+2026-08-15
+
+verify:
+
+2026-02-15
+→ within TAML 6-month firm policy
+
+2026-02-14
+→ STALE_UNDER_FIRM_POLICY
+
+Multiple statements same YYYY-MM:
+passes grouping
+
+Different YYYY-MM:
+MULTI_STATEMENT_MONTH_INCONSISTENCY
+
+Confirm this is labelled:
+
+TAML FIRM POLICY
+
+not statutory law.
+
+============================================================
+14. API SECURITY / PRIVACY
+============================================================
+
+Verify:
+
+GET /api/cases/[id]/pi-assessment
+
+uses user JWT only.
+
+AAL2 required.
+
+same-firm required.
+
+Read roles:
+
+ADMIN
+COMPLIANCE_OFFICER
+RELATIONSHIP_MANAGER
+VIEWER
+
+Confirm no API output uses deterministic labels:
+
+PI APPROVED
+PASS
+QUALIFIED
+COMPLIANT
+
+Confirm no financial values were written to:
+
+audit_events details
+
+security_events details
+
+============================================================
+15. REGRESSION
+============================================================
+
+Confirm Phase 3A baseline remains intact.
+
+Confirm:
+
+kyc_evidence_facts
+
+not altered.
+
+Confirm Phase 3B remains intact:
+
+kyc_requirement_rules
+kyc_consistency_rules
+
+Confirm existing document upload/security architecture remains intact.
+
+Confirm migrations 001–011 unchanged.
+
+============================================================
+16. CLEANUP
+============================================================
+
+If the smoke test creates disposable synthetic rows:
+
+perform a dry-run inventory first.
+
+Then remove only test artifacts in FK-safe order.
+
+Preserve:
+
+audit history
+security history
+existing Phase 3A evidence
+existing Phase 3B rules
+existing useful synthetic documents
+
+Report exactly what was removed.
+
+If no artifacts were created:
+
+state:
+
+NO CLEANUP REQUIRED
+
+============================================================
+OUTPUT REQUIRED
+============================================================
+
+Return:
+
+A. overall live acceptance verdict
+
+B. smoke totals:
+PASS
+FAIL
+PRE-MIGRATION EXPECTED
+
+C. TypeScript result
+
+D. 9-table verification
+
+E. seed verification
+
+F. document-type verification
+
+G. regulatory-floor verification
+
+H. RLS / privilege verification
+
+I. RPC authorization verification
+
+J. atomic financial-evidence verification
+
+K. CURRENT / SUPERSEDED verification
+
+L. classification routing
+
+M. monetary evaluator results
+
+N. TAML policy results
+
+O. API/security/privacy result
+
+P. Phase 3A regression result
+
+Q. Phase 3B regression result
+
+R. cleanup result
+
+S. discrepancies
+
+T. confirmation:
+
+Migration 012 applied: YES
+
+Migration 012 changed after application: NO
+
+Migrations 001–011 changed: NO
+
+Phase 3C-2 started: NO
+
+Exemption engine implemented: NO
