@@ -87,6 +87,7 @@ export function CaseWorkspace({ dbCase }: CaseWorkspaceProps = {}) {
         case 'overview':   return <OverviewTab dbCase={liveCase} onCaseUpdated={setLiveCase} />;
         case 'docs':       return <LiveDocumentsTab caseId={liveCase.id} />;
         case 'kyc':        return <KYCTab caseId={liveCase.id} />;
+        case 'pi':         return <PIAssessmentTab caseId={liveCase.id} />;
         case 'caseaudit':  return <CaseAuditTrailTab caseId={liveCase.id} isLive={true} />;
         default:           return <NotYetAssessedTab tabLabel={TABS.find(t => t.id === activeTab)?.label ?? activeTab} />;
       }

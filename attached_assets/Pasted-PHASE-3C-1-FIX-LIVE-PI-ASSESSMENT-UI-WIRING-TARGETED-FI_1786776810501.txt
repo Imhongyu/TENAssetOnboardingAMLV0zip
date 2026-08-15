@@ -1,0 +1,253 @@
+PHASE 3C-1 — FIX LIVE PI ASSESSMENT UI WIRING
+
+TARGETED FIX ONLY.
+
+DO NOT modify Migration 012.
+DO NOT change Supabase.
+DO NOT change database data.
+DO NOT create Migration 013.
+DO NOT start Phase 3C-2.
+DO NOT implement CPI.
+DO NOT implement exemption engine.
+DO NOT change Phase 3A or Phase 3B.
+DO NOT update handover docs yet.
+
+============================================================
+OBSERVED LIVE UI PROBLEM
+============================================================
+
+Migration 012 is applied and Phase 3C-1 technical acceptance passed.
+
+However, visual verification of:
+
+TAML-2026-0002
+case_id:
+1d1835ac-bc77-4ec7-9262-c1e02a774b46
+
+PI Assessment tab
+
+still shows the OLD placeholder:
+
+"PI Assessment — Not Yet Assessed"
+
+and:
+
+"Full PI assessment functionality will be available in a future V1 phase..."
+
+This is wrong.
+
+The live Phase 3C-1 PI Assessment UI has already been implemented in:
+
+components/case-workspace/tabs/PIAssessment.tsx
+
+The implementation report states:
+
+- named `PIAssessmentTab` export retained for V0 demo
+- default `PIAssessment` export intended for live cases
+- live component consumes:
+  GET /api/cases/[id]/pi-assessment
+
+Therefore this is likely a CaseWorkspace/export/routing wiring issue.
+
+============================================================
+OBJECTIVE
+============================================================
+
+Inspect the live case rendering path and fix ONLY the wiring needed so:
+
+LIVE CASES
+
+use the new Phase 3C-1 live PI Assessment component/API
+
+while:
+
+V0 DEMO CASES
+
+continue using their existing demo PI Assessment presentation if required.
+
+============================================================
+INSPECT
+============================================================
+
+Inspect at minimum:
+
+components/case-workspace/CaseWorkspace.tsx
+
+components/case-workspace/tabs/PIAssessment.tsx
+
+any case-type/demo/live branching logic
+
+any imports of:
+
+PIAssessment
+PIAssessmentTab
+
+Search repository for:
+
+PIAssessmentTab
+PIAssessment
+"PI Assessment — Not Yet Assessed"
+"Full PI assessment functionality will be available"
+
+Determine exactly why the live case still renders the old placeholder.
+
+============================================================
+EXPECTED LIVE BEHAVIOR
+============================================================
+
+For:
+
+TAML-2026-0002
+
+there is currently no active:
+
+pi_case_classifications
+
+record.
+
+Therefore the live PI Assessment tab should call:
+
+GET /api/cases/[id]/pi-assessment
+
+and display the safe result:
+
+CLASSIFICATION_REQUIRED
+
+or equivalent UI wording such as:
+
+PI Classification Required
+
+It should NOT:
+
+- infer classification from cases.client_type
+- automatically show HKD 8m / 40m threshold result
+- show PI PASS
+- show PI APPROVED
+- show QUALIFIED
+- show COMPLIANT
+- show the old future-V1 placeholder
+
+============================================================
+EXPECTED LIVE PAGE SECTIONS
+============================================================
+
+The live PI Assessment tab should expose the Phase 3C-1 structure:
+
+1. disclaimer
+
+2. PI Classification
+
+3. Monetary Assessment
+
+4. Route A — Portfolio
+   only when applicable
+
+5. Route B — Total Assets
+   corporate standard only
+
+6. Supporting Financial Evidence
+
+7. Policy Warnings / status
+
+For the current unclassified case, it is acceptable to show:
+
+PI CLASSIFICATION REQUIRED
+
+and suppress Route A / Route B calculations until a human classification
+has been selected.
+
+============================================================
+SECURITY
+============================================================
+
+Do not bypass the API.
+
+Do not use admin/service-role client in browser UI.
+
+Continue using:
+
+GET /api/cases/[id]/pi-assessment
+
+with the normal authenticated user-JWT path.
+
+Do not create a classification automatically.
+
+Classification selection must remain a human compliance action through:
+
+fn_set_pi_case_classification
+
+and only:
+
+ADMIN
+COMPLIANCE_OFFICER
+
+may write it.
+
+============================================================
+SCOPE
+============================================================
+
+Prefer the smallest possible fix.
+
+Expected likely files changed:
+
+components/case-workspace/CaseWorkspace.tsx
+
+and only if genuinely required:
+
+components/case-workspace/tabs/PIAssessment.tsx
+
+Do not make unrelated refactors.
+
+============================================================
+AFTER FIX
+============================================================
+
+Run:
+
+npx tsc --noEmit
+
+Expected:
+EXIT 0
+
+Run existing Phase 3C-1 smoke test:
+
+npx tsx scripts/smoke-test-pi-monetary.ts
+
+Expected:
+25 PASS
+0 FAIL
+
+Do not create database rows.
+
+============================================================
+OUTPUT REQUIRED
+============================================================
+
+Return:
+
+A. root cause
+
+B. files changed
+
+C. exact wiring change
+
+D. live cases now use which component/export
+
+E. demo cases now use which component/export
+
+F. API used by live PI tab
+
+G. expected result for TAML-2026-0002
+
+H. TypeScript result
+
+I. smoke-test result
+
+J. confirmation:
+
+Migration 012 changed: NO
+database changed: NO
+Supabase changed: NO
+Phase 3C-2 started: NO
+exemption engine implemented: NO
