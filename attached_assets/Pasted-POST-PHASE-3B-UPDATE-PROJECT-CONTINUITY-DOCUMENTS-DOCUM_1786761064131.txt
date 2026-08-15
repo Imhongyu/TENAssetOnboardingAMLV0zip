@@ -1,0 +1,404 @@
+POST-PHASE-3B — UPDATE PROJECT CONTINUITY DOCUMENTS
+
+DOCUMENTATION TASK ONLY.
+
+DO NOT modify application code.
+DO NOT modify database schema.
+DO NOT create a migration.
+DO NOT change Supabase.
+DO NOT modify migrations 001–011.
+DO NOT start Phase 3C.
+DO NOT expose secrets.
+
+The project has now formally completed:
+
+PHASE 3B — KYC COMPLETENESS & DOCUMENT CONSISTENCY ENGINE
+
+============================================================
+OFFICIAL NEW CHECKPOINT
+============================================================
+
+Official checkpoint:
+
+POST-PHASE-3B
+
+Current phase:
+
+Phase 3B — COMPLETE
+
+Next phase:
+
+Phase 3C — Professional Investor Assessment Engine
+
+Latest applied migration:
+
+011_kyc_completeness_consistency.sql
+
+Next available migration number:
+
+012
+
+Environment:
+
+DEMO / DEVELOPMENT
+
+Real client PII:
+
+PROHIBITED
+
+============================================================
+PHASE 3B ACCEPTANCE FACTS
+============================================================
+
+Migration 011 was manually applied to Supabase.
+
+Live Supabase verification confirmed:
+
+- kyc_requirement_rules exists
+- kyc_consistency_rules exists
+- RLS enabled on both
+- 4 active TAML requirement rules
+- 2 active TAML consistency rules
+- authenticated DML grants = 0
+- service_role DML grants = 0
+- authenticated SELECT grants = 2
+- service_role SELECT grants = 2
+- Phase 3B policy count = 4
+- active unique indexes = 2
+- both hardened CHECK constraints confirmed
+- Phase 3A baseline remained:
+  - 10 Address Proof extractions
+  - latest version 10
+  - 3 KYC evidence facts
+
+Final Phase 3B live smoke test:
+
+58 passed
+0 failed
+0 pre-migration expected
+
+TypeScript:
+
+npx tsc --noEmit
+EXIT 0
+
+No synthetic DB artifacts were created by the acceptance test.
+
+============================================================
+LIVE TAML PHASE 3B RESULT
+============================================================
+
+Case:
+
+TAML-2026-0002
+
+case_id:
+
+1d1835ac-bc77-4ec7-9262-c1e02a774b46
+
+Coverage:
+
+requiredCount = 4
+satisfiedCount = 2
+unsatisfiedCount = 2
+status = INCOMPLETE
+
+Requirements:
+
+ADDRESS_PROOF_DOCUMENT_PRESENT
+→ SATISFIED
+
+ADDRESS_PROOF_NAME_CURRENT
+→ SATISFIED
+
+ADDRESS_PROOF_ADDRESS_CURRENT
+→ SUPERSEDED_ONLY
+
+ADDRESS_PROOF_FRESHNESS_90D
+→ MISSING
+
+Consistency:
+
+ADDRESS_PROOF_NAME_CONSISTENCY
+→ INSUFFICIENT_EVIDENCE
+
+ADDRESS_PROOF_ADDRESS_CONSISTENCY
+→ INSUFFICIENT_EVIDENCE
+
+Overall consistency:
+
+NOT_EVALUABLE
+
+============================================================
+PHASE 3B ARCHITECTURE
+============================================================
+
+Phase 3B is deterministic and configuration-driven.
+
+Flow:
+
+Canonical KYC Evidence
+→ KYC Requirement Rules
+→ Documentary Completeness
+→ Freshness Checks
+→ Consistency Checks
+→ Human Follow-up
+
+It does NOT decide:
+
+- KYC approval
+- PI qualification
+- AML risk
+- suitability
+- final compliance approval
+
+Configuration tables:
+
+public.kyc_requirement_rules
+
+public.kyc_consistency_rules
+
+Requirement kinds:
+
+DOCUMENT_PRESENT
+EVIDENCE_PRESENT
+EVIDENCE_FRESHNESS
+
+Requirement result statuses:
+
+SATISFIED
+MISSING
+SUPERSEDED_ONLY
+STALE
+FUTURE_DATED
+
+Coverage status:
+
+COMPLETE
+INCOMPLETE
+
+Consistency result statuses:
+
+CONSISTENT
+CONFLICT
+INSUFFICIENT_EVIDENCE
+
+Overall consistency:
+
+REVIEW_REQUIRED
+NO_CONFLICTS_DETECTED
+NOT_EVALUABLE
+
+============================================================
+TAML PHASE 3B RULES
+============================================================
+
+Requirement rules:
+
+1.
+ADDRESS_PROOF_DOCUMENT_PRESENT
+
+2.
+ADDRESS_PROOF_NAME_CURRENT
+
+3.
+ADDRESS_PROOF_ADDRESS_CURRENT
+
+4.
+ADDRESS_PROOF_FRESHNESS_90D
+
+Consistency rules:
+
+1.
+ADDRESS_PROOF_NAME_CONSISTENCY
+
+2.
+ADDRESS_PROOF_ADDRESS_CONSISTENCY
+
+These are database configuration, not TAML-specific hardcoded React/API logic.
+
+============================================================
+SECURITY / DESIGN ACCEPTANCE
+============================================================
+
+Confirmed:
+
+- user-JWT client used in KYC completeness API
+- RLS remains defense-in-depth
+- AAL2 required
+- same-firm isolation
+- active-profile validation
+- four read roles
+- browser DML denied
+- service-role DML denied on rule tables
+- no evidence values logged
+- no noisy audit event on GET
+- no service-role information exposed
+- deterministic evidence ordering added
+- explicit fail-closed allowed document statuses:
+  Uploaded
+  Processing
+  Verified
+- Rejected does not satisfy DOCUMENT_PRESENT
+
+Migration 011 constraints hardened so:
+
+EVIDENCE_PRESENT requires:
+canonical_key IS NOT NULL
+document_type IS NULL
+max_age_days IS NULL
+
+EVIDENCE_FRESHNESS requires:
+canonical_key IS NOT NULL
+document_type IS NULL
+max_age_days IS NOT NULL
+max_age_days > 0
+
+============================================================
+LIVE UI ACCEPTANCE
+============================================================
+
+The live KYC tab was visually verified.
+
+It displays:
+
+- Documentary KYC Status
+- Evidence Requirements
+- Coverage Status
+- Consistency
+- As-of Date
+- Requirement Checks
+- Consistency Checks
+- Verified Document Evidence
+
+Visual result matched the backend:
+
+2 / 4 satisfied
+INCOMPLETE
+NOT EVALUABLE
+
+The disclaimer correctly states that Phase 3B does not constitute KYC approval, PI determination, AML risk assessment, suitability approval or compliance sign-off.
+
+============================================================
+MIGRATION REGISTER UPDATE
+============================================================
+
+Update docs/MIGRATION_REGISTER.md:
+
+011_kyc_completeness_consistency.sql
+Status:
+APPLIED
+
+Immutable:
+YES
+
+Next available migration number:
+012
+
+Do NOT modify migrations 001–011.
+
+============================================================
+PROJECT_HANDOVER UPDATE
+============================================================
+
+Update docs/PROJECT_HANDOVER.md so:
+
+Official checkpoint:
+POST-PHASE-3B
+
+Current phase:
+Phase 3B COMPLETE
+
+Next phase:
+Phase 3C — Professional Investor Assessment Engine
+
+Latest applied migration:
+011_kyc_completeness_consistency.sql
+
+Next migration number:
+012
+
+Add Phase 3B architecture, tests, live result, security controls and UI acceptance.
+
+Preserve all Phase 1–3A history.
+
+Do not remove previous acceptance details unless obsolete disposable IDs are clearly unnecessary.
+
+============================================================
+DEVELOPMENT ROADMAP UPDATE
+============================================================
+
+Update docs/DEVELOPMENT_ROADMAP.md:
+
+Phase 3B:
+COMPLETE
+
+Phase 3C:
+NEXT
+
+Do NOT implement Phase 3C.
+
+============================================================
+SOURCE-OF-TRUTH PRINCIPLE
+============================================================
+
+Preserve:
+
+1. Live Supabase
+2. Replit repository
+3. PROJECT_HANDOVER.md
+4. MIGRATION_REGISTER.md
+5. DEVELOPMENT_ROADMAP.md
+6. conversations are working guidance only
+
+============================================================
+QUALITY REVIEW
+============================================================
+
+After editing:
+
+1. re-read all three docs
+2. confirm Migration 011 is marked APPLIED
+3. confirm Migration 012 is next
+4. confirm Phase 3B COMPLETE
+5. confirm Phase 3C NEXT
+6. confirm migrations 001–011 immutable
+7. confirm real PII prohibited
+8. confirm no secrets
+9. confirm no application-code changes
+10. confirm no database changes
+
+============================================================
+OUTPUT REQUIRED
+============================================================
+
+Return:
+
+A. files changed
+
+Expected exactly:
+
+docs/PROJECT_HANDOVER.md
+docs/MIGRATION_REGISTER.md
+docs/DEVELOPMENT_ROADMAP.md
+
+B. current official checkpoint
+
+C. Phase 3B acceptance summary
+
+D. latest applied migration
+
+E. next migration number
+
+F. next development phase
+
+G. any discrepancies found
+
+H. confirmation:
+
+application code changed: NO
+migration files changed: NO
+database changed: NO
+Supabase changed: NO
+
+Do not perform any other work.

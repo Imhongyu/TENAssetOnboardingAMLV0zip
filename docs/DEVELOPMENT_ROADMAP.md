@@ -124,27 +124,33 @@ Structured, typed, provenance-bearing KYC evidence facts derived from human-veri
 
 ---
 
-## 🔜 PHASE 3B — KYC Completeness & Document Consistency Engine
+## ✅ PHASE 3B — KYC Completeness & Document Consistency Engine
 
-**Status: NEXT — Not yet started**
+**Status: COMPLETE — Formally accepted August 2026**
 
-Introduces rules-based determination of whether the collected KYC evidence is sufficient and internally consistent for a given case type and client profile.
+Rules-based documentary completeness and consistency evaluation. Evaluates whether the collected KYC evidence is sufficient and internally consistent for a given case.
 
-**Planned scope (to be designed):**
-- Define KYC completeness rules per firm: which document types are required, which fields must be present, which evidence items must exist before a case can progress
-- Document consistency checks: e.g. name on Address Proof must match name on Identity Document (same canonical_key, different source documents)
-- Missing evidence identification: which required evidence items are absent or SUPERSEDED-only
-- Consistency gap reporting: surfacing contradictions between evidence facts from different documents
-- Configurable per firm / per client type (Individual vs Corporate)
-- No automated KYC approval — completeness is a checklist result presented to the human reviewer
+**Delivered:**
+- `kyc_requirement_rules` — firm-configurable documentary completeness and freshness requirements; three evaluation kinds: `DOCUMENT_PRESENT`, `EVIDENCE_PRESENT`, `EVIDENCE_FRESHNESS`; pure data configuration with no executable SQL; CHECK constraints enforce valid field combinations per kind
+- `kyc_consistency_rules` — firm-configurable cross-document consistency rules; five deterministic comparison modes: `EXACT_TEXT`, `NORMALIZED_TEXT`, `DATE`, `NUMBER`, `BOOLEAN`; no AI, no fuzzy matching
+- RLS on both tables: AAL2 RESTRICTIVE + firm-membership PERMISSIVE; `REVOKE ALL` then `GRANT SELECT` only; no browser DML path
+- Pure evaluator library: `lib/kyc/completeness.ts`, `lib/kyc/consistency.ts` — side-effect-free; no DB calls; server-supplied UTC date only
+- Fail-closed DOCUMENT_PRESENT status allowlist: `Uploaded`, `Processing`, `Verified` qualify; `Rejected` and unknown future statuses produce `MISSING`
+- Deterministic evidence ordering (ORDER BY id ASC) — removes implicit PostgreSQL ordering dependence
+- `GET /api/cases/[id]/kyc-completeness` — user-JWT client only; no admin client; live evaluation, no persisted snapshot
+- KYC tab updated: disclaimer banner, summary cards, requirement checks table, consistency checks section; Phase 3A evidence section preserved; language constraints enforced throughout
+- TAML seed: 4 requirement rules + 2 consistency rules; `applicable_case_types = NULL` (all case types)
+- Live acceptance test: 58 passed, 0 failed, 0 pre-migration expected
 
-**Does not include:** PI assessment, AML assessment, risk scoring, or approval workflow.
+**Does not include:** KYC approval determination, PI assessment, AML assessment, risk scoring, or approval workflow.
+
+**Migration:** 011
 
 ---
 
-## 🔲 PHASE 3C — Professional Investor Assessment Engine
+## 🔜 PHASE 3C — Professional Investor Assessment Engine
 
-**Status: FUTURE**
+**Status: NEXT — Not yet started**
 
 Structured assessment of whether a client meets the Professional Investor threshold under applicable regulations (Hong Kong SFO / SFC requirements).
 

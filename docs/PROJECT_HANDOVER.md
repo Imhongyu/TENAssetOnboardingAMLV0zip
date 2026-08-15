@@ -5,11 +5,11 @@
 
 | Field | Value |
 |---|---|
-| **Official checkpoint** | POST-PHASE-3A |
-| **Current phase** | Phase 3A — COMPLETE |
-| **Next phase** | Phase 3B — KYC Completeness & Document Consistency Engine |
-| **Latest applied migration** | `010_kyc_evidence_model.sql` |
-| **Next migration number** | 011 |
+| **Official checkpoint** | POST-PHASE-3B |
+| **Current phase** | Phase 3B — COMPLETE |
+| **Next phase** | Phase 3C — Professional Investor Assessment Engine |
+| **Latest applied migration** | `011_kyc_completeness_consistency.sql` |
+| **Next migration number** | 012 |
 | **Environment** | DEMO / DEVELOPMENT |
 | **Real client PII** | **PROHIBITED** — synthetic / dummy data only |
 | **Document last updated** | August 2026 |
@@ -42,11 +42,11 @@ Account Opening / AML Assessment Workbench
 
 ## Current Official Checkpoint
 
-### Phase 3A — COMPLETE
-**Canonical KYC Evidence Model** accepted via live smoke-test: 63 passed, 0 failed.
+### Phase 3B — COMPLETE
+**KYC Completeness & Document Consistency Engine** accepted via live smoke-test: 58 passed, 0 failed, 0 pre-migration expected.
 
 ### Next
-**Phase 3B — KYC Completeness & Document Consistency Engine** (not yet started).
+**Phase 3C — Professional Investor Assessment Engine** (not yet started).
 
 ---
 
@@ -191,6 +191,64 @@ Structured, typed, provenance-bearing KYC evidence facts derived from human-veri
 
 ---
 
+### Phase 3B — KYC Completeness & Document Consistency Engine
+
+**Status: FORMALLY COMPLETE — accepted August 2026**
+
+Rules-based documentary completeness and consistency evaluation. Evaluates whether the collected KYC evidence is sufficient and internally consistent for a given case. Key components:
+
+- **`kyc_requirement_rules`** — firm-configurable documentary completeness and freshness requirements. Three evaluation kinds: `DOCUMENT_PRESENT`, `EVIDENCE_PRESENT`, `EVIDENCE_FRESHNESS`. Configuration is pure data rows — no executable SQL fragments, no JSON programs.
+- **`kyc_consistency_rules`** — firm-configurable rules for comparing multiple CURRENT evidence facts across distinct source documents. Five comparison modes: `EXACT_TEXT`, `NORMALIZED_TEXT`, `DATE`, `NUMBER`, `BOOLEAN`. Deterministic; no AI, no fuzzy matching.
+- **RLS on both tables** — AAL2 RESTRICTIVE + firm-membership PERMISSIVE, same pattern as migrations 009–010. `REVOKE ALL` then `GRANT SELECT` only for `authenticated` and `service_role`. No browser DML path.
+- **Pure evaluator library** — `lib/kyc/completeness.ts` and `lib/kyc/consistency.ts` are side-effect-free functions. No DB calls. Server-supplied UTC as-of date only (never browser-local time).
+- **DOCUMENT_PRESENT status allowlist** — fail-closed: only `Uploaded`, `Processing`, `Verified` qualify. `Rejected` and any unknown future status produce `MISSING`.
+- **CURRENT/SUPERSEDED** — determined at API route query time, identical pattern to Phase 3A; no stored flag.
+- **Deterministic evidence ordering** — `ORDER BY id ASC` on `kyc_evidence_facts` fetch removes implicit PostgreSQL ordering dependence.
+- **No persisted assessment snapshot** — evaluation is derived live from current rule configuration and evidence on every API call.
+- **`GET /api/cases/[id]/kyc-completeness`** — user-JWT client only (no admin client). Auth → profile → AAL2 → case ownership → evaluate → respond. Returns `KycCompletenessResponse`. 503 graceful error if migration 011 not applied.
+- **KYC tab updated** — Phase 3B sections added: disclaimer banner, summary cards (requirements, coverage, consistency, as-of date), requirement checks table, consistency checks section. Phase 3A evidence section preserved.
+- **Language constraints enforced** — API and UI explicitly state this is documentary evidence coverage only. No KYC approval, PI determination, AML assessment, suitability, or compliance sign-off language.
+
+**Requirement result statuses:** `SATISFIED` | `MISSING` | `SUPERSEDED_ONLY` | `STALE` | `FUTURE_DATED`
+
+**Coverage status:** `COMPLETE` | `INCOMPLETE`
+
+**Consistency result statuses:** `CONSISTENT` | `CONFLICT` | `INSUFFICIENT_EVIDENCE`
+
+**Overall consistency:** `REVIEW_REQUIRED` | `NO_CONFLICTS_DETECTED` | `NOT_EVALUABLE`
+
+**TAML rules seeded (migration 011):**
+
+| Code | Kind | document_type / canonical_key | max_age_days |
+|---|---|---|---|
+| `ADDRESS_PROOF_DOCUMENT_PRESENT` | DOCUMENT_PRESENT | `Address Proof` | — |
+| `ADDRESS_PROOF_NAME_CURRENT` | EVIDENCE_PRESENT | `address_proof.name` | — |
+| `ADDRESS_PROOF_ADDRESS_CURRENT` | EVIDENCE_PRESENT | `address_proof.address` | — |
+| `ADDRESS_PROOF_FRESHNESS_90D` | EVIDENCE_FRESHNESS | `address_proof.document_date` | 90 |
+
+| Code | comparison_mode | minimum_evidence_count |
+|---|---|---|
+| `ADDRESS_PROOF_NAME_CONSISTENCY` | NORMALIZED_TEXT | 2 |
+| `ADDRESS_PROOF_ADDRESS_CONSISTENCY` | NORMALIZED_TEXT | 2 |
+
+**Phase 3B live acceptance result (post-migration 011):**
+- 58 passed, 0 failed, 0 pre-migration expected
+- Live TAML result: 4 required / 2 satisfied / INCOMPLETE
+- ADDRESS_PROOF_DOCUMENT_PRESENT → SATISFIED ✓
+- ADDRESS_PROOF_NAME_CURRENT → SATISFIED ✓
+- ADDRESS_PROOF_ADDRESS_CURRENT → SUPERSEDED_ONLY ✓
+- ADDRESS_PROOF_FRESHNESS_90D → MISSING ✓
+- Overall consistency → NOT_EVALUABLE (both rules INSUFFICIENT_EVIDENCE) ✓
+- No synthetic DB artifacts created by acceptance test ✓
+- Supabase live verification: 0 authenticated DML grants, 4 RLS policies, 2 unique indexes ✓
+
+**Migration 011 hardening patches applied pre-installation:**
+- `chk_req_kind_evidence_present` — requires `document_type IS NULL`
+- `chk_req_kind_evidence_freshness` — requires `document_type IS NULL`
+- DOCUMENT_PRESENT filter changed from negative exclusion (`!== 'Rejected'`) to explicit positive allowlist (`['Uploaded','Processing','Verified'].includes(status)`)
+
+---
+
 ## Current Architecture
 
 ```
@@ -319,6 +377,16 @@ Append-only typed canonical evidence facts with full provenance.
 Key columns: `id`, `firm_id`, `case_id`, `canonical_key`, `value_type`, `value_text`, `value_date`, `value_number`, `value_boolean`, `source_document_id`, `source_extraction_id`, `source_extracted_field_id`, `source_document_type`, `source_extraction_version`, `source_verification_status`, `verified_by`, `verified_at`.
 INSERT: only via SECURITY DEFINER trigger `fn_create_kyc_evidence_from_field_verification`. No UPDATE or DELETE for any role.
 
+### `kyc_requirement_rules`
+Firm-configurable documentary completeness and freshness requirements. Three kinds: `DOCUMENT_PRESENT`, `EVIDENCE_PRESENT`, `EVIDENCE_FRESHNESS`. Configuration is pure data; no executable SQL. CHECK constraints enforce valid field combinations per kind (including `document_type IS NULL` for EVIDENCE_* kinds).
+Key columns: `id`, `firm_id`, `requirement_code`, `label`, `requirement_kind`, `document_type`, `canonical_key`, `max_age_days`, `requires_current_evidence`, `applicable_case_types`, `is_required`, `sort_order`, `is_active`.
+RLS: AAL2 RESTRICTIVE + firm-membership PERMISSIVE. `authenticated` and `service_role` SELECT only — no DML for any application role. Write path: postgres owner via SQL Editor only.
+
+### `kyc_consistency_rules`
+Firm-configurable rules for comparing CURRENT evidence facts across distinct source documents. Five comparison modes: `EXACT_TEXT`, `NORMALIZED_TEXT`, `DATE`, `NUMBER`, `BOOLEAN`.
+Key columns: `id`, `firm_id`, `rule_code`, `label`, `canonical_keys` (TEXT[]), `comparison_mode`, `minimum_evidence_count` (≥2), `distinct_source_documents`, `applicable_case_types`, `sort_order`, `is_active`.
+RLS: same pattern as `kyc_requirement_rules`. SELECT only for all application roles.
+
 ---
 
 ## Authentication & Authorization
@@ -442,7 +510,7 @@ The case workspace (`/cases/[id]`) is a tabbed shell (`CasePageShell` → `CaseW
 |---|---|---|
 | **Overview** | Live | Case summary, status, assigned user, subscription details |
 | **Documents** | Live | Document upload, viewing, processing, field extraction and verification |
-| **KYC** | Live (Phase 3A) | Canonical KYC evidence facts with CURRENT/SUPERSEDED state |
+| **KYC** | Live (Phase 3B) | Documentary completeness & consistency checks + canonical KYC evidence facts with CURRENT/SUPERSEDED state |
 | **Case Audit Trail** | Live | Business audit events for the case |
 | **AML Assessment** | Placeholder | Future Phase 3D |
 | **PI Assessment** | Placeholder | Future Phase 3C |
@@ -482,6 +550,21 @@ Covers:
 
 ---
 
+### Phase 3B live smoke test — `scripts/smoke-test-kyc-completeness.ts`
+**Final result: 58 passed, 0 failed, 0 pre-migration expected**
+
+Covers:
+- Section A — Schema & RLS (T1–T13): table existence, RLS enabled, 4 requirement rules seeded, 2 consistency rules seeded, authenticated DML denied, cross-firm isolation, AAL2 block, VIEWER read allowed
+- Section B — Pure evaluator (T20–T36 + B-dp-1–5 + B-mig-1–2 + B-norm-1–3):
+  - Freshness: boundary SATISFIED, boundary+1 STALE, future FUTURE_DATED, missing MISSING
+  - Consistency: insufficient sources, NORMALIZED_TEXT case/whitespace CONSISTENT, genuine difference CONFLICT, EXACT_TEXT no normalization, DATE/NUMBER/BOOLEAN typed comparison, superseded no conflict, overall COMPLETE/INCOMPLETE, REVIEW_REQUIRED/NOT_EVALUABLE/NO_CONFLICTS_DETECTED
+  - DOCUMENT_PRESENT allowlist: Uploaded/Processing/Verified → SATISFIED; Rejected → MISSING; unknown status → MISSING (fail-closed)
+  - Migration source structural: both hardened constraints confirmed present
+- Section C — Live integration (T14–T19): per-rule live results against TAML demo case
+- Section D — Live API (T37–T48): aggregate live result, sensitive-field absence, audit/security write check, Phase 3A regression
+
+---
+
 ## Known Limitations / Production Gaps
 
 The following are explicitly NOT production-ready and must not be used with real client data:
@@ -502,8 +585,8 @@ The following are explicitly NOT production-ready and must not be used with real
 | **Approval workflow (maker-checker)** | ❌ Not implemented | Phase 4 |
 | **AI reasoning / assistance layer** | ❌ Not implemented | Phase 5 |
 | **OCR for scanned documents** | ❌ Not implemented | Image PDFs, JPEG, PNG produce OCR_REQUIRED status only |
-| **KYC completeness rules** | ❌ Not implemented | Phase 3B |
-| **Document consistency engine** | ❌ Not implemented | Phase 3B |
+| **KYC completeness rules** | ✅ Implemented | Phase 3B — COMPLETE |
+| **Document consistency engine** | ✅ Implemented | Phase 3B — COMPLETE |
 | **Monitoring / alerting** | ❌ Not implemented | Phase 9 |
 | **Backup / recovery** | ❌ Not confirmed** | Phase 9 |
 | **Retention / deletion policy** | ❌ Not implemented | Phase 9 |
@@ -553,7 +636,7 @@ The following architectural decisions are compliance-critical and must not be we
 6. **Evidence ≠ KYC approval** — a `kyc_evidence_fact` records what a document contains; it does NOT record that a KYC requirement is satisfied; no future code should interpret or display evidence as KYC approval
 7. **Do not overwrite historical extraction versions** — each reprocess creates a new version; prior versions are permanent historical records
 8. **Do not overwrite completed field-verification decisions** — terminal status fields (CONFIRMED/CORRECTED/REJECTED/NOT_APPLICABLE) are immutable; amendment requires a new extraction version
-9. **Do not modify already-applied migrations** — migrations 001–010 are historical once applied; new schema changes use migration 011+
+9. **Do not modify already-applied migrations** — migrations 001–011 are historical once applied; new schema changes use migration 012+
 10. **Preserve audit / security separation** — `audit_events` (business trail) and `security_events` (access / security log) must remain distinct append-only tables with different write paths
 11. **No real client personal data** until production security hardening, UAT, compliance signoff, and real-data readiness gate are formally complete
 
@@ -561,9 +644,9 @@ The following architectural decisions are compliance-critical and must not be we
 
 ## Next Development Step
 
-**Phase 3B — KYC Completeness & Document Consistency Engine**
+**Phase 3C — Professional Investor Assessment Engine**
 
-Phase 3B will introduce rules for determining whether the collected KYC evidence is sufficient and consistent for a given case. This phase has NOT been designed or implemented yet. No code changes related to Phase 3B have been made.
+Phase 3C will introduce structured assessment of whether a client meets the Professional Investor threshold under applicable regulations (Hong Kong SFO / SFC requirements). This phase has NOT been designed or implemented yet. No code changes related to Phase 3C have been made.
 
 ---
 

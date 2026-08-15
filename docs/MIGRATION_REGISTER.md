@@ -7,8 +7,8 @@
 
 | Field | Value |
 |---|---|
-| **Latest applied migration** | `010_kyc_evidence_model.sql` |
-| **Next available number** | **011** |
+| **Latest applied migration** | `011_kyc_completeness_consistency.sql` |
+| **Next available number** | **012** |
 | **Environment** | DEMO / DEVELOPMENT |
 | **Last updated** | August 2026 |
 
@@ -27,7 +27,7 @@
 
 ---
 
-## Applied Migrations (001–010)
+## Applied Migrations (001–011)
 
 ### 001 — `001_v1_phase1.sql`
 
@@ -292,12 +292,59 @@
 
 ---
 
+---
+
+### 011 — `011_kyc_completeness_consistency.sql`
+
+| Field | Value |
+|---|---|
+| **Phase** | Phase 3B |
+| **Status** | ✅ APPLIED |
+| **Applied to Supabase** | Yes |
+| **Immutable** | Yes |
+| **Prerequisite** | 001–010 applied |
+
+**Purpose:** KYC Completeness & Document Consistency Engine. Creates firm-configurable rule tables for documentary completeness and consistency evaluation. Configuration is pure data — no executable SQL fragments, no JSON programs.
+
+**Creates:**
+- Table: `kyc_requirement_rules` — three evaluation kinds (`DOCUMENT_PRESENT`, `EVIDENCE_PRESENT`, `EVIDENCE_FRESHNESS`); CHECK constraints enforce valid field combinations per kind, including `document_type IS NULL` for EVIDENCE_* kinds
+- Table: `kyc_consistency_rules` — five comparison modes (`EXACT_TEXT`, `NORMALIZED_TEXT`, `DATE`, `NUMBER`, `BOOLEAN`); `minimum_evidence_count ≥ 2` enforced by CHECK constraint
+- RLS on both tables: AAL2 RESTRICTIVE (`AS RESTRICTIVE FOR SELECT`) + firm-membership PERMISSIVE; all four roles may read
+- `REVOKE ALL FROM PUBLIC, anon, authenticated, service_role` then `GRANT SELECT` only — no DML for any application role
+- Partial unique indexes: `(firm_id, requirement_code) WHERE is_active = true` and `(firm_id, rule_code) WHERE is_active = true`
+- Seed data: 4 TAML requirement rules + 2 TAML consistency rules for firm `f1000000-0000-0000-0000-000000000001`
+
+**TAML requirement rules seeded:**
+
+| requirement_code | requirement_kind | document_type | canonical_key | max_age_days |
+|---|---|---|---|---|
+| `ADDRESS_PROOF_DOCUMENT_PRESENT` | DOCUMENT_PRESENT | `Address Proof` | NULL | NULL |
+| `ADDRESS_PROOF_NAME_CURRENT` | EVIDENCE_PRESENT | NULL | `address_proof.name` | NULL |
+| `ADDRESS_PROOF_ADDRESS_CURRENT` | EVIDENCE_PRESENT | NULL | `address_proof.address` | NULL |
+| `ADDRESS_PROOF_FRESHNESS_90D` | EVIDENCE_FRESHNESS | NULL | `address_proof.document_date` | 90 |
+
+**TAML consistency rules seeded:**
+
+| rule_code | canonical_keys | comparison_mode | minimum_evidence_count |
+|---|---|---|---|
+| `ADDRESS_PROOF_NAME_CONSISTENCY` | `{address_proof.name}` | NORMALIZED_TEXT | 2 |
+| `ADDRESS_PROOF_ADDRESS_CONSISTENCY` | `{address_proof.address}` | NORMALIZED_TEXT | 2 |
+
+**Important notes:**
+- `applicable_case_types = NULL` for all seeded rules — applies to all case types (cases table uses `client_type`, not a separate `case_type` column)
+- Both EVIDENCE_* kind constraints hardened (pre-application patch): require `document_type IS NULL` to prevent misconfigured rules with orphaned `document_type` values
+- No existing table modified; no UPDATE/DELETE on any historical table
+- No SECURITY DEFINER functions — rule tables are read-only configuration; evaluation is pure application code
+- Live Supabase verification confirmed: 0 authenticated DML grants, 0 service_role DML grants, 4 RLS policies, 2 active unique indexes, both hardened constraints active
+
+---
+
 ## Future Migration Slots
 
 | Number | Status | Notes |
 |---|---|---|
-| 011 | Available | Next migration for Phase 3B or any schema change |
-| 012+ | Available | |
+| 012 | Available | Next migration for Phase 3C or any schema change |
+| 013+ | Available | |
 
 ---
 
