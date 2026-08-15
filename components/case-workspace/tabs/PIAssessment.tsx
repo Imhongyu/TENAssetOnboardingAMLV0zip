@@ -973,10 +973,6 @@ export default function PIAssessment({ caseId }: Props) {
       <CPIAssessment
         caseId={caseId}
         callerRole={data.caller_role}
-        classificationCpiStatus={
-          (data.classification as any)?.pi_classification_config?.cpi_status ?? null
-        }
-        activeClassificationCode={data.classification?.classification_code ?? null}
       />
 
     </div>

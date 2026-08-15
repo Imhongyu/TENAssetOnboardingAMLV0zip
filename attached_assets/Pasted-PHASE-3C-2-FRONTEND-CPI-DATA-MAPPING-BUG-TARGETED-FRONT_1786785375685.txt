@@ -1,0 +1,221 @@
+PHASE 3C-2 — FRONTEND CPI DATA-MAPPING BUG
+
+TARGETED FRONTEND FIX ONLY.
+
+DO NOT modify Migration 014.
+DO NOT create Migration 015.
+DO NOT change Supabase.
+DO NOT change database data.
+DO NOT change PI classification.
+DO NOT add cpi_scope_config rows.
+DO NOT modify Phase 3C-1 behavior.
+DO NOT implement CPI determination.
+
+============================================================
+LIVE API IS NOW CONFIRMED CORRECT
+============================================================
+
+For case:
+
+1d1835ac-bc77-4ec7-9262-c1e02a774b46
+
+GET:
+
+/api/cases/1d1835ac-bc77-4ec7-9262-c1e02a774b46/cpi-assessment
+
+returns live:
+
+active_pi_classification_id:
+populated UUID
+
+active_pi_classification_code:
+CORPORATE_STANDARD
+
+classification_cpi_status:
+CPI_APPLICABLE
+
+available_scopes:
+[]
+
+assessments:
+[]
+
+caller_role:
+ADMIN
+
+Therefore:
+
+DATABASE = CORRECT
+API = CORRECT
+
+The remaining defect is frontend CPI rendering/data mapping.
+
+============================================================
+OBSERVED UI BUG
+============================================================
+
+PI Assessment Section 1 correctly displays:
+
+Corporate (Standard)
+CORPORATE_STANDARD
+
+But Section 7 still displays:
+
+"A PI classification must be set before the CPI assessment section
+is available."
+
+This is incorrect.
+
+With the confirmed API payload above, Section 7 should instead display:
+
+HUMAN ASSESSMENT REQUIRED
+
+CPI Scope Configuration Required
+
+because:
+
+classification_cpi_status = CPI_APPLICABLE
+
+and:
+
+available_scopes.length = 0
+
+============================================================
+TASK
+============================================================
+
+Inspect:
+
+components/case-workspace/tabs/CPIAssessment.tsx
+
+and any CPI fetch/type/mapping code it uses.
+
+Trace:
+
+GET /api/cases/[id]/cpi-assessment
+→ fetch
+→ JSON parsing
+→ state
+→ render guards
+
+Pay particular attention to snake_case vs camelCase.
+
+The API returns:
+
+active_pi_classification_id
+active_pi_classification_code
+classification_cpi_status
+available_scopes
+assessments
+caller_role
+
+Check whether the frontend incorrectly expects fields such as:
+
+activeClassificationId
+activeClassificationCode
+classificationCpiStatus
+
+or any other different property names.
+
+Also check:
+
+- incorrect response wrapper expectations, e.g. data.classification_cpi_status
+  when JSON is already top-level
+- stale TypeScript interface names
+- destructuring aliases
+- state initialization
+- fetch error handling
+- useEffect dependency / stale-state issues
+- old placeholder condition still using obsolete fields
+
+============================================================
+FIX
+============================================================
+
+Fix the minimum frontend code required so the component consumes the
+ACTUAL API contract correctly.
+
+Prefer one canonical CPI API response type.
+
+Do not duplicate business logic.
+
+Do not infer CPI status from CORPORATE_STANDARD in React.
+
+React must use:
+
+classification_cpi_status
+
+returned by the API.
+
+Expected frontend behavior:
+
+If active_pi_classification_code is null:
+→ PI classification required
+
+If classification_cpi_status = CPI_NOT_APPLICABLE:
+→ CPI not applicable
+
+If classification_cpi_status = CPI_MANUAL_MAPPING_REQUIRED:
+→ compliance mapping required
+
+If classification_cpi_status = CPI_APPLICABLE
+AND available_scopes.length = 0:
+→ CPI Scope Configuration Required
+
+If CPI_APPLICABLE and scopes exist:
+→ normal CPI readiness UI
+
+============================================================
+TEST
+============================================================
+
+Run:
+
+npx tsc --noEmit
+
+Run:
+
+npx tsx scripts/smoke-test-cpi-readiness.ts
+
+Confirm Group 1 remains:
+
+44/44 PASS
+
+If practical, add a small frontend/API-contract regression check for:
+
+classification_cpi_status = CPI_APPLICABLE
+active_pi_classification_code = CORPORATE_STANDARD
+available_scopes = []
+
+→ empty-scope configuration state
+
+============================================================
+OUTPUT REQUIRED
+============================================================
+
+Return:
+
+A. exact root cause
+
+B. file(s) changed
+
+C. old frontend field expectation
+
+D. actual API field
+
+E. exact fix
+
+F. expected UI after fix
+
+G. TypeScript result
+
+H. smoke-test result
+
+I. confirm:
+
+Migration 014 changed: NO
+Migration 015 created: NO
+database changed: NO
+Supabase changed: NO
+PI classification changed: NO
+cpi_scope_config rows added: NO

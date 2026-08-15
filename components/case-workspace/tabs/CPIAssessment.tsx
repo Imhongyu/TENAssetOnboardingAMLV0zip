@@ -40,10 +40,6 @@ import type {
 interface CPIAssessmentProps {
   caseId: string;
   callerRole: string;
-  /** cpi_status from active PI classification. null = no classification yet */
-  classificationCpiStatus: 'CPI_APPLICABLE' | 'CPI_NOT_APPLICABLE' | 'CPI_MANUAL_MAPPING_REQUIRED' | null;
-  /** Active PI classification code (e.g. CORPORATE_STANDARD) */
-  activeClassificationCode: string | null;
 }
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
@@ -210,8 +206,6 @@ const CPI_STATUS_LABEL: Record<string, string> = {
 export default function CPIAssessment({
   caseId,
   callerRole,
-  classificationCpiStatus,
-  activeClassificationCode,
 }: CPIAssessmentProps) {
   const [data, setData] = useState<CpiAssessmentListResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -379,6 +373,11 @@ export default function CPIAssessment({
   }
 
   if (!data) return null;
+
+  // Read classification fields from the API response — do NOT use props derived
+  // from the PI assessment route, which does not select cpi_status.
+  const classificationCpiStatus = data.classification_cpi_status;
+  const activeClassificationCode = data.active_pi_classification_code;
 
   // ── CPI NOT APPLICABLE ───────────────────────────────────────────────────
   if (classificationCpiStatus === 'CPI_NOT_APPLICABLE') {
