@@ -1,0 +1,202 @@
+PHASE 3B — PRE-MIGRATION 011 ARCHITECTURE / SECURITY REVIEW
+
+DIAGNOSTIC ONLY.
+
+DO NOT modify any file.
+DO NOT apply Migration 011.
+DO NOT create Migration 012.
+DO NOT change database data.
+DO NOT change Supabase.
+
+Phase 3B implementation is complete locally.
+
+Current pre-migration test result:
+
+20 passed
+0 failed
+31 PRE-MIGRATION EXPECTED
+
+Before Migration 011 is installed, perform a narrow review of TWO potentially material issues plus one determinism check.
+
+============================================================
+A — KYC COMPLETENESS API / RLS DEFENCE-IN-DEPTH
+============================================================
+
+Inspect:
+
+app/api/cases/[id]/kyc-completeness/route.ts
+
+Report every Supabase client used:
+
+- SSR/user-JWT client
+- admin/service-role client
+
+For each query in the route show:
+
+1. which client executes it;
+2. which table(s) it reads;
+3. whether RLS applies;
+4. firm/case scoping used in the query;
+5. whether service_role is genuinely necessary.
+
+Pay particular attention to reads from:
+
+documents
+document_extractions
+kyc_evidence_facts
+kyc_requirement_rules
+kyc_consistency_rules
+cases
+profiles
+
+Project security principle:
+
+Normal authenticated application reads should use the user JWT and RLS whenever the existing privileges/policies permit it.
+
+service_role should be reserved for genuinely privileged server operations.
+
+The Phase 3B requirement said:
+
+"RLS remains defense-in-depth."
+
+If documents / document_extractions can already be read through the authenticated AAL2 user client, then using adminClient for those normal reads should be flagged.
+
+Classify:
+
+SAFE AS-IS
+
+or
+
+CHANGE RECOMMENDED BEFORE MIGRATION 011
+
+Do NOT change code yet.
+
+============================================================
+B — DOCUMENT_PRESENT STATUS SEMANTICS
+============================================================
+
+Inspect the ACTUAL current documents.status definition from:
+
+migrations 005–010
+types/database.ts
+any relevant validation/API code
+
+Do not invent statuses.
+
+Report:
+
+1. exact allowed/current document status values;
+2. whether "Rejected" is actually a valid documents.status value;
+3. whether "Verified" is actually a valid documents.status value;
+4. current Phase 3B code condition used by DOCUMENT_PRESENT;
+5. whether:
+
+status !== 'Rejected'
+
+is semantically correct against the current schema.
+
+Then recommend the safest deterministic rule.
+
+Preferred principle:
+
+Explicitly count known acceptable live document states rather than assuming every state other than one rejected state is acceptable.
+
+If the current schema has only one acceptable status, state that.
+
+Do NOT add future statuses such as QUARANTINED unless they already exist.
+
+============================================================
+C — CONSISTENCY SOURCE DEDUPLICATION
+============================================================
+
+Inspect:
+
+lib/kyc/consistency.ts
+
+When:
+
+distinct_source_documents = true
+
+and multiple CURRENT evidence facts from the SAME source_document_id match the rule:
+
+1. how is the retained fact selected?
+2. is selection deterministic?
+3. could array/query ordering change the comparison result?
+4. can current Phase 3A constraints prevent multiple matching facts from one document?
+5. if not, should the evaluator reject/flag ambiguity rather than arbitrarily pick the first?
+
+Do not modify code yet.
+
+Classify any issue:
+
+Critical
+High
+Medium
+Low
+Hardening only
+
+============================================================
+D — MIGRATION 011 SECURITY CHECK
+============================================================
+
+Reconfirm from the exact migration file:
+
+- migrations 001–010 unchanged
+- RLS enabled on both new tables
+- AAL2 RESTRICTIVE policies
+- firm-member PERMISSIVE policies
+- row columns explicitly qualified
+- active profile check
+- four allowed roles
+- authenticated SELECT only
+- no authenticated DML
+- no service_role DML
+- no PUBLIC/anon privileges
+- no existing historical table modified
+
+Also inspect all CHECK constraints for:
+
+kyc_requirement_rules
+kyc_consistency_rules
+
+Flag any malformed rule configuration that the current constraints would allow and that could cause evaluator ambiguity.
+
+Do not expand scope into a generic rule-language redesign.
+
+============================================================
+E — REQUIRED OUTPUT
+============================================================
+
+Return:
+
+1. OVERALL:
+
+MIGRATION 011 READY FOR MANUAL APPLICATION
+
+or
+
+DO NOT APPLY YET
+
+2. API/RLS client matrix
+
+3. Exact document status model
+
+4. Exact DOCUMENT_PRESENT current condition
+
+5. Recommendation on DOCUMENT_PRESENT status handling
+
+6. Consistency deduplication finding
+
+7. Migration/RLS privilege confirmation
+
+8. Findings table with severity
+
+9. Whether code changes are required before installation
+
+10. Confirmation:
+
+files changed: NO
+database changed: NO
+migration applied: NO
+
+Do not implement fixes in this task.
