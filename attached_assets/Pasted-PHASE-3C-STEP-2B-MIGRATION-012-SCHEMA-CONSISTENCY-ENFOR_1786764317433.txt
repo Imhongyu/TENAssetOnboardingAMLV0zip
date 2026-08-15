@@ -1,0 +1,542 @@
+PHASE 3C — STEP 2B
+MIGRATION 012 SCHEMA CONSISTENCY / ENFORCEMENT CORRECTION
+
+READ-ONLY DESIGN TASK ONLY.
+
+DO NOT create Migration 012.
+DO NOT modify files.
+DO NOT modify migrations 001–011.
+DO NOT change Supabase.
+DO NOT change database data.
+DO NOT implement application code.
+DO NOT start Phase 3D.
+
+Current architecture review concluded:
+
+READY TO IMPLEMENT PHASE 3C-1 / MIGRATION 012
+
+However, before implementation, resolve the following concrete schema issues.
+
+============================================================
+1. POSTGRESQL CHECK CONSTRAINT ISSUE
+============================================================
+
+The proposed design states:
+
+pi_threshold_config should enforce:
+
+firm_threshold_hkd >= regulatory baseline threshold
+
+using conceptually:
+
+CHECK (
+  firm_threshold_hkd >= (
+    SELECT threshold_hkd
+    FROM pi_regulatory_baselines
+    WHERE id = regulatory_baseline_id
+  )
+)
+
+PostgreSQL CHECK constraints cannot contain subqueries.
+
+Therefore this design is not implementable as written.
+
+Design the correct institutional enforcement mechanism.
+
+Compare at least:
+
+A.
+BEFORE INSERT / UPDATE trigger that fetches the referenced baseline
+and raises if firm_threshold_hkd < baseline threshold
+
+B.
+SECURITY DEFINER configuration function as the only write path,
+which validates the baseline before insert
+
+C.
+duplicating regulatory floor into the firm row
+
+Prefer a design that:
+
+- cannot be bypassed by normal application users
+- preserves one authoritative global regulatory baseline
+- prevents weaker firm thresholds
+- remains auditable
+- does not duplicate regulatory truth unnecessarily
+
+Remember:
+
+application roles should have SELECT only on configuration tables.
+
+Configuration changes are not being exposed through browser UI in Phase 3C-1.
+
+Return the exact recommended enforcement design.
+
+============================================================
+2. DEFINITIVE MIGRATION 012 TABLE LIST
+============================================================
+
+The previous report is inconsistent.
+
+It says "New tables (5)" but lists:
+
+pi_regulatory_baselines
+pi_threshold_config
+pi_classification_config
+pi_financial_evidence
+pi_eligibility_assessments
+pi_fx_conversions
+
+which is SIX.
+
+It also later relies on:
+
+pi_evidence_policy_config
+
+which makes SEVEN.
+
+Produce ONE definitive list of tables that Migration 012 actually needs.
+
+For every proposed table state:
+
+- why it is required in Phase 3C-1
+- whether it can be deferred
+- whether it contains configuration, immutable evidence, or human assessment
+
+Do not count tables incorrectly.
+
+============================================================
+3. CASE-LEVEL PI CLASSIFICATION
+============================================================
+
+The architecture correctly says:
+
+cases.client_type MUST NOT determine statutory PI classification.
+
+But pi_classification_config only defines available classification TYPES.
+
+It does not record which classification currently applies to a specific case.
+
+Phase 3C-1 API therefore has no authoritative case-level input for:
+
+INDIVIDUAL_SOLE
+CORPORATE_STANDARD
+INSTITUTIONAL_PI
+MANUAL route classifications
+UNDETERMINED
+
+This is a blocking design gap.
+
+Design a case-level PI classification record.
+
+Prefer an append-only or supersedable structure rather than changing
+cases.client_type.
+
+Consider a table such as:
+
+pi_case_classifications
+
+or an equivalent better name.
+
+Possible fields to evaluate:
+
+id
+firm_id
+case_id
+classification_config_id
+classification_code snapshot if appropriate
+selected_by
+selected_at
+superseded_by
+note
+created_at
+
+Requirements:
+
+- only one active classification per case
+- classification selection is a HUMAN action
+- must be audited
+- must be firm-scoped
+- AAL2
+- no direct browser DML
+- SECURITY DEFINER write function
+- changing classification must preserve history
+- UNDETERMINED must be supported safely
+
+Determine whether Phase 3C-1 needs this table.
+
+My expectation:
+YES.
+
+Do not defer it to Phase 4 if Phase 3C-1 cannot route without it.
+
+============================================================
+4. PI FINANCIAL FIELD MAPPING / ATOMIC GROUP CONFIG
+============================================================
+
+The proposed trigger needs to know how verified extracted fields map
+into atomic PI financial evidence.
+
+Do NOT hardcode document-specific mapping rules inside the trigger.
+
+Design a configuration table such as:
+
+pi_financial_field_mappings
+
+or equivalent.
+
+It must be able to express at minimum:
+
+Bank Statement:
+amount field = closing_balance
+currency field = currency
+date field = statement_date
+metric_type = CASH_BALANCE
+
+Portfolio Statement:
+amount field = portfolio_value
+currency field = currency
+date field = valuation_date
+metric_type = PORTFOLIO_VALUE
+
+Financial evidence supporting corporate total assets:
+amount field = total_assets
+currency field = currency
+date field = financial_year_end
+metric_type = TOTAL_ASSETS
+
+Determine exact columns.
+
+Possible model:
+
+id
+firm_id
+document_type
+metric_type
+amount_field_name
+currency_field_name
+date_field_name
+is_active
+sort_order
+created_at
+
+The mapping must ensure:
+
+- all three components come from SAME source_extraction_id
+- each component must be human verified
+- CONFIRMED uses candidate value
+- CORRECTED uses verified value
+- REJECTED / NOT_APPLICABLE / PENDING do not qualify
+- malformed currency/date/number causes complete rollback
+- fact creation is idempotent
+- later verification of the final missing companion field can create the fact
+- fact cannot be created from amount in extraction A and currency/date in extraction B
+
+Determine whether this table should be part of Migration 012.
+
+My expectation:
+YES.
+
+============================================================
+5. TRIGGER ATOMICITY
+============================================================
+
+Design the exact trigger behavior.
+
+Important scenario:
+
+amount is verified first
+→ currency/date not verified
+→ no pi_financial_evidence created
+
+currency verified second
+→ date still pending
+→ no fact
+
+date verified third
+→ all required siblings verified
+→ exactly ONE atomic financial fact created
+
+Therefore the trigger cannot merely react to amount-field verification.
+
+It must react whenever ANY relevant mapped component becomes verified,
+then re-evaluate whether a complete mapped triplet now exists.
+
+Design:
+
+- trigger timing
+- mapping lookup
+- sibling-field lookup
+- typed conversion validation
+- idempotency constraint
+- behavior on CORRECTED
+- behavior on newer extraction versions
+- CURRENT / SUPERSEDED derivation
+
+Preserve the Phase 3A principle:
+
+source evidence is append-only.
+
+Do not mutate an older financial fact merely because a new extraction
+exists.
+
+CURRENT / SUPERSEDED should preferably remain derived.
+
+============================================================
+6. SOURCE FIELD PROVENANCE
+============================================================
+
+A single monetary fact is built from THREE verified extracted fields:
+
+amount
+currency
+date
+
+Therefore one:
+
+source_extracted_field_id
+
+is not enough to fully represent provenance.
+
+Correct this.
+
+Design provenance that records all three source field IDs.
+
+Compare:
+
+A.
+three explicit columns:
+
+source_amount_field_id
+source_currency_field_id
+source_date_field_id
+
+B.
+child provenance table
+
+pi_financial_evidence_sources
+
+C.
+JSON array
+
+Prefer a relational model with FK integrity.
+
+Explain the choice.
+
+This is important because every atomic financial fact must be traceable
+to the exact human-reviewed amount, currency and date fields.
+
+============================================================
+7. HUMAN ASSESSMENT APPEND-ONLY MODEL
+============================================================
+
+Review:
+
+pi_eligibility_assessments
+pi_fx_conversions
+
+The previous design calls them "mutable human assessments" but then
+uses superseding rows.
+
+They should conceptually be APPEND-ONLY.
+
+Normal application flow should:
+
+- INSERT a new assessment
+- mark/supersede prior active record atomically via controlled function
+
+Do not expose arbitrary UPDATE.
+
+Clarify the exact history model.
+
+Also confirm partial uniqueness such as:
+
+UNIQUE (...) WHERE superseded_by IS NULL
+
+must be implemented as a PARTIAL UNIQUE INDEX in PostgreSQL,
+not ordinary UNIQUE constraint syntax.
+
+============================================================
+8. ROUTE B ELIGIBILITY
+============================================================
+
+The previous design says:
+
+Corporate TOTAL_ASSETS Route B does not require is_qualifying.
+
+Review this carefully from an architecture perspective.
+
+Keep:
+
+documentary verification
+metric correctness
+currency
+date
+firm recency policy
+FX
+
+separate from:
+
+asset eligibility judgment used for portfolio aggregation.
+
+Confirm whether:
+
+pi_eligibility_assessments
+
+should apply only to Route A asset/portfolio evidence types:
+
+PORTFOLIO_VALUE
+SECURITIES_VALUE
+CASH_BALANCE
+
+and NOT:
+
+TOTAL_ASSETS
+
+unless future policy explicitly requires it.
+
+============================================================
+9. TAML 6-MONTH POLICY SEMANTICS
+============================================================
+
+The previous report proposed:
+
+as_of_date < first_day_of_month(assessment_date - 6 months)
+
+But this could make evidence from the same month six months earlier
+partly/fully stale depending on interpretation.
+
+Do not silently lock this formula.
+
+Instead define exactly what:
+
+"within the past 6 months"
+
+means as a firm-policy configuration.
+
+Compare:
+
+A.
+calendar-month inclusion:
+current assessment month + previous 5 calendar months
+
+B.
+six calendar months measured by date arithmetic:
+as_of_date >= assessment_date - INTERVAL '6 months'
+
+C.
+another explicit firm configuration mode
+
+Recommend one, but clearly identify this as:
+
+TAML FIRM POLICY IMPLEMENTATION CHOICE
+
+not statutory law.
+
+The same-calendar-month aggregation rule is separate.
+
+============================================================
+10. GLOBAL BASELINE RLS / PRIVILEGES
+============================================================
+
+Review whether:
+
+pi_regulatory_baselines
+
+needs RLS at all.
+
+It contains no tenant data.
+
+It may simply be:
+
+- global read-only reference table
+- SELECT granted to authenticated/service_role
+- no DML grants
+- no firm RLS required
+
+If AAL2 access is still desirable, explain why.
+
+Avoid forcing firm-scoped RLS semantics onto a global table.
+
+============================================================
+11. FINAL MIGRATION 012 SCOPE
+============================================================
+
+After resolving all items above, provide the exact Migration 012
+schema inventory.
+
+For each table:
+
+TABLE NAME
+PURPOSE
+RLS?
+BROWSER SELECT?
+BROWSER DML?
+SERVICE_ROLE SELECT?
+SERVICE_ROLE DML?
+WRITE METHOD
+APPEND-ONLY?
+SEED DATA?
+
+Also list:
+
+SECURITY DEFINER functions
+triggers
+partial unique indexes
+audit event codes
+configuration seeds
+
+============================================================
+12. OUTPUT REQUIRED
+============================================================
+
+Return:
+
+A. POSTGRESQL REGULATORY-FLOOR ENFORCEMENT DESIGN
+
+B. DEFINITIVE MIGRATION 012 TABLE COUNT AND TABLE LIST
+
+C. CASE-LEVEL PI CLASSIFICATION DESIGN
+
+D. PI FINANCIAL FIELD MAPPING TABLE
+
+E. ATOMIC TRIGGER ALGORITHM
+
+F. FINANCIAL EVIDENCE PROVENANCE DESIGN
+
+G. CURRENT / SUPERSEDED FINANCIAL EVIDENCE SEMANTICS
+
+H. ELIGIBILITY ASSESSMENT HISTORY MODEL
+
+I. FX CONVERSION HISTORY MODEL
+
+J. ROUTE B ELIGIBILITY DECISION
+
+K. TAML SIX-MONTH POLICY SEMANTICS
+
+L. GLOBAL REGULATORY BASELINE SECURITY MODEL
+
+M. FINAL MIGRATION 012 INVENTORY MATRIX
+
+N. FINAL SECURITY DEFINER FUNCTION LIST
+
+O. FINAL AUDIT EVENT VOCABULARY
+
+P. FINAL IMPLEMENTATION READINESS
+
+Conclude exactly one:
+
+READY TO IMPLEMENT MIGRATION 012
+
+or
+
+DO NOT IMPLEMENT YET
+
+Q. CONFIRMATION
+
+files changed: NO
+migration created: NO
+database changed: NO
+Supabase changed: NO
+
+Do not implement anything.
