@@ -11,6 +11,7 @@ export type DocumentType =
   | 'Source of Wealth'
   | 'Source of Funds'
   | 'Subscription Document'
+  | 'Financial Statement'
   | 'Other';
 
 export type DocumentStatus = 'Uploaded' | 'Processing' | 'Verified' | 'Rejected';

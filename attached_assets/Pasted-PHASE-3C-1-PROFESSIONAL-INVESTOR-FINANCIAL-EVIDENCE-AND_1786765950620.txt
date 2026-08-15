@@ -1,0 +1,1905 @@
+PHASE 3C-1 — PROFESSIONAL INVESTOR FINANCIAL EVIDENCE
+AND MONETARY THRESHOLD ENGINE
+
+IMPLEMENTATION TASK.
+
+============================================================
+AUTHORITATIVE PROJECT STATE
+============================================================
+
+Read first:
+
+docs/PROJECT_HANDOVER.md
+docs/MIGRATION_REGISTER.md
+docs/DEVELOPMENT_ROADMAP.md
+
+Known-good checkpoint:
+
+POST-PHASE-3B-PASS
+
+Commit:
+
+9031edf617889d2afb8b4c754f90292c3d019d19
+
+Current phase:
+
+Phase 3B COMPLETE
+
+Now implementing:
+
+Phase 3C-1 — PI Financial Evidence +
+Deterministic Monetary Threshold Engine
+
+Latest applied migration:
+
+011_kyc_completeness_consistency.sql
+
+Next migration:
+
+012
+
+Environment:
+
+DEMO / DEVELOPMENT
+
+REAL CLIENT PII:
+
+PROHIBITED
+
+============================================================
+CRITICAL MIGRATION RULE
+============================================================
+
+Migrations 001–011 are APPLIED and IMMUTABLE.
+
+DO NOT modify migrations 001–011.
+
+Create:
+
+supabase/migrations/012_pi_financial_evidence_monetary.sql
+
+DO NOT apply Migration 012 automatically.
+
+We will manually review and apply it later.
+
+============================================================
+REGULATORY / PRODUCT BOUNDARY
+============================================================
+
+Phase 3C-1 produces:
+
+financial evidence
++
+monetary threshold calculations
+
+It does NOT produce:
+
+PI APPROVED
+PI PASS
+PI QUALIFIED
+CPI PASS
+CPI FAIL
+COMPLIANT
+regulatory approval
+
+Human determination remains separate.
+
+Corporate monetary eligibility:
+
+IS NOT
+
+Corporate Professional Investor Assessment.
+
+============================================================
+REGULATORY BASELINE
+============================================================
+
+Use regulatory source:
+
+Securities and Futures
+(Professional Investor) Rules
+(Cap. 571D)
+
+with the PI framework under Schedule 1 to the SFO.
+
+Do not invent section numbers.
+
+Initial Phase 3C-1 baseline rows:
+
+INDIVIDUAL / PORTFOLIO
+HKD 8,000,000
+
+CORPORATE / PORTFOLIO
+HKD 8,000,000
+
+CORPORATE / TOTAL_ASSETS
+HKD 40,000,000
+
+effective_date:
+
+2003-04-01
+
+superseded_date:
+
+NULL
+
+source_legislation:
+
+Securities and Futures (Professional Investor) Rules (Cap. 571D)
+
+source_notes must state clearly that:
+
+- thresholds should be verified against current law before
+  production/real-client use;
+- this is a regulatory baseline;
+- firm policy is stored separately.
+
+============================================================
+TAML FIRM EVIDENCE POLICY
+============================================================
+
+This is FIRM POLICY, not statutory law.
+
+TAML requires:
+
+financial evidence within the past 6 months
+
+and:
+
+where multiple statements are used,
+the statements should relate to the same calendar month.
+
+Implement maximum age mode as:
+
+ROLLING_CALENDAR_MONTHS
+
+For example:
+
+assessment date 2026-08-15
+cutoff = 2026-02-15
+
+Evidence dated 2026-02-15 qualifies under the age policy.
+Evidence dated 2026-02-14 is stale under TAML firm policy.
+
+Separate policy:
+
+MULTI_STATEMENT_CALENDAR_MONTH
+
+requires aggregated statements to share YYYY-MM.
+
+Use wording:
+
+STALE_UNDER_FIRM_POLICY
+
+not:
+
+STATUTORILY_INVALID.
+
+============================================================
+DEFINITIVE MIGRATION 012 TABLES
+============================================================
+
+Create exactly NINE Phase 3C-1 tables:
+
+1.
+pi_regulatory_baselines
+
+2.
+pi_threshold_config
+
+3.
+pi_evidence_policy_config
+
+4.
+pi_classification_config
+
+5.
+pi_financial_field_mappings
+
+6.
+pi_case_classifications
+
+7.
+pi_financial_evidence
+
+8.
+pi_eligibility_assessments
+
+9.
+pi_fx_conversions
+
+============================================================
+1. pi_regulatory_baselines
+============================================================
+
+Global regulatory reference table.
+
+No firm_id.
+
+Suggested columns:
+
+id UUID PK
+
+jurisdiction TEXT NOT NULL
+
+client_tier TEXT NOT NULL
+
+test_route TEXT NOT NULL
+
+threshold_hkd NUMERIC NOT NULL
+
+effective_date DATE NOT NULL
+
+superseded_date DATE NULL
+
+source_legislation TEXT NOT NULL
+
+source_notes TEXT NULL
+
+created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+
+Constraints:
+
+threshold_hkd > 0
+
+client_tier:
+INDIVIDUAL
+CORPORATE
+
+test_route:
+PORTFOLIO
+TOTAL_ASSETS
+
+Prevent duplicate currently-active baseline for:
+
+jurisdiction
+client_tier
+test_route
+
+using an appropriate partial unique index:
+
+WHERE superseded_date IS NULL
+
+Security:
+
+global reference table
+no tenant DML
+
+REVOKE ALL from:
+PUBLIC
+anon
+authenticated
+service_role
+
+GRANT SELECT to:
+authenticated
+service_role
+
+If RLS is enabled:
+
+authenticated read may use USING(true)
+
+Do NOT add firm isolation to this global table.
+
+No application DML.
+
+============================================================
+2. pi_threshold_config
+============================================================
+
+Firm-specific threshold policy referencing global baseline.
+
+Columns:
+
+id
+firm_id
+regulatory_baseline_id
+firm_threshold_hkd
+effective_date
+is_active
+notes
+created_at
+updated_at
+
+Firm threshold must NEVER be below regulatory baseline.
+
+PostgreSQL CHECK constraints cannot query another table.
+
+Enforce using:
+
+fn_check_pi_threshold_floor()
+
+BEFORE INSERT OR UPDATE OF:
+
+firm_threshold_hkd
+regulatory_baseline_id
+
+The function must fetch the regulatory baseline.
+
+Also require referenced baseline:
+
+superseded_date IS NULL
+
+for a newly-created/updated active firm configuration.
+
+If:
+
+firm_threshold_hkd < baseline.threshold_hkd
+
+RAISE and rollback.
+
+Do not duplicate regulatory floor into the firm table.
+
+No browser configuration DML.
+
+============================================================
+3. pi_evidence_policy_config
+============================================================
+
+Firm evidence-policy configuration.
+
+At minimum support:
+
+MAX_EVIDENCE_AGE
+
+and:
+
+MULTI_STATEMENT_CALENDAR_MONTH
+
+Use typed/configured semantics rather than executable SQL.
+
+Fields may include:
+
+id
+firm_id
+policy_code
+policy_value_months
+policy_value_boolean
+policy_mode
+applies_to_metric_types
+is_active
+created_at
+updated_at
+
+TAML seeds:
+
+MAX_EVIDENCE_AGE
+months = 6
+mode = ROLLING_CALENDAR_MONTHS
+
+MULTI_STATEMENT_CALENDAR_MONTH
+boolean = true
+mode = CALENDAR_MONTH_GROUPING
+
+No browser DML.
+
+============================================================
+4. pi_classification_config
+============================================================
+
+Firm PI classification catalogue.
+
+Seed exactly NINE TAML selectable classification rows:
+
+INDIVIDUAL_SOLE
+
+INDIVIDUAL_JOINT_NON_ASSOCIATE
+
+INDIVIDUAL_WHOLLY_OWNED_CORP
+
+CORPORATE_STANDARD
+
+CORPORATE_WHOLLY_OWNING
+
+PARTNERSHIP
+
+TRUST_CORPORATION
+
+INVESTMENT_HOLDING_CORP
+
+INSTITUTIONAL_PI
+
+DO NOT seed:
+
+UNDETERMINED
+
+No active case classification means:
+
+CLASSIFICATION_REQUIRED.
+
+Fields should include:
+
+classification_code
+label
+pi_tier
+monetary_routes_supported
+phase3c1_supported
+requires_manual_review
+sort_order
+is_active
+
+Phase 3C-1 supported:
+
+INDIVIDUAL_SOLE = true
+
+CORPORATE_STANDARD = true
+
+All other classification routes:
+false / manual
+
+INSTITUTIONAL_PI:
+no monetary route.
+
+============================================================
+5. pi_financial_field_mappings
+============================================================
+
+Firm-configurable atomic financial evidence mappings.
+
+Fields:
+
+id
+firm_id
+document_type
+metric_type
+amount_field_name
+currency_field_name
+date_field_name
+is_active
+sort_order
+created_at
+
+Seed exactly:
+
+Bank Statement
+→ CASH_BALANCE
+→ closing_balance
+→ currency
+→ statement_date
+
+Portfolio Statement
+→ PORTFOLIO_VALUE
+→ portfolio_value
+→ currency
+→ valuation_date
+
+Financial Statement
+→ TOTAL_ASSETS
+→ total_assets
+→ currency
+→ financial_year_end
+
+Do NOT seed:
+
+Source of Wealth → TOTAL_ASSETS
+
+Do NOT seed:
+
+Source of Funds → TOTAL_ASSETS
+
+The trigger must read configuration.
+
+Do NOT hardcode the above document mappings inside trigger logic.
+
+============================================================
+6. pi_case_classifications
+============================================================
+
+Human-selected PI classification for a case.
+
+Do NOT alter cases.client_type.
+
+Fields:
+
+id
+firm_id
+case_id
+classification_config_id
+classification_code
+selected_by
+selected_at
+note
+superseded_at
+superseded_by
+created_at
+
+Active predicate:
+
+superseded_at IS NULL
+
+Partial unique index:
+
+firm_id + case_id
+WHERE superseded_at IS NULL
+
+No direct browser DML.
+
+Write only through:
+
+fn_set_pi_case_classification
+
+Only:
+
+ADMIN
+COMPLIANCE_OFFICER
+
+may perform this action.
+
+============================================================
+7. pi_financial_evidence
+============================================================
+
+IMMUTABLE documentary monetary fact.
+
+Fields at minimum:
+
+id
+
+firm_id
+
+case_id
+
+metric_type
+
+original_amount NUMERIC NOT NULL
+
+original_currency TEXT NOT NULL
+
+as_of_date DATE NOT NULL
+
+source_document_id
+
+source_extraction_id
+
+source_amount_field_id
+
+source_currency_field_id
+
+source_date_field_id
+
+created_at
+
+All three source field IDs:
+
+NOT NULL
+FK document_extracted_fields(id)
+
+All three components MUST come from:
+
+the SAME source_extraction_id.
+
+Metric vocabulary Phase 3C-1 may include:
+
+PORTFOLIO_VALUE
+TOTAL_ASSETS
+CASH_BALANCE
+SECURITIES_VALUE
+NET_ASSETS
+ENTRUSTED_ASSETS
+OTHER
+
+but only the seeded mappings above automatically create facts.
+
+Constraint:
+
+original_amount > 0
+
+Currency validation in Phase 3C-1 is ONLY:
+
+THREE_LETTER_CURRENCY_CODE_FORMAT
+
+^[A-Z]{3}$
+
+Do NOT claim this proves ISO 4217 membership.
+
+============================================================
+FINANCIAL FACT IDEMPOTENCY
+============================================================
+
+Create database uniqueness on:
+
+firm_id
+source_extraction_id
+metric_type
+
+Prefer an actual UNIQUE constraint if practical.
+
+If implemented as UNIQUE INDEX:
+
+do NOT write:
+
+ON CONFLICT ON CONSTRAINT <index_name>
+
+because an index name is not automatically a constraint name.
+
+Use unique-index inference:
+
+ON CONFLICT (
+  firm_id,
+  source_extraction_id,
+  metric_type
+)
+DO NOTHING
+
+or create a named UNIQUE constraint and use that constraint name.
+
+Review final SQL for this exact issue.
+
+============================================================
+FINANCIAL EVIDENCE CURRENT / SUPERSEDED
+============================================================
+
+Follow Phase 3A semantics exactly.
+
+A pi_financial_evidence fact is CURRENT only when:
+
+source_extraction_id
+
+equals the ACTUAL latest extraction ID for:
+
+source_document_id
+
+based on:
+
+document_extractions.version
+
+Do NOT fall back to:
+
+latest extraction which produced a financial fact.
+
+Example:
+
+v3 → complete monetary fact
+
+v4 → newer extraction but incomplete
+
+Correct:
+
+v3 = SUPERSEDED
+
+v4 = no financial fact
+
+therefore:
+
+no CURRENT monetary evidence.
+
+Fail closed.
+
+============================================================
+8. pi_eligibility_assessments
+============================================================
+
+Human Route A inclusion/eligibility judgment.
+
+Fields:
+
+id
+firm_id
+pi_financial_evidence_id
+is_qualifying
+eligibility_basis
+note
+assessed_by
+assessed_at
+superseded_at
+superseded_by
+created_at
+
+Active:
+
+superseded_at IS NULL
+
+Partial unique index:
+
+firm_id + pi_financial_evidence_id
+WHERE superseded_at IS NULL
+
+Application perspective:
+
+append + supersede
+
+No direct UPDATE/DELETE from browser.
+
+Only controlled RPC may supersede prior record.
+
+Only:
+
+ADMIN
+COMPLIANCE_OFFICER
+
+Route A:
+
+PORTFOLIO_VALUE
+CASH_BALANCE
+SECURITIES_VALUE
+
+must have an active human eligibility assessment before being
+included in confirmed qualifying total.
+
+An unassessed Route A fact must NOT contribute automatically.
+
+This also reduces accidental double-counting risk.
+
+============================================================
+MULTIPLE ROUTE A EVIDENCE
+============================================================
+
+When multiple CURRENT Route A evidence facts exist:
+
+do not automatically assume they are all distinct / non-overlapping.
+
+Every contributing fact must have an active:
+
+is_qualifying = true
+
+human assessment.
+
+The UI must clearly show the evidence sources included in the total.
+
+If multiple facts are present and one or more are unassessed:
+
+ELIGIBILITY_REVIEW_REQUIRED.
+
+Never silently include an unassessed fact.
+
+============================================================
+9. pi_fx_conversions
+============================================================
+
+Human-confirmed non-HKD conversion record.
+
+Fields:
+
+id
+firm_id
+pi_financial_evidence_id
+hkd_equivalent
+fx_rate
+fx_rate_source
+fx_rate_date
+converted_by
+converted_at
+superseded_at
+superseded_by
+created_at
+
+Active:
+
+superseded_at IS NULL
+
+Partial unique index:
+
+firm_id + evidence_id
+WHERE superseded_at IS NULL
+
+HKD evidence:
+
+effective HKD amount = original_amount
+
+No FX record required.
+
+Non-HKD evidence:
+
+must have current FX conversion before threshold engine uses it.
+
+Otherwise:
+
+FOREIGN_CURRENCY_REVIEW_REQUIRED
+
+Only:
+
+ADMIN
+COMPLIANCE_OFFICER
+
+may record conversion.
+
+============================================================
+SUPERSEDE CONCURRENCY
+============================================================
+
+For:
+
+fn_set_pi_case_classification
+
+fn_record_pi_eligibility_assessment
+
+fn_record_pi_fx_conversion
+
+use transaction-level serialization.
+
+Do NOT rely only on SELECT ... FOR UPDATE because the first-record case
+has no row to lock.
+
+Use an appropriate:
+
+pg_advisory_xact_lock(...)
+
+derived deterministically from:
+
+action type
++
+firm
++
+scope key
+
+before reading/superseding the active row.
+
+Then:
+
+1. acquire advisory transaction lock
+
+2. SELECT current active row
+   FOR UPDATE if present
+
+3. pre-generate new UUID
+
+4. UPDATE old active row:
+   superseded_at = now()
+   superseded_by = new UUID
+
+5. INSERT new row
+   superseded_at = NULL
+
+6. write audit event
+
+Transaction rollback must restore old row if insertion/audit fails.
+
+Partial unique index remains final defence-in-depth.
+
+============================================================
+FINANCIAL EVIDENCE TRIGGER
+============================================================
+
+Create:
+
+fn_create_pi_financial_evidence
+
+following the hardened Phase 3A trigger pattern.
+
+Trigger should respond to the actual verification transition.
+
+Prefer:
+
+AFTER UPDATE OF verification_status, verified_value
+
+with a WHEN/function guard ensuring:
+
+OLD.verification_status = 'PENDING'
+
+and
+
+NEW.verification_status IN (
+  'CONFIRMED',
+  'CORRECTED'
+)
+
+Do NOT broadly create monetary evidence from arbitrary INSERTs of
+pre-verified rows unless repository architecture proves such a path is
+required.
+
+The existing workflow inserts extraction fields as PENDING and later
+reviews them.
+
+Whenever ANY mapped triplet component transitions to accepted review:
+
+amount
+currency
+or date
+
+the trigger re-checks ALL THREE sibling fields from:
+
+the SAME extraction_id.
+
+Only if all three are:
+
+CONFIRMED
+or
+CORRECTED
+
+may one pi_financial_evidence fact be created.
+
+CONFIRMED:
+candidate_value
+
+CORRECTED:
+verified_value
+
+PENDING / REJECTED / NOT_APPLICABLE:
+not acceptable.
+
+============================================================
+STRICT TYPE VALIDATION
+============================================================
+
+Amount:
+
+TRIM
+
+accept:
+
+^[0-9]+(\.[0-9]+)?$
+
+reject:
+
+negative
+zero
+commas
+currency symbols
+scientific notation
+text
+
+After regex:
+cast to NUMERIC
+
+must be > 0.
+
+Currency:
+
+TRIM
+
+must match:
+
+^[A-Z]{3}$
+
+This validates format only.
+
+Date:
+
+must match:
+
+^[0-9]{4}-[0-9]{2}-[0-9]{2}$
+
+then strict PostgreSQL DATE cast.
+
+Invalid amount/currency/date when the complete triplet is otherwise
+ready must RAISE and rollback the entire field-verification transaction.
+
+The reviewed field must remain PENDING after rollback.
+
+No partial financial fact.
+
+============================================================
+NEW DOCUMENT TYPE — Financial Statement
+============================================================
+
+Add:
+
+Financial Statement
+
+as a formal supported DocumentType.
+
+IMPORTANT:
+
+Inspect the ACTUAL repository before editing.
+
+The existing secure upload table is:
+
+public.document_upload_intents
+
+NOT:
+
+public.upload_intents
+
+Migration 005 uses:
+
+public.document_upload_intents
+
+and:
+
+fn_validate_intent_insert
+
+against that table.
+
+Do not invent or reference a table called public.upload_intents.
+
+Migration 012 must update the existing document-type restrictions
+without modifying Migration 005.
+
+At minimum inspect/update as applicable:
+
+public.documents document_type CHECK
+
+public.document_upload_intents document_type CHECK
+
+fn_validate_intent_insert allowed types
+
+types/database.ts DocumentType
+
+server-side document upload validators
+
+document upload UI/dropdown if it uses a hardcoded list
+
+document extraction dispatch
+
+any API-side DocumentType validator
+
+search the whole repository for the existing allowed document-type
+list before completing the task.
+
+The new type must be accepted consistently across every real
+validation layer.
+
+Financial Statement routes to:
+
+extractFinancialStatementFields
+
+TOTAL_ASSETS mapping:
+
+Financial Statement
++
+total_assets
++
+currency
++
+financial_year_end
+
+============================================================
+EXTRACTOR CHANGES
+============================================================
+
+Bank Statement:
+
+add:
+
+closing_balance
+
+Use conservative LABEL-BOUND extraction.
+
+Do not capture arbitrary numbers.
+
+Existing companion fields:
+
+currency
+statement_date
+
+Portfolio Statement:
+
+add:
+
+portfolio_value
+valuation_date
+
+Use conservative label-bound extraction.
+
+Do NOT substitute:
+
+total_assets
+
+for:
+
+portfolio_value.
+
+Financial Statement:
+
+continue extracting:
+
+total_assets
+currency
+financial_year_end
+
+If amount/currency/date cannot be associated reliably:
+
+do not invent the monetary fact.
+
+Human review remains required.
+
+============================================================
+PI CLASSIFICATION ROUTING
+============================================================
+
+No active classification:
+
+CLASSIFICATION_REQUIRED
+
+INDIVIDUAL_SOLE:
+
+evaluate PORTFOLIO
+
+CORPORATE_STANDARD:
+
+evaluate separately:
+
+Route A PORTFOLIO
+
+Route B TOTAL_ASSETS
+
+INSTITUTIONAL_PI:
+
+INSTITUTIONAL_REVIEW_REQUIRED
+
+Perform NO HKD8m/HKD40m monetary calculation.
+
+All other seeded classifications:
+
+MANUAL_ROUTE_REQUIRED
+
+Do not automate:
+
+joint allocations
+wholly-owned look-through
+partnership
+trust
+investment holding corporation
+parent/subsidiary qualification
+
+yet.
+
+============================================================
+MONETARY RESULT VOCABULARY
+============================================================
+
+Allowed Phase 3C-1 result concepts include:
+
+CLASSIFICATION_REQUIRED
+
+THRESHOLD_SUPPORTED
+
+THRESHOLD_NOT_SUPPORTED
+
+INSUFFICIENT_EVIDENCE
+
+ELIGIBILITY_REVIEW_REQUIRED
+
+STALE_UNDER_FIRM_POLICY
+
+FOREIGN_CURRENCY_REVIEW_REQUIRED
+
+MULTI_STATEMENT_MONTH_INCONSISTENCY
+
+MANUAL_ROUTE_REQUIRED
+
+INSTITUTIONAL_REVIEW_REQUIRED
+
+Do NOT use:
+
+PI APPROVED
+PASS
+QUALIFIED
+COMPLIANT
+
+============================================================
+ROUTE A
+============================================================
+
+Relevant evidence:
+
+PORTFOLIO_VALUE
+CASH_BALANCE
+SECURITIES_VALUE
+
+Only CURRENT facts.
+
+Only facts with active:
+
+is_qualifying = true
+
+contribute to:
+
+confirmedQualifyingHkd
+
+Unassessed evidence:
+
+pending / review required.
+
+Rejected/excluded:
+
+is_qualifying = false
+does not contribute.
+
+Apply:
+
+firm age policy
+same-calendar-month aggregation policy
+FX status.
+
+Do not allow stale/unconverted facts to silently inflate the confirmed
+qualifying total.
+
+============================================================
+ROUTE B
+============================================================
+
+Relevant evidence:
+
+TOTAL_ASSETS
+
+Only CURRENT facts.
+
+No separate:
+
+pi_eligibility_assessment
+
+required in Phase 3C-1.
+
+Still require:
+
+verified source fact
+current evidence
+firm age policy
+FX conversion where non-HKD
+
+Do not use:
+
+Source of Wealth
+Source of Funds
+
+as automatic Route B evidence.
+
+============================================================
+THRESHOLD ENGINE
+============================================================
+
+Create pure deterministic evaluator:
+
+lib/pi/monetary.ts
+
+No DB access inside the pure evaluator.
+
+Threshold values are supplied as inputs.
+
+Firm policy supplied as inputs.
+
+Financial facts supplied as inputs.
+
+Classification supplied as input.
+
+Use explicit synthetic:
+
+assessmentDate
+
+in unit tests.
+
+Production route supplies server UTC date.
+
+============================================================
+API
+============================================================
+
+Create:
+
+GET /api/cases/[id]/pi-assessment
+
+Use:
+
+user-JWT Supabase client
+
+not admin/service-role client.
+
+Gate:
+
+auth.getUser()
+
+active profile
+
+allowed role
+
+AAL2
+
+case firm ownership
+
+Then read relevant:
+
+classification
+baseline/config
+policy
+financial evidence
+active eligibility assessments
+active FX conversions
+latest extraction IDs
+
+RLS remains defence-in-depth.
+
+Allowed read roles:
+
+ADMIN
+COMPLIANCE_OFFICER
+RELATIONSHIP_MANAGER
+VIEWER
+
+============================================================
+WRITE RPCS
+============================================================
+
+Implement:
+
+fn_set_pi_case_classification
+
+fn_record_pi_eligibility_assessment
+
+fn_record_pi_fx_conversion
+
+Each:
+
+SECURITY DEFINER
+
+SET search_path = ''
+
+fully qualified references
+
+validates:
+
+auth.uid()
+active profile
+AAL2
+firm ownership
+role
+
+Permitted human write roles ONLY:
+
+ADMIN
+COMPLIANCE_OFFICER
+
+RELATIONSHIP_MANAGER:
+DENIED
+
+VIEWER:
+DENIED
+
+Do NOT trust role supplied by caller.
+
+============================================================
+FUNCTION PRIVILEGES
+============================================================
+
+Trigger-only functions:
+
+fn_create_pi_financial_evidence
+
+and threshold validation trigger function
+
+must not be directly executable by application roles.
+
+Review actual PostgreSQL ownership/trigger requirements.
+
+RPC functions:
+
+REVOKE EXECUTE FROM:
+
+PUBLIC
+anon
+service_role
+
+GRANT EXECUTE TO:
+
+authenticated
+
+Internal function role gate still restricts actual use to:
+
+ADMIN
+COMPLIANCE_OFFICER.
+
+Do not grant table DML merely because RPC writes to the table.
+
+============================================================
+AUDIT EVENTS
+============================================================
+
+audit_events.event_type is unconstrained TEXT.
+
+Use:
+
+PI_CASE_CLASSIFICATION_SET
+
+PI_ELIGIBILITY_ASSESSED
+
+PI_FX_CONVERSION_RECORDED
+
+Do NOT put financial values into generic audit details.
+
+Safe:
+
+case_id
+evidence_id
+classification code
+eligibility basis code
+actor id
+FX source identifier
+FX date
+
+Do NOT include:
+
+original amount
+original currency
+HKD equivalent
+FX rate
+bank/account values
+is_qualifying
+human note
+raw documentary values
+
+Do not add noisy audit event for deterministic financial-fact creation.
+
+The originating field-verification event already exists.
+
+============================================================
+RLS / PRIVILEGES
+============================================================
+
+For firm-scoped new tables:
+
+AAL2 RESTRICTIVE SELECT
++
+same-firm active-profile PERMISSIVE SELECT
+
+Roles:
+
+ADMIN
+COMPLIANCE_OFFICER
+RELATIONSHIP_MANAGER
+VIEWER
+
+No authenticated direct:
+
+INSERT
+UPDATE
+DELETE
+TRUNCATE
+
+No service_role DML unless a genuinely unavoidable requirement is
+identified and explicitly explained.
+
+Configuration:
+SELECT only for application roles.
+
+Human action:
+controlled SECURITY DEFINER RPC only.
+
+Financial evidence:
+trigger only.
+
+============================================================
+TYPES
+============================================================
+
+Add explicit TypeScript types for:
+
+PiClassificationCode
+
+PiMetricType
+
+PiRouteStatus
+
+PiFinancialEvidence
+
+PiEligibilityAssessment
+
+PiFxConversion
+
+IndividualPiMonetaryResult
+
+CorporateRouteAResult
+
+CorporateRouteBResult
+
+CorporatePiMonetaryResult
+
+ManualRouteResult
+
+InstitutionalPiResult
+
+ClassificationRequiredResult
+
+PiAssessmentResponse
+
+Avoid unsafe any where practical.
+
+============================================================
+PI UI
+============================================================
+
+Rewrite:
+
+components/case-workspace/tabs/PIAssessment.tsx
+
+Remove hardcoded demo:
+
+ASSETS
+static totals
+static threshold result
+
+Use live API.
+
+Always show disclaimer:
+
+"Professional Investor monetary evidence assessment only. This
+calculation does not constitute final PI classification, Corporate
+Professional Investor assessment, suitability determination, compliance
+approval or regulatory sign-off."
+
+UI sections:
+
+1.
+PI Classification
+
+2.
+Monetary Assessment
+
+3.
+Route A — Portfolio
+
+4.
+Route B — Total Assets
+corporate standard only
+
+5.
+Supporting Financial Evidence
+
+6.
+Policy Warnings
+
+7.
+Future CPI section placeholder only
+
+Do not build CPI questionnaire yet.
+
+For unsupported classifications show:
+
+MANUAL ROUTE REQUIRED
+
+For Institutional:
+
+STATUS VERIFICATION REQUIRED
+
+No monetary threshold card.
+
+============================================================
+FUTURE EXEMPTION ENGINE
+============================================================
+
+Do NOT implement the exemption engine now.
+
+But preserve future ability to consume:
+
+PI classification
+
+monetary evidence result
+
+future CPI assessment +
+product / market scope
+
+future 15.3B consent/preconditions
+
+future SPI status
+
+Streamlining Threshold
+
+Product Categories
+
+Future output may distinguish:
+
+ELIGIBLE
+PRECONDITIONS_MISSING
+AVAILABLE_TO_DISAPPLY
+DISAPPLIED
+NOT_AVAILABLE
+STREAMLINED
+MANUAL_REVIEW
+
+Migration 012 must not conflate these concepts.
+
+============================================================
+SMOKE TEST
+============================================================
+
+Create:
+
+scripts/smoke-test-pi-monetary.ts
+
+Before Migration 012 is applied:
+
+classify DB-dependent tests as:
+
+PRE-MIGRATION EXPECTED
+
+Do NOT disguise them as PASS.
+
+Pure evaluator tests must run now.
+
+============================================================
+MINIMUM TEST MATRIX
+============================================================
+
+SCHEMA / SECURITY
+
+1. all 9 tables defined
+
+2. migrations 001–011 unchanged
+
+3. RLS patterns correct
+
+4. configuration browser DML denied
+
+5. financial evidence browser DML denied
+
+6. assessment browser DML denied
+
+7. authenticated RPC EXECUTE only where intended
+
+8. ADMIN RPC allowed
+
+9. COMPLIANCE_OFFICER RPC allowed
+
+10. RM RPC denied
+
+11. VIEWER RPC denied
+
+12. cross-firm RPC denied
+
+13. AAL1 RPC denied
+
+14. regulatory floor trigger rejects weaker firm threshold
+
+15. regulatory floor permits equal threshold
+
+16. firm config cannot reference superseded baseline as active
+
+DOCUMENT TYPE
+
+17. Financial Statement accepted by every real validation layer
+
+18. original document types remain accepted
+
+19. unsupported types remain rejected
+
+20. document_upload_intents remains the actual upload-intent table
+
+FIELD EXTRACTION
+
+21. Bank closing_balance label-bound extraction
+
+22. Portfolio portfolio_value label-bound extraction
+
+23. portfolio_value does not fall back to total_assets
+
+24. valuation_date extracted independently
+
+25. Financial Statement total_assets retained
+
+ATOMIC PI EVIDENCE
+
+26. amount only → no fact
+
+27. amount + currency → no fact
+
+28. all 3 verified → exactly 1 fact
+
+29. verification order amount/currency/date arbitrary → exactly 1 fact
+
+30. CORRECTED amount uses verified_value
+
+31. CORRECTED currency uses verified_value
+
+32. CORRECTED date uses verified_value
+
+33. REJECTED component → no fact
+
+34. NOT_APPLICABLE component → no fact
+
+35. PENDING component → no fact
+
+36. amount/currency/date from different extraction IDs cannot combine
+
+37. malformed number → field verification rollback
+
+38. zero amount → rollback
+
+39. currency invalid-format → rollback
+
+40. malformed date → rollback
+
+41. impossible date → rollback
+
+42. uniqueness prevents duplicate evidence under concurrency/idempotent retry
+
+43. older financial evidence becomes SUPERSEDED when newer extraction exists
+
+44. newer incomplete extraction causes NO current fact
+
+CLASSIFICATION
+
+45. no classification → CLASSIFICATION_REQUIRED
+
+46. INDIVIDUAL_SOLE → PORTFOLIO evaluator
+
+47. CORPORATE_STANDARD → Routes A + B
+
+48. INSTITUTIONAL_PI → INSTITUTIONAL_REVIEW_REQUIRED
+
+49. unsupported classification → MANUAL_ROUTE_REQUIRED
+
+50. nine selectable TAML classifications exactly
+    UNDETERMINED not seeded
+
+POLICY
+
+51. age exactly 6 calendar months → not stale
+
+52. one day older than 6 calendar months → STALE_UNDER_FIRM_POLICY
+
+53. multiple statements same YYYY-MM → passes grouping check
+
+54. different YYYY-MM → MULTI_STATEMENT_MONTH_INCONSISTENCY
+
+MONETARY
+
+55. Individual exact HKD8m confirmed qualifying → THRESHOLD_SUPPORTED
+
+56. Individual HKD7,999,999 → THRESHOLD_NOT_SUPPORTED
+
+57. unassessed Route A fact does not contribute
+
+58. excluded Route A fact does not contribute
+
+59. foreign currency without FX → FOREIGN_CURRENCY_REVIEW_REQUIRED
+
+60. HKD original uses original_amount directly
+
+61. corporate Route A exact HKD8m → supported
+
+62. corporate Route B exact HKD40m → supported
+
+63. Route B does not require eligibility assessment
+
+64. one corporate route supported → overall threshold supported
+
+65. no evidence → INSUFFICIENT_EVIDENCE
+
+66. stale evidence does not silently inflate confirmed total
+
+67. superseded financial facts never count
+
+API / PRIVACY
+
+68. API uses user JWT only
+
+69. AAL2 enforced
+
+70. same-firm enforced
+
+71. response uses no APPROVED/PASS/QUALIFIED/COMPLIANT terminology
+
+72. no financial values written to generic audit event details
+
+73. no financial values written to security_events
+
+74. Phase 3A baseline unchanged
+
+75. Phase 3B baseline unchanged
+
+76. existing document upload/security architecture remains intact
+
+============================================================
+TYPESCRIPT
+============================================================
+
+Run:
+
+npx tsc --noEmit
+
+Expected:
+EXIT 0
+
+============================================================
+MIGRATION SOURCE REVIEW
+============================================================
+
+Before finishing:
+
+inspect Migration 012 line-by-line for:
+
+- wrong table name "upload_intents"
+- ON CONFLICT ON CONSTRAINT pointing at an index
+- ambiguous RLS columns
+- SECURITY DEFINER without search_path=''
+- PUBLIC EXECUTE leakage
+- authenticated/service_role DML leakage
+- financial values in audit JSON
+- hardcoded TAML document logic inside core trigger
+- any modification to migrations 001–011
+
+Search repository for:
+
+upload_intents
+
+If the only valid table is:
+
+document_upload_intents
+
+then Migration 012 must not refer to public.upload_intents.
+
+============================================================
+DO NOT APPLY MIGRATION 012
+============================================================
+
+Implementation only.
+
+Migration 012 applied:
+
+NO
+
+Manual application required after review:
+
+YES
+
+============================================================
+DO NOT UPDATE HANDOVER DOCS YET
+============================================================
+
+Update continuity docs only after:
+
+Migration 012 applied
++
+live smoke acceptance
++
+UI acceptance
+
+============================================================
+OUTPUT REQUIRED
+============================================================
+
+Return one consolidated report:
+
+A. Architecture implemented
+
+B. Exact files changed
+
+C. Migration 012 table inventory
+
+D. Existing schema alterations
+
+E. Correct upload-intent table name confirmed
+
+F. Regulatory baseline seeds
+
+G. TAML policy seeds
+
+H. Classification seeds
+confirm exactly 9
+
+I. Financial field mappings
+confirm exactly 3
+
+J. RLS policies
+
+K. Privilege matrix
+
+L. SECURITY DEFINER / trigger function matrix
+
+M. Supersede concurrency implementation
+
+N. PI evidence trigger behavior
+
+O. Numeric/currency/date validation
+
+P. CURRENT/SUPERSEDED derivation
+
+Q. Extractor changes
+
+R. API response architecture
+
+S. UI changes
+
+T. Full test results:
+PASS
+FAIL
+PRE-MIGRATION EXPECTED
+
+U. TypeScript result
+
+V. Security/privacy review
+
+W. Regression review
+
+X. Confirm:
+
+Migration 012 applied: NO
+
+Migrations 001–011 changed: NO
+
+Database changed: NO
+
+Supabase changed: NO
+
+Phase 3C-2 started: NO
+
+Exemption engine implemented: NO

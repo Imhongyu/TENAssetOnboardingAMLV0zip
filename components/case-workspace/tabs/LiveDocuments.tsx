@@ -18,7 +18,8 @@ import type {
 
 const DOCUMENT_TYPES: DocumentType[] = [
   'Identity Document', 'Address Proof', 'Bank Statement', 'Portfolio Statement',
-  'Corporate Document', 'Source of Wealth', 'Source of Funds', 'Subscription Document', 'Other',
+  'Corporate Document', 'Source of Wealth', 'Source of Funds', 'Subscription Document',
+  'Financial Statement', 'Other',
 ];
 const ALLOWED_MIME_TYPES = ['application/pdf', 'image/jpeg', 'image/png'];
 const BLOCKED_EXTENSIONS = new Set([

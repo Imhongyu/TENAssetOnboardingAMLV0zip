@@ -409,6 +409,21 @@ function extractBankStatementFields(text: string): CandidateField[] {
     fields.push(periodTo);
   }
 
+  // closing_balance — label-bound extraction.
+  // Conservative: only accepted after an explicit balance label.
+  // Do not capture arbitrary numbers; erroneous amounts must not silently
+  // create monetary PI evidence facts.
+  const closingBalance = tryLabeledMatch(text,
+    /(?:closing\s+balance|end(?:ing)?\s+balance|balance\s+(?:c\/f|carried\s+forward|b\/d\b)|available\s+balance)[:\s]+([0-9][0-9,\s]*(?:\.[0-9]+)?)/im,
+    'closing_balance');
+  if (closingBalance) {
+    // Strip commas and spaces from numeric string for normalized_value
+    closingBalance.normalized_value = closingBalance.candidate_value
+      ? closingBalance.candidate_value.replace(/[,\s]/g, '')
+      : null;
+    fields.push(closingBalance);
+  }
+
   // currency
   const ccy = tryLabeledMatch(text,
     /(?:currency|ccy)[:\s]+([A-Z]{3})/im,
@@ -429,6 +444,78 @@ function extractBankStatementFields(text: string): CandidateField[] {
       });
     }
   }
+
+  return fields;
+}
+
+/**
+ * Portfolio Statement extractor.
+ *
+ * Extracts portfolio_value and valuation_date using conservative label-bound
+ * patterns. Does NOT substitute total_assets for portfolio_value — they are
+ * distinct PI evidence types.
+ *
+ * Companion field: currency (used with portfolio_value in PI triplet mapping).
+ */
+function extractPortfolioStatementFields(text: string): CandidateField[] {
+  const fields: CandidateField[] = [];
+
+  // portfolio_value — label-bound; accepts numeric with optional commas
+  // Helper mirrors extractFinancialStatementFields inner tryAmount pattern
+  function tryAmountAfterLabel(label: RegExp, fieldName: string): CandidateField | null {
+    const m = label.exec(text);
+    if (!m) return null;
+    const afterLabel = text.slice(m.index + m[0].length, m.index + m[0].length + 120);
+    const amountMatch = /([0-9][0-9,\s]*(?:\.[0-9]+)?)/.exec(afterLabel);
+    if (!amountMatch) return null;
+    const rawAmount = clean(amountMatch[1]);
+    if (!rawAmount || rawAmount.length < 2) return null;
+    return {
+      field_name: fieldName,
+      candidate_value: rawAmount,
+      normalized_value: null,
+      confidence: CONF_LABELED,
+      source_page: null,
+      source_snippet: snippet(text, m, 150),
+    };
+  }
+
+  const portfolioValue = tryAmountAfterLabel(
+    /(?:portfolio\s+(?:value|total|market\s+value)|total\s+portfolio(?:\s+value)?|net\s+portfolio\s+value|market\s+value\s+of\s+portfolio)/im,
+    'portfolio_value',
+  );
+  if (portfolioValue) fields.push(portfolioValue);
+
+  // valuation_date
+  const valuationDate = tryLabeledMatch(text,
+    /(?:valuation\s+date|portfolio\s+date|as\s+(?:at|of)|date\s+of\s+valuation)[:\s]+(\d{1,2}[\s\/\-\.]\w+[\s\/\-\.]\d{2,4}|\d{4}-\d{2}-\d{2})/im,
+    'valuation_date');
+  if (valuationDate) {
+    valuationDate.normalized_value = normaliseDate(valuationDate.candidate_value ?? '');
+    fields.push(valuationDate);
+  }
+
+  // currency — labeled first, then heuristic
+  const ccyLabeled = tryLabeledMatch(text,
+    /(?:currency|ccy)[:\s]+([A-Z]{3})/im,
+    'currency');
+  if (ccyLabeled) {
+    fields.push(ccyLabeled);
+  } else {
+    const ccyContext = tryContextMatch(
+      text,
+      /\b(USD|HKD|EUR|GBP|JPY|CNY|CHF|AUD|SGD|CAD)\b/,
+      'currency',
+      CONF_CONTEXT,
+    );
+    if (ccyContext) fields.push(ccyContext);
+  }
+
+  // entity_name — broad heuristic for portfolio manager / account holder name
+  const entity = tryContextMatch(text,
+    /^([A-Z][A-Za-z\s&\.\-\(\)]{5,80}(?:Ltd|Limited|Inc|Corp|Fund|L\.?P\.?|LLC|LLP)?\.?)\s*$/m,
+    'entity_name', CONF_LOOSE);
+  if (entity) fields.push(entity);
 
   return fields;
 }
@@ -537,9 +624,13 @@ export function extractCandidateFields(
       return extractBankStatementFields(text);
 
     case 'Portfolio Statement':
+      return extractPortfolioStatementFields(text);
+
+    case 'Financial Statement':
+      return extractFinancialStatementFields(text);
+
     case 'Source of Wealth':
     case 'Source of Funds':
-    case 'Financial Statement' as DocumentType:
       return extractFinancialStatementFields(text);
 
     case 'Corporate Document':

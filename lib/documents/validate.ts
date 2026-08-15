@@ -23,6 +23,7 @@ export const ALLOWED_DOCUMENT_TYPES = [
   'Source of Wealth',
   'Source of Funds',
   'Subscription Document',
+  'Financial Statement',
   'Other',
 ] as const;
 

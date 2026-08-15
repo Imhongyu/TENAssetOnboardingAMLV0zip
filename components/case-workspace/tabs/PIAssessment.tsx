@@ -1,321 +1,711 @@
 'use client';
-import React, { useState } from 'react';
 
-type Eligibility = 'Qualifying' | 'Non-Qualifying' | 'Eligibility Review Required';
-type EvidenceStatus = 'Verified' | 'Pending Review' | 'Conflict';
-type AssessmentType = 'Evidence' | 'Calculation' | 'Firm Rule' | 'Compliance Judgment';
+/**
+ * PIAssessment tab — Phase 3C-1
+ *
+ * Displays live PI financial evidence and monetary threshold assessment.
+ *
+ * REGULATORY BOUNDARY
+ * ───────────────────
+ * This tab shows monetary evidence assessment only. It does NOT show
+ * PI approval, PI qualification, CPI assessment, suitability determination,
+ * compliance approval, or regulatory sign-off.
+ *
+ * Prohibited terminology: PI APPROVED, PASS, QUALIFIED, COMPLIANT.
+ */
 
-type EvidenceValidity = 'Valid' | 'Expiring Soon' | 'Expired' | 'Pending Verification';
+import { useEffect, useState, useCallback } from 'react';
+import type {
+  PiAssessmentResponse,
+  PiAssessmentResult,
+  PiFinancialEvidence,
+  IndividualPiMonetaryResult,
+  CorporateRouteAResult,
+  CorporateRouteBResult,
+  CorporatePiMonetaryResult,
+  PiRouteStatus,
+  PiEvidenceContribution,
+} from '@/lib/pi/types';
 
-interface AssetRow {
-  doc: string;
-  desc: string;
-  ccy: string;
-  amount: number;
-  fx: number;
-  eligibility: Eligibility;
-  evidenceStatus: EvidenceStatus;
-  assessmentType: AssessmentType;
-  evidenceDate?: string;
-  evidenceValidity?: EvidenceValidity;
-  note?: string;
+// ─── Styles ──────────────────────────────────────────────────────────────────
+
+const S = {
+  container: {
+    padding: '24px',
+    fontFamily: 'system-ui, -apple-system, sans-serif',
+    color: '#1a1a2e',
+    maxWidth: 960,
+  } as const,
+
+  disclaimer: {
+    background: '#fef3c7',
+    border: '1px solid #f59e0b',
+    borderRadius: 6,
+    padding: '10px 14px',
+    fontSize: 12,
+    color: '#78350f',
+    marginBottom: 24,
+    lineHeight: 1.5,
+  } as const,
+
+  section: {
+    marginBottom: 28,
+  } as const,
+
+  sectionTitle: {
+    fontSize: 14,
+    fontWeight: 700,
+    color: '#374151',
+    marginBottom: 10,
+    textTransform: 'uppercase' as const,
+    letterSpacing: '0.06em',
+    borderBottom: '1px solid #e5e7eb',
+    paddingBottom: 6,
+  } as const,
+
+  statusBadge: (status: PiRouteStatus) => ({
+    display: 'inline-block',
+    padding: '4px 10px',
+    borderRadius: 4,
+    fontSize: 12,
+    fontWeight: 600,
+    background: statusBg(status),
+    color: statusColor(status),
+    letterSpacing: '0.04em',
+  } as const),
+
+  classificationBadge: {
+    display: 'inline-block',
+    padding: '4px 12px',
+    borderRadius: 4,
+    fontSize: 12,
+    fontWeight: 600,
+    background: '#dbeafe',
+    color: '#1e40af',
+  } as const,
+
+  table: {
+    width: '100%',
+    borderCollapse: 'collapse' as const,
+    fontSize: 13,
+  } as const,
+
+  th: {
+    textAlign: 'left' as const,
+    padding: '7px 10px',
+    background: '#f8fafc',
+    borderBottom: '1px solid #e5e7eb',
+    fontWeight: 600,
+    color: '#6b7280',
+    fontSize: 11,
+    textTransform: 'uppercase' as const,
+    letterSpacing: '0.05em',
+  } as const,
+
+  td: {
+    padding: '8px 10px',
+    borderBottom: '1px solid #f3f4f6',
+    color: '#374151',
+    verticalAlign: 'top' as const,
+  } as const,
+
+  metaRow: {
+    display: 'flex',
+    gap: 8,
+    alignItems: 'baseline',
+    marginBottom: 6,
+  } as const,
+
+  label: {
+    fontSize: 12,
+    color: '#9ca3af',
+    minWidth: 140,
+  } as const,
+
+  value: {
+    fontSize: 13,
+    color: '#1f2937',
+    fontWeight: 500,
+  } as const,
+
+  error: {
+    background: '#fef2f2',
+    border: '1px solid #fca5a5',
+    borderRadius: 6,
+    padding: '12px 16px',
+    color: '#991b1b',
+    fontSize: 13,
+  } as const,
+
+  loading: {
+    color: '#6b7280',
+    fontSize: 13,
+    padding: 24,
+  } as const,
+
+  totalRow: {
+    background: '#f0fdf4',
+  } as const,
+
+  totalLabel: {
+    fontWeight: 700,
+    fontSize: 13,
+    color: '#166534',
+  } as const,
+
+  warningBox: {
+    background: '#fff7ed',
+    border: '1px solid #fed7aa',
+    borderRadius: 6,
+    padding: '8px 12px',
+    fontSize: 12,
+    color: '#9a3412',
+    marginTop: 8,
+  } as const,
+
+  placeholder: {
+    background: '#f9fafb',
+    border: '1px dashed #d1d5db',
+    borderRadius: 6,
+    padding: '16px',
+    color: '#9ca3af',
+    fontSize: 13,
+    textAlign: 'center' as const,
+  } as const,
+
+  thresholdRow: {
+    display: 'flex',
+    gap: 32,
+    marginBottom: 12,
+  } as const,
+
+  thresholdCard: {
+    border: '1px solid #e5e7eb',
+    borderRadius: 8,
+    padding: '12px 16px',
+    minWidth: 180,
+    flex: 1,
+  } as const,
+};
+
+// ─── Status helpers ───────────────────────────────────────────────────────────
+
+function statusBg(status: PiRouteStatus): string {
+  switch (status) {
+    case 'THRESHOLD_SUPPORTED':               return '#dcfce7';
+    case 'THRESHOLD_NOT_SUPPORTED':           return '#fee2e2';
+    case 'CLASSIFICATION_REQUIRED':           return '#fef9c3';
+    case 'INSUFFICIENT_EVIDENCE':             return '#f3f4f6';
+    case 'ELIGIBILITY_REVIEW_REQUIRED':       return '#fef3c7';
+    case 'FOREIGN_CURRENCY_REVIEW_REQUIRED':  return '#fef3c7';
+    case 'MULTI_STATEMENT_MONTH_INCONSISTENCY': return '#fef3c7';
+    case 'STALE_UNDER_FIRM_POLICY':           return '#fee2e2';
+    case 'MANUAL_ROUTE_REQUIRED':             return '#f3f4f6';
+    case 'INSTITUTIONAL_REVIEW_REQUIRED':     return '#f3f4f6';
+    default:                                  return '#f3f4f6';
+  }
 }
 
-const ASSETS: AssetRow[] = [
-  {
-    doc: 'Audited Financial Statements',
-    desc: 'Investment portfolio FY2025',
-    ccy: 'HKD',
-    amount: 48_000_000,
-    fx: 1.0,
-    eligibility: 'Qualifying',
-    evidenceStatus: 'Verified',
-    assessmentType: 'Evidence',
-    evidenceDate: '31 Mar 2026',
-    evidenceValidity: 'Valid',
-  },
-  {
-    doc: 'HSBC Securities Account',
-    desc: 'Brokerage account balance',
-    ccy: 'HKD',
-    amount: 4_400_000,
-    fx: 1.0,
-    eligibility: 'Qualifying',
-    evidenceStatus: 'Verified',
-    assessmentType: 'Evidence',
-    evidenceDate: '30 Jun 2026',
-    evidenceValidity: 'Valid',
-  },
-  {
-    doc: 'HSBC Bank Statement',
-    desc: 'Current account / cash deposit',
-    ccy: 'HKD',
-    amount: 10_750_860,
-    fx: 1.0,
-    eligibility: 'Eligibility Review Required',
-    evidenceStatus: 'Pending Review',
-    assessmentType: 'Compliance Judgment',
-    evidenceDate: '24 Jul 2026',
-    evidenceValidity: 'Pending Verification',
-    note: 'Eligibility Review Required — account/document classification not yet confirmed.',
-  },
-];
+function statusColor(status: PiRouteStatus): string {
+  switch (status) {
+    case 'THRESHOLD_SUPPORTED':               return '#166534';
+    case 'THRESHOLD_NOT_SUPPORTED':           return '#991b1b';
+    case 'CLASSIFICATION_REQUIRED':           return '#713f12';
+    case 'INSUFFICIENT_EVIDENCE':             return '#4b5563';
+    case 'ELIGIBILITY_REVIEW_REQUIRED':       return '#78350f';
+    case 'FOREIGN_CURRENCY_REVIEW_REQUIRED':  return '#78350f';
+    case 'MULTI_STATEMENT_MONTH_INCONSISTENCY': return '#78350f';
+    case 'STALE_UNDER_FIRM_POLICY':           return '#991b1b';
+    case 'MANUAL_ROUTE_REQUIRED':             return '#4b5563';
+    case 'INSTITUTIONAL_REVIEW_REQUIRED':     return '#4b5563';
+    default:                                  return '#4b5563';
+  }
+}
 
-const CONFIRMED_QUALIFYING = ASSETS.filter(a => a.eligibility === 'Qualifying').reduce((s, a) => s + a.amount * a.fx, 0);
-const PENDING_REVIEW_AMOUNT = ASSETS.filter(a => a.eligibility === 'Eligibility Review Required').reduce((s, a) => s + a.amount * a.fx, 0);
-const TOTAL_ASSETS_DECLARED = 248_000_000; // From audited financial statements
-const PORTFOLIO_THRESHOLD = 8_000_000;
-const TOTAL_ASSETS_THRESHOLD = 40_000_000;
+function statusLabel(status: PiRouteStatus): string {
+  switch (status) {
+    case 'THRESHOLD_SUPPORTED':               return 'Threshold Supported';
+    case 'THRESHOLD_NOT_SUPPORTED':           return 'Threshold Not Supported';
+    case 'CLASSIFICATION_REQUIRED':           return 'Classification Required';
+    case 'INSUFFICIENT_EVIDENCE':             return 'Insufficient Evidence';
+    case 'ELIGIBILITY_REVIEW_REQUIRED':       return 'Eligibility Review Required';
+    case 'FOREIGN_CURRENCY_REVIEW_REQUIRED':  return 'Foreign Currency — Review Required';
+    case 'MULTI_STATEMENT_MONTH_INCONSISTENCY': return 'Multi-Statement Month Inconsistency';
+    case 'STALE_UNDER_FIRM_POLICY':           return 'Stale Under Firm Policy';
+    case 'MANUAL_ROUTE_REQUIRED':             return 'Manual Route Required';
+    case 'INSTITUTIONAL_REVIEW_REQUIRED':     return 'Status Verification Required';
+    default:                                  return status;
+  }
+}
 
-const routeAStatus = CONFIRMED_QUALIFYING >= PORTFOLIO_THRESHOLD ? 'PASS' : CONFIRMED_QUALIFYING + PENDING_REVIEW_AMOUNT >= PORTFOLIO_THRESHOLD ? 'PENDING REVIEW' : 'FAIL';
-const routeBStatus = TOTAL_ASSETS_DECLARED >= TOTAL_ASSETS_THRESHOLD ? 'PASS' : 'FAIL';
+// ─── Formatting ───────────────────────────────────────────────────────────────
 
-const eligibilityStyle: Record<Eligibility, React.CSSProperties> = {
-  'Qualifying': { background: '#dff4e8', color: '#167641' },
-  'Non-Qualifying': { background: '#fde2e2', color: '#b32626' },
-  'Eligibility Review Required': { background: '#fff0d5', color: '#a76300' },
-};
+function fmtHkd(n: number): string {
+  return 'HKD ' + new Intl.NumberFormat('en-HK', { maximumFractionDigits: 0 }).format(n);
+}
 
-const evidenceStatusStyle: Record<EvidenceStatus, React.CSSProperties> = {
-  'Verified': { background: '#dff4e8', color: '#167641' },
-  'Pending Review': { background: '#fff0d5', color: '#a76300' },
-  'Conflict': { background: '#fde2e2', color: '#b32626' },
-};
+function fmtAmount(amount: number, currency: string): string {
+  return currency + ' ' + new Intl.NumberFormat('en-HK', { maximumFractionDigits: 2 }).format(amount);
+}
 
-const evidenceValidityStyle: Record<EvidenceValidity, React.CSSProperties> = {
-  'Valid':               { background: '#dff4e8', color: '#167641' },
-  'Expiring Soon':       { background: '#fff0d5', color: '#a76300' },
-  'Expired':             { background: '#fde2e2', color: '#b32626' },
-  'Pending Verification':{ background: '#f0f2f5', color: '#4b5870' },
-};
+// ─── Sub-components ───────────────────────────────────────────────────────────
 
-const assessmentBadge: Record<AssessmentType, { bg: string; color: string }> = {
-  'Evidence': { bg: '#daeeff', color: '#0a4da6' },
-  'Calculation': { bg: '#e0f4fa', color: '#0e6f8e' },
-  'Firm Rule': { bg: '#fff0d5', color: '#a76300' },
-  'Compliance Judgment': { bg: '#e9e4ff', color: '#5b44bd' },
-};
-
-function Pill({ label, style }: { label: string; style: React.CSSProperties }) {
+function EvidenceTable({
+  contributions,
+}: {
+  contributions: PiEvidenceContribution[];
+}) {
+  if (contributions.length === 0) {
+    return <p style={{ color: '#9ca3af', fontSize: 13 }}>No current evidence found for this route.</p>;
+  }
   return (
-    <span style={{ borderRadius: 4, padding: '2px 7px', fontSize: 9, fontWeight: 700, whiteSpace: 'nowrap', ...style }}>
-      {label}
-    </span>
+    <table style={S.table}>
+      <thead>
+        <tr>
+          <th style={S.th}>Metric</th>
+          <th style={S.th}>As Of</th>
+          <th style={S.th}>Original</th>
+          <th style={S.th}>HKD Amount</th>
+          <th style={S.th}>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {contributions.map((c) => (
+          <tr key={c.evidence_id}>
+            <td style={S.td}>{c.metric_type.replace(/_/g, ' ')}</td>
+            <td style={S.td}>{c.as_of_date}</td>
+            <td style={S.td}>{fmtAmount(c.original_amount, c.original_currency)}</td>
+            <td style={S.td}>
+              {c.included_in_total
+                ? fmtHkd(c.hkd_amount)
+                : c.exclusion_reason
+                  ? <span style={{ color: '#9ca3af' }}>—</span>
+                  : fmtHkd(c.hkd_amount)}
+            </td>
+            <td style={S.td}>
+              {c.included_in_total
+                ? <span style={{ color: '#166534', fontSize: 12, fontWeight: 600 }}>Contributing</span>
+                : c.exclusion_reason
+                  ? <span style={S.statusBadge(c.exclusion_reason)}>{statusLabel(c.exclusion_reason)}</span>
+                  : <span style={{ color: '#9ca3af', fontSize: 12 }}>Excluded</span>}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 
-function AssessmentBadge({ type }: { type: AssessmentType }) {
-  const s = assessmentBadge[type];
-  return <Pill label={type} style={{ background: s.bg, color: s.color }} />;
-}
-
-function fmt(n: number) {
-  return n.toLocaleString('en-HK');
-}
-
-function RouteCard({
-  route, label, threshold, confirmed, pending, total, status,
+function RouteAPanel({
+  result,
+  label,
 }: {
-  route: 'A' | 'B'; label: string; threshold: number;
-  confirmed?: number; pending?: number; total?: number; status: 'PASS' | 'FAIL' | 'PENDING REVIEW';
+  result: IndividualPiMonetaryResult | CorporateRouteAResult;
+  label: string;
 }) {
-  const statusStyle: Record<string, React.CSSProperties> = {
-    PASS: { background: '#eefaf3', border: '1px solid #b7e5ca', color: '#15653a' },
-    FAIL: { background: '#fff0f0', border: '1px solid #f2c1c1', color: '#a12222' },
-    'PENDING REVIEW': { background: '#fff9ef', border: '1px solid #f1d8a5', color: '#996000' },
-  };
   return (
-    <div style={{ border: '1px solid #e1e6ef', borderRadius: 8, padding: 14, flex: 1 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
-        <div>
-          <div style={{ fontSize: 9, fontWeight: 700, color: '#657086', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 2 }}>
-            Route {route}
-          </div>
-          <div style={{ fontSize: 13, fontWeight: 700 }}>{label}</div>
+    <div style={{ marginBottom: 16 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+        <span style={{ fontSize: 13, fontWeight: 600, color: '#374151' }}>{label}</span>
+        <span style={S.statusBadge(result.status)}>{statusLabel(result.status)}</span>
+      </div>
+      <div style={S.thresholdRow}>
+        <div style={S.thresholdCard}>
+          <div style={{ fontSize: 11, color: '#9ca3af', marginBottom: 2 }}>Threshold</div>
+          <div style={{ fontSize: 15, fontWeight: 700 }}>{fmtHkd(result.threshold_hkd)}</div>
         </div>
-        <AssessmentBadge type="Calculation" />
-      </div>
-      <div style={{ fontSize: 10, color: '#657086', marginBottom: 10 }}>
-        Threshold: <strong style={{ color: '#162238' }}>HKD {fmt(threshold)}</strong>
-      </div>
-      {confirmed !== undefined && (
-        <>
-          <div style={{ display: 'flex', justifyContent: 'space-between', padding: '5px 0', borderBottom: '1px dashed #eef1f5' }}>
-            <span style={{ fontSize: 11, color: '#657086' }}>Confirmed Qualifying</span>
-            <strong style={{ fontSize: 11, color: '#1e9f61' }}>HKD {fmt(confirmed)}</strong>
+        <div style={S.thresholdCard}>
+          <div style={{ fontSize: 11, color: '#9ca3af', marginBottom: 2 }}>Confirmed Qualifying</div>
+          <div style={{ fontSize: 15, fontWeight: 700, color: '#166534' }}>
+            {fmtHkd(result.confirmed_qualifying_hkd)}
           </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', padding: '5px 0', borderBottom: '1px dashed #eef1f5' }}>
-            <span style={{ fontSize: 11, color: '#657086' }}>Pending Eligibility Review</span>
-            <strong style={{ fontSize: 11, color: '#e49a15' }}>HKD {fmt(pending ?? 0)}</strong>
-          </div>
-        </>
-      )}
-      {total !== undefined && (
-        <div style={{ display: 'flex', justifyContent: 'space-between', padding: '5px 0', borderBottom: '1px dashed #eef1f5' }}>
-          <span style={{ fontSize: 11, color: '#657086' }}>Total Assets (Declared)</span>
-          <strong style={{ fontSize: 11 }}>HKD {fmt(total)}</strong>
+        </div>
+      </div>
+      <EvidenceTable contributions={result.evidence_contributions} />
+      {result.policy_warnings.length > 0 && (
+        <div style={S.warningBox}>
+          ⚠ Policy warnings: {result.policy_warnings.map(statusLabel).join('; ')}
         </div>
       )}
-      <div style={{ marginTop: 10, padding: '8px 10px', borderRadius: 6, fontWeight: 700, fontSize: 11, ...statusStyle[status] }}>
-        {status === 'PASS' ? '✓' : status === 'FAIL' ? '✗' : '⏳'} {status}
-      </div>
     </div>
   );
 }
 
-export function PIAssessmentTab() {
-  const [activeEvidence, setActiveEvidence] = useState<string | null>(null);
-
-  const overallStatus =
-    routeAStatus === 'PASS' || routeBStatus === 'PASS'
-      ? 'PROFESSIONAL INVESTOR — PASS'
-      : routeAStatus === 'PENDING REVIEW'
-      ? 'PROFESSIONAL INVESTOR — PENDING ELIGIBILITY REVIEW'
-      : 'PROFESSIONAL INVESTOR — FAIL';
-
-  const qualifyingRoute =
-    routeAStatus === 'PASS' && routeBStatus === 'PASS'
-      ? 'Qualified under both Route A and Route B'
-      : routeBStatus === 'PASS' && routeAStatus !== 'PASS'
-      ? 'Qualified under Route B — Total Assets Test'
-      : routeAStatus === 'PASS'
-      ? 'Qualified under Route A — Portfolio Test'
-      : routeAStatus === 'PENDING REVIEW'
-      ? 'Route A pending eligibility review; Route B passed'
-      : 'Does not qualify under either route';
-
-  const overallStyle: React.CSSProperties =
-    overallStatus.includes('PASS')
-      ? { background: '#eefaf3', border: '1px solid #b7e5ca', color: '#15653a' }
-      : overallStatus.includes('PENDING')
-      ? { background: '#fff9ef', border: '1px solid #f1d8a5', color: '#996000' }
-      : { background: '#fff0f0', border: '1px solid #f2c1c1', color: '#a12222' };
-
+function RouteBPanel({ result }: { result: CorporateRouteBResult }) {
   return (
-    <div style={{ padding: 16 }}>
-      {/* Route A / B */}
-      <div style={{ marginBottom: 10 }}>
-        <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#657086', fontWeight: 600, marginBottom: 8 }}>
-          Corporate / Institutional PI Qualification — Alternative Routes
+    <div style={{ marginBottom: 16 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+        <span style={{ fontSize: 13, fontWeight: 600, color: '#374151' }}>Route B — Total Assets</span>
+        <span style={S.statusBadge(result.status)}>{statusLabel(result.status)}</span>
+      </div>
+      <div style={S.thresholdRow}>
+        <div style={S.thresholdCard}>
+          <div style={{ fontSize: 11, color: '#9ca3af', marginBottom: 2 }}>Threshold</div>
+          <div style={{ fontSize: 15, fontWeight: 700 }}>{fmtHkd(result.threshold_hkd)}</div>
         </div>
-        <div style={{ display: 'flex', gap: 10, alignItems: 'stretch' }}>
-          <RouteCard
-            route="A" label="Portfolio Test"
-            threshold={PORTFOLIO_THRESHOLD}
-            confirmed={CONFIRMED_QUALIFYING} pending={PENDING_REVIEW_AMOUNT}
-            status={routeAStatus as any}
-          />
-          <div style={{ display: 'flex', alignItems: 'center', padding: '0 6px', color: '#657086', fontWeight: 700, fontSize: 13 }}>OR</div>
-          <RouteCard
-            route="B" label="Total Assets Test"
-            threshold={TOTAL_ASSETS_THRESHOLD}
-            total={TOTAL_ASSETS_DECLARED}
-            status={routeBStatus as any}
-          />
+        <div style={S.thresholdCard}>
+          <div style={{ fontSize: 11, color: '#9ca3af', marginBottom: 2 }}>Verified Total Assets</div>
+          <div style={{ fontSize: 15, fontWeight: 700, color: '#166534' }}>
+            {result.evidence_hkd !== null ? fmtHkd(result.evidence_hkd) : '—'}
+          </div>
         </div>
       </div>
-
-      {/* Overall status */}
-      <div style={{ padding: '12px 14px', borderRadius: 8, marginBottom: 14, ...overallStyle }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <div>
-            <div style={{ fontSize: 13, fontWeight: 700 }}>{overallStatus}</div>
-            <div style={{ fontSize: 11, marginTop: 2, opacity: 0.85 }}>{qualifyingRoute}</div>
-          </div>
-          <AssessmentBadge type="Calculation" />
+      <EvidenceTable contributions={result.evidence_contributions} />
+      {result.policy_warnings.length > 0 && (
+        <div style={S.warningBox}>
+          ⚠ Policy warnings: {result.policy_warnings.map(statusLabel).join('; ')}
         </div>
-        {routeAStatus === 'PENDING REVIEW' && (
-          <div style={{ marginTop: 8, fontSize: 10, opacity: 0.85 }}>
-            ⚠ The HSBC cash deposit (HKD {fmt(PENDING_REVIEW_AMOUNT)}) is pending eligibility review. If excluded, Route A still passes under Route B. A compliance officer must determine the regulatory treatment of this asset.
+      )}
+    </div>
+  );
+}
+
+function MonetaryResultPanel({ result }: { result: PiAssessmentResult }) {
+  // ── Corporate standard: has route_a + route_b + overall_status (no .status) ─
+  if ('route_a' in result && 'route_b' in result) {
+    return (
+      <div>
+        <div style={{ marginBottom: 16, display: 'flex', alignItems: 'center', gap: 10 }}>
+          <span style={{ fontSize: 13, color: '#6b7280' }}>Overall monetary status:</span>
+          <span style={S.statusBadge(result.overall_status)}>{statusLabel(result.overall_status)}</span>
+        </div>
+        <RouteAPanel result={result.route_a} label="Route A — Portfolio (HKD 8M)" />
+        <RouteBPanel result={result.route_b} />
+      </div>
+    );
+  }
+
+  // ── Individual portfolio route ─────────────────────────────────────────────
+  if ('route' in result && result.route === 'INDIVIDUAL_PORTFOLIO') {
+    return (
+      <div>
+        <div style={{ marginBottom: 16, display: 'flex', alignItems: 'center', gap: 10 }}>
+          <span style={{ fontSize: 13, color: '#6b7280' }}>Overall monetary status:</span>
+          <span style={S.statusBadge(result.status)}>{statusLabel(result.status)}</span>
+        </div>
+        <RouteAPanel result={result} label="Route A — Portfolio" />
+      </div>
+    );
+  }
+
+  // ── Remaining: ClassificationRequiredResult | ManualRouteResult | InstitutionalPiResult ─
+  // All have .status and .classification_code
+  const flat = result as { status: PiRouteStatus; classification_code?: string };
+
+  if (flat.status === 'CLASSIFICATION_REQUIRED') {
+    return (
+      <div style={{ padding: '12px 0' }}>
+        <span style={S.statusBadge('CLASSIFICATION_REQUIRED')}>{statusLabel('CLASSIFICATION_REQUIRED')}</span>
+        <p style={{ fontSize: 13, color: '#6b7280', marginTop: 8 }}>
+          A PI classification must be selected before the monetary assessment can be performed.
+        </p>
+      </div>
+    );
+  }
+
+  if (flat.status === 'MANUAL_ROUTE_REQUIRED') {
+    return (
+      <div style={{ padding: '12px 0' }}>
+        <span style={S.statusBadge('MANUAL_ROUTE_REQUIRED')}>Manual Route Required</span>
+        <p style={{ fontSize: 13, color: '#6b7280', marginTop: 8 }}>
+          Classification <strong>{(flat.classification_code ?? '').replace(/_/g, ' ')}</strong> requires
+          manual review. Automated monetary calculation is not available in Phase 3C-1 for this route.
+        </p>
+      </div>
+    );
+  }
+
+  if (flat.status === 'INSTITUTIONAL_REVIEW_REQUIRED') {
+    return (
+      <div style={{ padding: '12px 0' }}>
+        <span style={S.statusBadge('INSTITUTIONAL_REVIEW_REQUIRED')}>Status Verification Required</span>
+        <p style={{ fontSize: 13, color: '#6b7280', marginTop: 8 }}>
+          Institutional Professional Investor status requires institutional verification.
+          No monetary threshold calculation is applicable.
+        </p>
+      </div>
+    );
+  }
+
+  return null;
+}
+
+function AllEvidenceTable({ evidence }: { evidence: PiFinancialEvidence[] }) {
+  if (evidence.length === 0) {
+    return <p style={{ color: '#9ca3af', fontSize: 13 }}>No PI financial evidence recorded for this case.</p>;
+  }
+  return (
+    <table style={S.table}>
+      <thead>
+        <tr>
+          <th style={S.th}>Metric</th>
+          <th style={S.th}>Amount</th>
+          <th style={S.th}>Currency</th>
+          <th style={S.th}>As Of</th>
+          <th style={S.th}>State</th>
+        </tr>
+      </thead>
+      <tbody>
+        {evidence.map((ev) => (
+          <tr key={ev.id} style={ev.evidence_state === 'SUPERSEDED' ? { opacity: 0.55 } : undefined}>
+            <td style={S.td}>{ev.metric_type.replace(/_/g, ' ')}</td>
+            <td style={S.td}>
+              {new Intl.NumberFormat('en-HK', { maximumFractionDigits: 2 }).format(ev.original_amount)}
+            </td>
+            <td style={S.td}>{ev.original_currency}</td>
+            <td style={S.td}>{ev.as_of_date}</td>
+            <td style={S.td}>
+              <span style={{
+                fontSize: 11,
+                fontWeight: 600,
+                color: ev.evidence_state === 'CURRENT' ? '#166534' : '#9ca3af',
+              }}>
+                {ev.evidence_state}
+              </span>
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+// ─── Main component ───────────────────────────────────────────────────────────
+
+interface Props {
+  caseId: string;
+}
+
+/** Named export used by V0 demo workspace (no caseId required — shows placeholder). */
+export function PIAssessmentTab({ caseId }: Partial<Props> = {}) {
+  if (!caseId) {
+    return (
+      <div style={{ padding: 24 }}>
+        <div style={{
+          background: '#f9fafb',
+          border: '1px dashed #d1d5db',
+          borderRadius: 8,
+          padding: '32px',
+          textAlign: 'center',
+          color: '#9ca3af',
+          fontSize: 13,
+        }}>
+          PI Assessment is available for live cases only.
+        </div>
+      </div>
+    );
+  }
+  return <PIAssessment caseId={caseId} />;
+}
+
+export default function PIAssessment({ caseId }: Props) {
+  const [data, setData]     = useState<PiAssessmentResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError]   = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/cases/${caseId}/pi-assessment`);
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body?.error ?? `HTTP ${res.status}`);
+      }
+      const json: PiAssessmentResponse = await res.json();
+      setData(json);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load PI assessment.');
+    } finally {
+      setLoading(false);
+    }
+  }, [caseId]);
+
+  useEffect(() => { load(); }, [load]);
+
+  if (loading) {
+    return <div style={S.loading}>Loading PI assessment…</div>;
+  }
+
+  if (error) {
+    return (
+      <div style={{ padding: 24 }}>
+        <div style={S.error}>
+          <strong>Error loading PI assessment:</strong> {error}
+        </div>
+      </div>
+    );
+  }
+
+  if (!data) return null;
+
+  const overallStatus: PiRouteStatus = (() => {
+    const r = data.monetary_result;
+    if ('overall_status' in r) return r.overall_status;
+    // All non-corporate results have .status
+    return (r as { status: PiRouteStatus }).status;
+  })();
+
+  return (
+    <div style={S.container}>
+
+      {/* Disclaimer */}
+      <div style={S.disclaimer}>
+        ⚖ {data.disclaimer}
+      </div>
+
+      {/* 1. PI Classification */}
+      <div style={S.section}>
+        <div style={S.sectionTitle}>1 — PI Classification</div>
+        {data.classification ? (
+          <>
+            <div style={S.metaRow}>
+              <span style={S.label}>Classification</span>
+              <span style={S.classificationBadge}>{data.classification.label}</span>
+            </div>
+            <div style={S.metaRow}>
+              <span style={S.label}>Code</span>
+              <span style={S.value}>{data.classification.classification_code}</span>
+            </div>
+            <div style={S.metaRow}>
+              <span style={S.label}>Tier</span>
+              <span style={S.value}>{data.classification.pi_tier}</span>
+            </div>
+            <div style={S.metaRow}>
+              <span style={S.label}>Set by</span>
+              <span style={S.value}>{data.classification.selected_by}</span>
+            </div>
+            <div style={S.metaRow}>
+              <span style={S.label}>Set at</span>
+              <span style={S.value}>{new Date(data.classification.selected_at).toLocaleString()}</span>
+            </div>
+            {data.classification.note && (
+              <div style={S.metaRow}>
+                <span style={S.label}>Note</span>
+                <span style={S.value}>{data.classification.note}</span>
+              </div>
+            )}
+          </>
+        ) : (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span style={S.statusBadge('CLASSIFICATION_REQUIRED')}>Classification Required</span>
+            <span style={{ fontSize: 13, color: '#6b7280' }}>
+              No PI classification has been set for this case.
+            </span>
           </div>
         )}
       </div>
 
-      {/* Asset calculation table */}
-      <div style={{ border: '1px solid #e1e6ef', borderRadius: 8, overflow: 'hidden', marginBottom: 14 }}>
-        <div style={{ padding: '11px 14px', borderBottom: '1px solid #e1e6ef', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#fafbfc' }}>
-          <div style={{ fontSize: 11, fontWeight: 700 }}>Qualifying Asset Calculation</div>
-          <div style={{ display: 'flex', gap: 6 }}>
-            <Pill label="Calculation Engine" style={{ background: '#e0f4fa', color: '#0e6f8e' }} />
-            <Pill label="Evidence-Supported" style={{ background: '#daeeff', color: '#0a4da6' }} />
-          </div>
+      {/* 2. Monetary Assessment (overall) */}
+      <div style={S.section}>
+        <div style={S.sectionTitle}>2 — Monetary Assessment</div>
+        <div style={S.metaRow}>
+          <span style={S.label}>Assessed at</span>
+          <span style={S.value}>{new Date(data.assessed_at).toLocaleString()} (UTC)</span>
         </div>
-        <div style={{ overflowX: 'auto' }}>
-          <table style={{ minWidth: 900 }}>
-            <thead>
-              <tr>
-                {['Evidence Document', 'Description', 'CCY', 'Amount', 'FX', 'HKD Equiv.', 'Eligibility', 'Incl. in PI Total', 'Evidence Date', 'Validity', 'Evidence Status', 'Type', 'Actions'].map(h => <th key={h}>{h}</th>)}
-              </tr>
-            </thead>
-            <tbody>
-              {ASSETS.map((row) => {
-                const hkd = row.amount * row.fx;
-                const included = row.eligibility === 'Qualifying';
-                const isActive = activeEvidence === row.doc;
-                return (
-                  <tr key={row.doc} style={{ background: isActive ? '#f0f7ff' : row.eligibility === 'Eligibility Review Required' ? '#fffcf5' : undefined }}>
-                    <td style={{ fontWeight: 500 }}>{row.doc}</td>
-                    <td style={{ color: '#657086' }}>{row.desc}{row.note && <div style={{ fontSize: 9, color: '#996000', marginTop: 2 }}>⚠ {row.note}</div>}</td>
-                    <td>{row.ccy}</td>
-                    <td style={{ textAlign: 'right', fontFamily: 'monospace' }}>{fmt(row.amount)}</td>
-                    <td style={{ textAlign: 'right', fontFamily: 'monospace' }}>{row.fx.toFixed(2)}</td>
-                    <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 600 }}>{fmt(hkd)}</td>
-                    <td><Pill label={row.eligibility} style={eligibilityStyle[row.eligibility]} /></td>
-                    <td style={{ textAlign: 'center', color: included ? '#1e9f61' : '#e49a15', fontWeight: 700 }}>
-                      {included ? '✓ Yes' : row.eligibility === 'Eligibility Review Required' ? '⏳ Pending' : '— No'}
-                    </td>
-                    <td style={{ fontSize: 10, color: '#657086', fontFamily: 'monospace' }}>{row.evidenceDate ?? '—'}</td>
-                    <td>{row.evidenceValidity ? <Pill label={row.evidenceValidity} style={evidenceValidityStyle[row.evidenceValidity]} /> : '—'}</td>
-                    <td><Pill label={row.evidenceStatus} style={evidenceStatusStyle[row.evidenceStatus]} /></td>
-                    <td><AssessmentBadge type={row.assessmentType} /></td>
-                    <td>
-                      <div style={{ display: 'flex', gap: 5 }}>
-                        <button onClick={() => setActiveEvidence(isActive ? null : row.doc)} style={{ border: 'none', background: '#eef2f7', borderRadius: 5, padding: '4px 8px', fontSize: 10, fontWeight: 600, cursor: 'pointer', color: '#22324e' }}>
-                          {isActive ? 'Close' : 'View Evidence'}
-                        </button>
-                        {row.eligibility === 'Eligibility Review Required' && (
-                          <button style={{ border: 'none', background: '#fff0d5', borderRadius: 5, padding: '4px 8px', fontSize: 10, fontWeight: 600, cursor: 'pointer', color: '#a76300' }}>
-                            Review Eligibility
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-              <tr style={{ background: '#fafbfc' }}>
-                <td colSpan={5} style={{ fontWeight: 700, textAlign: 'right', color: '#162238' }}>Confirmed Qualifying Portfolio Total</td>
-                <td style={{ fontWeight: 700, textAlign: 'right', fontFamily: 'monospace', color: '#1e9f61' }}>{fmt(CONFIRMED_QUALIFYING)}</td>
-                <td colSpan={5} />
-              </tr>
-              <tr style={{ background: '#fffcf5' }}>
-                <td colSpan={5} style={{ fontWeight: 600, textAlign: 'right', color: '#996000' }}>Assets Pending Eligibility Review</td>
-                <td style={{ fontWeight: 600, textAlign: 'right', fontFamily: 'monospace', color: '#e49a15' }}>{fmt(PENDING_REVIEW_AMOUNT)}</td>
-                <td colSpan={5} />
-              </tr>
-            </tbody>
-          </table>
+        <div style={S.metaRow}>
+          <span style={S.label}>Overall status</span>
+          <span style={S.statusBadge(overallStatus)}>{statusLabel(overallStatus)}</span>
         </div>
-        <div style={{ padding: '9px 14px', fontSize: 10, color: '#657086', borderTop: '1px solid #e1e6ef', background: '#fafbfc' }}>
-          Assets marked "Eligibility Review Required" are not automatically included or excluded. A compliance officer must determine the regulatory treatment before the PI total is finalised. All figures require verification against source documents.
+        <div style={S.metaRow}>
+          <span style={S.label}>Age policy</span>
+          <span style={S.value}>
+            {data.policy.max_evidence_age_months} months rolling — evidence must be dated on or
+            after {data.assessed_at.slice(0, 10)} minus {data.policy.max_evidence_age_months} months
+          </span>
+        </div>
+        <div style={S.metaRow}>
+          <span style={S.label}>Multi-statement</span>
+          <span style={S.value}>
+            {data.policy.multi_statement_same_calendar_month
+              ? 'Multiple statements must share the same calendar month'
+              : 'No calendar-month grouping requirement'}
+          </span>
         </div>
       </div>
 
-      {/* Evidence detail */}
-      {activeEvidence && (
-        <div style={{ border: '1px solid #cfe0fb', borderRadius: 8, padding: 14, background: '#f0f7ff', marginBottom: 14 }}>
-          <div style={{ fontSize: 11, fontWeight: 700, marginBottom: 6, color: '#075fd5' }}>
-            Evidence Detail — {activeEvidence}
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr', gap: '4px 12px', fontSize: 11 }}>
-            <span style={{ color: '#657086' }}>Source</span><strong>{activeEvidence}</strong>
-            <span style={{ color: '#657086' }}>Page Reference</span><strong>Page 1</strong>
-            <span style={{ color: '#657086' }}>Date</span><strong>{activeEvidence.includes('HSBC') ? '24 Jul 2026' : '31 Mar 2026'}</strong>
-            <span style={{ color: '#657086' }}>Extracted By</span><strong>AI Extraction — 97% confidence</strong>
-            <span style={{ color: '#657086' }}>Verified By</span><strong>{activeEvidence.includes('HSBC') ? '⏳ Pending human verification' : '✓ Loretta Cheung — 10 Aug 2026'}</strong>
-          </div>
+      {/* 3 + 4. Route A / Route B panels */}
+      <div style={S.section}>
+        <div style={S.sectionTitle}>3–4 — Threshold Evaluation</div>
+        <MonetaryResultPanel result={data.monetary_result} />
+      </div>
+
+      {/* 5. Supporting Financial Evidence */}
+      <div style={S.section}>
+        <div style={S.sectionTitle}>5 — Supporting Financial Evidence</div>
+        <AllEvidenceTable evidence={data.financial_evidence} />
+      </div>
+
+      {/* 6. Policy Warnings */}
+      {data.active_fx_conversions.length > 0 || data.active_eligibility_assessments.length > 0 ? (
+        <div style={S.section}>
+          <div style={S.sectionTitle}>6 — Human Assessments</div>
+          {data.active_eligibility_assessments.length > 0 && (
+            <>
+              <p style={{ fontSize: 12, color: '#6b7280', marginBottom: 8 }}>
+                Active eligibility assessments ({data.active_eligibility_assessments.length}):
+              </p>
+              <table style={S.table}>
+                <thead>
+                  <tr>
+                    <th style={S.th}>Evidence ID</th>
+                    <th style={S.th}>Qualifying</th>
+                    <th style={S.th}>Basis</th>
+                    <th style={S.th}>Assessed</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.active_eligibility_assessments.map((ea) => (
+                    <tr key={ea.id}>
+                      <td style={S.td}><code style={{ fontSize: 11 }}>{ea.pi_financial_evidence_id.slice(0, 8)}…</code></td>
+                      <td style={S.td}>{ea.is_qualifying ? '✓ Yes' : '✗ No'}</td>
+                      <td style={S.td}>{ea.eligibility_basis}</td>
+                      <td style={S.td}>{new Date(ea.assessed_at).toLocaleDateString()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
+          )}
+          {data.active_fx_conversions.length > 0 && (
+            <>
+              <p style={{ fontSize: 12, color: '#6b7280', marginTop: 12, marginBottom: 8 }}>
+                Active FX conversions ({data.active_fx_conversions.length}):
+              </p>
+              <table style={S.table}>
+                <thead>
+                  <tr>
+                    <th style={S.th}>Evidence ID</th>
+                    <th style={S.th}>HKD Equivalent</th>
+                    <th style={S.th}>Rate Source</th>
+                    <th style={S.th}>Rate Date</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.active_fx_conversions.map((fx) => (
+                    <tr key={fx.id}>
+                      <td style={S.td}><code style={{ fontSize: 11 }}>{fx.pi_financial_evidence_id.slice(0, 8)}…</code></td>
+                      <td style={S.td}>{fmtHkd(fx.hkd_equivalent)}</td>
+                      <td style={S.td}>{fx.fx_rate_source}</td>
+                      <td style={S.td}>{fx.fx_rate_date}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
+          )}
         </div>
-      )}
+      ) : null}
+
+      {/* 7. Future CPI — Placeholder only */}
+      <div style={S.section}>
+        <div style={S.sectionTitle}>7 — Corporate Professional Investor Assessment</div>
+        <div style={S.placeholder}>
+          Corporate Professional Investor (CPI) questionnaire — Phase 3C-2.
+          Not yet implemented. Monetary eligibility does not constitute a CPI assessment.
+        </div>
+      </div>
+
     </div>
   );
 }
