@@ -1,0 +1,871 @@
+PHASE 3C-2 — IMPLEMENT MIGRATION 014 AND CPI READINESS LAYER
+
+IMPLEMENTATION TASK.
+
+DO NOT apply Migration 014.
+DO NOT change Supabase.
+DO NOT change the live database.
+DO NOT modify migrations 001–013.
+DO NOT implement CPI Pass / Fail.
+DO NOT implement the PI Exemption / Regulatory Consequences Engine.
+DO NOT update continuity documents yet.
+
+============================================================
+AUTHORITATIVE BASELINE
+============================================================
+
+Known-good checkpoint:
+
+POST-PHASE-3C1-PASS
+
+Commit:
+
+725450e09bf14a6db1915bfb0220b7b21ec7557d
+
+Latest applied migration:
+
+013_fix_pi_advisory_lock_signature.sql
+
+Next migration:
+
+014
+
+Implement:
+
+Phase 3C-2 — Corporate Professional Investor Assessment Readiness
+
+Use the final architecture from:
+
+PHASE 3C-2 — STEP 1C
+Final Data-Provenance / Versioning Lock Before Migration 014
+
+That Step 1C architecture is authoritative for this implementation.
+
+============================================================
+CRITICAL BOUNDARY
+============================================================
+
+Phase 3C-2 is READINESS ONLY.
+
+DO NOT create:
+
+CPI_PASS
+CPI_FAIL
+human_determination
+PI_APPROVED
+QUALIFIED
+COMPLIANT
+automatic assessment-criteria conclusion
+
+Always preserve:
+
+HUMAN_ASSESSMENT_REQUIRED
+
+even when readiness is:
+
+INFORMATION_COMPLETE
+
+============================================================
+CREATE MIGRATION 014
+============================================================
+
+Create:
+
+supabase/migrations/014_cpi_assessment_readiness.sql
+
+DO NOT apply it.
+
+Migration 014 must create exactly these 7 tables:
+
+1. cpi_scope_config
+
+2. cpi_questionnaire_versions
+
+3. cpi_assessments
+
+4. cpi_readiness_item_config
+
+5. cpi_readiness_responses
+
+6. cpi_decision_makers
+
+7. cpi_evidence_links
+
+Also ALTER:
+
+public.pi_classification_config
+
+to add:
+
+cpi_status
+
+Allowed values:
+
+CPI_APPLICABLE
+CPI_NOT_APPLICABLE
+CPI_MANUAL_MAPPING_REQUIRED
+
+============================================================
+9-CODE CPI STATUS MAPPING
+============================================================
+
+There are exactly 9 classification rows.
+
+There is NO UNDETERMINED config row.
+
+Set:
+
+INDIVIDUAL_SOLE
+→ CPI_NOT_APPLICABLE
+
+INDIVIDUAL_JOINT_NON_ASSOCIATE
+→ CPI_NOT_APPLICABLE
+
+INDIVIDUAL_WHOLLY_OWNED_CORP
+→ CPI_MANUAL_MAPPING_REQUIRED
+
+CORPORATE_STANDARD
+→ CPI_APPLICABLE
+
+CORPORATE_WHOLLY_OWNING
+→ CPI_APPLICABLE
+
+PARTNERSHIP
+→ CPI_APPLICABLE
+
+TRUST_CORPORATION
+→ CPI_APPLICABLE
+
+INVESTMENT_HOLDING_CORP
+→ CPI_APPLICABLE
+
+INSTITUTIONAL_PI
+→ CPI_NOT_APPLICABLE
+
+Document clearly that production use of the CPI_APPLICABLE mappings
+requires TAML/legal validation.
+
+============================================================
+CPI SCOPE CONFIG
+============================================================
+
+cpi_scope_config must provide stable machine-readable product/market
+scope identity.
+
+At minimum:
+
+id
+firm_id
+scope_code
+label
+product_scope_description
+market_scope_description
+sort_order
+is_active
+created_at
+
+Do NOT seed invented TAML product/market scopes.
+
+The table must initially be empty for TAML.
+
+No application DML.
+
+============================================================
+QUESTIONNAIRE VERSIONING
+============================================================
+
+Create:
+
+cpi_questionnaire_versions
+
+Seed one TAML version:
+
+version_code:
+TAML_ANNEX3_V1
+
+label:
+TAML Corporate PI — Annex 3 Questionnaire (Initial)
+
+Do not use timestamps alone as questionnaire identity.
+
+Each:
+
+cpi_assessments
+
+must reference the questionnaire version it was created under.
+
+Each:
+
+cpi_readiness_item_config
+
+must also reference questionnaire_version_id.
+
+Existing assessment readiness must never change merely because a later
+questionnaire version is introduced.
+
+============================================================
+CPI ASSESSMENT PARENT
+============================================================
+
+cpi_assessments must include:
+
+id
+firm_id
+case_id
+
+pi_case_classification_id
+→ FK to the actual human pi_case_classifications record
+
+classification_code_snapshot
+
+cpi_scope_config_id
+
+scope_code_snapshot
+scope_label_snapshot
+product_scope_description_snapshot
+market_scope_description_snapshot
+
+questionnaire_version_id
+
+assessment_key
+
+effective_date
+review_date
+
+created_by
+created_at
+
+superseded_at
+superseded_by
+
+NO readiness_status column.
+
+NO human_determination column.
+
+============================================================
+MULTI-SCOPE / DUPLICATE PROTECTION
+============================================================
+
+A case may have multiple active CPI scopes.
+
+But only one active assessment for the SAME:
+
+firm_id
+case_id
+cpi_scope_config_id
+
+Create partial unique index:
+
+WHERE superseded_at IS NULL
+
+assessment_key must remain stable across superseded versions of the
+same logical case × scope assessment.
+
+============================================================
+QUESTION CONFIG
+============================================================
+
+cpi_readiness_item_config must include:
+
+id
+firm_id
+questionnaire_version_id
+item_code
+area
+label
+description
+response_type
+is_required
+allow_not_applicable
+parent_item_id
+show_when_value
+sort_order
+is_active
+
+Area only:
+
+A
+B
+C
+D
+
+NO Area E.
+
+Response types only:
+
+YES_NO
+TEXT
+EVIDENCE_REFERENCE
+
+Use partial active uniqueness suitable for versioned config.
+
+Seed the actual TAML Annex 3 Areas A–D structure already supplied in
+the architecture review.
+
+Do not invent Area E determination fields.
+
+============================================================
+RESPONSES
+============================================================
+
+cpi_readiness_responses must reference:
+
+cpi_assessment_id
+config_item_id
+
+and preserve:
+
+item_code_snapshot
+
+Response statuses:
+
+ANSWERED
+NOT_APPLICABLE
+
+Rules:
+
+YES_NO + ANSWERED
+→ response_value must be YES or NO
+
+TEXT + ANSWERED
+→ response_value must be non-empty
+
+EVIDENCE_REFERENCE + ANSWERED
+→ response_value must be NULL
+
+NOT_APPLICABLE
+→ response_value NULL
+→ only permitted if allow_not_applicable = true
+
+Append/supersede history.
+
+One active response per:
+
+firm
+assessment
+config_item
+
+============================================================
+DECISION MAKERS
+============================================================
+
+cpi_decision_makers must support multiple persons.
+
+Use stable:
+
+decision_maker_key
+
+across versions.
+
+Fields include:
+
+person_reference
+role_title
+responsibility_description
+investment_experience_summary
+financial_sector_experience_summary
+experience_duration_years
+academic_qualifications_summary
+professional_qualifications_summary
+products_markets_in_scope
+
+Never put these narrative/identity fields into generic audit details.
+
+Support:
+
+ADD_NEW
+REVISE
+REMOVE
+
+with append/supersede history.
+
+============================================================
+EVIDENCE LINKS
+============================================================
+
+cpi_evidence_links anchor to:
+
+cpi_assessment_id
++
+config_item_id
+
+NOT response version.
+
+Allowed source types:
+
+DOCUMENT
+KYC_FACT
+PI_EVIDENCE
+
+Do NOT support EXTRACTION.
+
+Exactly one source FK must be populated.
+
+Support:
+
+removed_at
+removed_by
+
+for controlled unlinking while retaining history.
+
+============================================================
+EVIDENCE CURRENTNESS
+============================================================
+
+Readiness must count only current supporting evidence.
+
+KYC_FACT:
+
+use existing Phase 3A CURRENT/SUPERSEDED semantics.
+
+PI_EVIDENCE:
+
+use existing Phase 3C-1 CURRENT/SUPERSEDED fail-closed semantics.
+
+DOCUMENT:
+
+inspect the ACTUAL existing document statuses before coding.
+
+DO NOT invent statuses.
+
+Use only statuses actually present in the repository/database.
+
+Design the conservative current-document rule from the actual status
+vocabulary.
+
+============================================================
+DERIVED READINESS
+============================================================
+
+Create pure application evaluator:
+
+lib/pi/cpi-evaluator.ts
+
+No DB access inside evaluator.
+
+Readiness states:
+
+PENDING
+INFORMATION_INCOMPLETE
+INFORMATION_COMPLETE
+NOT_EVALUABLE
+
+Do NOT persist readiness as source of truth.
+
+Evaluator must use:
+
+assessment-specific questionnaire_version_id
+active responses
+conditional item rules
+decision-maker completeness
+active/current evidence links
+
+Conditional child:
+
+if parent response is absent
+or parent value does not equal show_when_value
+
+→ child is not currently applicable
+→ must not count as missing.
+
+============================================================
+DECISION-MAKER INFORMATION COMPLETENESS
+============================================================
+
+Machine logic checks INFORMATION PRESENCE only.
+
+Do NOT determine whether experience is sufficient.
+
+At minimum require:
+
+person_reference present
+role_title present
+responsibility_description present
+experience_duration_years present
+
+and at least one of:
+
+investment_experience_summary
+financial_sector_experience_summary
+
+Qualifications may be displayed but must not be treated by the machine
+as proof of suitability or sufficiency.
+
+============================================================
+SECURITY
+============================================================
+
+Follow Phase 3C-1 security model exactly:
+
+AAL2
+active profile
+same-firm isolation
+RLS
+user-JWT reads
+no browser table DML
+ADMIN / COMPLIANCE_OFFICER writes only
+RM / VIEWER read-only
+SECURITY DEFINER
+SET search_path = ''
+fully-qualified references
+no service-role human write RPC
+no sensitive narrative in generic audit details
+
+============================================================
+ADVISORY LOCKS
+============================================================
+
+CRITICAL:
+
+Reuse the corrected Migration 013 pattern.
+
+Every write RPC performing concurrency-sensitive actions must use:
+
+pg_catalog.pg_advisory_xact_lock(
+  pg_catalog.hashtextextended(
+    '<DISTINCT_NAMESPACE>:' ||
+    firm_id::text ||
+    ':' ||
+    scope_key::text,
+    0
+  )
+);
+
+ONE BIGINT argument only.
+
+NEVER:
+
+pg_advisory_xact_lock(bigint, bigint)
+
+Use distinct namespaces for:
+
+CPI_ASSESSMENT
+CPI_READINESS_RESPONSE
+CPI_DECISION_MAKER
+CPI_EVIDENCE_LINK
+
+============================================================
+WRITE RPCS
+============================================================
+
+Implement these SECURITY DEFINER RPCs:
+
+1.
+fn_create_cpi_assessment
+
+2.
+fn_supersede_cpi_assessment
+
+3.
+fn_record_cpi_readiness_response
+
+4.
+fn_manage_cpi_decision_maker
+
+5.
+fn_link_cpi_evidence
+
+6.
+fn_remove_cpi_evidence_link
+
+A read-only convenience function may be added only if genuinely useful:
+
+fn_get_cpi_assessment_readiness
+
+If added, justify it and keep application evaluator as source of
+readiness logic.
+
+All human write RPCs:
+
+REVOKE EXECUTE FROM:
+PUBLIC
+anon
+service_role
+
+GRANT EXECUTE TO:
+authenticated
+
+Internal gate:
+
+ADMIN
+COMPLIANCE_OFFICER only.
+
+============================================================
+AUDIT PRIVACY
+============================================================
+
+Safe audit metadata:
+
+assessment_id
+assessment_key
+scope_code
+questionnaire_version_code
+config_item_id
+item_code
+area
+decision_maker_key
+evidence_link_id
+source_type
+actor_id
+response_status
+
+Never audit:
+
+scope description
+response_value
+person_reference/name
+role/responsibility text
+experience summaries
+qualification text
+experience duration
+link_note
+document content
+financial values
+
+============================================================
+API
+============================================================
+
+Implement live CPI API routes using user-JWT client only.
+
+At minimum:
+
+GET /api/cases/[id]/cpi-assessment
+
+POST /api/cases/[id]/cpi-assessment
+
+POST /api/cases/[id]/cpi-readiness-response
+
+POST /api/cases/[id]/cpi-decision-maker
+
+POST /api/cases/[id]/cpi-evidence-link
+
+and the minimum route needed to remove an evidence link.
+
+Read:
+
+all 4 roles
+
+Write:
+
+ADMIN
+COMPLIANCE_OFFICER only
+
+No service-role client.
+
+============================================================
+UI
+============================================================
+
+Extend the existing:
+
+PI Assessment
+
+tab.
+
+Do NOT replace Phase 3C-1.
+
+For CPI_APPLICABLE classifications show:
+
+CPI Assessment Readiness
+
+Current TAML-2026-0002 classification is:
+
+CORPORATE_STANDARD
+
+so CPI is applicable.
+
+However:
+
+cpi_scope_config initially has no TAML scopes.
+
+Therefore initial expected UI should safely display:
+
+CPI Scope Configuration Required
+
+or equivalent.
+
+It must NOT invent a scope.
+
+Once TAML scopes are configured later, the UI may allow ADMIN/CO to
+create an assessment scope.
+
+Display sections:
+
+CPI Assessment Scope
+Area A — Structure / Process / Controls
+Area B — Decision Makers
+Area C — Risk Awareness
+Area D — Supporting Evidence
+CPI Readiness Summary
+
+Always show:
+
+HUMAN ASSESSMENT REQUIRED
+
+Do NOT show:
+
+CPI PASS
+CPI FAIL
+PI APPROVED
+COMPLIANT
+QUALIFIED
+
+============================================================
+TESTING
+============================================================
+
+Create focused Phase 3C-2 tests.
+
+Before Migration 014 is applied:
+
+DB-dependent tests must be labelled:
+
+PRE-MIGRATION EXPECTED
+
+Pure cpi-evaluator tests should run immediately.
+
+Test at minimum:
+
+7 table definitions
+
+cpi_status exact 9-code mapping
+
+no UNDETERMINED row
+
+multiple scopes allowed
+
+duplicate same-scope active assessment blocked
+
+PI classification provenance
+
+questionnaire version locking
+
+scope snapshot preservation
+
+response validation
+
+NOT_APPLICABLE gate
+
+conditional child handling
+
+decision-maker information completeness
+
+multiple decision makers
+
+decision-maker revise/remove history
+
+evidence link exact-one-source
+
+EXTRACTION rejected
+
+evidence unlink history
+
+superseded KYC/PI evidence does not count
+
+no stored readiness_status
+
+no human_determination
+
+no Area E
+
+no CPI PASS/FAIL terminology
+
+AAL2
+
+same-firm
+
+ADMIN/CO writes
+
+RM/VIEWER denied
+
+single-BIGINT advisory locks only
+
+audit privacy
+
+Phase 3C-1 regression
+
+Run:
+
+npx tsc --noEmit
+
+Expected:
+EXIT 0
+
+============================================================
+DO NOT APPLY MIGRATION 014
+============================================================
+
+Migration 014 applied:
+NO
+
+We will manually review it first.
+
+============================================================
+DO NOT UPDATE CONTINUITY DOCS
+============================================================
+
+Documentation updates happen only after:
+
+Migration 014 applied
++
+technical acceptance
++
+UI acceptance
+
+============================================================
+OUTPUT REQUIRED
+============================================================
+
+Return:
+
+A. files created/changed
+
+B. Migration 014 table count
+
+C. cpi_status 9-code mapping
+
+D. questionnaire-version design implemented
+
+E. scope-history design implemented
+
+F. assessment-version design
+
+G. response rules
+
+H. decision-maker versioning
+
+I. evidence-link/history model
+
+J. derived readiness evaluator
+
+K. document-currentness rule based on ACTUAL repository statuses
+
+L. RPC list
+
+M. advisory-lock verification
+
+N. RLS / privileges
+
+O. API routes
+
+P. UI behavior
+
+Q. pure test totals
+
+R. PRE-MIGRATION expected count
+
+S. TypeScript result
+
+T. security/privacy review
+
+U. regressions
+
+V. confirm:
+
+Migration 014 applied: NO
+migrations 001–013 changed: NO
+database changed: NO
+Supabase changed: NO
+CPI determination implemented: NO
+exemption engine implemented: NO

@@ -27,6 +27,7 @@ import type {
   PiEvidenceContribution,
   PiClassificationOption,
 } from '@/lib/pi/types';
+import CPIAssessment from './CPIAssessment';
 
 const CLASSIFICATION_WRITE_ROLES = ['ADMIN', 'COMPLIANCE_OFFICER'];
 
@@ -968,14 +969,15 @@ export default function PIAssessment({ caseId }: Props) {
         </div>
       ) : null}
 
-      {/* 7. Future CPI — Placeholder only */}
-      <div style={S.section}>
-        <div style={S.sectionTitle}>7 — Corporate Professional Investor Assessment</div>
-        <div style={S.placeholder}>
-          Corporate Professional Investor (CPI) questionnaire — Phase 3C-2.
-          Not yet implemented. Monetary eligibility does not constitute a CPI assessment.
-        </div>
-      </div>
+      {/* 7. CPI Assessment — Phase 3C-2 */}
+      <CPIAssessment
+        caseId={caseId}
+        callerRole={data.caller_role}
+        classificationCpiStatus={
+          (data.classification as any)?.pi_classification_config?.cpi_status ?? null
+        }
+        activeClassificationCode={data.classification?.classification_code ?? null}
+      />
 
     </div>
   );
