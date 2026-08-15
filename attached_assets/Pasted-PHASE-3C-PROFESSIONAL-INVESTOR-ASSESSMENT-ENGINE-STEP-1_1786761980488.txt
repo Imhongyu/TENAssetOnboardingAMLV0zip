@@ -1,0 +1,728 @@
+PHASE 3C — PROFESSIONAL INVESTOR ASSESSMENT ENGINE
+STEP 1 — READ-ONLY ARCHITECTURE / EVIDENCE DESIGN REVIEW
+
+DIAGNOSTIC / DESIGN TASK ONLY.
+
+DO NOT modify any file.
+DO NOT create Migration 012 yet.
+DO NOT modify migrations 001–011.
+DO NOT modify application code.
+DO NOT change Supabase.
+DO NOT change database data.
+DO NOT update handover documents.
+DO NOT start implementation.
+DO NOT start Phase 3D.
+DO NOT expose secrets.
+
+============================================================
+AUTHORITATIVE PROJECT STATE
+============================================================
+
+Read first:
+
+docs/PROJECT_HANDOVER.md
+docs/MIGRATION_REGISTER.md
+docs/DEVELOPMENT_ROADMAP.md
+
+Known-good checkpoint:
+
+POST-PHASE-3B-PASS
+
+Commit:
+
+9031edf617889d2afb8b4c754f90292c3d019d19
+
+Current phase:
+
+Phase 3B — COMPLETE
+
+Next phase:
+
+Phase 3C — Professional Investor Assessment Engine
+
+Latest applied migration:
+
+011_kyc_completeness_consistency.sql
+
+Next migration number:
+
+012
+
+Environment:
+
+DEMO / DEVELOPMENT
+
+Real client PII:
+
+PROHIBITED
+
+============================================================
+REGULATORY DESIGN PRINCIPLE
+============================================================
+
+Phase 3C must keep TWO concepts separate.
+
+------------------------------------------------------------
+A. PROFESSIONAL INVESTOR STATUS
+------------------------------------------------------------
+
+This is the statutory / Rules-based question:
+
+Does the available verified financial evidence support the relevant Professional Investor monetary threshold?
+
+Planning baseline currently supplied for design:
+
+INDIVIDUAL:
+portfolio threshold HKD 8,000,000
+
+CORPORATION:
+portfolio threshold HKD 8,000,000
+OR
+total assets threshold HKD 40,000,000
+
+Do NOT assume this planning baseline is sufficient to implement every legal scenario.
+
+Particular areas such as:
+
+- joint holdings
+- associate holdings
+- investment-holding corporations
+- wholly-owned structures
+- partnerships
+- trusts / trustee corporations
+- institutional professional investors
+- aggregation methodology
+- foreign currencies
+- valuation dates
+
+must first be identified and modelled deliberately.
+
+Do NOT invent treatment for these scenarios.
+
+------------------------------------------------------------
+B. CORPORATE PROFESSIONAL INVESTOR ASSESSMENT
+------------------------------------------------------------
+
+This is separate.
+
+Do NOT equate:
+
+meeting HKD 8m / HKD 40m monetary threshold
+
+with:
+
+passing the Corporate Professional Investor assessment.
+
+The CPI assessment concerns areas such as:
+
+1. appropriate corporate structure and investment process / controls;
+
+2. investment background of person(s) responsible for investment decisions;
+
+3. awareness of risks relevant to the products / markets.
+
+It is product / market specific and requires human professional judgment.
+
+Therefore Phase 3C must NOT create logic such as:
+
+corporate assets >= 40m
+→ CPI ASSESSMENT PASSED
+
+That would be architecturally wrong.
+
+============================================================
+AI / HUMAN JUDGMENT PRINCIPLE
+============================================================
+
+Phase 3C may deterministically:
+
+- calculate amounts
+- compare verified evidence against configured thresholds
+- identify missing evidence
+- identify stale evidence
+- identify ambiguous evidence
+- calculate arithmetic
+- present supporting evidence
+- identify whether threshold evidence appears sufficient
+
+It must NOT automatically issue final regulatory approval where professional judgment is required.
+
+Especially:
+
+Corporate PI Assessment
+→ human compliance judgment required.
+
+============================================================
+FIRST — RECONSTRUCT CURRENT SYSTEM
+============================================================
+
+Inspect:
+
+1. docs/PROJECT_HANDOVER.md
+
+2. docs/MIGRATION_REGISTER.md
+
+3. docs/DEVELOPMENT_ROADMAP.md
+
+4. migrations 001–011
+
+5. types/database.ts
+
+6. current case/client/entity type fields
+
+7. current document types
+
+8. document extraction architecture
+
+9. document_extractions
+
+10. document_extracted_fields
+
+11. document_field_verification_history
+
+12. kyc_field_mappings
+
+13. kyc_evidence_facts
+
+14. Phase 3A trigger architecture
+
+15. Phase 3B rule architecture
+
+16. current PI Assessment UI tab
+
+17. current demo PI screens/components
+
+18. any templates/forms relating to:
+    Professional Investor
+    PI
+    CPI
+    Corporate Professional Investor
+    Sophisticated Professional Investor
+    investor declaration
+    financial evidence
+    portfolio
+    total assets
+    bank statement
+    brokerage statement
+    audited financial statements
+
+19. any current API routes mentioning PI
+
+20. any current tests relating to PI
+
+============================================================
+CRITICAL QUESTION 1 — CAN THE CURRENT CANONICAL EVIDENCE MODEL
+SAFELY REPRESENT PI FINANCIAL EVIDENCE?
+============================================================
+
+The existing canonical evidence model supports typed:
+
+TEXT
+DATE
+NUMBER
+BOOLEAN
+
+Inspect whether that is sufficient for monetary PI evidence.
+
+A financial amount normally may require more semantics than NUMBER alone, for example:
+
+amount
+currency
+valuation / statement date
+evidence scope
+ownership / holder
+metric type
+source document
+source extraction
+verification provenance
+
+Assess whether current:
+
+kyc_field_mappings
+kyc_evidence_facts
+
+can safely represent these concepts without ambiguity.
+
+Do NOT assume that:
+
+NUMBER = HKD
+
+unless that is explicitly represented.
+
+Do NOT silently convert currencies.
+
+Do NOT lose original-currency provenance.
+
+Report whether we need:
+
+OPTION A:
+extend existing canonical evidence model via Migration 012
+
+or
+
+OPTION B:
+create a specialised PI / financial evidence layer
+
+or
+
+OPTION C:
+current model is already sufficient
+
+Explain why.
+
+============================================================
+CRITICAL QUESTION 2 — FINANCIAL EVIDENCE INVENTORY
+============================================================
+
+Inspect actual current document types and extraction fields.
+
+Report whether the repository currently extracts any of:
+
+portfolio value
+cash balance
+securities value
+investment portfolio value
+total assets
+net assets
+account holder
+statement date
+currency
+audited balance sheet total assets
+
+For every relevant existing extracted field report:
+
+document_type
+extracted_field_name
+candidate datatype
+existing canonical mapping, if any
+
+Do not invent fields that do not exist.
+
+============================================================
+CRITICAL QUESTION 3 — PI THRESHOLD INPUT SEMANTICS
+============================================================
+
+Recommend exact canonical concepts required for a safe PI calculation.
+
+For example, determine whether concepts such as these are needed:
+
+pi.portfolio.amount
+pi.portfolio.currency
+pi.portfolio.as_of_date
+
+pi.total_assets.amount
+pi.total_assets.currency
+pi.total_assets.as_of_date
+
+These names are examples only.
+
+Do not adopt them blindly.
+
+Also consider whether amount + currency + date should be represented as ONE financial evidence object instead of three unrelated evidence facts.
+
+Explain the risk of mismatching:
+
+amount from document A
+currency from document B
+date from document C
+
+if separate canonical facts are used without grouping.
+
+============================================================
+CRITICAL QUESTION 4 — CURRENCY CONVERSION
+============================================================
+
+Phase 3C will eventually need to compare foreign-currency evidence against HKD thresholds.
+
+Design only.
+
+Do NOT implement conversion yet.
+
+Recommend how conversion should work institutionally.
+
+Consider:
+
+- original amount
+- original currency
+- FX rate
+- FX rate source
+- FX rate date
+- converted HKD amount
+- conversion timestamp
+- deterministic calculation
+- auditability
+
+Do NOT call an external FX API in this task.
+
+Do NOT make live web requests.
+
+Do NOT hardcode exchange rates.
+
+Determine whether Phase 3C should initially:
+
+A. support HKD evidence only and flag foreign currency for manual conversion;
+
+or
+
+B. include a formal FX conversion architecture in Migration 012.
+
+Recommend the safer sequence.
+
+============================================================
+CRITICAL QUESTION 5 — EVIDENCE RECENCY
+============================================================
+
+Inspect existing TAML forms / repository evidence for any PI evidence-date expectations.
+
+Do not invent a validity period.
+
+Report what the code/forms actually say.
+
+If repository material does not specify it:
+
+state:
+
+NOT CONFIRMED FROM REPOSITORY
+
+Do NOT make up 12 months merely from memory.
+
+We will separately validate regulatory requirements before implementation.
+
+============================================================
+CRITICAL QUESTION 6 — INDIVIDUAL PI
+============================================================
+
+Design the deterministic assessment states for an individual.
+
+Do not implement.
+
+Potential conceptual states to assess:
+
+THRESHOLD_MET
+THRESHOLD_NOT_MET
+INSUFFICIENT_EVIDENCE
+STALE_EVIDENCE
+MANUAL_REVIEW_REQUIRED
+
+Recommend exact terminology.
+
+Avoid:
+
+APPROVED
+COMPLIANT
+PI APPROVED
+
+because final human determination remains separate.
+
+Determine which evidence would be required to support:
+
+portfolio >= configured threshold.
+
+============================================================
+CRITICAL QUESTION 7 — CORPORATE PI MONETARY TEST
+============================================================
+
+Design separately:
+
+portfolio route
+
+and
+
+total-assets route.
+
+The engine should eventually be able to explain:
+
+Route A:
+portfolio threshold
+
+Route B:
+total-assets threshold
+
+and which route, if any, appears supported by verified evidence.
+
+Do not collapse them into one opaque score.
+
+Recommend result structure.
+
+============================================================
+CRITICAL QUESTION 8 — CPI ASSESSMENT
+============================================================
+
+Inspect the existing PI Assessment UI / forms for CPI assessment content.
+
+Identify whether the repository already represents the three broad areas:
+
+corporate structure / investment process and controls
+
+decision-maker investment background
+
+risk awareness
+
+Report existing fields/questions exactly.
+
+Do NOT implement pass/fail logic.
+
+Recommend whether Phase 3C should contain:
+
+CPI ASSESSMENT READINESS
+
+rather than automated:
+
+CPI PASS / FAIL.
+
+For example, the engine could show:
+
+supporting information complete
+supporting information incomplete
+human assessment required
+
+but final conclusion remains a compliance decision.
+
+============================================================
+CRITICAL QUESTION 9 — CLIENT TYPES
+============================================================
+
+Inspect actual client/entity type values in:
+
+cases
+types/database.ts
+forms/components
+
+Identify which current types could potentially map to:
+
+individual
+corporation
+
+and which types require separate treatment.
+
+Do not guess.
+
+Do not implement partnership/trust/institutional logic unless current schema supports it clearly.
+
+============================================================
+CRITICAL QUESTION 10 — EXISTING TAML PI FORM
+============================================================
+
+Inspect any repository representation of the TAML:
+
+Professional Investors Initial Declaration Form
+
+and annexes, if present.
+
+Specifically look for:
+
+Annex 1 — consequences of PI status
+Annex 3 — CPI Assessment
+Annex 4 — Sophisticated PI
+
+or equivalent content.
+
+Report:
+
+what actually exists in repository
+what is placeholder/demo only
+what is not currently represented
+
+Do not reconstruct missing form text from memory.
+
+============================================================
+PROPOSED PHASE 3C ARCHITECTURE
+============================================================
+
+After inspection, propose the architecture.
+
+Preferred conceptual flow:
+
+Verified Documentary Evidence
+↓
+Canonical Financial Evidence
+↓
+PI Evidence Completeness
+↓
+Threshold Calculation
+↓
+PI Status Recommendation / Evidence Result
+↓
+Human PI Determination
+
+Corporate clients may then separately flow:
+
+Corporate PI monetary eligibility
+↓
+CPI Assessment Evidence / Readiness
+↓
+Human CPI Assessment
+↓
+Later approval/sign-off workflow
+
+Do not force this architecture if repository evidence suggests a better design.
+
+============================================================
+PERSISTENCE DESIGN
+============================================================
+
+Recommend what should be:
+
+CONFIGURATION
+
+what should be:
+
+DERIVED LIVE
+
+and what should eventually be:
+
+HUMAN-SIGNED / PERSISTED
+
+Consider:
+
+threshold configuration
+evidence facts
+calculation result
+human PI determination
+CPI assessment
+review date
+reviewer
+written conclusion
+audit trail
+
+Phase 3B intentionally keeps calculated completeness dynamic.
+
+Determine whether PI calculations can also remain dynamic until human sign-off.
+
+Do NOT create tables in this task.
+
+============================================================
+MULTI-CLIENT DESIGN
+============================================================
+
+The core engine must eventually support firms with different:
+
+PI policies
+accepted evidence types
+thresholds where legally/configurably appropriate
+forms
+CPI questionnaires
+internal workflows
+
+Do not hardcode TAML UI logic into core evaluators.
+
+However:
+
+regulatory requirements must not become freely editable in a way that lets ordinary application users weaken statutory requirements.
+
+Discuss distinction between:
+
+REGULATORY BASELINE
+
+and
+
+FIRM POLICY / CONFIGURATION
+
+Recommend safeguards.
+
+============================================================
+SECURITY
+============================================================
+
+Plan Phase 3C under existing principles:
+
+AAL2
+active profile
+same-firm isolation
+RLS
+user-JWT normal reads
+service role only when genuinely required
+no browser configuration DML
+no raw PII logging
+no financial values in logs
+no service-role exposure
+human actions audited
+
+Financial evidence is sensitive.
+
+Explicitly identify any new logging/privacy risks.
+
+============================================================
+NO IMPLEMENTATION YET
+============================================================
+
+Do NOT:
+
+create Migration 012
+create tables
+change mappings
+change canonical evidence
+add API routes
+change PI UI
+write threshold evaluators
+add CPI logic
+add FX logic
+update docs
+
+This task is architecture review only.
+
+============================================================
+OUTPUT REQUIRED
+============================================================
+
+Return a consolidated report:
+
+A. CURRENT PI-RELATED REPOSITORY INVENTORY
+
+B. CURRENT CLIENT TYPES
+
+C. CURRENT FINANCIAL DOCUMENT TYPES
+
+D. CURRENT RELEVANT EXTRACTED FIELDS
+
+E. CURRENT CANONICAL EVIDENCE CAPABILITY
+
+F. GAP ANALYSIS FOR MONETARY EVIDENCE
+
+G. RECOMMENDED FINANCIAL EVIDENCE MODEL
+
+H. RECOMMENDED INDIVIDUAL PI RESULT MODEL
+
+I. RECOMMENDED CORPORATE PI MONETARY RESULT MODEL
+
+J. CPI ASSESSMENT DESIGN
+Clearly separate it from monetary PI qualification.
+
+K. CURRENCY / FX DESIGN
+
+L. EVIDENCE RECENCY FINDINGS
+Clearly distinguish repository evidence from assumptions.
+
+M. TAML PI FORM / ANNEX INVENTORY
+
+N. MULTI-CLIENT / REGULATORY-CONFIG DESIGN
+
+O. SECURITY / PRIVACY DESIGN
+
+P. PROPOSED MIGRATION 012 SCOPE
+TABLES / ALTERATIONS only at design level.
+DO NOT CREATE IT.
+
+Q. PROPOSED API / UI SCOPE
+
+R. PROPOSED TEST MATRIX
+
+S. RISKS / OPEN QUESTIONS
+
+T. IMPLEMENTATION RECOMMENDATION
+
+Conclude with one of:
+
+READY TO DESIGN MIGRATION 012
+
+or
+
+BLOCKED — MORE INFORMATION REQUIRED
+
+U. CONFIRMATION
+
+files changed: NO
+migration created: NO
+database changed: NO
+Supabase changed: NO
+Phase 3C implementation started: NO
