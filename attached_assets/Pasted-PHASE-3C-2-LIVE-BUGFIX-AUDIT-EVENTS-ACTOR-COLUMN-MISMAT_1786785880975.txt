@@ -1,0 +1,284 @@
+PHASE 3C-2 — LIVE BUGFIX
+AUDIT_EVENTS ACTOR COLUMN MISMATCH
+
+TARGETED DATABASE BUG ANALYSIS / BUGFIX ONLY.
+
+Migration 014 is already APPLIED.
+
+DO NOT modify Migration 014.
+DO NOT modify migrations 001–014.
+DO NOT change Supabase directly.
+DO NOT apply Migration 015.
+DO NOT change CPI scope configuration.
+DO NOT change PI classification.
+DO NOT implement CPI determination.
+DO NOT implement exemption engine.
+DO NOT update continuity docs yet.
+
+============================================================
+OBSERVED LIVE ERROR
+============================================================
+
+Case:
+
+TAML-2026-0002
+
+case_id:
+
+1d1835ac-bc77-4ec7-9262-c1e02a774b46
+
+Classification:
+
+CORPORATE_STANDARD
+
+CPI status:
+
+CPI_APPLICABLE
+
+Synthetic scope:
+
+SYNTHETIC_CPI_TEST_SCOPE_001
+
+When clicking:
+
+Create CPI Assessment
+
+the UI returned:
+
+column "actor_id" of relation "audit_events" does not exist
+
+============================================================
+OBJECTIVE
+============================================================
+
+Find the ACTUAL existing audit_events schema.
+
+Determine which Phase 3C-2 RPC(s) incorrectly insert into:
+
+audit_events.actor_id
+
+or otherwise use a nonexistent audit_events column.
+
+Do not assume the correct column name.
+
+Inspect migrations 001–014 and the existing audit logging patterns
+from earlier phases.
+
+============================================================
+STEP 1 — INSPECT EXISTING AUDIT_EVENTS SCHEMA
+============================================================
+
+Read the migration that originally created:
+
+public.audit_events
+
+Report the exact live column names relevant to:
+
+actor/user/profile identity
+firm
+case
+event_type
+old_value
+new_value
+created_at
+
+Also inspect working earlier RPCs that insert into audit_events.
+
+Identify the canonical existing pattern.
+
+============================================================
+STEP 2 — SEARCH MIGRATION 014
+============================================================
+
+Search every Phase 3C-2 function for:
+
+INSERT INTO public.audit_events
+
+and every reference to:
+
+actor_id
+
+Report every affected function.
+
+Expected candidates may include:
+
+fn_create_cpi_assessment
+fn_supersede_cpi_assessment
+fn_record_cpi_readiness_response
+fn_manage_cpi_decision_maker
+fn_link_cpi_evidence
+fn_remove_cpi_evidence_link
+
+Do not assume only the first RPC is affected.
+
+============================================================
+STEP 3 — VERIFY TRANSACTION ROLLBACK
+============================================================
+
+Determine whether:
+
+fn_create_cpi_assessment
+
+inserts the cpi_assessments row and audit_events row in the same
+transaction.
+
+Confirm whether the audit insert failure should roll back the entire RPC.
+
+Then verify, using safe/read-only methods if available, whether the
+failed click created any active cpi_assessments row for:
+
+case_id:
+1d1835ac-bc77-4ec7-9262-c1e02a774b46
+
+scope:
+SYNTHETIC_CPI_TEST_SCOPE_001
+
+Expected:
+
+0 active assessment rows
+
+If the live DB cannot be queried from Replit, state that clearly and
+verify structurally from PostgreSQL transaction semantics.
+
+============================================================
+STEP 4 — CREATE TARGETED MIGRATION 015
+============================================================
+
+If the bug is confirmed:
+
+create exactly:
+
+supabase/migrations/015_fix_cpi_audit_event_actor_column.sql
+
+Do NOT apply it.
+
+Migration 015 should:
+
+CREATE OR REPLACE only the affected Phase 3C-2 RPC functions.
+
+Replace the incorrect audit_events column usage with the ACTUAL canonical
+audit_events column pattern already used successfully in earlier phases.
+
+Preserve all existing:
+
+function signatures
+SECURITY DEFINER
+SET search_path = ''
+AAL2 checks
+active-profile checks
+same-firm checks
+ADMIN / COMPLIANCE_OFFICER role gates
+single-BIGINT advisory locks
+append/supersede behavior
+audit privacy restrictions
+return values
+grants/revokes
+
+Do NOT change business logic.
+
+Do NOT alter audit_events table.
+
+Do NOT create a new actor_id column merely to accommodate the bug.
+
+Use the existing audit_events schema.
+
+============================================================
+STEP 5 — AUDIT PRIVACY
+============================================================
+
+Preserve the Phase 3C-2 audit privacy model.
+
+Do NOT log:
+
+scope descriptions
+response_value
+person_reference
+role/responsibility narrative
+experience narrative
+qualification narrative
+link_note
+document values
+financial values
+
+============================================================
+STEP 6 — VERIFY ALL CPI RPCs
+============================================================
+
+After creating Migration 015:
+
+confirm every CPI RPC uses only valid audit_events columns.
+
+Search globally for:
+
+actor_id
+
+Report whether any remaining invalid audit_events.actor_id references
+exist.
+
+Do not change unrelated actor_id variables if they are valid local
+variables.
+
+============================================================
+STEP 7 — TEST
+============================================================
+
+Run:
+
+npx tsc --noEmit
+
+Run:
+
+npx tsx scripts/smoke-test-cpi-readiness.ts
+
+Expected Group 1:
+
+44/44 PASS
+
+Migration 015 remains:
+
+NOT APPLIED
+
+============================================================
+OUTPUT REQUIRED
+============================================================
+
+Return:
+
+A. actual audit_events column schema
+
+B. canonical working audit insert pattern from earlier phases
+
+C. affected Phase 3C-2 RPC functions
+
+D. root cause
+
+E. failed CPI assessment rollback expectation
+
+F. whether any CPI assessment row was actually created
+
+G. file created
+
+Expected:
+
+supabase/migrations/015_fix_cpi_audit_event_actor_column.sql
+
+H. exact change made in each function
+
+I. audit privacy preserved
+
+J. advisory locks unchanged
+
+K. TypeScript result
+
+L. smoke-test result
+
+M. confirm:
+
+Migration 014 changed: NO
+Migration 015 created: YES/NO
+Migration 015 applied: NO
+audit_events table altered: NO
+database changed: NO
+Supabase changed: NO
+PI classification changed: NO
+cpi_scope_config changed: NO
