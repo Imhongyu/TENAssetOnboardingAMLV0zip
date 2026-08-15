@@ -239,6 +239,15 @@ export type PiAssessmentResult =
   | ManualRouteResult
   | InstitutionalPiResult;
 
+// ─── Classification config option (UI-facing) ─────────────────────────────────
+
+/** A selectable classification from pi_classification_config for this firm. */
+export interface PiClassificationOption {
+  classification_code: PiClassificationCode;
+  label: string;
+  pi_tier: PiTier;
+}
+
 // ─── API response ─────────────────────────────────────────────────────────────
 
 export interface PiAssessmentResponse {
@@ -255,6 +264,10 @@ export interface PiAssessmentResponse {
   policy: PiEvidencePolicy;
   thresholds: PiThreshold[];
   disclaimer: string;
+  /** Selectable classifications for this firm (UNDETERMINED excluded). Used to populate UI selector. */
+  available_classifications: PiClassificationOption[];
+  /** Authenticated caller's role — used by UI to gate write controls. Server auth remains authoritative. */
+  caller_role: string;
 }
 
 export const PI_ASSESSMENT_DISCLAIMER =

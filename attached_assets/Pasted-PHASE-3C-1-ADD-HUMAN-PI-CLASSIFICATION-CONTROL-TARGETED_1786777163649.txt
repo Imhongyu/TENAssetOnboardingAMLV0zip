@@ -1,0 +1,313 @@
+PHASE 3C-1 — ADD HUMAN PI CLASSIFICATION CONTROL
+
+TARGETED OPERATIONAL UI COMPLETION ONLY.
+
+DO NOT modify Migration 012.
+DO NOT create Migration 013.
+DO NOT change Supabase schema.
+DO NOT modify existing database records during this task.
+DO NOT start Phase 3C-2.
+DO NOT implement CPI.
+DO NOT implement exemption engine.
+DO NOT update handover docs yet.
+
+============================================================
+CURRENT ACCEPTED STATE
+============================================================
+
+Migration 012:
+APPLIED
+
+Technical acceptance:
+116 / 116 PASS
+
+TypeScript:
+EXIT 0
+
+Visual UI:
+PASS
+
+TAML-2026-0002 currently shows:
+
+Classification Required
+
+This is correct because no active pi_case_classifications
+record exists.
+
+However, there is currently no visible human action in the PI tab
+allowing an authorised compliance user to select the classification.
+
+============================================================
+OBJECTIVE
+============================================================
+
+Add the smallest safe UI/API workflow allowing:
+
+ADMIN
+COMPLIANCE_OFFICER
+
+to select a PI classification for a live case.
+
+Use the existing database RPC:
+
+fn_set_pi_case_classification
+
+Do NOT duplicate classification logic in application code.
+
+Do NOT directly INSERT/UPDATE pi_case_classifications.
+
+============================================================
+ARCHITECTURE
+============================================================
+
+Preferred flow:
+
+PI Assessment UI
+→ server API using user JWT
+→ fn_set_pi_case_classification RPC
+→ database function validates:
+   auth.uid
+   active profile
+   AAL2
+   firm ownership
+   ADMIN / COMPLIANCE_OFFICER role
+→ append/supersede classification history
+→ audit event
+→ refresh GET /api/cases/[id]/pi-assessment
+
+Do not use service role.
+
+============================================================
+CONFIG-DRIVEN CLASSIFICATION OPTIONS
+============================================================
+
+Do NOT hardcode the nine classification choices into the React
+component if the existing GET route/config query can supply them.
+
+Use active rows from:
+
+pi_classification_config
+
+for the case's firm.
+
+Display human-readable labels.
+
+The stored value remains the configured:
+
+classification_code
+
+Examples include:
+
+INDIVIDUAL_SOLE
+CORPORATE_STANDARD
+INSTITUTIONAL_PI
+etc.
+
+UNDETERMINED must not appear as a selectable classification.
+
+============================================================
+AUTHORISED UI
+============================================================
+
+For:
+
+ADMIN
+COMPLIANCE_OFFICER
+
+show a controlled action such as:
+
+Set PI Classification
+
+or:
+
+Change PI Classification
+
+with:
+
+classification selector
+optional note
+confirmation action
+
+Because classification changes affect regulatory routing,
+show a confirmation before submission.
+
+Suggested confirmation wording:
+
+"Changing the PI classification changes which monetary assessment
+route is evaluated. This action is recorded in the audit trail."
+
+============================================================
+READ-ONLY ROLES
+============================================================
+
+RELATIONSHIP_MANAGER
+
+VIEWER
+
+must NOT receive an enabled classification write control.
+
+They may see:
+
+current classification
+
+and monetary result
+
+but cannot change classification.
+
+Server/database authorization remains authoritative even if UI
+visibility is bypassed.
+
+============================================================
+API
+============================================================
+
+If no suitable write route currently exists, create a narrowly-scoped
+route such as:
+
+POST /api/cases/[id]/pi-classification
+
+Requirements:
+
+- user-JWT Supabase server client only
+- auth.getUser()
+- active profile
+- AAL2
+- same-firm case
+- ADMIN or COMPLIANCE_OFFICER
+- validate classification_code as an active firm config
+- call fn_set_pi_case_classification
+- optional note
+- do not directly modify PI tables
+- no service-role client
+- no financial values in logs
+
+Return safe success metadata only.
+
+============================================================
+LIVE UI BEHAVIOR
+============================================================
+
+Before classification:
+
+Classification Required
+
+After selecting:
+
+CORPORATE_STANDARD
+
+the PI Assessment tab should refresh automatically and display:
+
+Corporate Standard
+
+and then evaluate:
+
+Route A — Portfolio
+Route B — Total Assets
+
+Because TAML-2026-0002 currently has no PI financial evidence,
+the expected monetary result after classification should be:
+
+INSUFFICIENT_EVIDENCE
+
+or the equivalent route-specific safe states.
+
+It must NOT produce a threshold-supported result merely from
+case.client_type or subscription amount.
+
+============================================================
+IMPORTANT
+============================================================
+
+Do NOT automatically select CORPORATE_STANDARD because the case
+currently says Corporate / Institutional.
+
+cases.client_type is NOT statutory PI classification.
+
+A human must make the selection.
+
+============================================================
+SCOPE
+============================================================
+
+Prefer minimal changes.
+
+Likely files:
+
+components/case-workspace/tabs/PIAssessment.tsx
+
+possibly:
+
+app/api/cases/[id]/pi-classification/route.ts
+
+and only other files genuinely required.
+
+No DB migration.
+
+============================================================
+TESTS
+============================================================
+
+Run:
+
+npx tsc --noEmit
+
+Expected:
+EXIT 0
+
+Run:
+
+npx tsx scripts/smoke-test-pi-monetary.ts
+
+Expected:
+25 PASS
+0 FAIL
+
+Add focused tests/static checks if needed for:
+
+ADMIN control available
+COMPLIANCE_OFFICER control available
+RM no write control
+VIEWER no write control
+API uses user JWT
+API does not use service role
+API calls fn_set_pi_case_classification
+no direct PI table DML
+
+Do not create database records during this implementation task.
+
+============================================================
+OUTPUT REQUIRED
+============================================================
+
+Return:
+
+A. files changed
+
+B. UI workflow implemented
+
+C. API route used
+
+D. RPC used
+
+E. authorised roles
+
+F. read-only roles
+
+G. confirmation classification options are config-driven
+
+H. confirmation cases.client_type is not used to auto-classify
+
+I. expected behavior after CORPORATE_STANDARD is later selected
+
+J. TypeScript result
+
+K. smoke-test result
+
+L. confirmation:
+
+Migration 012 changed: NO
+database changed during task: NO
+Supabase schema changed: NO
+Phase 3C-2 started: NO
+CPI implemented: NO
+exemption engine implemented: NO

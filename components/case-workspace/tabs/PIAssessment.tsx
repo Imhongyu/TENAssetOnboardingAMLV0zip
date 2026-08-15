@@ -25,7 +25,10 @@ import type {
   CorporatePiMonetaryResult,
   PiRouteStatus,
   PiEvidenceContribution,
+  PiClassificationOption,
 } from '@/lib/pi/types';
+
+const CLASSIFICATION_WRITE_ROLES = ['ADMIN', 'COMPLIANCE_OFFICER'];
 
 // ─── Styles ──────────────────────────────────────────────────────────────────
 
@@ -470,6 +473,264 @@ function AllEvidenceTable({ evidence }: { evidence: PiFinancialEvidence[] }) {
   );
 }
 
+// ─── Classification control (ADMIN / COMPLIANCE_OFFICER only) ─────────────────
+
+type ClassifyStep = 'idle' | 'form' | 'confirm';
+
+interface ClassifyState {
+  step: ClassifyStep;
+  selectedCode: string;
+  note: string;
+  loading: boolean;
+  error: string | null;
+}
+
+const CLASSIFY_INIT: ClassifyState = {
+  step: 'idle',
+  selectedCode: '',
+  note: '',
+  loading: false,
+  error: null,
+};
+
+function ClassificationControl({
+  caseId,
+  options,
+  currentCode,
+  onSuccess,
+}: {
+  caseId: string;
+  options: PiClassificationOption[];
+  currentCode: string | undefined;
+  onSuccess: () => void;
+}) {
+  const [state, setState] = useState<ClassifyState>(CLASSIFY_INIT);
+
+  const open = () =>
+    setState({ ...CLASSIFY_INIT, step: 'form', selectedCode: currentCode ?? '' });
+  const cancel = () => setState(CLASSIFY_INIT);
+
+  const toConfirm = () => {
+    if (!state.selectedCode) return;
+    setState((s) => ({ ...s, step: 'confirm', error: null }));
+  };
+
+  const submit = async () => {
+    setState((s) => ({ ...s, loading: true, error: null }));
+    try {
+      const res = await fetch(`/api/cases/${caseId}/pi-classification`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          classification_code: state.selectedCode,
+          note: state.note.trim() || undefined,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setState((s) => ({ ...s, loading: false, error: json?.error ?? `HTTP ${res.status}` }));
+        return;
+      }
+      setState(CLASSIFY_INIT);
+      onSuccess();
+    } catch (err) {
+      setState((s) => ({
+        ...s,
+        loading: false,
+        error: err instanceof Error ? err.message : 'Request failed',
+      }));
+    }
+  };
+
+  const selectedOption = options.find((o) => o.classification_code === state.selectedCode);
+  const btnLabel = currentCode ? 'Change PI Classification' : 'Set PI Classification';
+
+  if (state.step === 'idle') {
+    return (
+      <button
+        onClick={open}
+        style={{
+          marginTop: 12,
+          padding: '6px 14px',
+          fontSize: 12,
+          fontWeight: 600,
+          background: '#1d4ed8',
+          color: '#fff',
+          border: 'none',
+          borderRadius: 5,
+          cursor: 'pointer',
+        }}
+      >
+        {btnLabel}
+      </button>
+    );
+  }
+
+  if (state.step === 'form') {
+    return (
+      <div style={{
+        marginTop: 12,
+        border: '1px solid #dbeafe',
+        borderRadius: 7,
+        padding: '14px 16px',
+        background: '#f0f9ff',
+      }}>
+        <div style={{ fontSize: 13, fontWeight: 600, color: '#1e40af', marginBottom: 10 }}>
+          {btnLabel}
+        </div>
+
+        <div style={{ marginBottom: 10 }}>
+          <label style={{ fontSize: 12, color: '#374151', display: 'block', marginBottom: 4 }}>
+            Classification
+          </label>
+          <select
+            value={state.selectedCode}
+            onChange={(e) => setState((s) => ({ ...s, selectedCode: e.target.value }))}
+            style={{
+              width: '100%',
+              padding: '7px 10px',
+              fontSize: 13,
+              border: '1px solid #cbd5e1',
+              borderRadius: 5,
+              background: '#fff',
+              color: '#1f2937',
+            }}
+          >
+            <option value="">— Select classification —</option>
+            {options.map((o) => (
+              <option key={o.classification_code} value={o.classification_code}>
+                {o.label} ({o.pi_tier})
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div style={{ marginBottom: 12 }}>
+          <label style={{ fontSize: 12, color: '#374151', display: 'block', marginBottom: 4 }}>
+            Note <span style={{ color: '#9ca3af' }}>(optional)</span>
+          </label>
+          <textarea
+            value={state.note}
+            onChange={(e) => setState((s) => ({ ...s, note: e.target.value }))}
+            rows={2}
+            placeholder="Reason for classification selection…"
+            style={{
+              width: '100%',
+              padding: '7px 10px',
+              fontSize: 13,
+              border: '1px solid #cbd5e1',
+              borderRadius: 5,
+              background: '#fff',
+              color: '#1f2937',
+              resize: 'vertical',
+              boxSizing: 'border-box',
+            }}
+          />
+        </div>
+
+        {state.error && (
+          <div style={{ color: '#991b1b', fontSize: 12, marginBottom: 8 }}>{state.error}</div>
+        )}
+
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button
+            onClick={toConfirm}
+            disabled={!state.selectedCode}
+            style={{
+              padding: '6px 14px',
+              fontSize: 12,
+              fontWeight: 600,
+              background: state.selectedCode ? '#1d4ed8' : '#94a3b8',
+              color: '#fff',
+              border: 'none',
+              borderRadius: 5,
+              cursor: state.selectedCode ? 'pointer' : 'not-allowed',
+            }}
+          >
+            Review &amp; Confirm
+          </button>
+          <button
+            onClick={cancel}
+            style={{
+              padding: '6px 12px',
+              fontSize: 12,
+              background: 'transparent',
+              color: '#6b7280',
+              border: '1px solid #d1d5db',
+              borderRadius: 5,
+              cursor: 'pointer',
+            }}
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // step === 'confirm'
+  return (
+    <div style={{
+      marginTop: 12,
+      border: '1px solid #fde68a',
+      borderRadius: 7,
+      padding: '14px 16px',
+      background: '#fffbeb',
+    }}>
+      <div style={{ fontSize: 13, fontWeight: 600, color: '#92400e', marginBottom: 8 }}>
+        Confirm Classification Change
+      </div>
+      <div style={{ fontSize: 12, color: '#78350f', marginBottom: 10, lineHeight: 1.6 }}>
+        Setting classification to: <strong>{selectedOption?.label ?? state.selectedCode}</strong>
+        {' '}({selectedOption?.pi_tier})<br />
+        Changing the PI classification changes which monetary assessment route is evaluated.
+        This action is recorded in the audit trail.
+        {state.note && (
+          <><br />Note: <em>{state.note}</em></>
+        )}
+      </div>
+
+      {state.error && (
+        <div style={{ color: '#991b1b', fontSize: 12, marginBottom: 8 }}>{state.error}</div>
+      )}
+
+      <div style={{ display: 'flex', gap: 8 }}>
+        <button
+          onClick={submit}
+          disabled={state.loading}
+          style={{
+            padding: '6px 14px',
+            fontSize: 12,
+            fontWeight: 600,
+            background: state.loading ? '#94a3b8' : '#15803d',
+            color: '#fff',
+            border: 'none',
+            borderRadius: 5,
+            cursor: state.loading ? 'not-allowed' : 'pointer',
+          }}
+        >
+          {state.loading ? 'Saving…' : 'Confirm'}
+        </button>
+        <button
+          onClick={() => setState((s) => ({ ...s, step: 'form', error: null }))}
+          disabled={state.loading}
+          style={{
+            padding: '6px 12px',
+            fontSize: 12,
+            background: 'transparent',
+            color: '#6b7280',
+            border: '1px solid #d1d5db',
+            borderRadius: 5,
+            cursor: 'pointer',
+          }}
+        >
+          Back
+        </button>
+      </div>
+    </div>
+  );
+}
+
 // ─── Main component ───────────────────────────────────────────────────────────
 
 interface Props {
@@ -593,6 +854,16 @@ export default function PIAssessment({ caseId }: Props) {
               No PI classification has been set for this case.
             </span>
           </div>
+        )}
+
+        {/* Write control — ADMIN / COMPLIANCE_OFFICER only */}
+        {CLASSIFICATION_WRITE_ROLES.includes(data.caller_role) && (
+          <ClassificationControl
+            caseId={caseId}
+            options={data.available_classifications}
+            currentCode={data.classification?.classification_code}
+            onSuccess={load}
+          />
         )}
       </div>
 

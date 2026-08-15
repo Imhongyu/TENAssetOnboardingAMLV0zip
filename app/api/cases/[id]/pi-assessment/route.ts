@@ -42,6 +42,8 @@ import {
   type PiFxConversion,
   type PiCaseClassification,
   type PiClassificationCode,
+  type PiClassificationOption,
+  type PiTier,
   type PiMetricType,
 }                                    from '@/lib/pi/types';
 
@@ -105,6 +107,7 @@ export async function GET(
     eligibilityResult,
     fxResult,
     latestExtractionsResult,
+    classificationConfigResult,
   ] = await Promise.all([
     // Active PI classification for this case
     supabase
@@ -187,6 +190,15 @@ export async function GET(
         ).data?.map((d: { id: string }) => d.id) ?? [],
       )
       .order('version', { ascending: false }),
+
+    // Selectable classifications for this firm (UNDETERMINED excluded) — for UI selector
+    supabase
+      .from('pi_classification_config')
+      .select('classification_code, label, pi_tier')
+      .eq('firm_id', profile.firm_id)
+      .eq('is_active', true)
+      .neq('classification_code', 'UNDETERMINED')
+      .order('label', { ascending: true }),
   ]);
 
   // ── 7. Derive CURRENT/SUPERSEDED for each evidence fact ───────────────────
@@ -321,7 +333,15 @@ export async function GET(
     assessmentDate,
   });
 
-  // ── 14. Build response ────────────────────────────────────────────────────
+  // ── 14. Build available classifications list ──────────────────────────────
+  const availableClassifications: PiClassificationOption[] =
+    (classificationConfigResult.data ?? []).map((c) => ({
+      classification_code: c.classification_code as PiClassificationCode,
+      label:               c.label,
+      pi_tier:             c.pi_tier as PiTier,
+    }));
+
+  // ── 15. Build response ────────────────────────────────────────────────────
   const response: PiAssessmentResponse = {
     case_id:         caseId,
     assessed_at:     now.toISOString(),
@@ -332,7 +352,9 @@ export async function GET(
     active_fx_conversions:           Object.values(fxMap),
     policy,
     thresholds,
-    disclaimer: PI_ASSESSMENT_DISCLAIMER,
+    disclaimer:               PI_ASSESSMENT_DISCLAIMER,
+    available_classifications: availableClassifications,
+    caller_role:               profile.role,
   };
 
   return NextResponse.json(response);
