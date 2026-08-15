@@ -1,0 +1,331 @@
+PHASE 3C-2 — LIVE BUGFIX
+DECISION MAKER ADD_NEW REFERENCES UNASSIGNED v_existing RECORD
+
+TARGETED BUG ANALYSIS / BUGFIX ONLY.
+
+Migration 014 is APPLIED.
+Migration 015 is APPLIED.
+
+DO NOT modify migrations 001–015.
+DO NOT change Supabase directly.
+DO NOT apply any new migration.
+DO NOT change the synthetic CPI scope.
+DO NOT change PI classification.
+DO NOT change the existing CPI questionnaire responses.
+DO NOT implement CPI determination.
+DO NOT implement exemption engine.
+DO NOT update continuity docs yet.
+
+============================================================
+OBSERVED LIVE ERROR
+============================================================
+
+Case:
+
+TAML-2026-0002
+
+case_id:
+
+1d1835ac-bc77-4ec7-9262-c1e02a774b46
+
+CPI assessment:
+
+Synthetic CPI Test Scope
+
+Area A:
+COMPLETE
+
+Area C:
+COMPLETE
+
+Area B:
+INCOMPLETE
+
+When adding first synthetic decision maker through:
+
++ Add Decision Maker
+→ fill form
+→ Add Person
+
+the live UI returns:
+
+record "v_existing" is not assigned yet
+
+Area B remains:
+
+Active: 0
+Information complete: 0
+
+============================================================
+OBJECTIVE
+============================================================
+
+Inspect the actual applied Phase 3C-2 decision-maker function:
+
+public.fn_manage_cpi_decision_maker
+
+as defined by Migration 015.
+
+Find every reference to:
+
+v_existing
+
+and determine which reference is executed during:
+
+p_operation = 'ADD_NEW'
+
+before v_existing has been assigned by SELECT ... INTO.
+
+Do not guess.
+
+============================================================
+STEP 1 — TRACE ALL THREE OPERATIONS
+============================================================
+
+Review exact code paths for:
+
+ADD_NEW
+REVISE
+REMOVE
+
+For each path report:
+
+- whether v_existing is assigned
+- which variables contain case_id
+- which variables contain assessment_id
+- which variables contain decision_maker_key
+- which variables are later used in audit_events
+- which variables are used in RETURN
+
+Pay particular attention to audit INSERTs and description/new_value
+construction.
+
+============================================================
+STEP 2 — CONFIRM ROOT CAUSE
+============================================================
+
+Expected likely pattern:
+
+ADD_NEW does not SELECT a prior row into v_existing
+
+but later common code references something such as:
+
+v_existing.<field>
+
+This causes PostgreSQL:
+
+record "v_existing" is not assigned yet
+
+Report the exact line/expression.
+
+============================================================
+STEP 3 — VERIFY FAILED ADD ROLLBACK
+============================================================
+
+Confirm whether the decision-maker INSERT and audit INSERT occur in the
+same PostgreSQL transaction/function execution.
+
+Expected result after failure:
+
+0 active cpi_decision_makers rows for:
+
+assessment = Synthetic CPI Test Scope
+person_reference = SYNTHETIC_DM_001
+
+If direct live Supabase read is unavailable, state that clearly and
+confirm the rollback structurally from PostgreSQL transaction semantics.
+
+============================================================
+STEP 4 — CREATE TARGETED MIGRATION 016
+============================================================
+
+If confirmed, create exactly:
+
+supabase/migrations/016_fix_cpi_decision_maker_add_new_record.sql
+
+DO NOT APPLY IT.
+
+Migration 016 should:
+
+CREATE OR REPLACE ONLY:
+
+public.fn_manage_cpi_decision_maker
+
+Do not replace unrelated CPI RPCs.
+
+============================================================
+FIX PRINCIPLE
+============================================================
+
+ADD_NEW must never depend on v_existing.
+
+Use variables that are always valid for the operation, such as:
+
+v_assessment
+p_cpi_assessment_id
+v_profile.firm_id
+v_decision_maker_key
+newly inserted row/result
+
+depending on the actual function structure.
+
+For REVISE and REMOVE:
+
+v_existing may continue to be used only after it has been successfully
+SELECTed/assigned.
+
+Do not weaken validation.
+
+============================================================
+PRESERVE EVERYTHING ELSE
+============================================================
+
+Preserve exactly:
+
+function signature
+
+SECURITY DEFINER
+
+SET search_path = ''
+
+AAL2 check
+
+active profile check
+
+same-firm check
+
+ADMIN / COMPLIANCE_OFFICER role gate
+
+single-BIGINT advisory lock pattern
+
+ADD_NEW / REVISE / REMOVE semantics
+
+decision_maker_key versioning
+
+append/supersede history
+
+audit privacy
+
+audit_events canonical columns:
+
+firm_id
+case_id
+user_id
+event_type
+entity_type
+entity_id
+description
+new_value
+
+grants/revokes
+
+return type/value
+
+============================================================
+AUDIT PRIVACY
+============================================================
+
+Do NOT log:
+
+person_reference
+role_title
+responsibility_description
+investment_experience_summary
+financial_sector_experience_summary
+experience_duration_years
+academic_qualifications_summary
+professional_qualifications_summary
+products_markets_in_scope
+
+Safe metadata may include only:
+
+assessment_id
+decision_maker_key
+operation
+actor/user UUID
+
+============================================================
+STEP 5 — SEARCH FOR SIMILAR BUGS
+============================================================
+
+Within fn_manage_cpi_decision_maker only, search for any other RECORD
+variables that may be read before assignment in one of the three
+operation branches.
+
+Do not modify unrelated functions unless you find the same concrete bug.
+
+If another CPI RPC has the identical proven defect, REPORT it first;
+do not expand Migration 016 automatically without explanation.
+
+============================================================
+STEP 6 — TEST
+============================================================
+
+Run:
+
+npx tsc --noEmit
+
+Run:
+
+npx tsx scripts/smoke-test-cpi-readiness.ts
+
+Expected pure Group 1:
+
+44/44 PASS
+
+Add or update a structural test if useful to ensure ADD_NEW does not
+reference an unassigned prior-record variable.
+
+Migration 016 remains NOT APPLIED.
+
+============================================================
+OUTPUT REQUIRED
+============================================================
+
+Return:
+
+A. exact root cause
+
+B. exact v_existing reference causing ADD_NEW failure
+
+C. ADD_NEW variable flow
+
+D. REVISE variable flow
+
+E. REMOVE variable flow
+
+F. failed transaction rollback expectation
+
+G. whether any decision-maker row was created
+
+H. file created
+
+Expected:
+
+supabase/migrations/016_fix_cpi_decision_maker_add_new_record.sql
+
+I. exact fix
+
+J. function signature unchanged
+
+K. security preserved
+
+L. audit privacy preserved
+
+M. advisory lock unchanged
+
+N. TypeScript result
+
+O. smoke-test result
+
+P. confirm:
+
+Migration 014 changed: NO
+Migration 015 changed: NO
+Migration 016 created: YES/NO
+Migration 016 applied: NO
+database changed: NO
+Supabase changed: NO
+PI classification changed: NO
+CPI scope changed: NO
+existing questionnaire responses changed: NO
