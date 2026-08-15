@@ -1,0 +1,208 @@
+PHASE 3B — LIVE POST-MIGRATION ACCEPTANCE TEST
+
+Migration 011 has now been manually applied to Supabase and independently verified.
+
+Live Supabase verification results:
+
+01 requirement_table_exists = true
+02 consistency_table_exists = true
+03 both_tables_rls_enabled = true
+04 active_requirement_rules = 4
+05 active_consistency_rules = 2
+06 authenticated_dml_grants = 0
+07 service_role_dml_grants = 0
+08 authenticated_select_grants = 2
+09 service_role_select_grants = 2
+10 phase3b_policy_count = 4
+11 active_unique_indexes = 2
+12 evidence_present_constraint_hardened = true
+13 freshness_constraint_hardened = true
+14 baseline_extractions = 10
+15 baseline_latest_version = 10
+16 baseline_evidence_facts = 3
+
+OBJECTIVE:
+
+Run the complete Phase 3B live smoke test against the now-applied Migration 011.
+
+DO NOT modify application code yet.
+DO NOT modify Migration 011.
+DO NOT create Migration 012.
+DO NOT alter Supabase schema/data unless the existing smoke test explicitly uses safe reversible test operations.
+DO NOT start Phase 3C.
+DO NOT update handover docs yet.
+
+============================================================
+1. RUN TYPESCRIPT
+============================================================
+
+Run:
+
+npx tsc --noEmit
+
+Expected:
+EXIT 0
+
+============================================================
+2. RUN PHASE 3B SMOKE TEST
+============================================================
+
+Run:
+
+npx tsx scripts/smoke-test-kyc-completeness.ts
+
+Migration 011 is now live.
+
+Therefore:
+
+PRE-MIGRATION EXPECTED is no longer acceptable for DB-dependent Phase 3B tests.
+
+Every applicable test should now resolve to:
+
+PASS
+
+or
+
+FAIL
+
+Do not hide failures.
+
+============================================================
+3. VERIFY LIVE TAML RESULT
+============================================================
+
+Specifically confirm the live synthetic case:
+
+case_id:
+1d1835ac-bc77-4ec7-9262-c1e02a774b46
+
+returns from:
+
+GET /api/cases/[id]/kyc-completeness
+
+Coverage:
+
+requiredCount = 4
+satisfiedCount = 2
+unsatisfiedCount = 2
+status = INCOMPLETE
+
+Requirements:
+
+ADDRESS_PROOF_DOCUMENT_PRESENT
+→ SATISFIED
+
+ADDRESS_PROOF_NAME_CURRENT
+→ SATISFIED
+
+ADDRESS_PROOF_ADDRESS_CURRENT
+→ SUPERSEDED_ONLY
+
+ADDRESS_PROOF_FRESHNESS_90D
+→ MISSING
+
+Consistency:
+
+ADDRESS_PROOF_NAME_CONSISTENCY
+→ INSUFFICIENT_EVIDENCE
+
+ADDRESS_PROOF_ADDRESS_CONSISTENCY
+→ INSUFFICIENT_EVIDENCE
+
+Overall consistency:
+NOT_EVALUABLE
+
+These must emerge from the live rule/evidence data.
+
+Do not hardcode them.
+
+============================================================
+4. SECURITY TESTS
+============================================================
+
+Confirm live:
+
+- AAL2 same-firm authenticated SELECT works
+- AAL1 blocked
+- cross-firm read blocked
+- VIEWER AAL2 same-firm read allowed
+- authenticated INSERT denied
+- authenticated UPDATE denied
+- authenticated DELETE denied
+- no browser rule-write path
+- API uses user-JWT client only
+- no service-role exposure
+- no sensitive evidence values logged
+
+============================================================
+5. REGRESSION
+============================================================
+
+Confirm:
+
+- Phase 3A evidence facts unchanged
+- Phase 3A CURRENT/SUPERSEDED semantics unchanged
+- document upload flow unchanged
+- extraction flow unchanged
+- verification flow unchanged
+- migrations 001–010 unchanged
+- Migration 011 remains the applied Phase 3B migration
+- no historical data overwritten
+
+============================================================
+6. TEST ARTIFACTS
+============================================================
+
+If the smoke test creates any synthetic DB artifacts:
+
+list every created record ID
+
+and state whether they were:
+
+cleaned automatically
+or
+left in place
+
+Do not silently delete historical audit/security evidence.
+
+If no DB artifacts are created, explicitly say so.
+
+============================================================
+7. OUTPUT REQUIRED
+============================================================
+
+Return:
+
+A. Overall Phase 3B live acceptance result
+
+B. Full test counts:
+PASS
+FAIL
+PRE-MIGRATION EXPECTED
+
+Expected PRE-MIGRATION EXPECTED:
+0
+
+C. List every failed test, if any
+
+D. Live TAML coverage result
+
+E. Live TAML consistency result
+
+F. Security test results
+
+G. Phase 3A regression result
+
+H. TypeScript result
+
+I. Synthetic test artifacts created
+
+J. Whether any code changed during this task
+
+K. Whether database data changed during this task
+
+L. Whether Migration 011 remains applied
+
+Do not implement fixes automatically if any test fails.
+
+Stop and report the failure first.
