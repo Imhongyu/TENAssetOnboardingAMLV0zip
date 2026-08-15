@@ -148,19 +148,99 @@ Rules-based documentary completeness and consistency evaluation. Evaluates wheth
 
 ---
 
-## 🔜 PHASE 3C — Professional Investor Assessment Engine
+## ✅ PHASE 3C-1 — PI Financial Evidence & Monetary Threshold Assessment
+
+**Status: COMPLETE — Formally accepted August 2026**
+
+Professional Investor financial evidence model and deterministic monetary threshold assessment engine. Does NOT constitute final PI classification, Corporate Professional Investor assessment, suitability determination, compliance approval, or regulatory sign-off. Human PI determination remains separate.
+
+**Delivered:**
+
+**Database (Migrations 012 + 013):**
+- 9 new PI tables: `pi_regulatory_baselines`, `pi_threshold_config`, `pi_evidence_policy_config`, `pi_classification_config`, `pi_financial_field_mappings`, `pi_case_classifications`, `pi_financial_evidence`, `pi_eligibility_assessments`, `pi_fx_conversions`
+- All PI tables: AAL2 RESTRICTIVE + firm-membership PERMISSIVE RLS; no browser DML; all writes through SECURITY DEFINER RPCs or triggers
+- `documents` and `fn_validate_intent_insert` extended to accept `Financial Statement` document type
+- `pi_financial_evidence` written exclusively by `fn_create_pi_financial_evidence` SECURITY DEFINER trigger (atomic triplet logic)
+- `pi_case_classifications` written exclusively by `fn_set_pi_case_classification` SECURITY DEFINER RPC
+- `pi_eligibility_assessments` written exclusively by `fn_record_pi_eligibility_assessment` SECURITY DEFINER RPC
+- `pi_fx_conversions` written exclusively by `fn_record_pi_fx_conversion` SECURITY DEFINER RPC
+- Regulatory floor enforcement trigger: `trg_pi_threshold_floor` / `fn_check_pi_threshold_floor` — firm threshold may never fall below regulatory baseline
+- Migration 013 bugfix: corrected `pg_advisory_xact_lock(bigint, bigint)` (invalid overload) to single-BIGINT `pg_catalog.hashtextextended(...)` in all three write RPCs; Migration 012 unchanged and immutable
+
+**TAML seeds:**
+- 3 regulatory baselines (SFO Cap. 571D, effective 2003-04-01): INDIVIDUAL/PORTFOLIO HKD 8,000,000; CORPORATE/PORTFOLIO HKD 8,000,000; CORPORATE/TOTAL_ASSETS HKD 40,000,000
+- 3 firm threshold configs (at regulatory floor)
+- 2 evidence policy rows: MAX_EVIDENCE_AGE 6 months ROLLING_CALENDAR_MONTHS; MULTI_STATEMENT_CALENDAR_MONTH true
+- 9 selectable PI classifications (UNDETERMINED not selectable)
+- 3 financial field mappings: Bank Statement → CASH_BALANCE; Portfolio Statement → PORTFOLIO_VALUE; Financial Statement → TOTAL_ASSETS
+
+**Application:**
+- Pure deterministic monetary evaluator: `lib/pi/monetary.ts` — no DB calls; all inputs supplied by caller
+- `GET /api/cases/[id]/pi-assessment` — user-JWT only; AAL2; same-firm; all four roles may read; returns classification, evidence, evaluator result, policy config, available classifications, caller role
+- `POST /api/cases/[id]/pi-classification` — ADMIN/COMPLIANCE_OFFICER only; user-JWT; AAL2; calls `fn_set_pi_case_classification`; no direct PI DML; no service-role
+- PI Assessment tab: live for all cases; config-driven classification selector (from `pi_classification_config`); two-step confirmation UI; ADMIN/COMPLIANCE_OFFICER write control; RELATIONSHIP_MANAGER/VIEWER read-only; auto-refresh after classification
+
+**Classification routing (Phase 3C-1):**
+- INDIVIDUAL_SOLE, INDIVIDUAL_JOINT_NON_ASSOCIATE, INDIVIDUAL_WHOLLY_OWNED_CORP → INDIVIDUAL_PORTFOLIO route (Route A, HKD 8M)
+- CORPORATE_STANDARD, CORPORATE_WHOLLY_OWNING → Route A (HKD 8M) + Route B TOTAL_ASSETS (HKD 40M)
+- INSTITUTIONAL_PI → INSTITUTIONAL_REVIEW_REQUIRED (no monetary calculation)
+- PARTNERSHIP, TRUST_CORPORATION, INVESTMENT_HOLDING_CORP → MANUAL_ROUTE_REQUIRED
+- No classification set → CLASSIFICATION_REQUIRED
+
+**Evidence model (fail-closed):**
+- CURRENT/SUPERSEDED derived at query time; never stored; fact is CURRENT only if its `source_extraction_id` = latest extraction for `source_document_id`
+- Route A: PORTFOLIO_VALUE, CASH_BALANCE, SECURITIES_VALUE; every contributing fact requires `is_qualifying = true` eligibility assessment; stale / foreign-currency / unassessed facts do not silently contribute
+- Route B: TOTAL_ASSETS; no eligibility assessment required in Phase 3C-1; recency policy and FX still apply
+- Stale policy: ROLLING_CALENDAR_MONTHS; evidence outside rolling window → STALE_UNDER_FIRM_POLICY
+- Multi-statement policy: multiple statements must share same YYYY-MM or → MULTI_STATEMENT_MONTH_INCONSISTENCY
+
+**Prohibited terminology:** PI APPROVED, PI PASS, QUALIFIED, COMPLIANT — never appear in result fields or labels.
+
+**Privacy:** No financial amounts written to `audit_events` or `security_events`; `is_qualifying` excluded from audit event details.
+
+**Acceptance results:**
+- Post-Migration-012 live acceptance: **116 / 116 PASS, 0 failures**
+- TypeScript: EXIT 0
+- Pure monetary smoke test: 25 PASS, 0 FAIL
+- Phase 3A regression: PASS; Phase 3B regression: PASS
+- Synthetic end-to-end acceptance (TAML-2026-0002, CORPORATE_STANDARD, after Migration 013 bugfix): **PASS** — classification written, audit trail recorded, UI refreshed, Route A + Route B evaluated, overall INSUFFICIENT_EVIDENCE (no financial evidence loaded)
+
+**Synthetic acceptance state (PRESERVE — not disposable):**
+- Case TAML-2026-0002 (`1d1835ac-bc77-4ec7-9262-c1e02a774b46`) holds a `pi_case_classifications` record: CORPORATE_STANDARD, note "Synthetic Phase 3C-1 acceptance test — no real client data"
+
+**Does not include:** Final PI determination, CPI assessment, PI exemption / regulatory consequences engine, suitability determination, compliance sign-off.
+
+**Migrations:** 012, 013
+
+---
+
+## 🔜 PHASE 3C-2 — Corporate Professional Investor Assessment Readiness
 
 **Status: NEXT — Not yet started**
 
-Structured assessment of whether a client meets the Professional Investor threshold under applicable regulations (Hong Kong SFO / SFC requirements).
+CPI assessment readiness using the actual TAML Annex 3 structure. Builds on the Phase 3C-1 classification and monetary evidence foundation.
 
 **Planned scope (not yet designed):**
-- Individual PI assessment: portfolio value threshold check
-- Corporate / Institutional PI assessment: assets threshold check
-- TAML-specific rule context: licensed corporation holding cash or assets (expected answer: NO for TAML)
-- Rules engine reads from `kyc_evidence_facts`; does not re-read raw documents
-- Result is a structured assessment output — NOT an automatic KYC approval
-- Configurable per firm: different thresholds and rules for future clients
+- CPI questionnaire structure based on TAML Annex 3
+- CPI assessment status tracking
+- Integration with Phase 3C-1 monetary result and classification
+- CPI result feeds the future PI Exemption / Regulatory Consequences Engine
+
+**Future — PI Exemption / Regulatory Consequences Engine (NOT Phase 3C-2):**
+
+Not implemented. Planned future engine that will combine:
+- PI classification + monetary result
+- CPI assessment status
+- Product / market scope
+- 15.3B consent / procedural preconditions
+- SPI qualification
+- Streamlining Threshold / Product Categories
+
+Potential future statuses: ELIGIBLE, PRECONDITIONS_MISSING, AVAILABLE_TO_DISAPPLY, DISAPPLIED, NOT_AVAILABLE, STREAMLINED, MANUAL_REVIEW.
+
+Do not conflate this future engine with Phase 3C-1 monetary assessment or Phase 3C-2 CPI readiness.
+
+**Next migration:** 014
 
 ---
 

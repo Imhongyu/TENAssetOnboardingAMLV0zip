@@ -1,0 +1,824 @@
+POST-PHASE-3C1 — UPDATE PROJECT CONTINUITY DOCUMENTS
+
+DOCUMENTATION TASK ONLY.
+
+DO NOT modify application code.
+DO NOT modify database schema.
+DO NOT create Migration 014.
+DO NOT modify migrations 001–013.
+DO NOT change Supabase.
+DO NOT start Phase 3C-2.
+DO NOT implement CPI.
+DO NOT implement exemption engine.
+DO NOT expose secrets.
+
+============================================================
+AUTHORITATIVE NEW CHECKPOINT STATE
+============================================================
+
+Phase:
+
+Phase 3C-1 — COMPLETE / ACCEPTED
+
+Checkpoint name to record in documentation:
+
+POST-PHASE-3C1
+
+Latest APPLIED migration:
+
+013_fix_pi_advisory_lock_signature.sql
+
+Migration 012:
+
+012_pi_financial_evidence_monetary.sql
+APPLIED
+
+Migration 013:
+
+013_fix_pi_advisory_lock_signature.sql
+APPLIED
+
+Next available migration number:
+
+014
+
+Next development phase:
+
+Phase 3C-2 — Corporate Professional Investor Assessment Readiness
+
+Environment:
+
+DEMO / DEVELOPMENT
+
+Real client PII:
+
+PROHIBITED
+
+============================================================
+PHASE 3C-1 PURPOSE
+============================================================
+
+Phase 3C-1 implemented:
+
+Professional Investor financial evidence
++
+deterministic monetary threshold assessment
+
+It does NOT constitute:
+
+final PI classification
+Corporate Professional Investor assessment
+suitability determination
+compliance approval
+regulatory sign-off
+
+Human PI classification remains a controlled compliance action.
+
+============================================================
+PHASE 3C-1 ARCHITECTURE
+============================================================
+
+Preserve this architecture:
+
+Verified documentary evidence
+→ PI atomic financial evidence
+→ human eligibility / FX decisions where applicable
+→ deterministic monetary threshold calculation
+→ human PI determination later
+
+PI classification is separate from:
+
+cases.client_type
+
+and is recorded through:
+
+pi_case_classifications
+
+A case is never auto-classified from:
+
+client_type
+subscription amount
+fund
+document values
+
+============================================================
+MIGRATION 012 — APPLIED
+============================================================
+
+Migration:
+
+012_pi_financial_evidence_monetary.sql
+
+Created exactly 9 tables:
+
+1. pi_regulatory_baselines
+2. pi_threshold_config
+3. pi_evidence_policy_config
+4. pi_classification_config
+5. pi_financial_field_mappings
+6. pi_case_classifications
+7. pi_financial_evidence
+8. pi_eligibility_assessments
+9. pi_fx_conversions
+
+Existing schema changes:
+
+- public.documents document_type CHECK expanded with:
+  Financial Statement
+
+- public.fn_validate_intent_insert() replaced in place to allow:
+  Financial Statement
+
+Important:
+
+public.document_upload_intents has no document_type CHECK.
+Its document_type validation is performed by fn_validate_intent_insert.
+
+============================================================
+REGULATORY BASELINES
+============================================================
+
+Initial regulatory baseline source:
+
+Securities and Futures
+(Professional Investor) Rules
+(Cap. 571D)
+
+Initial thresholds:
+
+INDIVIDUAL / PORTFOLIO
+HKD 8,000,000
+
+CORPORATE / PORTFOLIO
+HKD 8,000,000
+
+CORPORATE / TOTAL_ASSETS
+HKD 40,000,000
+
+Initial effective date:
+
+2003-04-01
+
+These baseline values must be verified against current law before
+production / real-client use.
+
+Regulatory baseline and firm policy are separate.
+
+============================================================
+TAML FIRM EVIDENCE POLICY
+============================================================
+
+This is explicitly:
+
+TAML FIRM POLICY
+
+not statutory law.
+
+TAML financial evidence policy:
+
+MAX_EVIDENCE_AGE
+6 months
+ROLLING_CALENDAR_MONTHS
+
+Example:
+
+assessment date:
+2026-08-15
+
+2026-02-15:
+within policy
+
+2026-02-14:
+STALE_UNDER_FIRM_POLICY
+
+Multiple statements:
+
+must share same YYYY-MM
+
+policy:
+
+MULTI_STATEMENT_CALENDAR_MONTH
+
+============================================================
+PI CLASSIFICATION
+============================================================
+
+TAML has 9 selectable configured PI classifications:
+
+INDIVIDUAL_SOLE
+
+INDIVIDUAL_JOINT_NON_ASSOCIATE
+
+INDIVIDUAL_WHOLLY_OWNED_CORP
+
+CORPORATE_STANDARD
+
+CORPORATE_WHOLLY_OWNING
+
+PARTNERSHIP
+
+TRUST_CORPORATION
+
+INVESTMENT_HOLDING_CORP
+
+INSTITUTIONAL_PI
+
+UNDETERMINED is NOT a selectable row.
+
+Phase 3C-1 supports automated monetary routing only for:
+
+INDIVIDUAL_SOLE
+
+CORPORATE_STANDARD
+
+INSTITUTIONAL_PI:
+returns INSTITUTIONAL_REVIEW_REQUIRED
+and does not run HKD8m / HKD40m monetary routes.
+
+Complex unsupported classifications return:
+
+MANUAL_ROUTE_REQUIRED
+
+============================================================
+FINANCIAL EVIDENCE MODEL
+============================================================
+
+Financial evidence is an immutable atomic fact.
+
+Each fact binds:
+
+metric type
+amount
+currency
+date
+source document
+source extraction
+source amount field
+source currency field
+source date field
+
+All three field components must come from the SAME extraction.
+
+Mappings are configuration-driven.
+
+TAML mappings:
+
+Bank Statement
+→ CASH_BALANCE
+→ closing_balance
+→ currency
+→ statement_date
+
+Portfolio Statement
+→ PORTFOLIO_VALUE
+→ portfolio_value
+→ currency
+→ valuation_date
+
+Financial Statement
+→ TOTAL_ASSETS
+→ total_assets
+→ currency
+→ financial_year_end
+
+Do NOT map:
+
+Source of Wealth → TOTAL_ASSETS
+
+Source of Funds → TOTAL_ASSETS
+
+============================================================
+CURRENT / SUPERSEDED
+============================================================
+
+Financial evidence follows the accepted Phase 3A fail-closed model.
+
+A financial fact is CURRENT only when:
+
+source_extraction_id
+
+equals the ACTUAL latest extraction for its source document.
+
+Example:
+
+v3 complete fact
+v4 newer extraction incomplete
+
+Result:
+
+v3 = SUPERSEDED
+v4 = no financial fact
+
+Therefore:
+no CURRENT monetary evidence.
+
+Never fall back to an older complete fact.
+
+============================================================
+ROUTE A
+============================================================
+
+Route A evidence may include:
+
+PORTFOLIO_VALUE
+CASH_BALANCE
+SECURITIES_VALUE
+
+Only CURRENT evidence may contribute.
+
+Every contributing Route A fact requires an active human eligibility
+assessment:
+
+is_qualifying = true
+
+Unassessed facts do not contribute.
+
+Excluded facts do not contribute.
+
+Stale facts do not silently contribute.
+
+Foreign-currency facts without current FX conversion do not silently
+contribute.
+
+============================================================
+ROUTE B
+============================================================
+
+Route B:
+
+TOTAL_ASSETS
+
+uses CURRENT Financial Statement evidence.
+
+No separate eligibility assessment is required in Phase 3C-1.
+
+Still requires:
+
+current documentary evidence
+firm recency policy
+FX handling if non-HKD
+
+============================================================
+HUMAN PI CLASSIFICATION CONTROL
+============================================================
+
+Live PI Assessment UI now includes:
+
+Set PI Classification
+
+Change PI Classification
+
+Visible only to:
+
+ADMIN
+COMPLIANCE_OFFICER
+
+Read-only roles:
+
+RELATIONSHIP_MANAGER
+VIEWER
+
+Write flow:
+
+UI
+→ POST /api/cases/[id]/pi-classification
+→ user-JWT
+→ AAL2
+→ same-firm validation
+→ role validation
+→ fn_set_pi_case_classification
+→ append/supersede history
+→ audit event
+→ refreshed assessment
+
+No direct PI table DML.
+
+No service-role client.
+
+Classification options are read from:
+
+pi_classification_config
+
+not hardcoded in React.
+
+============================================================
+MIGRATION 013 — APPLIED BUGFIX
+============================================================
+
+Observed during first end-to-end UI test:
+
+function pg_advisory_xact_lock(bigint, bigint) does not exist
+
+Root cause:
+
+Migration 012 used an invalid PostgreSQL overload.
+
+Migration 013:
+
+013_fix_pi_advisory_lock_signature.sql
+
+was created and manually applied successfully.
+
+It replaced the invalid two-BIGINT advisory locks in:
+
+fn_set_pi_case_classification
+
+fn_record_pi_eligibility_assessment
+
+fn_record_pi_fx_conversion
+
+with supported single-BIGINT transaction advisory locks using:
+
+pg_catalog.hashtextextended(..., 0)
+
+Distinct namespaces:
+
+PI_CASE_CLASSIFICATION
+
+PI_ELIGIBILITY_ASSESSMENT
+
+PI_FX_CONVERSION
+
+Migration 012 remained unchanged and immutable.
+
+============================================================
+SECURITY
+============================================================
+
+Preserve:
+
+AAL2
+active profile
+same-firm isolation
+RLS
+user-JWT reads
+no browser PI table DML
+ADMIN / COMPLIANCE_OFFICER only for PI human writes
+RM / VIEWER read only
+SECURITY DEFINER search_path=''
+no service-role PI human RPC execution
+no financial values in generic audit details
+no financial values in security event details
+
+============================================================
+TECHNICAL ACCEPTANCE
+============================================================
+
+Post-Migration-012 acceptance:
+
+116 / 116 PASS
+
+0 failures
+
+0 pre-migration checks remaining in the full acceptance run
+
+TypeScript:
+
+npx tsc --noEmit
+EXIT 0
+
+Pure monetary smoke test:
+
+25 PASS
+0 FAIL
+
+Some checks were structural/static rather than transactionally mutating
+the live DB. Preserve that distinction in documentation.
+
+Phase 3A regression:
+
+PASS
+
+Phase 3B regression:
+
+PASS
+
+No cleanup was required from the read-only live acceptance script.
+
+============================================================
+UI / OPERATIONAL ACCEPTANCE
+============================================================
+
+Initial safe-state UI:
+
+TAML-2026-0002
+
+no PI classification
+
+Result:
+
+CLASSIFICATION_REQUIRED
+
+No monetary threshold conclusion.
+
+Then a controlled synthetic end-to-end acceptance action was performed.
+
+Case:
+
+TAML-2026-0002
+
+case_id:
+
+1d1835ac-bc77-4ec7-9262-c1e02a774b46
+
+Human-selected classification:
+
+CORPORATE_STANDARD
+
+Note:
+
+Synthetic Phase 3C-1 acceptance test — no real client data
+
+After Migration 013 bugfix, the action succeeded.
+
+Live UI result:
+
+Classification:
+Corporate (Standard)
+
+Overall Monetary Status:
+INSUFFICIENT_EVIDENCE
+
+Route A — Portfolio:
+
+Threshold:
+HKD 8,000,000
+
+Confirmed Qualifying:
+HKD 0
+
+Result:
+INSUFFICIENT_EVIDENCE
+
+Route B — Total Assets:
+
+Threshold:
+HKD 40,000,000
+
+Verified Total Assets:
+none
+
+Result:
+INSUFFICIENT_EVIDENCE
+
+Supporting Financial Evidence:
+
+none recorded
+
+CPI:
+
+Phase 3C-2
+Not yet implemented
+
+This proved:
+
+human classification
+→ POST API
+→ authenticated RPC
+→ audit/history
+→ refreshed GET
+→ corporate Route A/Route B evaluator
+→ fail-safe insufficient-evidence result
+
+The acceptance classification record is useful synthetic project state.
+
+PRESERVE it.
+
+Do not delete it as disposable test data.
+
+============================================================
+TERMINOLOGY
+============================================================
+
+Deterministic result vocabulary includes:
+
+CLASSIFICATION_REQUIRED
+THRESHOLD_SUPPORTED
+THRESHOLD_NOT_SUPPORTED
+INSUFFICIENT_EVIDENCE
+ELIGIBILITY_REVIEW_REQUIRED
+STALE_UNDER_FIRM_POLICY
+FOREIGN_CURRENCY_REVIEW_REQUIRED
+MULTI_STATEMENT_MONTH_INCONSISTENCY
+MANUAL_ROUTE_REQUIRED
+INSTITUTIONAL_REVIEW_REQUIRED
+
+Do not use deterministic conclusions such as:
+
+PI APPROVED
+PI PASS
+QUALIFIED
+COMPLIANT
+
+============================================================
+FUTURE EXEMPTION ENGINE
+============================================================
+
+Do NOT implement it now.
+
+Preserve future architecture enabling an:
+
+PI Exemption / Regulatory Consequences Engine
+
+Future inputs:
+
+PI classification
+
+monetary PI result
+
+CPI assessment status
++
+product / market scope
+
+15.3B consent / procedural preconditions
+
+SPI qualification
+
+Streamlining Threshold
+
+Product Categories
+
+Potential future statuses:
+
+ELIGIBLE
+PRECONDITIONS_MISSING
+AVAILABLE_TO_DISAPPLY
+DISAPPLIED
+NOT_AVAILABLE
+STREAMLINED
+MANUAL_REVIEW
+
+Do not conflate this future engine with Phase 3C-1 monetary assessment.
+
+============================================================
+PROJECT_HANDOVER UPDATE
+============================================================
+
+Update:
+
+docs/PROJECT_HANDOVER.md
+
+to show:
+
+Official checkpoint:
+POST-PHASE-3C1
+
+Current phase:
+Phase 3C-1 COMPLETE
+
+Next phase:
+Phase 3C-2 — CPI Assessment Readiness
+
+Latest applied migration:
+013_fix_pi_advisory_lock_signature.sql
+
+Next migration:
+014
+
+Add the Phase 3C-1 architecture, acceptance, Migration 013 bugfix,
+UI workflow and synthetic acceptance state.
+
+Preserve all Phase 1–3B history.
+
+============================================================
+MIGRATION_REGISTER UPDATE
+============================================================
+
+Update:
+
+docs/MIGRATION_REGISTER.md
+
+Mark:
+
+012_pi_financial_evidence_monetary.sql
+APPLIED
+IMMUTABLE
+
+Add:
+
+013_fix_pi_advisory_lock_signature.sql
+
+Status:
+APPLIED
+
+Purpose:
+Targeted Phase 3C-1 advisory-lock PostgreSQL signature bugfix
+
+Immutable:
+YES
+
+Next migration:
+014
+
+Migrations 001–013:
+APPLIED and immutable.
+
+============================================================
+DEVELOPMENT_ROADMAP UPDATE
+============================================================
+
+Update:
+
+docs/DEVELOPMENT_ROADMAP.md
+
+Phase 3C-1:
+COMPLETE / ACCEPTED
+
+Phase 3C-2:
+NEXT
+
+Phase 3C-2 scope:
+
+Corporate Professional Investor Assessment Readiness
+
+using actual TAML Annex 3 structure.
+
+Do NOT implement Phase 3C-2.
+
+Future exemption/regulatory consequences engine remains planned but
+not implemented.
+
+============================================================
+SOURCE-OF-TRUTH HIERARCHY
+============================================================
+
+Preserve:
+
+1. Live Supabase DB
+2. Replit repository
+3. PROJECT_HANDOVER.md
+4. MIGRATION_REGISTER.md
+5. DEVELOPMENT_ROADMAP.md
+6. conversations as working guidance only
+
+============================================================
+QUALITY REVIEW
+============================================================
+
+After editing:
+
+1. re-read all three docs
+
+2. confirm Phase 3C-1 COMPLETE
+
+3. confirm Phase 3C-2 NEXT
+
+4. confirm Migration 012 APPLIED / immutable
+
+5. confirm Migration 013 APPLIED / immutable
+
+6. confirm Migration 014 next
+
+7. confirm migrations 001–013 immutable
+
+8. confirm real PII prohibited
+
+9. confirm future exemption engine is planned but NOT implemented
+
+10. confirm no application-code changes
+
+11. confirm no migration changes
+
+12. confirm no database / Supabase changes
+
+============================================================
+OUTPUT REQUIRED
+============================================================
+
+Return:
+
+A. files changed
+
+Expected exactly:
+
+docs/PROJECT_HANDOVER.md
+docs/MIGRATION_REGISTER.md
+docs/DEVELOPMENT_ROADMAP.md
+
+B. official checkpoint
+
+C. current phase
+
+D. next phase
+
+E. latest applied migration
+
+F. next migration number
+
+G. Phase 3C-1 acceptance summary
+
+H. Migration 013 bugfix summary
+
+I. preserved synthetic acceptance state
+
+J. future exemption-engine status
+
+K. discrepancies
+
+L. confirmation:
+
+application code changed: NO
+migration files changed: NO
+database changed: NO
+Supabase changed: NO
+Phase 3C-2 started: NO

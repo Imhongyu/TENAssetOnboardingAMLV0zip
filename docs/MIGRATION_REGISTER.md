@@ -7,8 +7,8 @@
 
 | Field | Value |
 |---|---|
-| **Latest applied migration** | `011_kyc_completeness_consistency.sql` |
-| **Next available number** | **012** |
+| **Latest applied migration** | `013_fix_pi_advisory_lock_signature.sql` |
+| **Next available number** | **014** |
 | **Environment** | DEMO / DEVELOPMENT |
 | **Last updated** | August 2026 |
 
@@ -27,7 +27,7 @@
 
 ---
 
-## Applied Migrations (001–011)
+## Applied Migrations (001–013)
 
 ### 001 — `001_v1_phase1.sql`
 
@@ -339,12 +339,79 @@
 
 ---
 
+---
+
+### 012 — `012_pi_financial_evidence_monetary.sql`
+
+| Field | Value |
+|---|---|
+| **Phase** | Phase 3C-1 |
+| **Status** | ✅ APPLIED |
+| **Applied to Supabase** | Yes |
+| **Immutable** | Yes |
+| **Prerequisite** | 001–011 applied |
+
+**Purpose:** Phase 3C-1 — PI Financial Evidence & Monetary Threshold Assessment Engine. Creates 9 PI tables, SECURITY DEFINER write RPCs, regulatory floor trigger, atomic financial evidence trigger, seeds regulatory baselines and TAML firm configuration. Extends `documents` and `fn_validate_intent_insert` to accept the `Financial Statement` document type.
+
+**Creates:**
+- Tables: `pi_regulatory_baselines`, `pi_threshold_config`, `pi_evidence_policy_config`, `pi_classification_config`, `pi_financial_field_mappings`, `pi_case_classifications`, `pi_financial_evidence`, `pi_eligibility_assessments`, `pi_fx_conversions`
+- All 9 tables: AAL2 RESTRICTIVE + firm-membership PERMISSIVE RLS; `REVOKE INSERT/UPDATE/DELETE` from `authenticated` and `service_role`; all writes through SECURITY DEFINER RPCs or triggers
+- SECURITY DEFINER RPC: `fn_set_pi_case_classification(UUID, TEXT, TEXT)` — ADMIN/COMPLIANCE_OFFICER only; appends/supersedes classification history; writes audit event; advisory lock
+- SECURITY DEFINER RPC: `fn_record_pi_eligibility_assessment(UUID, BOOLEAN, TEXT, TEXT)` — ADMIN/COMPLIANCE_OFFICER only; advisory lock; is_qualifying excluded from audit
+- SECURITY DEFINER RPC: `fn_record_pi_fx_conversion(UUID, NUMERIC, NUMERIC, TEXT, DATE)` — ADMIN/COMPLIANCE_OFFICER only; advisory lock; financial amounts excluded from audit
+- SECURITY DEFINER trigger: `fn_create_pi_financial_evidence` — AFTER UPDATE on `document_extracted_fields`; atomic triplet (amount, currency, date must all be CONFIRMED/CORRECTED from the same extraction); ON CONFLICT DO NOTHING (idempotent)
+- SECURITY DEFINER trigger: `fn_check_pi_threshold_floor` — BEFORE INSERT OR UPDATE on `pi_threshold_config`; rejects firm threshold below regulatory floor; rejects active config referencing superseded baseline
+- Extends `fn_validate_intent_insert` and `documents.document_type CHECK` to permit `Financial Statement`
+- `service_role` EXECUTE revoked from all three write RPCs
+
+**Seeds (TAML firm `f1000000-0000-0000-0000-000000000001`):**
+- 3 regulatory baselines (SFO Cap. 571D, effective 2003-04-01): INDIVIDUAL/PORTFOLIO HKD 8M; CORPORATE/PORTFOLIO HKD 8M; CORPORATE/TOTAL_ASSETS HKD 40M
+- 3 firm threshold configs at regulatory floor
+- 2 evidence policy rows: MAX_EVIDENCE_AGE 6 months; MULTI_STATEMENT_CALENDAR_MONTH true
+- 9 selectable PI classifications (UNDETERMINED not selectable)
+- 3 financial field mappings: Bank Statement→CASH_BALANCE; Portfolio Statement→PORTFOLIO_VALUE; Financial Statement→TOTAL_ASSETS
+
+**Important notes:**
+- `pi_financial_evidence` written only by trigger; `pi_case_classifications` only by `fn_set_pi_case_classification`; `pi_eligibility_assessments` only by `fn_record_pi_eligibility_assessment`; `pi_fx_conversions` only by `fn_record_pi_fx_conversion`
+- Advisory lock bug present in this migration (see migration 013): `pg_advisory_xact_lock(bigint, bigint)` is invalid. Migration 012 is immutable — bug fixed prospectively in 013
+- No financial amounts in `audit_events.new_value` or `security_events.metadata`
+- Regulatory baselines reflect initial SFO Cap. 571D thresholds as at 2003-04-01; must be verified against current law before production use
+- `UNDETERMINED` classification seeded internally for trigger use but excluded from all selectable queries; firm-level `is_active = false` for this code
+
+---
+
+### 013 — `013_fix_pi_advisory_lock_signature.sql`
+
+| Field | Value |
+|---|---|
+| **Phase** | Phase 3C-1 (bugfix) |
+| **Status** | ✅ APPLIED |
+| **Applied to Supabase** | Yes |
+| **Immutable** | Yes |
+| **Prerequisite** | 012 applied |
+
+**Purpose:** Targeted bugfix for invalid PostgreSQL advisory lock overload introduced in Migration 012. `pg_advisory_xact_lock(bigint, bigint)` does not exist in PostgreSQL; only `(bigint)` or `(integer, integer)` are valid. Observed live error: "function pg_advisory_xact_lock(bigint, bigint) does not exist" when calling `fn_set_pi_case_classification`. Migration 012 is immutable; this migration fixes all three affected RPCs prospectively.
+
+**Changes (CREATE OR REPLACE only — no tables, indexes, policies, or seeds touched):**
+- `fn_set_pi_case_classification`: replaces two-BIGINT lock with `pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('PI_CASE_CLASSIFICATION:' || firm_id || ':' || case_id, 0))`
+- `fn_record_pi_eligibility_assessment`: replaces two-BIGINT lock with `pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('PI_ELIGIBILITY_ASSESSMENT:' || firm_id || ':' || evidence_id, 0))`
+- `fn_record_pi_fx_conversion`: replaces two-BIGINT lock with `pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('PI_FX_CONVERSION:' || firm_id || ':' || evidence_id, 0))`
+- All SECURITY DEFINER properties, auth gates, audit events, privilege grants, and business logic preserved verbatim
+- REVOKE EXECUTE from PUBLIC/anon/service_role; GRANT EXECUTE to authenticated — re-asserted for all three functions
+
+**Important notes:**
+- `pg_catalog.hashtextextended(text, bigint)` returns `INT8` (= BIGINT) — matches the `pg_advisory_xact_lock(bigint)` overload exactly
+- Namespace prefix + firm_id + scope UUID ensures the lock key is globally unique within the PostgreSQL instance
+- Migration 012 unchanged and immutable; this is a prospective-only fix
+
+---
+
 ## Future Migration Slots
 
 | Number | Status | Notes |
 |---|---|---|
-| 012 | Available | Next migration for Phase 3C or any schema change |
-| 013+ | Available | |
+| 014 | Available | Next migration for Phase 3C-2 or any schema change |
+| 015+ | Available | |
 
 ---
 

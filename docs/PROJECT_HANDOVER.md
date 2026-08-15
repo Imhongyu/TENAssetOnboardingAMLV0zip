@@ -5,11 +5,11 @@
 
 | Field | Value |
 |---|---|
-| **Official checkpoint** | POST-PHASE-3B |
-| **Current phase** | Phase 3B — COMPLETE |
-| **Next phase** | Phase 3C — Professional Investor Assessment Engine |
-| **Latest applied migration** | `011_kyc_completeness_consistency.sql` |
-| **Next migration number** | 012 |
+| **Official checkpoint** | POST-PHASE-3C1 |
+| **Current phase** | Phase 3C-1 — COMPLETE / ACCEPTED |
+| **Next phase** | Phase 3C-2 — Corporate Professional Investor Assessment Readiness |
+| **Latest applied migration** | `013_fix_pi_advisory_lock_signature.sql` |
+| **Next migration number** | 014 |
 | **Environment** | DEMO / DEVELOPMENT |
 | **Real client PII** | **PROHIBITED** — synthetic / dummy data only |
 | **Document last updated** | August 2026 |
@@ -42,11 +42,14 @@ Account Opening / AML Assessment Workbench
 
 ## Current Official Checkpoint
 
-### Phase 3B — COMPLETE
-**KYC Completeness & Document Consistency Engine** accepted via live smoke-test: 58 passed, 0 failed, 0 pre-migration expected.
+### Phase 3C-1 — COMPLETE / ACCEPTED
+**PI Financial Evidence & Monetary Threshold Assessment Engine** accepted via live acceptance test: 116 passed, 0 failed. Synthetic end-to-end classification action (TAML-2026-0002 → CORPORATE_STANDARD) confirmed working after Migration 013 advisory-lock bugfix.
+
+### Previous
+**Phase 3B — COMPLETE.** KYC Completeness & Document Consistency Engine accepted via live smoke-test: 58 passed, 0 failed, 0 pre-migration expected.
 
 ### Next
-**Phase 3C — Professional Investor Assessment Engine** (not yet started).
+**Phase 3C-2 — Corporate Professional Investor Assessment Readiness** (not yet started).
 
 ---
 
@@ -191,6 +194,46 @@ Structured, typed, provenance-bearing KYC evidence facts derived from human-veri
 
 ---
 
+### Phase 3C-1 — PI Financial Evidence & Monetary Threshold Assessment
+
+**Status: FORMALLY COMPLETE / ACCEPTED — August 2026**
+
+Professional Investor financial evidence model and deterministic monetary threshold assessment engine. Human PI determination remains separate; this phase does NOT constitute final PI classification, CPI assessment, suitability determination, compliance approval, or regulatory sign-off.
+
+Key components:
+- **9 PI tables** — see MIGRATION_REGISTER.md migration 012 for full list; all firm-scoped, AAL2 RESTRICTIVE RLS; no browser DML
+- **Atomic financial evidence trigger** — `fn_create_pi_financial_evidence` fires AFTER UPDATE on `document_extracted_fields`; all three field components (amount, currency, date) must come from the same extraction before a fact is written; idempotent
+- **SECURITY DEFINER write RPCs** — `fn_set_pi_case_classification`, `fn_record_pi_eligibility_assessment`, `fn_record_pi_fx_conversion`; service_role EXECUTE revoked; authenticated EXECUTE; all enforce auth.uid(), AAL2, active profile, firm ownership, ADMIN/COMPLIANCE_OFFICER role internally
+- **Regulatory floor trigger** — `trg_pi_threshold_floor` / `fn_check_pi_threshold_floor`; firm threshold may never fall below the regulatory baseline; active config cannot reference a superseded baseline
+- **Pure deterministic evaluator** — `lib/pi/monetary.ts`; no DB calls; server-supplied assessment date; CLASSIFICATION_REQUIRED → INDIVIDUAL_PORTFOLIO route → CORPORATE (Route A + Route B) → INSTITUTIONAL_REVIEW_REQUIRED / MANUAL_ROUTE_REQUIRED
+- **PI Assessment API** — `GET /api/cases/[id]/pi-assessment`; user-JWT; AAL2; all four roles may read; supplies classification options and caller role so UI gates write controls correctly
+- **Human classification API** — `POST /api/cases/[id]/pi-classification`; ADMIN/COMPLIANCE_OFFICER only; calls RPC; no direct DML; two-step confirmation UI; auto-refresh on success
+- **Advisory lock bugfix (Migration 013)** — `pg_advisory_xact_lock(bigint, bigint)` is an invalid PostgreSQL overload; replaced with single-BIGINT `pg_catalog.hashtextextended(namespace || firm || scope, 0)` in all three write RPCs; Migration 012 unchanged
+- **Classification is always human-selected** — never inferred from `cases.client_type`, subscription amount, fund, or document values
+- **CURRENT / SUPERSEDED** — derived at query time using the fail-closed Phase 3A model; a fact is CURRENT only if its `source_extraction_id` equals the latest extraction for `source_document_id`
+
+**TAML seeded PI classifications (9 selectable, UNDETERMINED not selectable):**
+INDIVIDUAL_SOLE, INDIVIDUAL_JOINT_NON_ASSOCIATE, INDIVIDUAL_WHOLLY_OWNED_CORP, CORPORATE_STANDARD, CORPORATE_WHOLLY_OWNING, PARTNERSHIP, TRUST_CORPORATION, INVESTMENT_HOLDING_CORP, INSTITUTIONAL_PI
+
+**Regulatory baselines (SFO Cap. 571D, initial effective 2003-04-01 — must be verified against current law before production):**
+- INDIVIDUAL / PORTFOLIO: HKD 8,000,000
+- CORPORATE / PORTFOLIO: HKD 8,000,000
+- CORPORATE / TOTAL_ASSETS: HKD 40,000,000
+
+**TAML firm evidence policy** (TAML firm policy, NOT statutory law):
+- MAX_EVIDENCE_AGE: 6 months ROLLING_CALENDAR_MONTHS
+- MULTI_STATEMENT_CALENDAR_MONTH: true (multiple statements must share same YYYY-MM)
+
+**Prohibited terminology:** PI APPROVED, PI PASS, QUALIFIED, COMPLIANT — never appear in result fields or labels.
+
+**Post-Migration-012 acceptance:** 116 / 116 PASS, 0 failures. TypeScript EXIT 0. Smoke test: 25 PASS, 0 FAIL. Phase 3A + 3B regression: PASS. Synthetic end-to-end acceptance (TAML-2026-0002 classified CORPORATE_STANDARD after Migration 013 bugfix): PASS — overall INSUFFICIENT_EVIDENCE (no financial evidence loaded).
+
+**Synthetic acceptance state (PRESERVE):** TAML-2026-0002 holds an active `pi_case_classifications` record: CORPORATE_STANDARD, note "Synthetic Phase 3C-1 acceptance test — no real client data". This is useful synthetic project state; do not delete it.
+
+**Migrations:** 012, 013
+
+---
+
 ### Phase 3B — KYC Completeness & Document Consistency Engine
 
 **Status: FORMALLY COMPLETE — accepted August 2026**
@@ -286,8 +329,12 @@ User (browser)
       ├──► DB trigger: fn_audit_document_created
       │    (DOCUMENT_CREATED → audit_events)
       │
-      └──► DB trigger: fn_create_kyc_evidence_from_field_verification
-           (CONFIRMED/CORRECTED field update → kyc_evidence_facts)
+      ├──► DB trigger: fn_create_kyc_evidence_from_field_verification
+      │    (CONFIRMED/CORRECTED field update → kyc_evidence_facts)
+      │
+      └──► DB trigger: fn_create_pi_financial_evidence
+           (CONFIRMED/CORRECTED field with PI field mapping → pi_financial_evidence)
+           (atomic triplet: amount + currency + date from same extraction)
 ```
 
 ### Layer responsibilities
@@ -387,6 +434,37 @@ Firm-configurable rules for comparing CURRENT evidence facts across distinct sou
 Key columns: `id`, `firm_id`, `rule_code`, `label`, `canonical_keys` (TEXT[]), `comparison_mode`, `minimum_evidence_count` (≥2), `distinct_source_documents`, `applicable_case_types`, `sort_order`, `is_active`.
 RLS: same pattern as `kyc_requirement_rules`. SELECT only for all application roles.
 
+### Phase 3C-1 PI tables (Migrations 012 + 013)
+
+All 9 PI tables share the same privilege pattern: AAL2 RESTRICTIVE + firm-membership PERMISSIVE RLS; `INSERT/UPDATE/DELETE` revoked from `authenticated` and `service_role`; all writes go through SECURITY DEFINER RPCs or triggers only.
+
+### `pi_regulatory_baselines`
+Regulatory threshold baselines (jurisdiction, tier, route, threshold_hkd, effective_date, is_superseded). Seeded from SFO Cap. 571D. Read-only reference data; no application DML.
+
+### `pi_threshold_config`
+Firm-configured monetary thresholds per client_tier/test_route. `firm_threshold_hkd` must be ≥ linked regulatory baseline floor (enforced by `trg_pi_threshold_floor`). Active config cannot reference a superseded baseline.
+
+### `pi_evidence_policy_config`
+Firm-configured evidence policy rows. TAML seeds: MAX_EVIDENCE_AGE 6 months ROLLING_CALENDAR_MONTHS; MULTI_STATEMENT_CALENDAR_MONTH true.
+
+### `pi_classification_config`
+Firm-configurable selectable PI classifications (classification_code, label, pi_tier, is_active). 9 selectable for TAML; UNDETERMINED not selectable. SELECT only for all application roles.
+
+### `pi_financial_field_mappings`
+Firm-configurable mapping: document_type → PI metric_type + amount/currency/date field names. TAML seeds: Bank Statement→CASH_BALANCE; Portfolio Statement→PORTFOLIO_VALUE; Financial Statement→TOTAL_ASSETS. Source of Wealth and Source of Funds are explicitly NOT mapped to TOTAL_ASSETS.
+
+### `pi_case_classifications`
+Append-only PI classification history for a case. Active row: `superseded_at IS NULL`. Written exclusively by `fn_set_pi_case_classification`. Partial unique index `(firm_id, case_id) WHERE superseded_at IS NULL`. `cases.client_type` is NOT statutory classification; a human must always make the selection.
+
+### `pi_financial_evidence`
+Immutable atomic monetary facts. Each fact: metric_type, original_amount, original_currency, as_of_date, source_document_id + source_extraction_id + three source field IDs. Written exclusively by `fn_create_pi_financial_evidence` SECURITY DEFINER trigger (atomic triplet: all three components must be CONFIRMED/CORRECTED from the same extraction). ON CONFLICT DO NOTHING (idempotent). Uniqueness: `(firm_id, source_extraction_id, metric_type)`. CURRENT/SUPERSEDED derived at query time (same fail-closed model as Phase 3A).
+
+### `pi_eligibility_assessments`
+Append-only Route A eligibility assessments. Active row: `superseded_at IS NULL`. Written exclusively by `fn_record_pi_eligibility_assessment`. `is_qualifying` excluded from audit event details.
+
+### `pi_fx_conversions`
+Append-only FX conversion records for non-HKD evidence. Active row: `superseded_at IS NULL`. Written exclusively by `fn_record_pi_fx_conversion`. Financial amounts excluded from audit event details.
+
 ---
 
 ## Authentication & Authorization
@@ -400,12 +478,12 @@ RLS: same pattern as `kyc_requirement_rules`. SELECT only for all application ro
 
 ### Roles
 
-| Role | Case access | Upload | Process (extract) | Verify fields | Admin security events |
-|---|---|---|---|---|---|
-| ADMIN | Full | ✓ | ✓ | ✓ | ✓ |
-| COMPLIANCE_OFFICER | Full | ✓ | ✓ | ✓ | ✓ |
-| RELATIONSHIP_MANAGER | Full | ✓ | ✓ | Read-only | — |
-| VIEWER | Read-only | — | — | — | — |
+| Role | Case access | Upload | Process (extract) | Verify fields | Set PI classification | Read PI assessment | Admin security events |
+|---|---|---|---|---|---|---|---|
+| ADMIN | Full | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| COMPLIANCE_OFFICER | Full | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| RELATIONSHIP_MANAGER | Full | ✓ | ✓ | Read-only | — | ✓ | — |
+| VIEWER | Read-only | — | — | — | — | ✓ | — |
 
 ### Firm isolation
 Every query through the user JWT client has RLS applied. `firm_id` is always resolved from the server-verified profile, never from the browser request body.
@@ -417,6 +495,8 @@ The admin client (`lib/supabase/admin.ts`) uses `SUPABASE_SERVICE_ROLE_KEY` (ser
 3. Calling `fn_verify_extracted_field()` (field verification — service_role EXECUTE only)
 4. `auth.admin.*` operations (MFA factor management)
 5. Document upload intent INSERT / document INSERT / signed URL generation
+
+**Note (Phase 3C-1):** The three PI write RPCs (`fn_set_pi_case_classification`, `fn_record_pi_eligibility_assessment`, `fn_record_pi_fx_conversion`) grant EXECUTE to `authenticated`, not `service_role`. They are called via user-JWT API routes — the admin client is NOT used for PI human writes.
 
 ---
 
@@ -511,14 +591,12 @@ The case workspace (`/cases/[id]`) is a tabbed shell (`CasePageShell` → `CaseW
 | **Overview** | Live | Case summary, status, assigned user, subscription details |
 | **Documents** | Live | Document upload, viewing, processing, field extraction and verification |
 | **KYC** | Live (Phase 3B) | Documentary completeness & consistency checks + canonical KYC evidence facts with CURRENT/SUPERSEDED state |
+| **PI Assessment** | Live (Phase 3C-1) | PI financial evidence, monetary threshold assessment, human classification control (ADMIN/CO only) |
 | **Case Audit Trail** | Live | Business audit events for the case |
 | **AML Assessment** | Placeholder | Future Phase 3D |
-| **PI Assessment** | Placeholder | Future Phase 3C |
 | **Risk Profile** | Placeholder | Future Phase 3D |
 | **Exceptions** | Placeholder | Future Phase 3E |
 | **Forms** | Placeholder | Future Phase 3F |
-| **Live Documents** | Placeholder | Future |
-| **Not Yet Assessed** | Placeholder | Future |
 
 Other live routes:
 - `/dashboard` — case list
@@ -550,6 +628,33 @@ Covers:
 
 ---
 
+### Phase 3C-1 live acceptance test — `scripts/live-accept-012.ts`
+**Final result: 116 passed, 0 failed**
+
+Covers 18 sections (all structural/live — no synthetic DB rows created):
+- Table existence (9 PI tables live-probed)
+- Seed verification (regulatory baselines, threshold configs, evidence policy, classifications, field mappings)
+- Document type verification (Financial Statement in documents CHECK + fn_validate_intent_insert + ALLOWED_DOCUMENT_TYPES)
+- Regulatory floor trigger (structural + live threshold values ≥ floor)
+- RLS / privilege verification (AAL2 RESTRICTIVE, no authenticated/service_role DML on PI tables)
+- RPC authorization (role gates, firm ownership, AAL2, service_role EXECUTE revoked)
+- Atomic financial evidence trigger (triplet completeness, idempotency, cross-extraction guard, validation rollback)
+- CURRENT/SUPERSEDED semantics (evaluator filters CURRENT only; no SUPERSEDED fallback)
+- Classification routing (all 5 routes)
+- Monetary evaluator (thresholds, stale policy, multi-statement policy, FX handling)
+- TAML policy
+- API security/privacy (user-JWT only, AAL2, same-firm, no financial values in logs)
+- Phase 3A and 3B regression
+- Existing architecture regression
+- TypeScript (EXIT 0)
+- Phase boundary checks (no Migration 013 at that point, no CPI code)
+- Cleanup (read-only test — no rows created)
+
+### Phase 3C-1 pure monetary smoke test — `scripts/smoke-test-pi-monetary.ts`
+**Final result: 25 passed, 0 failed**
+
+Covers classification routing, age policy, multi-statement policy, monetary thresholds, FX handling, stale evidence, superseded evidence exclusion, prohibited terminology.
+
 ### Phase 3B live smoke test — `scripts/smoke-test-kyc-completeness.ts`
 **Final result: 58 passed, 0 failed, 0 pre-migration expected**
 
@@ -578,7 +683,9 @@ The following are explicitly NOT production-ready and must not be used with real
 | **UAT** | ❌ Not started | No UAT has been conducted with real users |
 | **Real-client-data readiness** | ❌ PROHIBITED | Synthetic data only until security hardening and UAT gate |
 | **External sanctions / PEP screening** | ❌ Not implemented | Phase 6 |
-| **PI assessment engine** | ❌ Not implemented | Phase 3C |
+| **PI monetary assessment engine** | ✅ Implemented | Phase 3C-1 — COMPLETE (monetary evidence + threshold only; not final PI determination) |
+| **PI CPI assessment** | ❌ Not implemented | Phase 3C-2 |
+| **PI exemption / regulatory consequences engine** | ❌ Not implemented | Future phase (post-3C-2) |
 | **AML risk assessment engine** | ❌ Not implemented | Phase 3D |
 | **Forms engine** | ❌ Not implemented | Phase 3F |
 | **Exception / missing information workflow** | ❌ Not implemented | Phase 3E |
@@ -596,7 +703,7 @@ The following are explicitly NOT production-ready and must not be used with real
 
 ## Current Synthetic Test Baseline
 
-These IDs reflect the live demo/development database state post-Phase-3A cleanup:
+These IDs reflect the live demo/development database state post-Phase-3C1:
 
 | Entity | ID |
 |---|---|
@@ -610,6 +717,12 @@ These IDs reflect the live demo/development database state post-Phase-3A cleanup
 - Latest extraction: v10
 - Baseline KYC evidence facts: 3 (v7 SUPERSEDED × 2, v10 CURRENT × 1)
 
+**PI classification state (TAML-2026-0002) — PRESERVE:**
+- Active `pi_case_classifications` record: classification_code = `CORPORATE_STANDARD`
+- Note: "Synthetic Phase 3C-1 acceptance test — no real client data"
+- This is the Phase 3C-1 synthetic end-to-end acceptance record. Do not delete it.
+- No PI financial evidence loaded; monetary result = INSUFFICIENT_EVIDENCE (Route A + Route B)
+
 ---
 
 ## Manual Actions / Operational Notes
@@ -621,6 +734,9 @@ These IDs reflect the live demo/development database state post-Phase-3A cleanup
 - **GoTrue MFA re-enrollment quirk** — `mfa.enroll()` rejects duplicate `friendly_name`; unverified stale factors must be deleted via `auth.admin` API before re-enrollment (see `.agents/memory/supabase-mfa-enroll-quirks.md`).
 - **fn_verify_extracted_field has exactly 5 parameters** — `(p_field_id, p_user_id, p_firm_id, p_verification_status, p_verified_value)`. No `p_case_id`. Service-role EXECUTE only.
 - **Smoke tests** in `scripts/` should be run from the workspace root with `npx tsx scripts/<filename>.ts`.
+- **PI classifications are always human-selected** — never infer PI classification from `cases.client_type`, subscription amount, fund, or document values. A human ADMIN or COMPLIANCE_OFFICER must use the PI Assessment tab or call `fn_set_pi_case_classification` directly.
+- **Migration 013 advisory-lock fix** — the `pg_advisory_xact_lock(bigint, bigint)` error will not occur after Migration 013 is applied. If this error reappears, it means Migration 013 was not applied to the target database.
+- **PI financial evidence is written by DB trigger only** — do not attempt to INSERT into `pi_financial_evidence` directly; it will be rejected. The trigger fires automatically when all three field components (amount, currency, date) from the same extraction are CONFIRMED or CORRECTED.
 
 ---
 
@@ -636,7 +752,7 @@ The following architectural decisions are compliance-critical and must not be we
 6. **Evidence ≠ KYC approval** — a `kyc_evidence_fact` records what a document contains; it does NOT record that a KYC requirement is satisfied; no future code should interpret or display evidence as KYC approval
 7. **Do not overwrite historical extraction versions** — each reprocess creates a new version; prior versions are permanent historical records
 8. **Do not overwrite completed field-verification decisions** — terminal status fields (CONFIRMED/CORRECTED/REJECTED/NOT_APPLICABLE) are immutable; amendment requires a new extraction version
-9. **Do not modify already-applied migrations** — migrations 001–011 are historical once applied; new schema changes use migration 012+
+9. **Do not modify already-applied migrations** — migrations 001–013 are historical once applied; new schema changes use migration 014+
 10. **Preserve audit / security separation** — `audit_events` (business trail) and `security_events` (access / security log) must remain distinct append-only tables with different write paths
 11. **No real client personal data** until production security hardening, UAT, compliance signoff, and real-data readiness gate are formally complete
 
@@ -644,9 +760,11 @@ The following architectural decisions are compliance-critical and must not be we
 
 ## Next Development Step
 
-**Phase 3C — Professional Investor Assessment Engine**
+**Phase 3C-2 — Corporate Professional Investor Assessment Readiness**
 
-Phase 3C will introduce structured assessment of whether a client meets the Professional Investor threshold under applicable regulations (Hong Kong SFO / SFC requirements). This phase has NOT been designed or implemented yet. No code changes related to Phase 3C have been made.
+Phase 3C-2 will introduce CPI assessment readiness using the actual TAML Annex 3 structure. It builds on the Phase 3C-1 PI classification and monetary evidence foundation. Phase 3C-2 has NOT been designed or implemented yet. No code changes related to Phase 3C-2 have been made. Next migration number: **014**.
+
+The future PI Exemption / Regulatory Consequences Engine (which combines PI classification, monetary result, CPI status, product scope, 15.3B consent, SPI qualification, and Streamlining Threshold) is planned but NOT part of Phase 3C-2 scope and has NOT been implemented.
 
 ---
 
