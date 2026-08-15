@@ -1,0 +1,640 @@
+PHASE 3C-2 — CORPORATE PROFESSIONAL INVESTOR ASSESSMENT READINESS
+STEP 1 — READ-ONLY ARCHITECTURE / FORM-MAPPING REVIEW
+
+READ-ONLY DESIGN TASK ONLY.
+
+DO NOT modify files.
+DO NOT create Migration 014.
+DO NOT change Supabase.
+DO NOT change database data.
+DO NOT modify migrations 001–013.
+DO NOT start implementation.
+DO NOT implement CPI PASS / FAIL.
+DO NOT implement the PI exemption engine.
+DO NOT update continuity docs.
+
+============================================================
+AUTHORITATIVE STATE
+============================================================
+
+Known-good checkpoint:
+
+POST-PHASE-3C1-PASS
+
+Commit:
+
+725450e09bf14a6db1915bfb0220b7b21ec7557d
+
+Latest applied migration:
+
+013_fix_pi_advisory_lock_signature.sql
+
+Next migration:
+
+014
+
+Current phase:
+
+Phase 3C-1 COMPLETE
+
+Next phase:
+
+Phase 3C-2 — Corporate Professional Investor Assessment Readiness
+
+Environment:
+
+DEMO / DEVELOPMENT
+
+REAL CLIENT PII:
+
+PROHIBITED
+
+============================================================
+PHASE 3C-2 PRINCIPLE
+============================================================
+
+Phase 3C-2 must NOT automatically determine:
+
+CPI PASS
+CPI FAIL
+PI APPROVED
+COMPLIANT
+REGULATORY APPROVAL
+
+The system should help Compliance determine whether the information
+and supporting evidence required for the Corporate Professional
+Investor assessment has been collected and reviewed.
+
+Final CPI assessment remains HUMAN professional judgment.
+
+============================================================
+ACTUAL TAML ANNEX 3 STRUCTURE
+============================================================
+
+The actual TAML Corporate Professional Investor Assessment form has
+already been reviewed.
+
+Use the following supplied structure as the product requirement.
+
+AREA A — CORPORATE STRUCTURE / INVESTMENT PROCESS AND CONTROLS
+
+Includes information such as:
+
+- in-house treasury / investment / similar function
+- designated investment committee
+- external investment advisory team
+- whether external team is related
+- whether external team is subject to regulatory oversight
+- whether external team acts in investment advisory capacity
+- reliance on related corporation's investment strategies /
+  advice / recommendations
+
+AREA B — PERSONS RESPONSIBLE FOR INVESTMENT DECISIONS
+
+Includes:
+
+- identity of responsible person(s)
+- investment experience/history relevant to relevant products
+  and markets
+- financial-sector work experience
+- role / responsibility
+- duration of experience
+- academic qualifications
+- professional qualifications
+
+AREA C — RISK AWARENESS
+
+Includes information regarding awareness of risks associated with
+the relevant products / markets.
+
+AREA D — SUPPORTING INFORMATION
+
+Supporting documentary / written information used in the assessment.
+
+AREA E — INTERNAL ASSESSMENT
+
+Includes:
+
+- comments / remarks
+- assessment done by
+- signature
+- assessment date
+- compliance review
+- fulfilment of assessment criteria
+- final human Pass / Fail
+
+CRITICAL:
+
+Area E final determination must NOT be automated in Phase 3C-2.
+
+============================================================
+PRODUCT / MARKET SPECIFICITY
+============================================================
+
+CPI assessment must support the concept that assessment may apply to:
+
+specific products
+specific product categories
+specific markets
+
+Do NOT model CPI as one permanent global Boolean per client.
+
+Design how a CPI readiness/assessment record can have a clearly defined
+scope such as:
+
+product category
+market
+or defined scope description.
+
+Do not invent TAML product categories if none exist in repository.
+
+============================================================
+FIRST — RECONSTRUCT CURRENT PI ARCHITECTURE
+============================================================
+
+Inspect:
+
+docs/PROJECT_HANDOVER.md
+
+docs/MIGRATION_REGISTER.md
+
+docs/DEVELOPMENT_ROADMAP.md
+
+Migration 012
+
+Migration 013
+
+lib/pi/types.ts
+
+lib/pi/monetary.ts
+
+GET /api/cases/[id]/pi-assessment
+
+POST /api/cases/[id]/pi-classification
+
+PIAssessment.tsx
+
+pi_case_classifications
+
+pi_classification_config
+
+pi_regulatory_baselines
+
+pi_threshold_config
+
+pi_financial_evidence
+
+pi_eligibility_assessments
+
+pi_fx_conversions
+
+audit-event patterns
+
+RLS / role patterns
+
+============================================================
+QUESTION 1 — WHAT SHOULD BE CONFIGURATION?
+============================================================
+
+Design the TAML Annex 3 questionnaire as configuration rather than
+hardcoded React questions.
+
+Determine whether we need a table such as:
+
+cpi_readiness_items
+
+or:
+
+cpi_assessment_question_config
+
+Recommend the better name.
+
+Configuration must support:
+
+firm_id
+item_code
+area
+label
+description/help text
+response_type
+is_required
+conditional logic if necessary
+sort_order
+is_active
+
+Do not over-engineer a generic form-builder unless actually needed.
+
+============================================================
+QUESTION 2 — RESPONSE TYPES
+============================================================
+
+Determine what response types the actual Annex 3 structure requires.
+
+Possible examples:
+
+YES_NO
+TEXT
+PERSON_LIST
+EXPERIENCE_RECORD
+QUALIFICATION_RECORD
+EVIDENCE_REFERENCE
+NOT_APPLICABLE
+
+Do not adopt these blindly.
+
+Recommend the minimum safe set.
+
+Avoid putting large free-form or sensitive text into generic audit logs.
+
+============================================================
+QUESTION 3 — MULTIPLE DECISION MAKERS
+============================================================
+
+Area B may involve more than one person responsible for investment
+decisions.
+
+Do NOT model all decision-maker information as one flat text field.
+
+Design a relational structure allowing multiple persons, each with:
+
+identity/reference
+role
+responsibility
+investment experience
+financial-sector experience
+experience duration
+academic qualification
+professional qualification
+
+Do not use real PII in development.
+
+Determine whether this requires:
+
+cpi_decision_makers
+
+plus child experience/qualification tables
+
+or a simpler safe design.
+
+============================================================
+QUESTION 4 — CPI SCOPE
+============================================================
+
+Design a CPI assessment/readiness scope.
+
+It should be possible to represent:
+
+case
+classification
+product / market scope
+effective/review date
+human assessor
+status
+
+Do NOT assume the same CPI assessment automatically applies across all
+products or markets.
+
+Recommend whether a table such as:
+
+cpi_assessment_scopes
+
+or:
+
+cpi_assessments
+
+should become the parent record.
+
+============================================================
+QUESTION 5 — READINESS VS DETERMINATION
+============================================================
+
+Keep these separate:
+
+A.
+READINESS
+
+Has the required information/evidence been collected?
+
+Possible machine-derived states:
+
+INFORMATION_COMPLETE
+INFORMATION_INCOMPLETE
+NOT_EVALUABLE
+
+B.
+HUMAN ASSESSMENT
+
+Has Compliance concluded that the CPI criteria are satisfied for the
+specified scope?
+
+This belongs later in a controlled human workflow.
+
+Phase 3C-2 may persist readiness responses and perhaps draft assessor
+comments, but should not automatically create CPI PASS / FAIL.
+
+Recommend exact state vocabulary.
+
+============================================================
+QUESTION 6 — SUPPORTING EVIDENCE
+============================================================
+
+Design how Annex 3 responses may reference existing:
+
+documents
+document_extractions
+kyc_evidence_facts
+pi_financial_evidence
+
+Do not duplicate raw document content.
+
+Prefer references/provenance.
+
+Determine whether CPI readiness responses need:
+
+source_document_id
+source_extraction_id
+or a many-to-many evidence-link table.
+
+============================================================
+QUESTION 7 — CONDITIONAL QUESTIONS
+============================================================
+
+Some Area A questions may be conditional.
+
+Example conceptually:
+
+If external investment advisory team = YES
+then ask:
+
+related corporation?
+regulated?
+advisory capacity?
+
+Design how to support conditional readiness without embedding brittle
+business logic in React.
+
+Recommend whether:
+
+parent_item_code
+show_when_value
+
+is enough for Phase 3C-2.
+
+Do not build a general expression engine unless necessary.
+
+============================================================
+QUESTION 8 — HUMAN INTERNAL ASSESSMENT
+============================================================
+
+Area E contains human-only items.
+
+Determine which of these Phase 3C-2 should support now:
+
+comments / remarks
+assessed by
+assessment date
+compliance review
+criteria fulfilled
+final human Pass / Fail
+
+My preferred boundary:
+
+Phase 3C-2:
+collect readiness information and supporting evidence
+
+Later approval workflow:
+final CPI determination / sign-off
+
+Assess whether storing a DRAFT human conclusion in 3C-2 is useful or
+whether it should be fully deferred.
+
+============================================================
+QUESTION 9 — LINK TO PI CLASSIFICATION
+============================================================
+
+CPI readiness should normally be relevant to Corporate PI routes.
+
+Determine exact relationship with:
+
+pi_case_classifications
+
+For example:
+
+CORPORATE_STANDARD
+may expose CPI readiness.
+
+INSTITUTIONAL_PI:
+different route, CPI monetary/assessment logic should not be assumed.
+
+MANUAL classifications:
+may require manual handling.
+
+Do not infer CPI applicability from cases.client_type.
+
+============================================================
+QUESTION 10 — SECURITY
+============================================================
+
+Preserve:
+
+AAL2
+active profile
+same-firm isolation
+RLS
+user-JWT normal reads
+no browser table DML
+ADMIN / COMPLIANCE_OFFICER human writes
+RM / VIEWER read only
+SECURITY DEFINER hardening
+no service-role human write path
+no sensitive narrative duplicated in generic audit events
+
+Identify additional privacy risks around:
+
+decision-maker profiles
+experience history
+qualification history
+assessment comments
+supporting documents
+
+============================================================
+QUESTION 11 — AUDIT MODEL
+============================================================
+
+Recommend audit event codes for human CPI readiness actions.
+
+Examples only:
+
+CPI_SCOPE_CREATED
+CPI_READINESS_RESPONSE_RECORDED
+CPI_EVIDENCE_LINKED
+
+Do not log:
+
+full response text
+personal biographies
+qualification text
+human comments
+raw document values
+
+Determine the safest metadata-only audit approach.
+
+============================================================
+QUESTION 12 — FUTURE EXEMPTION ENGINE COMPATIBILITY
+============================================================
+
+Do NOT implement exemptions.
+
+But design Phase 3C-2 so a later:
+
+PI Exemption / Regulatory Consequences Engine
+
+can consume:
+
+PI classification
+monetary PI result
+CPI human assessment status
+CPI product / market scope
+assessment/review dates
+future 15.3B consent status
+future SPI status
+
+The future engine must distinguish:
+
+CPI readiness
+
+from:
+
+actual human CPI assessment result.
+
+============================================================
+PROPOSED MIGRATION 014
+============================================================
+
+At design level only, recommend the exact tables required.
+
+Avoid a giant schema.
+
+Possible objects to evaluate:
+
+cpi_assessments
+cpi_readiness_item_config
+cpi_readiness_responses
+cpi_decision_makers
+cpi_evidence_links
+
+Do not create them.
+
+For every recommended table state:
+
+purpose
+configuration / case data / evidence link
+append-only or mutable/supersede
+RLS
+write path
+roles
+seed requirement
+
+============================================================
+UI DESIGN
+============================================================
+
+Recommend the Phase 3C-2 PI tab extension.
+
+Possible layout:
+
+1. Existing PI Classification
+2. Existing Monetary Assessment
+3. CPI Assessment Scope
+4. Area A — Structure / Process
+5. Area B — Decision Makers
+6. Area C — Risk Awareness
+7. Area D — Supporting Evidence
+8. CPI Readiness Summary
+9. Human Assessment Required banner
+
+Do not replace Phase 3C-1.
+
+CPI appears as an additional layer for applicable corporate cases.
+
+============================================================
+TEST DESIGN
+============================================================
+
+Recommend tests for:
+
+schema
+RLS
+roles
+multi-person decision makers
+conditional items
+readiness completeness
+product / market scope separation
+evidence linking
+history / superseding
+cross-firm isolation
+AAL1 denial
+RM/VIEWER denial
+no automatic CPI PASS/FAIL
+no sensitive narratives in audit logs
+Phase 3C-1 regression
+
+============================================================
+OUTPUT REQUIRED
+============================================================
+
+Return:
+
+A. CURRENT CPI-RELATED REPOSITORY STATE
+
+B. RECOMMENDED PHASE 3C-2 ARCHITECTURE
+
+C. CPI PARENT / SCOPE MODEL
+
+D. ANNEX 3 CONFIGURATION MODEL
+
+E. RESPONSE MODEL
+
+F. DECISION-MAKER MODEL
+
+G. EVIDENCE-LINK MODEL
+
+H. CONDITIONAL QUESTION DESIGN
+
+I. READINESS STATUS MODEL
+
+J. HUMAN DETERMINATION BOUNDARY
+
+K. SECURITY / PRIVACY MODEL
+
+L. AUDIT MODEL
+
+M. FUTURE EXEMPTION-ENGINE COMPATIBILITY
+
+N. PROPOSED MIGRATION 014 TABLE LIST
+
+O. PROPOSED API SCOPE
+
+P. PROPOSED UI SCOPE
+
+Q. PROPOSED TEST MATRIX
+
+R. OPEN QUESTIONS
+
+S. IMPLEMENTATION RECOMMENDATION
+
+Conclude exactly one:
+
+READY TO DESIGN MIGRATION 014
+
+or
+
+BLOCKED — MORE INFORMATION REQUIRED
+
+T. CONFIRMATION
+
+files changed: NO
+migration created: NO
+database changed: NO
+Supabase changed: NO
+Phase 3C-2 implementation started: NO
