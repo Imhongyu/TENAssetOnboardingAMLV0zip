@@ -1,0 +1,555 @@
+PHASE 3C — STEP 2
+ARCHITECTURE LOCK BEFORE MIGRATION 012
+
+DESIGN / READ-ONLY TASK ONLY.
+
+DO NOT create Migration 012 yet.
+DO NOT modify application code.
+DO NOT modify migrations 001–011.
+DO NOT change Supabase.
+DO NOT change database data.
+DO NOT update continuity documents.
+DO NOT start Phase 3D.
+
+============================================================
+AUTHORITATIVE BASELINE
+============================================================
+
+Read:
+
+docs/PROJECT_HANDOVER.md
+docs/MIGRATION_REGISTER.md
+docs/DEVELOPMENT_ROADMAP.md
+
+Known-good checkpoint:
+
+POST-PHASE-3B-PASS
+
+Commit:
+
+9031edf617889d2afb8b4c754f90292c3d019d19
+
+Latest applied migration:
+
+011_kyc_completeness_consistency.sql
+
+Next migration:
+
+012
+
+============================================================
+NEW HUMAN-VERIFIED DESIGN INFORMATION
+============================================================
+
+The previous repository review correctly found that the actual
+TAML PI forms were not stored in the repository.
+
+They have now been separately reviewed.
+
+Treat the following as supplied product requirements for
+architecture design.
+
+============================================================
+1. TAML PI CLASSIFICATION FORM
+============================================================
+
+The actual TAML Professional Investors Initial Declaration Form
+separates:
+
+SECTION 1
+Institutional Professional Investor
+
+from:
+
+SECTION 2
+Individual / Corporate Professional Investor
+
+Individual categories include:
+
+(1) individual alone or with spouse/children on joint account
+
+(2) individual's share in joint account with persons other than
+an associate
+
+(3) individual through wholly-owned corporation for investment
+holding purpose
+
+Corporate PI categories include:
+
+(4) corporation meeting portfolio or total-assets test
+
+(5) corporation wholly owning another corporation which meets
+the qualifying corporation condition
+
+(6) partnership meeting portfolio or total-assets test
+
+(7) trust corporation meeting entrusted-assets test
+
+(8) investment-holding corporation wholly owned by qualifying
+persons / entities
+
+Therefore:
+
+DO NOT use the existing generic:
+
+Corporate / Institutional
+
+case client_type value as the statutory PI classification.
+
+Phase 3C requires its own PI classification architecture.
+
+============================================================
+2. TAML FIRM POLICY — FINANCIAL EVIDENCE RECENCY
+============================================================
+
+TAML's current internal subscription checklist requires:
+
+financial asset proof within the past 6 months.
+
+If assets are evidenced across multiple accounts:
+
+statements should be from the same calendar month.
+
+This is:
+
+TAML FIRM POLICY
+
+It must NOT be represented as an immutable statutory regulatory
+minimum.
+
+Design a way to distinguish:
+
+REGULATORY REQUIREMENTS
+
+from:
+
+FIRM EVIDENCE POLICY.
+
+Do not yet decide that six months equals a fixed number of days.
+
+Prefer calendar-month semantics if technically appropriate.
+
+============================================================
+3. CPI ASSESSMENT FORM EXISTS
+============================================================
+
+The actual TAML Annex 3 CPI Assessment contains information on:
+
+A. corporate structure / investment process and controls
+
+including:
+
+- in-house treasury / investment / similar function
+- designated investment committee
+- external investment advisory team
+- whether external team is related
+- whether external team is subject to regulatory oversight
+- whether external team acts in an investment advisory capacity
+- reliance on related corporation's investment strategies /
+  advice / recommendations
+
+B. persons responsible for investment decisions
+
+including:
+
+- identity
+- investment experience/history relevant to relevant products
+  and markets
+- financial-sector work experience
+- role / responsibility
+- duration of experience
+- academic qualifications
+- professional qualifications
+
+C. risk awareness
+
+D. supporting information
+
+E. internal assessment
+
+including:
+
+- comments / remarks
+- assessment done by
+- signature
+- date
+- compliance review
+- fulfilment of assessment criteria
+- final human Pass / Fail
+
+CRITICAL:
+
+The system may assess INFORMATION READINESS.
+
+It must NOT automatically generate the final CPI Pass / Fail.
+
+Final assessment remains human compliance judgment.
+
+============================================================
+4. PHASE 3C DELIVERY SPLIT
+============================================================
+
+Design Phase 3C as:
+
+PHASE 3C-1
+PI financial evidence + deterministic monetary eligibility engine
+
+PHASE 3C-2
+CPI assessment readiness + more complex PI structures
+
+Migration 012 should preferably implement Phase 3C-1 only unless
+there is a compelling technical reason that a small shared
+classification/config table must be created at the same time.
+
+Do not create a giant Phase 3C migration unnecessarily.
+
+============================================================
+5. PI-SPECIFIC CLASSIFICATION
+============================================================
+
+Propose a dedicated PI classification model.
+
+It must distinguish at least conceptually:
+
+INSTITUTIONAL_PI
+INDIVIDUAL_PI
+CORPORATE_PI
+PARTNERSHIP_PI
+TRUST_CORPORATION_PI
+INVESTMENT_HOLDING_CORPORATION_PI
+UNDETERMINED
+
+Determine whether this should be:
+
+a configuration/result table
+
+or
+
+a field on a future PI assessment record.
+
+Do NOT alter cases.client_type merely to solve this problem.
+
+Explain how Institutional PI avoids being incorrectly routed
+through HKD8m/HKD40m monetary calculations.
+
+============================================================
+6. REGULATORY BASELINE VS FIRM POLICY
+============================================================
+
+Reconsider the previously proposed:
+
+pi_threshold_config
+
+design.
+
+Do NOT duplicate a freely editable:
+
+regulatory_minimum_hkd
+
+inside each firm's configuration row if a safer model exists.
+
+Compare:
+
+OPTION A
+
+global/versioned regulatory baseline table
++
+firm policy override
+
+versus:
+
+OPTION B
+
+single firm configuration table containing both values.
+
+Prefer an architecture in which statutory baseline values cannot
+be silently weakened by ordinary firm configuration.
+
+Firm policy may be MORE restrictive.
+
+It must not be able to lower the applicable regulatory baseline.
+
+Design only.
+
+============================================================
+7. SPECIALISED FINANCIAL EVIDENCE
+============================================================
+
+Retain the recommendation to use a specialised financial evidence
+layer rather than generic kyc_evidence_facts NUMBER rows.
+
+Financial evidence must atomically preserve:
+
+metric type
+original amount
+original currency
+as-of / valuation date
+source document
+source extraction
+source extracted field / extraction provenance
+firm
+case
+
+Do not assume NUMBER = HKD.
+
+Do not allow amount from one extraction to be paired with currency
+or date from another extraction accidentally.
+
+============================================================
+8. IMMUTABLE SOURCE VS HUMAN ASSESSMENT
+============================================================
+
+Reconsider putting mutable fields such as:
+
+is_qualifying
+hkd_equivalent
+fx_rate
+qualifying_note
+
+directly on the immutable source financial evidence row.
+
+Preferred conceptual separation:
+
+IMMUTABLE SOURCE FACT
+
+pi_financial_evidence
+
++
+
+HUMAN / DERIVED ASSESSMENT
+
+eligibility / FX / calculation records
+
+The original documentary evidence should never be rewritten merely
+because a later compliance judgment or conversion changes.
+
+Recommend the cleanest structure.
+
+Do not implement yet.
+
+============================================================
+9. INITIAL SUPPORTED MONETARY ROUTES
+============================================================
+
+For Phase 3C-1 propose support for:
+
+Individual PI:
+PORTFOLIO route
+
+Corporate PI:
+PORTFOLIO route
+TOTAL_ASSETS route
+
+The engine must explain each route independently.
+
+Do NOT initially automate:
+
+joint-account allocation
+associate aggregation
+trust structures
+partnership aggregation
+wholly-owned holding-company qualification
+Institutional PI qualification
+SPI qualification
+
+These should return:
+
+MANUAL / UNSUPPORTED ROUTE
+
+or equivalent safe state until implemented.
+
+Recommend exact terminology.
+
+============================================================
+10. TAML 6-MONTH POLICY
+============================================================
+
+Design TAML firm evidence policy so:
+
+financial evidence older than the firm's six-month policy
+does not silently count as current supporting evidence.
+
+But preserve distinction:
+
+STALE_UNDER_FIRM_POLICY
+
+rather than implying:
+
+STATUTORILY_INVALID
+
+unless a statutory rule independently requires that conclusion.
+
+If multiple statements are aggregated:
+
+design a check for TAML policy requiring them to relate to the same
+calendar month.
+
+Do not implement arithmetic yet.
+
+============================================================
+11. EXTRACTION GAPS
+============================================================
+
+Retain findings:
+
+Bank Statement currently has no monetary balance extraction.
+
+Portfolio Statement currently has no dedicated portfolio_value /
+market_value extraction.
+
+Do not treat total_assets as portfolio value.
+
+Design exact Phase 3C-1 extracted fields required.
+
+Recommend conservative field names.
+
+Consider:
+
+Bank Statement:
+closing_balance
+currency
+statement_date
+
+Portfolio Statement:
+portfolio_value
+currency
+statement_date / valuation_date
+
+Audited / financial evidence:
+total_assets
+currency
+financial_year_end
+
+Do not use ambiguous heuristics where amount/currency/date cannot
+be reliably associated.
+
+If atomic association cannot be established:
+
+extraction should remain pending/manual rather than creating PI
+financial evidence.
+
+============================================================
+12. CPI PHASE 3C-2
+============================================================
+
+Design but do not implement the CPI readiness architecture.
+
+Use the actual TAML Annex 3 structure supplied above.
+
+Do not create generic invented questions.
+
+Readiness may indicate:
+
+INFORMATION_COMPLETE
+INFORMATION_INCOMPLETE
+HUMAN_ASSESSMENT_REQUIRED
+
+but never automatically:
+
+CPI PASS
+CPI FAIL
+
+Final human CPI determination and written conclusion belong to
+the later human assessment / approval workflow.
+
+============================================================
+13. API / UI TERMINOLOGY
+============================================================
+
+Do not use:
+
+PI APPROVED
+PI PASS
+QUALIFIED
+COMPLIANT
+
+for deterministic Phase 3C-1 calculations.
+
+Prefer evidence-based terminology such as:
+
+THRESHOLD_SUPPORTED
+THRESHOLD_NOT_SUPPORTED
+INSUFFICIENT_EVIDENCE
+STALE_UNDER_FIRM_POLICY
+FOREIGN_CURRENCY_REVIEW_REQUIRED
+MANUAL_ROUTE_REQUIRED
+
+Recommend final vocabulary.
+
+============================================================
+14. SECURITY
+============================================================
+
+Preserve:
+
+AAL2
+active profile
+firm isolation
+RLS
+user-JWT reads
+no browser config DML
+no financial values in logs
+no financial values in audit/security event details
+no service-role exposure
+human assessment actions audited
+
+============================================================
+OUTPUT REQUIRED
+============================================================
+
+Return:
+
+A. REVISED PHASE 3C ARCHITECTURE
+
+B. PHASE 3C-1 EXACT SCOPE
+
+C. PHASE 3C-2 EXACT SCOPE
+
+D. PI CLASSIFICATION MODEL
+
+E. REGULATORY BASELINE / FIRM POLICY MODEL
+
+F. FINANCIAL EVIDENCE TABLE DESIGN
+
+G. WHETHER HUMAN ELIGIBILITY / FX SHOULD BE SEPARATE TABLES
+
+H. EXTRACTION FIELD DESIGN
+
+I. TAML SIX-MONTH POLICY DESIGN
+
+J. INDIVIDUAL PI RESULT MODEL
+
+K. CORPORATE ROUTE A / ROUTE B RESULT MODEL
+
+L. INSTITUTIONAL PI HANDLING
+
+M. UNSUPPORTED / MANUAL ROUTE HANDLING
+
+N. CPI READINESS DESIGN FROM ACTUAL TAML ANNEX 3
+
+O. PROPOSED MIGRATION 012 SCOPE
+
+P. PROPOSED PHASE 3C-1 FILE CHANGES
+
+Q. PROPOSED TEST MATRIX
+
+R. OPEN QUESTIONS REMAINING AFTER THIS DESIGN LOCK
+
+S. FINAL RECOMMENDATION
+
+Conclude with one:
+
+READY TO IMPLEMENT PHASE 3C-1 / MIGRATION 012
+
+or
+
+BLOCKED
+
+T. CONFIRM:
+
+files changed: NO
+migration created: NO
+database changed: NO
+Supabase changed: NO
+
+Do not implement anything in this task.
