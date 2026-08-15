@@ -1,0 +1,367 @@
+PHASE 3C-2 — LIVE BUG
+AREA D DOCUMENT EVIDENCE LINK DOES NOT PERSIST
+
+TARGETED DEBUG / FIX TASK.
+
+DO NOT modify migrations 001–016.
+DO NOT change Supabase manually.
+DO NOT alter existing CPI questionnaire responses.
+DO NOT change the decision maker.
+DO NOT change PI classification.
+DO NOT change CPI scope.
+DO NOT implement CPI determination.
+DO NOT update continuity docs yet.
+
+============================================================
+LIVE STATE
+============================================================
+
+Case:
+
+TAML-2026-0002
+
+case_id:
+
+1d1835ac-bc77-4ec7-9262-c1e02a774b46
+
+CPI scope:
+
+SYNTHETIC_CPI_TEST_SCOPE_001
+Synthetic CPI Test Scope
+
+Current readiness:
+
+INFORMATION_INCOMPLETE
+
+Areas:
+
+A = complete
+B = complete
+C = complete
+D = incomplete
+
+Only remaining required item:
+
+AREA_D_SUPPORTING_DOCUMENTS
+
+Human action is already recorded:
+
+Marked as addressed by compliance officer
+
+Evidence state still shows:
+
+No active current evidence linked
+
+============================================================
+DOCUMENT BEING LINKED
+============================================================
+
+Source type:
+
+DOCUMENT
+
+Existing synthetic document:
+
+synthetic-address-proof-phase2b.pdf
+
+document UUID:
+
+6eb05d6f-4547-41c5-9ef1-8292881f29e0
+
+The document belongs to the same case.
+
+Current document status from public.documents:
+
+Uploaded
+
+Current Phase 3C-2 document-currentness logic treats Uploaded as
+ACTIVE_CURRENT.
+
+============================================================
+OBSERVED BEHAVIOR
+============================================================
+
+UI:
+
+Area D
+→ + Link Evidence
+→ Source Type = Document
+→ Source ID =
+   6eb05d6f-4547-41c5-9ef1-8292881f29e0
+→ Link
+
+After submission:
+
+the form closes / returns to the normal Area D display
+
+BUT:
+
+"No active current evidence linked"
+
+still remains.
+
+AREA_D_SUPPORTING_DOCUMENTS remains incomplete.
+
+No useful visible error is shown.
+
+============================================================
+OBJECTIVE
+============================================================
+
+Trace the complete evidence-link flow and find why the DOCUMENT link
+does not persist or does not appear as ACTIVE_CURRENT.
+
+Do not guess.
+
+============================================================
+STEP 1 — TRACE FRONTEND
+============================================================
+
+Inspect:
+
+components/case-workspace/tabs/CPIAssessment.tsx
+
+Find the exact handler for:
+
++ Link Evidence
+→ Link
+
+Report:
+
+- request URL
+- HTTP method
+- request body keys
+- source_type value actually sent
+- source UUID field actually sent
+- config_item_id sent
+- assessment_id sent
+- how non-2xx responses are handled
+- whether errors are surfaced to the UI
+- whether refresh/refetch happens after success
+
+Check snake_case / camelCase carefully.
+
+============================================================
+STEP 2 — TRACE API ROUTE
+============================================================
+
+Inspect:
+
+POST /api/cases/[id]/cpi-evidence-link
+
+Report exact expected body schema.
+
+Compare it field-for-field with the frontend request.
+
+Check:
+
+assessment ID
+config item ID
+source type
+source ID
+note
+
+Report any mismatch.
+
+============================================================
+STEP 3 — TRACE RPC CALL
+============================================================
+
+Inspect the API call into:
+
+public.fn_link_cpi_evidence
+
+Report the exact RPC parameter names.
+
+Compare API parameter names against the SQL function signature.
+
+Pay special attention to:
+
+p_source_type
+p_document_id
+p_kyc_evidence_fact_id
+p_pi_financial_evidence_id
+
+or the ACTUAL parameter names.
+
+Do not infer.
+
+============================================================
+STEP 4 — VALIDATE DOCUMENT PATH
+============================================================
+
+For DOCUMENT source type, inspect all validation inside
+fn_link_cpi_evidence.
+
+Confirm it checks:
+
+- document exists
+- document belongs to same firm
+- document belongs to same case
+- source_type = DOCUMENT
+- exactly one source FK populated
+
+Confirm whether status = Uploaded is permitted at INSERT time.
+
+Do not confuse link creation with later currentness evaluation.
+
+============================================================
+STEP 5 — CHECK AUDIT INSERT
+============================================================
+
+Migration 015 fixed audit_events usage for fn_link_cpi_evidence.
+
+Verify the currently effective fn_link_cpi_evidence definition still
+uses:
+
+firm_id
+case_id
+user_id
+event_type
+entity_type
+entity_id
+description
+new_value
+
+and does not contain any remaining runtime audit bug.
+
+============================================================
+STEP 6 — CHECK LIVE LINK STATE
+============================================================
+
+If safe authenticated read is possible, check whether an active
+cpi_evidence_links row already exists for:
+
+document_id =
+6eb05d6f-4547-41c5-9ef1-8292881f29e0
+
+and:
+
+config item =
+AREA_D_SUPPORTING_DOCUMENTS
+
+and this CPI assessment.
+
+Report:
+
+0 active links
+
+or
+
+1 active link
+
+If direct Supabase access is unavailable from Replit, state that.
+
+============================================================
+STEP 7 — CHECK GET / EVALUATOR MAPPING
+============================================================
+
+If the link DOES exist but UI still says no evidence:
+
+trace:
+
+cpi_evidence_links
+→ GET /api/cases/[id]/cpi-assessment
+→ evidence currentness enrichment
+→ link_state
+→ cpi-evaluator
+→ UI
+
+Confirm document status:
+
+Uploaded
+
+is mapped to:
+
+ACTIVE_CURRENT
+
+and that the UI receives the active link.
+
+============================================================
+STEP 8 — MINIMUM FIX
+============================================================
+
+If an application-layer bug is confirmed:
+
+fix only the minimum necessary file(s).
+
+If a SQL/RPC bug exists in the already-applied function:
+
+DO NOT modify Migration 014, 015, or 016.
+
+Create a new targeted Migration 017 only if genuinely required.
+
+Do NOT apply Migration 017.
+
+If no SQL change is needed, do not create Migration 017.
+
+============================================================
+STEP 9 — ERROR VISIBILITY
+============================================================
+
+If the frontend currently swallows evidence-link errors, improve it so
+a failed link clearly shows the returned error message.
+
+Do not expose sensitive document contents or values.
+
+============================================================
+STEP 10 — TEST
+============================================================
+
+Run:
+
+npx tsc --noEmit
+
+Run:
+
+npx tsx scripts/smoke-test-cpi-readiness.ts
+
+Expected pure Group 1:
+
+44/44 PASS
+
+============================================================
+OUTPUT REQUIRED
+============================================================
+
+A. frontend request contract
+
+B. API expected contract
+
+C. RPC signature
+
+D. exact mismatch/root cause
+
+E. whether evidence link row exists
+
+F. document validation result
+
+G. audit-path result
+
+H. GET/evaluator currentness result
+
+I. files changed
+
+J. Migration 017 created:
+YES / NO
+
+K. Migration 017 applied:
+NO
+
+L. exact fix
+
+M. TypeScript result
+
+N. smoke-test result
+
+O. expected UI after fix
+
+P. confirm:
+
+migrations 001–016 changed: NO
+database manually changed: NO
+Supabase manually changed: NO
+existing CPI responses changed: NO
+decision maker changed: NO
+PI classification changed: NO
+CPI scope changed: NO

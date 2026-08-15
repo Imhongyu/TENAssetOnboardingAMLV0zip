@@ -519,6 +519,7 @@ export default function CPIAssessment({
               onSubmitResponse={submitResponse}
               onSubmitDecisionMaker={submitDecisionMaker}
               onRemoveEvidenceLink={removeEvidenceLink}
+              onEvidenceAdded={fetchData}
             />
           )}
 
@@ -658,6 +659,7 @@ function AssessmentDetail({
   onSubmitResponse,
   onSubmitDecisionMaker,
   onRemoveEvidenceLink,
+  onEvidenceAdded,
 }: {
   caseId: string;
   detail: CpiAssessmentDetail;
@@ -674,6 +676,7 @@ function AssessmentDetail({
   onSubmitResponse: (assessmentId: string, itemId: string, status: 'ANSWERED' | 'NOT_APPLICABLE', value: string | null) => void;
   onSubmitDecisionMaker: (op: 'ADD_NEW' | 'REVISE' | 'REMOVE', assessmentId: string, key?: string) => void;
   onRemoveEvidenceLink: (linkId: string) => void;
+  onEvidenceAdded: () => void;
 }) {
   const { assessment, config_items, active_responses, active_decision_makers, evidence_links, readiness } = detail;
 
@@ -829,7 +832,7 @@ function AssessmentDetail({
                     currentResponse={response ?? null}
                     onMarkAddressed={() => onSubmitResponse(assessment.id, item.id, 'ANSWERED', null)}
                     onRemove={onRemoveEvidenceLink}
-                    onAdded={() => {}}
+                    onAdded={onEvidenceAdded}
                   />
                 )}
               </div>
