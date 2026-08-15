@@ -1,0 +1,291 @@
+PHASE 3C-1 — BUGFIX
+MIGRATION 013 — FIX PI ADVISORY LOCK SIGNATURE
+
+TARGETED DATABASE BUGFIX ONLY.
+
+DO NOT modify Migration 012.
+DO NOT modify migrations 001–012.
+DO NOT start Phase 3C-2.
+DO NOT implement CPI.
+DO NOT implement exemption engine.
+DO NOT change application UI unless genuinely required.
+DO NOT apply Migration 013 automatically.
+
+============================================================
+OBSERVED LIVE ERROR
+============================================================
+
+During the end-to-end UI test:
+
+TAML-2026-0002
+→ PI Assessment
+→ Set PI Classification
+→ Corporate Standard
+→ Confirm
+
+the RPC failed with:
+
+function pg_advisory_xact_lock(bigint, bigint) does not exist
+
+This is a real PostgreSQL signature error.
+
+PostgreSQL supports:
+
+pg_advisory_xact_lock(bigint)
+
+OR
+
+pg_advisory_xact_lock(integer, integer)
+
+It does NOT support:
+
+pg_advisory_xact_lock(bigint, bigint)
+
+Migration 012 is already APPLIED and IMMUTABLE.
+
+Therefore create a NEW bugfix migration:
+
+supabase/migrations/013_fix_pi_advisory_lock_signature.sql
+
+Phase 3C-2 will therefore use Migration 014 later.
+
+============================================================
+FIRST — INSPECT THE ACTUAL FUNCTIONS
+============================================================
+
+Inspect Migration 012 and identify every occurrence of:
+
+pg_advisory_xact_lock
+
+At minimum inspect these RPCs:
+
+fn_set_pi_case_classification
+
+fn_record_pi_eligibility_assessment
+
+fn_record_pi_fx_conversion
+
+Report the exact existing lock expression in each function.
+
+Determine whether all three have the same bigint,bigint bug.
+
+Do not guess.
+
+============================================================
+FIX DESIGN
+============================================================
+
+Preferred fix:
+
+use ONE deterministic BIGINT advisory lock key.
+
+For each action scope, construct one unambiguous text key containing:
+
+action namespace
++
+firm identifier
++
+scope identifier
+
+then hash it once to BIGINT.
+
+Conceptually:
+
+pg_advisory_xact_lock(
+  hashtextextended(
+    '<ACTION_NAMESPACE>:' ||
+    <firm_id>::text ||
+    ':' ||
+    <scope_id>::text,
+    0
+  )
+);
+
+Use distinct namespaces, for example:
+
+PI_CASE_CLASSIFICATION
+PI_ELIGIBILITY_ASSESSMENT
+PI_FX_CONVERSION
+
+This ensures the three logical lock spaces cannot collide merely because
+they reference the same UUID.
+
+Do NOT call:
+
+pg_advisory_xact_lock(bigint, bigint)
+
+Do NOT cast two bigint hashes to int4 merely to satisfy the function
+signature unless there is a compelling reason.
+
+Prefer one full 64-bit deterministic key.
+
+============================================================
+MIGRATION 013 SCOPE
+============================================================
+
+Create ONLY:
+
+supabase/migrations/013_fix_pi_advisory_lock_signature.sql
+
+Migration should use:
+
+CREATE OR REPLACE FUNCTION
+
+for ONLY the affected RPC functions.
+
+Do not recreate PI tables.
+Do not alter PI table data.
+Do not alter Migration 012 objects unnecessarily.
+
+Preserve exactly:
+
+function signatures
+
+SECURITY DEFINER
+
+SET search_path = ''
+
+AAL2 checks
+
+active-profile checks
+
+same-firm checks
+
+ADMIN / COMPLIANCE_OFFICER role checks
+
+append/supersede logic
+
+partial unique index semantics
+
+audit-event behavior
+
+privacy controls
+
+return values
+
+existing function grants/revokes
+
+============================================================
+IMPORTANT — PRIVILEGES
+============================================================
+
+After CREATE OR REPLACE, verify function privileges remain explicitly
+hardened.
+
+For each affected human RPC:
+
+REVOKE EXECUTE FROM:
+PUBLIC
+anon
+service_role
+
+GRANT EXECUTE TO:
+authenticated
+
+Internal function role gate must still allow only:
+
+ADMIN
+COMPLIANCE_OFFICER
+
+Do not expose table DML.
+
+============================================================
+VERIFY THE FAILED ATTEMPT
+============================================================
+
+Read-only check:
+
+Confirm whether TAML-2026-0002 currently has an active:
+
+pi_case_classifications
+
+record.
+
+Expected:
+
+NO ACTIVE RECORD
+
+because the RPC statement failed and should have rolled back.
+
+Do not create or alter data during this task.
+
+Report the actual result.
+
+============================================================
+STATIC BUGFIX TESTS
+============================================================
+
+Add or update a focused test if useful to verify:
+
+1. Migration 013 exists
+2. No bigint,bigint call remains in affected functions
+3. Each affected RPC uses exactly one BIGINT advisory lock key
+4. Distinct action namespaces are used
+5. SECURITY DEFINER preserved
+6. search_path = '' preserved
+7. authenticated EXECUTE preserved
+8. service_role EXECUTE remains revoked
+9. ADMIN / COMPLIANCE_OFFICER gate preserved
+10. Migration 012 unchanged
+
+Run:
+
+npx tsc --noEmit
+
+Expected:
+EXIT 0
+
+Run:
+
+npx tsx scripts/smoke-test-pi-monetary.ts
+
+Expected:
+25 PASS
+0 FAIL
+
+============================================================
+DO NOT APPLY MIGRATION 013
+============================================================
+
+Return the migration for review first.
+
+============================================================
+OUTPUT REQUIRED
+============================================================
+
+Return:
+
+A. root cause
+
+B. affected RPC functions
+
+C. exact old advisory-lock expression
+
+D. exact new advisory-lock design
+
+E. files changed
+
+F. Migration 013 filename
+
+G. confirmation Migration 012 unchanged
+
+H. current active PI classification for TAML-2026-0002:
+PRESENT / ABSENT
+
+I. SECURITY DEFINER hardening preserved
+
+J. TypeScript result
+
+K. smoke-test result
+
+L. next migration number after this bugfix:
+014
+
+M. confirmations:
+
+Migration 013 applied: NO
+Migration 012 changed: NO
+database changed: NO
+Supabase changed: NO
+Phase 3C-2 started: NO
+exemption engine implemented: NO
