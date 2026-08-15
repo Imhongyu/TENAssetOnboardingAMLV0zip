@@ -1,0 +1,446 @@
+PHASE 3C-2 — STEP 1B
+FINAL ARCHITECTURE CORRECTION BEFORE MIGRATION 014
+
+READ-ONLY DESIGN TASK ONLY.
+
+DO NOT modify files.
+DO NOT create Migration 014.
+DO NOT change Supabase.
+DO NOT change database data.
+DO NOT modify migrations 001–013.
+DO NOT implement Phase 3C-2.
+DO NOT implement CPI Pass / Fail.
+DO NOT implement the exemption engine.
+
+============================================================
+AUTHORITATIVE CHECKPOINT
+============================================================
+
+POST-PHASE-3C1-PASS
+
+Commit:
+
+725450e09bf14a6db1915bfb0220b7b21ec7557d
+
+Latest applied migration:
+
+013_fix_pi_advisory_lock_signature.sql
+
+Next migration:
+
+014
+
+============================================================
+CORRECTION 1 — MULTIPLE CPI SCOPES
+============================================================
+
+Lock this architecture:
+
+A case MAY have multiple concurrent active CPI assessment scopes.
+
+Do NOT enforce one active CPI assessment per case.
+
+Reason:
+
+CPI assessment is product / market specific.
+
+One scope may be INFORMATION_COMPLETE while another remains
+INFORMATION_INCOMPLETE.
+
+Design a stable scope identity.
+
+Free-text scope_description alone is NOT sufficient for future
+machine-readable regulatory consequences.
+
+Recommend a configuration model such as:
+
+cpi_scope_config
+
+with concepts such as:
+
+id
+firm_id
+scope_code
+label
+product_scope_description
+market_scope_description
+is_active
+sort_order
+
+Do NOT invent TAML product/market categories.
+
+It is acceptable for Migration 014 to create the scope configuration
+table with NO TAML scope seeds until TAML defines its categories.
+
+Determine whether cpi_assessments should reference:
+
+cpi_scope_config.id
+
+and optionally retain:
+
+scope_description_snapshot
+
+for history.
+
+============================================================
+CORRECTION 2 — CPI APPLICABILITY
+============================================================
+
+Do NOT assume only:
+
+CORPORATE_STANDARD
+CORPORATE_WHOLLY_OWNING
+
+can require CPI assessment.
+
+The architecture must support Corporate PI categories including,
+where applicable:
+
+corporations
+partnerships
+trust corporations
+investment-holding corporations
+corporations qualifying through ownership structures
+
+INSTITUTIONAL_PI is separate and must NOT use CPI assessment.
+
+Review the current nine classification codes.
+
+Recommend whether a simple:
+
+cpi_applicable BOOLEAN
+
+is sufficient.
+
+Prefer a more explicit configuration state if needed, such as:
+
+CPI_APPLICABLE
+CPI_NOT_APPLICABLE
+CPI_MANUAL_MAPPING_REQUIRED
+
+This prevents uncertain classifications from being silently treated as
+not applicable.
+
+Do not make a legal conclusion solely from the classification-code name.
+
+============================================================
+CORRECTION 3 — READINESS MUST BE DERIVED
+============================================================
+
+Do NOT treat:
+
+cpi_assessments.readiness_status
+
+as the authoritative stored value.
+
+Readiness depends on:
+
+active questionnaire configuration
+conditional-question applicability
+active responses
+active decision makers
+active evidence links
+
+Those can change independently.
+
+Prefer:
+
+readiness status DERIVED LIVE
+
+by a pure evaluator.
+
+Allowed states:
+
+PENDING
+INFORMATION_INCOMPLETE
+INFORMATION_COMPLETE
+NOT_EVALUABLE
+
+If a cached/status column is proposed for performance, it must NOT be
+the source of truth.
+
+Phase 3C-2 dataset size does not justify stale-state risk.
+
+============================================================
+CORRECTION 4 — RESPONSE MODEL
+============================================================
+
+Do NOT model:
+
+NOT_APPLICABLE
+
+as a response_type.
+
+Recommended response types:
+
+YES_NO
+TEXT
+EVIDENCE_REFERENCE
+
+Add configuration:
+
+allow_not_applicable BOOLEAN
+
+Response should separately contain a state/value such as:
+
+response_status:
+ANSWERED
+NOT_APPLICABLE
+
+plus response_value where applicable.
+
+Design exact minimal schema.
+
+============================================================
+CORRECTION 5 — CONFIG PROVENANCE
+============================================================
+
+cpi_readiness_responses should reference:
+
+config_item_id UUID
+FK cpi_readiness_item_config(id)
+
+Do not rely solely on item_code.
+
+Optionally preserve:
+
+item_code_snapshot
+
+for audit/readability.
+
+Configuration should support version/history.
+
+Avoid permanent:
+
+UNIQUE(firm_id, item_code)
+
+if it prevents replacing an old inactive configuration row.
+
+Prefer partial unique active-row semantics if appropriate.
+
+============================================================
+CORRECTION 6 — CONDITIONAL ITEMS
+============================================================
+
+Prefer:
+
+parent_item_id UUID
+REFERENCES cpi_readiness_item_config(id)
+
+rather than parent_item_code text.
+
+Retain:
+
+show_when_value
+
+for the simple one-level conditional model.
+
+Also define behavior when parent response is absent.
+
+Expected:
+
+child is NOT currently applicable and should not count as missing
+until the parent condition activates it.
+
+============================================================
+CORRECTION 7 — DECISION-MAKER VERSIONING
+============================================================
+
+The previous design permits several active decision makers but has no
+stable identity for determining which person a revised row supersedes.
+
+Fix this.
+
+Recommend a stable logical key such as:
+
+decision_maker_key UUID
+
+shared across versions.
+
+Then one assessment may have several different keys active.
+
+Partial unique active index conceptually:
+
+firm_id
+cpi_assessment_id
+decision_maker_key
+WHERE superseded_at IS NULL
+
+Design RPC behavior for:
+
+add new decision maker
+revise existing decision maker
+remove/deactivate decision maker
+
+Preserve history.
+
+============================================================
+CORRECTION 8 — EVIDENCE LINK CORRECTION
+============================================================
+
+Do not make evidence links permanently irreversible.
+
+Human users can link the wrong evidence.
+
+Add controlled history such as:
+
+removed_at
+removed_by
+
+or append/supersede equivalent.
+
+Active evidence link:
+
+removed_at IS NULL
+
+Only ADMIN / COMPLIANCE_OFFICER may link/unlink.
+
+Historical link remains preserved.
+
+Readiness evaluator uses active links only.
+
+============================================================
+CORRECTION 9 — EVIDENCE TARGETS
+============================================================
+
+Review whether Phase 3C-2 truly needs all four target types:
+
+DOCUMENT
+EXTRACTION
+KYC_FACT
+PI_EVIDENCE
+
+Prefer the smallest useful provenance set.
+
+Do not expose raw extracted content.
+
+If EXTRACTION is redundant because a document/fact link is sufficient,
+say so.
+
+============================================================
+CORRECTION 10 — HUMAN DETERMINATION BOUNDARY
+============================================================
+
+Preserve:
+
+NO CPI PASS
+NO CPI FAIL
+NO human_determination field
+NO Area E final assessment
+
+Phase 3C-2 output is readiness only.
+
+Always expose:
+
+HUMAN_ASSESSMENT_REQUIRED
+
+as a standing UI message.
+
+============================================================
+CORRECTION 11 — EXEMPTION ENGINE COMPATIBILITY
+============================================================
+
+Future exemption engine must be able to match:
+
+human CPI determination
+
+to:
+
+a stable CPI product / market scope
+
+Do not rely on fuzzy matching of scope_description.
+
+Confirm the revised scope model provides stable IDs/codes that can
+later be referenced by:
+
+CPI determination
+15.3B consent/preconditions
+exemption/regulatory consequences rules
+
+without rewriting Migration 014 tables.
+
+============================================================
+REVISED MIGRATION 014
+============================================================
+
+Return the FINAL recommended Migration 014 table inventory.
+
+The previous design had 5 tables.
+
+Determine whether the corrected design requires:
+
+6 tables
+
+because of a new:
+
+cpi_scope_config
+
+table.
+
+For every table state:
+
+purpose
+source of truth / configuration / case data
+RLS
+write path
+active/history model
+seed requirement
+
+============================================================
+OUTPUT REQUIRED
+============================================================
+
+Return:
+
+A. MULTI-SCOPE DECISION
+
+B. FINAL CPI APPLICABILITY MODEL
+
+C. SCOPE CONFIGURATION MODEL
+
+D. REVISED CPI ASSESSMENT PARENT MODEL
+
+E. DERIVED READINESS MODEL
+
+F. REVISED QUESTION CONFIG MODEL
+
+G. REVISED RESPONSE MODEL
+
+H. DECISION-MAKER VERSION MODEL
+
+I. EVIDENCE-LINK HISTORY MODEL
+
+J. EVIDENCE TARGET TYPES
+
+K. HUMAN DETERMINATION BOUNDARY
+
+L. EXEMPTION-ENGINE COMPATIBILITY
+
+M. FINAL MIGRATION 014 TABLE COUNT
+
+N. FINAL TABLE LIST
+
+O. REQUIRED ALTERATIONS TO PHASE 3C-1 TABLES
+
+P. FINAL RPC LIST
+
+Q. FINAL TEST IMPLICATIONS
+
+R. REMAINING LEGAL / TAML MAPPING QUESTIONS
+
+S. FINAL VERDICT
+
+Conclude exactly one:
+
+READY TO IMPLEMENT MIGRATION 014
+
+or
+
+DO NOT IMPLEMENT YET
+
+T. CONFIRMATION
+
+files changed: NO
+migration created: NO
+database changed: NO
+Supabase changed: NO
