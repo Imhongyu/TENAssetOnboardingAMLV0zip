@@ -1,0 +1,745 @@
+POST-PHASE-3C2 — UPDATE PROJECT CONTINUITY DOCUMENTS
+
+DOCUMENTATION TASK ONLY.
+
+DO NOT modify application code.
+DO NOT modify migrations.
+DO NOT change Supabase.
+DO NOT change database data.
+DO NOT create Migration 018.
+DO NOT start the next development phase.
+DO NOT implement CPI final determination.
+DO NOT implement the exemption engine.
+
+============================================================
+AUTHORITATIVE CHECKPOINT STATE
+============================================================
+
+Phase:
+
+Phase 3C-2 — COMPLETE / ACCEPTED
+
+Checkpoint documentation name:
+
+POST-PHASE-3C2
+
+Latest APPLIED migration:
+
+017_prevent_duplicate_active_cpi_evidence_links.sql
+
+Applied migrations added in this phase:
+
+014_cpi_assessment_readiness.sql
+015_fix_cpi_audit_event_actor_column.sql
+016_fix_cpi_decision_maker_add_new_record.sql
+017_prevent_duplicate_active_cpi_evidence_links.sql
+
+Next migration number:
+
+018
+
+Known-good previous checkpoint:
+
+POST-PHASE-3C1-PASS
+
+============================================================
+PHASE 3C-2 PURPOSE
+============================================================
+
+Phase 3C-2 implements:
+
+Corporate Professional Investor Assessment Readiness
+
+It collects and evaluates whether the information required for the CPI
+assessment has been gathered for a defined product / market scope.
+
+It does NOT perform:
+
+CPI PASS
+CPI FAIL
+final CPI determination
+PI approval
+suitability determination
+compliance approval
+regulatory sign-off
+
+Final CPI determination remains a separate HUMAN compliance workflow.
+
+Always preserve:
+
+HUMAN_ASSESSMENT_REQUIRED
+
+============================================================
+MIGRATION 014
+============================================================
+
+Migration:
+
+014_cpi_assessment_readiness.sql
+
+Status:
+
+APPLIED / IMMUTABLE
+
+Created 7 tables:
+
+1. cpi_scope_config
+2. cpi_questionnaire_versions
+3. cpi_assessments
+4. cpi_readiness_item_config
+5. cpi_readiness_responses
+6. cpi_decision_makers
+7. cpi_evidence_links
+
+Added:
+
+pi_classification_config.cpi_status
+
+Allowed states:
+
+CPI_APPLICABLE
+CPI_NOT_APPLICABLE
+CPI_MANUAL_MAPPING_REQUIRED
+
+Exactly 9 existing PI classifications remain.
+
+No UNDETERMINED config row.
+
+============================================================
+CPI CLASSIFICATION MAPPING
+============================================================
+
+Current configured mapping:
+
+INDIVIDUAL_SOLE
+→ CPI_NOT_APPLICABLE
+
+INDIVIDUAL_JOINT_NON_ASSOCIATE
+→ CPI_NOT_APPLICABLE
+
+INDIVIDUAL_WHOLLY_OWNED_CORP
+→ CPI_MANUAL_MAPPING_REQUIRED
+
+CORPORATE_STANDARD
+→ CPI_APPLICABLE
+
+CORPORATE_WHOLLY_OWNING
+→ CPI_APPLICABLE
+
+PARTNERSHIP
+→ CPI_APPLICABLE
+
+TRUST_CORPORATION
+→ CPI_APPLICABLE
+
+INVESTMENT_HOLDING_CORP
+→ CPI_APPLICABLE
+
+INSTITUTIONAL_PI
+→ CPI_NOT_APPLICABLE
+
+Production regulatory/legal validation of these mappings remains required
+before real-client use.
+
+============================================================
+SCOPE MODEL
+============================================================
+
+CPI assessment is product / market scope-specific.
+
+A case may have multiple different active CPI scopes.
+
+Only one active assessment may exist for the same:
+
+firm
+case
+scope
+
+Each assessment preserves scope snapshots so later scope-label/config
+changes do not rewrite historical assessment meaning.
+
+============================================================
+QUESTIONNAIRE VERSIONING
+============================================================
+
+Questionnaire versions are explicit.
+
+Seeded version:
+
+TAML_ANNEX3_V1
+
+Existing assessments use the exact questionnaire version attached when
+created.
+
+A future V2 must not silently change readiness of a V1 assessment.
+
+Areas implemented:
+
+A — Corporate Structure / Investment Process / Controls
+
+B — Persons Responsible for Investment Decisions
+
+C — Risk Awareness
+
+D — Supporting Information
+
+Area E / final human CPI determination is NOT implemented in Phase 3C-2.
+
+============================================================
+READINESS MODEL
+============================================================
+
+Readiness is DERIVED LIVE.
+
+It is NOT stored as authoritative case state.
+
+States:
+
+PENDING
+INFORMATION_INCOMPLETE
+INFORMATION_COMPLETE
+NOT_EVALUABLE
+
+INFORMATION_COMPLETE means only:
+
+required readiness information has been collected.
+
+It does NOT mean:
+
+CPI passed
+criteria satisfied
+client approved
+client qualified
+
+============================================================
+CONDITIONAL LOGIC
+============================================================
+
+Conditional questionnaire items use parent-item configuration.
+
+Live acceptance proved:
+
+External investment advisory team = NO
+
+→ dependent questions remain N/A / conditional
+→ they do not count as missing.
+
+NOT_APPLICABLE was separately tested and accepted for an item configured
+to permit it.
+
+============================================================
+DECISION MAKERS
+============================================================
+
+Multiple decision makers are supported.
+
+Stable:
+
+decision_maker_key
+
+preserves logical identity across versions.
+
+Operations:
+
+ADD_NEW
+REVISE
+REMOVE
+
+Information completeness checks DATA PRESENCE ONLY.
+
+It does NOT judge experience sufficiency.
+
+Acceptance test proved:
+
+Active = 1
+Information complete = 1
+Area B complete
+
+Synthetic decision maker:
+
+SYNTHETIC_DM_001
+
+PRESERVE as synthetic acceptance state.
+
+============================================================
+SUPPORTING EVIDENCE
+============================================================
+
+Allowed evidence source types:
+
+DOCUMENT
+KYC_FACT
+PI_EVIDENCE
+
+EXTRACTION is not supported directly.
+
+Evidence links anchor to:
+
+cpi_assessment_id
++
+config_item_id
+
+not response versions.
+
+Area D completeness deliberately requires BOTH:
+
+1. active ANSWERED readiness response
+   representing explicit Compliance human action
+
+AND
+
+2. at least one ACTIVE_CURRENT evidence link.
+
+Live acceptance proved:
+
+human action only
+→ still INFORMATION_INCOMPLETE
+
+human action + current evidence
+→ Area D complete.
+
+============================================================
+EVIDENCE HISTORY
+============================================================
+
+Evidence unlink uses:
+
+removed_at
+removed_by
+
+Historical records are retained.
+
+Live acceptance proved:
+
+two links existed due earlier frontend/read bug
+one duplicate was removed
+one current link remained
+removed historical link remained preserved
+readiness stayed INFORMATION_COMPLETE
+
+============================================================
+MIGRATION 015
+============================================================
+
+Migration:
+
+015_fix_cpi_audit_event_actor_column.sql
+
+Status:
+
+APPLIED / IMMUTABLE
+
+Purpose:
+
+Fix all 6 CPI write RPC audit inserts.
+
+Migration 014 incorrectly used:
+
+audit_events.actor_id
+
+but actual table uses:
+
+audit_events.user_id
+
+Migration 014 also omitted required:
+
+description
+
+Migration 015 fixed both while preserving privacy/security.
+
+============================================================
+MIGRATION 016
+============================================================
+
+Migration:
+
+016_fix_cpi_decision_maker_add_new_record.sql
+
+Status:
+
+APPLIED / IMMUTABLE
+
+Purpose:
+
+Fix ADD_NEW decision-maker path.
+
+Root cause:
+
+common audit code dereferenced:
+
+v_existing.id
+
+even though v_existing was not assigned in ADD_NEW.
+
+Fix introduced operation-safe entity ID handling.
+
+Live acceptance proved successful ADD_NEW afterwards.
+
+============================================================
+MIGRATION 017
+============================================================
+
+Migration:
+
+017_prevent_duplicate_active_cpi_evidence_links.sql
+
+Status:
+
+APPLIED / IMMUTABLE
+
+Purpose:
+
+Prevent duplicate ACTIVE evidence links for identical:
+
+firm
+assessment
+config item
+source record
+
+Implemented separate partial unique indexes for:
+
+DOCUMENT
+KYC_FACT
+PI_EVIDENCE
+
+using:
+
+removed_at IS NULL
+
+Historical removed links do not block re-linking.
+
+fn_link_cpi_evidence also performs controlled duplicate detection after
+the advisory lock and before INSERT.
+
+Live acceptance proved duplicate active DOCUMENT link is rejected with:
+
+fn_link_cpi_evidence: this evidence source is already actively linked to
+this CPI assessment item
+
+Existing current link remained intact.
+
+Readiness remained INFORMATION_COMPLETE.
+
+============================================================
+SECURITY
+============================================================
+
+Preserve:
+
+AAL2
+active profile
+same-firm isolation
+RLS
+user-JWT reads
+no browser direct table DML
+ADMIN / COMPLIANCE_OFFICER writes
+RM / VIEWER read only
+SECURITY DEFINER
+SET search_path = ''
+single-BIGINT advisory locks via hashtextextended
+no service-role human write execution
+audit privacy
+
+Do not put sensitive decision-maker narratives, response values,
+document contents, scope descriptions or financial values into generic
+audit details.
+
+============================================================
+LIVE ACCEPTANCE STATE
+============================================================
+
+Case:
+
+TAML-2026-0002
+
+case_id:
+
+1d1835ac-bc77-4ec7-9262-c1e02a774b46
+
+PI classification:
+
+CORPORATE_STANDARD
+
+CPI status:
+
+CPI_APPLICABLE
+
+Synthetic CPI scope:
+
+SYNTHETIC_CPI_TEST_SCOPE_001
+
+Scope label:
+
+Synthetic CPI Test Scope
+
+Effective date:
+
+2026-08-15
+
+Readiness:
+
+INFORMATION_COMPLETE
+
+Area A:
+
+COMPLETE
+
+Acceptance responses included:
+
+Treasury / investment function = YES
+Investment committee = NO
+External advisory team = NO
+Related-corporation reliance = NOT_APPLICABLE
+
+Conditional external-team child items correctly excluded.
+
+Area B:
+
+COMPLETE
+
+Synthetic decision maker:
+
+SYNTHETIC_DM_001
+
+Active:
+1
+
+Information complete:
+1
+
+Area C:
+
+COMPLETE
+
+Risk awareness:
+YES
+
+Area D:
+
+COMPLETE
+
+Human readiness action:
+ANSWERED / addressed
+
+Active current evidence:
+
+1 DOCUMENT link
+
+Synthetic document:
+
+synthetic-address-proof-phase2b.pdf
+
+document id:
+
+6eb05d6f-4547-41c5-9ef1-8292881f29e0
+
+Historical evidence:
+
+1 removed duplicate link retained
+
+Duplicate active re-link attempt:
+
+REJECTED correctly by Migration 017.
+
+PRESERVE this complete synthetic state as Phase 3C-2 acceptance data.
+
+============================================================
+TESTING
+============================================================
+
+TypeScript:
+
+npx tsc --noEmit
+EXIT 0
+
+Latest pure CPI readiness smoke test:
+
+54 / 54 PASS
+
+Live manual acceptance covered:
+
+CPI applicability
+empty-scope fail-safe
+scope configuration
+assessment creation
+questionnaire response
+conditional logic
+NOT_APPLICABLE
+decision-maker ADD_NEW
+decision-maker completeness
+explicit Area D human action
+evidence link
+evidence currentness
+INFORMATION_COMPLETE
+evidence unlink/history
+duplicate-link rejection
+
+Phase 3C-1 remained operational throughout.
+
+============================================================
+KNOWN NON-BLOCKING ISSUE
+============================================================
+
+The UI may still show a browser/React hydration warning badge.
+
+Earlier error indicated browser-added:
+
+fdprocessedid
+
+attributes.
+
+This was separate from the CPI workflow and did not prevent Phase 3C-2
+acceptance.
+
+Record it as a non-blocking development/UI issue unless already
+documented.
+
+============================================================
+FUTURE WORK
+============================================================
+
+Do NOT implement now.
+
+Still future:
+
+final human CPI assessment / determination workflow
+
+Area E / compliance sign-off
+
+PI Exemption / Regulatory Consequences Engine
+
+15.3B consent/preconditions
+
+SPI status / streamlining
+
+production scope taxonomy
+
+production legal/regulatory mapping validation
+
+============================================================
+PROJECT_HANDOVER UPDATE
+============================================================
+
+Update:
+
+docs/PROJECT_HANDOVER.md
+
+Official checkpoint:
+
+POST-PHASE-3C2
+
+Current phase:
+
+Phase 3C-2 COMPLETE / ACCEPTED
+
+Latest applied migration:
+
+017_prevent_duplicate_active_cpi_evidence_links.sql
+
+Next migration:
+
+018
+
+Preserve all Phase 1–3C1 history.
+
+============================================================
+MIGRATION_REGISTER UPDATE
+============================================================
+
+Update:
+
+docs/MIGRATION_REGISTER.md
+
+Mark migrations:
+
+014
+015
+016
+017
+
+APPLIED / IMMUTABLE
+
+Next migration:
+
+018
+
+Migrations 001–017 are applied and immutable.
+
+============================================================
+DEVELOPMENT_ROADMAP UPDATE
+============================================================
+
+Update:
+
+docs/DEVELOPMENT_ROADMAP.md
+
+Phase 3C-2:
+
+COMPLETE / ACCEPTED
+
+Next major development area remains according to the existing roadmap.
+
+Do NOT silently redefine the roadmap.
+
+If the existing roadmap says Phase 3D is next, preserve that.
+
+Do not implement it.
+
+============================================================
+SOURCE-OF-TRUTH HIERARCHY
+============================================================
+
+Preserve:
+
+1. Live Supabase DB
+2. Replit repository
+3. PROJECT_HANDOVER.md
+4. MIGRATION_REGISTER.md
+5. DEVELOPMENT_ROADMAP.md
+6. conversations as working guidance only
+
+============================================================
+OUTPUT REQUIRED
+============================================================
+
+Return:
+
+A. files changed
+
+Expected exactly:
+
+docs/PROJECT_HANDOVER.md
+docs/MIGRATION_REGISTER.md
+docs/DEVELOPMENT_ROADMAP.md
+
+B. official checkpoint
+
+C. current phase
+
+D. next roadmap phase
+
+E. latest applied migration
+
+F. next migration number
+
+G. Phase 3C-2 architecture summary
+
+H. migrations 014–017 summary
+
+I. live acceptance summary
+
+J. preserved synthetic acceptance state
+
+K. known non-blocking issues
+
+L. future CPI determination / exemption-engine status
+
+M. discrepancies
+
+N. confirm:
+
+application code changed: NO
+migration files changed: NO
+database changed: NO
+Supabase changed: NO
+next phase started: NO

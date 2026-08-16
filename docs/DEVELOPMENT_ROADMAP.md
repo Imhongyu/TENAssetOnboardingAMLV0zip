@@ -214,39 +214,64 @@ Professional Investor financial evidence model and deterministic monetary thresh
 
 ---
 
-## 🔜 PHASE 3C-2 — Corporate Professional Investor Assessment Readiness
+## ✅ PHASE 3C-2 — Corporate Professional Investor Assessment Readiness
 
-**Status: NEXT — Not yet started**
+**Status: COMPLETE — Formally accepted August 2026**
 
-CPI assessment readiness using the actual TAML Annex 3 structure. Builds on the Phase 3C-1 classification and monetary evidence foundation.
+CPI assessment readiness using the actual TAML Annex 3 structure. Builds on the Phase 3C-1 classification and monetary evidence foundation. Does NOT perform final CPI determination, PI approval, suitability determination, compliance approval, or regulatory sign-off. Human CPI determination remains a separate future workflow.
 
-**Planned scope (not yet designed):**
-- CPI questionnaire structure based on TAML Annex 3
-- CPI assessment status tracking
-- Integration with Phase 3C-1 monetary result and classification
-- CPI result feeds the future PI Exemption / Regulatory Consequences Engine
+**Delivered:**
+
+**Database (Migrations 014–017):**
+- 7 new CPI tables: `cpi_scope_config`, `cpi_questionnaire_versions`, `cpi_assessments`, `cpi_readiness_item_config`, `cpi_readiness_responses`, `cpi_decision_makers`, `cpi_evidence_links`; all firm-scoped; AAL2 RESTRICTIVE + firm-membership PERMISSIVE RLS; no browser DML; all writes through SECURITY DEFINER RPCs only
+- `pi_classification_config.cpi_status` added: `CPI_APPLICABLE`, `CPI_NOT_APPLICABLE`, `CPI_MANUAL_MAPPING_REQUIRED`; no UNDETERMINED; 9 existing classifications mapped
+- 6 SECURITY DEFINER write RPCs: `fn_create_cpi_assessment`, `fn_supersede_cpi_assessment`, `fn_record_cpi_readiness_response`, `fn_manage_cpi_decision_maker`, `fn_link_cpi_evidence`, `fn_remove_cpi_evidence_link`; all enforce auth.uid(), AAL2, active profile, same-firm, ADMIN/COMPLIANCE_OFFICER role, single-BIGINT advisory lock, audit privacy
+- Migration 015 bugfix: `actor_id` → `user_id` + missing `description` in all 6 RPC audit inserts
+- Migration 016 bugfix: `v_existing` unassigned RECORD in `fn_manage_cpi_decision_maker` ADD_NEW path
+- Migration 017 hardening: 3 partial unique indexes (`WHERE removed_at IS NULL`) + step-8b duplicate-active-link check in `fn_link_cpi_evidence`
+
+**Application:**
+- Pure CPI evaluator: `lib/pi/cpi-evaluator.ts` + `lib/pi/cpi-types.ts` — side-effect-free; no DB calls; 54/54 pure smoke tests passing
+- `GET /api/cases/[id]/cpi-assessment` — user-JWT; AAL2; same-firm; all four roles read; server-derives evidence link currentness; returns full assessment detail, readiness result, available scopes, CPI classification status
+- 6 write API routes (ADMIN/COMPLIANCE_OFFICER only; user-JWT; no service-role)
+- CPI Assessment tab in case workspace: gated by CPI classification status; Areas A–D readiness display; Step 1C two-condition model for Area D
+
+**Architecture:**
+- Scope-specific: one active assessment per (firm, case, scope); scope snapshots preserved
+- Questionnaire versioning: `TAML_ANNEX3_V1` seeded; Areas A–D implemented; Area E NOT implemented
+- Readiness derived live (not stored): `NOT_EVALUABLE` → `PENDING` → `INFORMATION_INCOMPLETE` → `INFORMATION_COMPLETE`
+- Area D requires both explicit compliance human action (ANSWERED) AND at least one ACTIVE_CURRENT evidence link
+- Evidence source types: DOCUMENT, KYC_FACT, PI_EVIDENCE; link currentness derived server-side at GET time; soft-delete with removed_at/removed_by preserves history; duplicate active links prevented at DB and RPC level
+
+**CPI classification mapping (TAML — production regulatory validation still required):**
+- INDIVIDUAL_SOLE / INDIVIDUAL_JOINT_NON_ASSOCIATE / INSTITUTIONAL_PI → `CPI_NOT_APPLICABLE`
+- CORPORATE_STANDARD / CORPORATE_WHOLLY_OWNING / PARTNERSHIP / TRUST_CORPORATION / INVESTMENT_HOLDING_CORP → `CPI_APPLICABLE`
+- INDIVIDUAL_WHOLLY_OWNED_CORP → `CPI_MANUAL_MAPPING_REQUIRED`
+
+**Acceptance results:**
+- Pure CPI evaluator smoke test: **54 / 54 PASS**
+- TypeScript: EXIT 0
+- Live manual acceptance: all areas A–D proved end-to-end on TAML-2026-0002; INFORMATION_COMPLETE confirmed
+- Phase 3C-1 / 3B / 3A regression: unaffected throughout
+
+**Synthetic acceptance state (PRESERVE — not disposable):**
+- Case TAML-2026-0002 holds an active CPI assessment (scope `SYNTHETIC_CPI_TEST_SCOPE_001`, readiness `INFORMATION_COMPLETE`, decision maker `SYNTHETIC_DM_001`, 1 active DOCUMENT evidence link, 1 removed historical duplicate)
+
+**Prohibited terminology:** CPI PASS, CPI FAIL, PI APPROVED, QUALIFIED — never appear in result fields or labels.
+
+**Does not include:** Final human CPI assessment / Area E, PI Exemption / Regulatory Consequences Engine, 15.3B consent, SPI qualification, Streamlining Threshold, production scope taxonomy, production legal/regulatory mapping validation.
 
 **Future — PI Exemption / Regulatory Consequences Engine (NOT Phase 3C-2):**
 
-Not implemented. Planned future engine that will combine:
-- PI classification + monetary result
-- CPI assessment status
-- Product / market scope
-- 15.3B consent / procedural preconditions
-- SPI qualification
-- Streamlining Threshold / Product Categories
+Not implemented. Planned future engine that will combine PI classification + monetary result, CPI readiness status, product / market scope, 15.3B consent / procedural preconditions, SPI qualification, and Streamlining Threshold / Product Categories. Potential future statuses: ELIGIBLE, PRECONDITIONS_MISSING, AVAILABLE_TO_DISAPPLY, DISAPPLIED, NOT_AVAILABLE, STREAMLINED, MANUAL_REVIEW.
 
-Potential future statuses: ELIGIBLE, PRECONDITIONS_MISSING, AVAILABLE_TO_DISAPPLY, DISAPPLIED, NOT_AVAILABLE, STREAMLINED, MANUAL_REVIEW.
-
-Do not conflate this future engine with Phase 3C-1 monetary assessment or Phase 3C-2 CPI readiness.
-
-**Next migration:** 014
+**Migrations:** 014, 015, 016, 017
 
 ---
 
-## 🔲 PHASE 3D — AML / Risk Assessment Engine
+## 🔜 PHASE 3D — AML / Risk Assessment Engine
 
-**Status: FUTURE**
+**Status: NEXT — Not yet started**
 
 Structured AML risk assessment for each client and subscription, reading from the canonical KYC evidence layer.
 

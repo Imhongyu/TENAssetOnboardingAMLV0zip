@@ -7,8 +7,8 @@
 
 | Field | Value |
 |---|---|
-| **Latest applied migration** | `013_fix_pi_advisory_lock_signature.sql` |
-| **Next available number** | **014** |
+| **Latest applied migration** | `017_prevent_duplicate_active_cpi_evidence_links.sql` |
+| **Next available number** | **018** |
 | **Environment** | DEMO / DEVELOPMENT |
 | **Last updated** | August 2026 |
 
@@ -27,7 +27,7 @@
 
 ---
 
-## Applied Migrations (001–013)
+## Applied Migrations (001–017)
 
 ### 001 — `001_v1_phase1.sql`
 
@@ -406,12 +406,106 @@
 
 ---
 
+### 014 — `014_cpi_assessment_readiness.sql`
+
+| Field | Value |
+|---|---|
+| **Phase** | Phase 3C-2 |
+| **Status** | ✅ APPLIED |
+| **Applied to Supabase** | Yes |
+| **Immutable** | Yes |
+| **Prerequisite** | 001–013 applied |
+
+**Purpose:** Phase 3C-2 — Corporate Professional Investor Assessment Readiness. Creates 7 CPI tables, adds `cpi_status` to `pi_classification_config`, seeds questionnaire version and 9 item configs for TAML Annex 3 Areas A–D, seeds CPI scope config and CPI classification mappings, creates 6 SECURITY DEFINER write RPCs.
+
+**Creates:**
+- Tables: `cpi_scope_config`, `cpi_questionnaire_versions`, `cpi_assessments`, `cpi_readiness_item_config`, `cpi_readiness_responses`, `cpi_decision_makers`, `cpi_evidence_links`
+- Column: `pi_classification_config.cpi_status` (`CPI_APPLICABLE`, `CPI_NOT_APPLICABLE`, `CPI_MANUAL_MAPPING_REQUIRED`)
+- RPCs: `fn_create_cpi_assessment`, `fn_supersede_cpi_assessment`, `fn_record_cpi_readiness_response`, `fn_manage_cpi_decision_maker`, `fn_link_cpi_evidence`, `fn_remove_cpi_evidence_link`
+- All 7 tables: AAL2 RESTRICTIVE + firm-membership PERMISSIVE RLS; REVOKE INSERT/UPDATE/DELETE from authenticated and service_role; all writes via SECURITY DEFINER RPCs only
+- Seed: `TAML_ANNEX3_V1` questionnaire version; 9 readiness item configs (7 Area A, 1 Area C, 1 Area D); `SYNTHETIC_CPI_TEST_SCOPE_001` test scope; CPI status mappings for all 9 PI classifications
+
+**Important notes:**
+- Audit INSERT bug present in this migration (see migration 015): `audit_events.actor_id` does not exist; correct column is `user_id`; `description` (NOT NULL) also omitted. Migration 014 is immutable — fixed prospectively in 015
+- Evidence link currentness is derived at query time, not stored; `removed_at IS NULL` indicates active link
+- Area E / final human CPI determination is NOT implemented in this migration
+- Production regulatory/legal validation of CPI classification mappings required before real-client use
+
+---
+
+### 015 — `015_fix_cpi_audit_event_actor_column.sql`
+
+| Field | Value |
+|---|---|
+| **Phase** | Phase 3C-2 (bugfix) |
+| **Status** | ✅ APPLIED |
+| **Applied to Supabase** | Yes |
+| **Immutable** | Yes |
+| **Prerequisite** | 014 applied |
+
+**Purpose:** Targeted bugfix for all 6 Phase 3C-2 write RPCs. Migration 014 incorrectly used `audit_events.actor_id` (column does not exist) and omitted `description` (NOT NULL) in every audit INSERT. Observed live error: "column "actor_id" of relation "audit_events" does not exist" when calling any CPI write RPC. Migration 014 is immutable; this migration fixes all six affected RPCs prospectively.
+
+**Changes (CREATE OR REPLACE only — no tables, indexes, policies, or seeds touched):**
+- All 6 CPI RPCs: `actor_id` → `user_id`; `description` added with non-sensitive content string
+- No other logic changed; all security controls, advisory locks, privacy restrictions, and grants preserved verbatim
+
+**Important notes:**
+- link_note is NOT included in audit events per audit privacy policy (preserved)
+- financial/sensitive values are never written to audit logs (preserved)
+
+---
+
+### 016 — `016_fix_cpi_decision_maker_add_new_record.sql`
+
+| Field | Value |
+|---|---|
+| **Phase** | Phase 3C-2 (bugfix) |
+| **Status** | ✅ APPLIED |
+| **Applied to Supabase** | Yes |
+| **Immutable** | Yes |
+| **Prerequisite** | 015 applied |
+
+**Purpose:** Targeted bugfix for `fn_manage_cpi_decision_maker` ADD_NEW path. The common audit INSERT used `COALESCE(v_new_id::TEXT, v_existing.id::TEXT)`. For ADD_NEW, `v_existing` is never assigned (only populated in the REVISE/REMOVE branch), and PL/pgSQL dereferences the RECORD field before SQL-level short-circuit applies — causing: "record "v_existing" is not assigned yet". Migration 015 is immutable; this migration fixes the function prospectively.
+
+**Changes (CREATE OR REPLACE only):**
+- Introduces `v_entity_id TEXT` variable; set per branch: ADD_NEW → `v_new_id::TEXT`; REVISE → `v_new_id::TEXT`; REMOVE → `v_existing.id::TEXT`
+- Audit INSERT uses `v_entity_id` directly (no COALESCE on unassigned RECORD)
+- All security controls, advisory lock, audit behavior, grants preserved verbatim
+
+---
+
+### 017 — `017_prevent_duplicate_active_cpi_evidence_links.sql`
+
+| Field | Value |
+|---|---|
+| **Phase** | Phase 3C-2 (hardening) |
+| **Status** | ✅ APPLIED |
+| **Applied to Supabase** | Yes |
+| **Immutable** | Yes |
+| **Prerequisite** | 016 applied |
+
+**Purpose:** Prevents more than one ACTIVE evidence link for the same (firm, CPI assessment, config item, source record). Adds three partial unique indexes on `cpi_evidence_links` (one per source type, `WHERE removed_at IS NULL`) and a step-8b duplicate-active-link check in `fn_link_cpi_evidence` after the advisory lock and before INSERT.
+
+**Changes:**
+- Three partial unique indexes:
+  - `uq_cpi_evidence_links_active_document` — `(firm_id, cpi_assessment_id, config_item_id, source_document_id) WHERE removed_at IS NULL AND source_type = 'DOCUMENT'`
+  - `uq_cpi_evidence_links_active_kyc_fact` — `(firm_id, cpi_assessment_id, config_item_id, source_kyc_evidence_fact_id) WHERE removed_at IS NULL AND source_type = 'KYC_FACT'`
+  - `uq_cpi_evidence_links_active_pi_evidence` — `(firm_id, cpi_assessment_id, config_item_id, source_pi_financial_evidence_id) WHERE removed_at IS NULL AND source_type = 'PI_EVIDENCE'`
+- `fn_link_cpi_evidence` CREATE OR REPLACE: step-8b duplicate-active-link check inserted after advisory lock (step 6) and source validation (step 8), before INSERT (step 9); controlled exception message; no sensitive values exposed
+
+**Important notes:**
+- Removed historical rows (`removed_at IS NOT NULL`) are excluded from all three partial indexes — they do not block index creation or re-linking
+- Applied with 1 active link + 1 removed historical duplicate already present — compatible; index creation succeeded
+- All security controls, advisory lock, audit behavior, grants, return value preserved verbatim
+
+---
+
 ## Future Migration Slots
 
 | Number | Status | Notes |
 |---|---|---|
-| 014 | Available | Next migration for Phase 3C-2 or any schema change |
-| 015+ | Available | |
+| 018 | Available | Next migration for Phase 3D or any schema change |
+| 019+ | Available | |
 
 ---
 

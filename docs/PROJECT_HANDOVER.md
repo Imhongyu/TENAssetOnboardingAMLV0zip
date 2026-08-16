@@ -5,11 +5,11 @@
 
 | Field | Value |
 |---|---|
-| **Official checkpoint** | POST-PHASE-3C1 |
-| **Current phase** | Phase 3C-1 — COMPLETE / ACCEPTED |
-| **Next phase** | Phase 3C-2 — Corporate Professional Investor Assessment Readiness |
-| **Latest applied migration** | `013_fix_pi_advisory_lock_signature.sql` |
-| **Next migration number** | 014 |
+| **Official checkpoint** | POST-PHASE-3C2 |
+| **Current phase** | Phase 3C-2 — COMPLETE / ACCEPTED |
+| **Next phase** | Phase 3D — AML / Risk Assessment Engine |
+| **Latest applied migration** | `017_prevent_duplicate_active_cpi_evidence_links.sql` |
+| **Next migration number** | 018 |
 | **Environment** | DEMO / DEVELOPMENT |
 | **Real client PII** | **PROHIBITED** — synthetic / dummy data only |
 | **Document last updated** | August 2026 |
@@ -42,14 +42,14 @@ Account Opening / AML Assessment Workbench
 
 ## Current Official Checkpoint
 
-### Phase 3C-1 — COMPLETE / ACCEPTED
-**PI Financial Evidence & Monetary Threshold Assessment Engine** accepted via live acceptance test: 116 passed, 0 failed. Synthetic end-to-end classification action (TAML-2026-0002 → CORPORATE_STANDARD) confirmed working after Migration 013 advisory-lock bugfix.
+### Phase 3C-2 — COMPLETE / ACCEPTED
+**Corporate Professional Investor Assessment Readiness** accepted via live manual acceptance testing and pure evaluator smoke-test: 54 passed, 0 failed. Full end-to-end readiness workflow confirmed for TAML-2026-0002 (CORPORATE_STANDARD → CPI_APPLICABLE → INFORMATION_COMPLETE, all four areas). Migrations 014–017 applied.
 
 ### Previous
-**Phase 3B — COMPLETE.** KYC Completeness & Document Consistency Engine accepted via live smoke-test: 58 passed, 0 failed, 0 pre-migration expected.
+**Phase 3C-1 — COMPLETE.** PI Financial Evidence & Monetary Threshold Assessment Engine accepted via live acceptance test: 116 passed, 0 failed. Synthetic end-to-end classification action (TAML-2026-0002 → CORPORATE_STANDARD) confirmed working after Migration 013 advisory-lock bugfix.
 
 ### Next
-**Phase 3C-2 — Corporate Professional Investor Assessment Readiness** (not yet started).
+**Phase 3D — AML / Risk Assessment Engine** (not yet started).
 
 ---
 
@@ -191,6 +191,55 @@ Structured, typed, provenance-bearing KYC evidence facts derived from human-veri
 | `a3ea3b15-...` | address_proof.name | v7 | CONFIRMED | SUPERSEDED |
 | `52d36db4-...` | address_proof.address | v7 | CORRECTED | SUPERSEDED |
 | `56dbca46-...` | address_proof.name | v10 | CONFIRMED | **CURRENT** |
+
+---
+
+### Phase 3C-2 — Corporate Professional Investor Assessment Readiness
+
+**Status: FORMALLY COMPLETE / ACCEPTED — August 2026**
+
+Corporate Professional Investor (CPI) assessment readiness workflow. Collects and evaluates whether the information required for a CPI assessment has been gathered for a defined product / market scope. Does NOT perform final CPI determination, PI approval, suitability determination, compliance approval, or regulatory sign-off. Human CPI determination remains separate.
+
+Key components:
+- **7 new CPI tables** — `cpi_scope_config`, `cpi_questionnaire_versions`, `cpi_assessments`, `cpi_readiness_item_config`, `cpi_readiness_responses`, `cpi_decision_makers`, `cpi_evidence_links`; all firm-scoped; AAL2 RESTRICTIVE RLS; no browser DML
+- **`pi_classification_config.cpi_status`** — added to 9 existing PI classifications; allowed states: `CPI_APPLICABLE`, `CPI_NOT_APPLICABLE`, `CPI_MANUAL_MAPPING_REQUIRED`; no UNDETERMINED config row
+- **CPI classification mapping** — `INDIVIDUAL_SOLE` / `INDIVIDUAL_JOINT_NON_ASSOCIATE` / `INSTITUTIONAL_PI` → NOT_APPLICABLE; `CORPORATE_STANDARD` / `CORPORATE_WHOLLY_OWNING` / `PARTNERSHIP` / `TRUST_CORPORATION` / `INVESTMENT_HOLDING_CORP` → CPI_APPLICABLE; `INDIVIDUAL_WHOLLY_OWNED_CORP` → MANUAL_MAPPING_REQUIRED; production legal/regulatory validation of mappings remains required before real-client use
+- **Scope model** — CPI assessment is product / market scope-specific; a case may have multiple different active CPI scopes; only one active assessment per (firm, case, scope); scope snapshots preserved against future config changes
+- **Questionnaire versioning** — seeded version `TAML_ANNEX3_V1`; Areas A–D implemented; Area E / final human CPI determination NOT implemented
+- **Readiness model** — derived live (NOT stored): `PENDING`, `INFORMATION_INCOMPLETE`, `INFORMATION_COMPLETE`, `NOT_EVALUABLE`; INFORMATION_COMPLETE means only that required information has been collected — it does NOT mean CPI passed or client approved
+- **Conditional questionnaire items** — parent-item configuration; live-proven: External investment advisory team = NO → dependent items correctly excluded / not counted as missing
+- **Decision makers** — multiple per assessment; stable `decision_maker_key` preserves logical identity across versions; ADD_NEW / REVISE / REMOVE operations; completeness checks data presence only (not experience sufficiency)
+- **Supporting evidence (Area D)** — source types: DOCUMENT, KYC_FACT, PI_EVIDENCE (EXTRACTION not supported directly); anchored to assessment × config item; ACTIVE_CURRENT vs ACTIVE_SOURCE_SUPERSEDED vs REMOVED derived server-side at query time; Area D deliberately requires BOTH explicit compliance human action (ANSWERED response) AND at least one ACTIVE_CURRENT evidence link
+- **Duplicate evidence prevention** — Migration 017: three partial unique indexes (`WHERE removed_at IS NULL`) per source type; `fn_link_cpi_evidence` step-8b controlled duplicate check after advisory lock and before INSERT; historical removed links do not block re-linking
+- **6 SECURITY DEFINER write RPCs** — `fn_create_cpi_assessment`, `fn_supersede_cpi_assessment`, `fn_record_cpi_readiness_response`, `fn_manage_cpi_decision_maker`, `fn_link_cpi_evidence`, `fn_remove_cpi_evidence_link`; all enforce auth.uid(), AAL2, active profile, same-firm, ADMIN/COMPLIANCE_OFFICER role, single-BIGINT advisory lock, audit privacy
+- **Bugfixes applied in Phase 3C-2** — Migration 015: `actor_id` → `user_id` + missing `description` in all 6 RPC audit inserts; Migration 016: `v_existing` unassigned RECORD in `fn_manage_cpi_decision_maker` ADD_NEW path
+- **Pure CPI evaluator** — `lib/pi/cpi-evaluator.ts` + `lib/pi/cpi-types.ts`; no DB calls; side-effect-free; tested with 54 pure evaluator smoke tests
+- **CPI Assessment API** — `GET /api/cases/[id]/cpi-assessment`; user-JWT; AAL2; same-firm; all four roles read; server-derives evidence link currentness; supplies assessment, config items, responses, decision makers, enriched evidence links, readiness result, available scopes, CPI classification status
+- **6 write API routes** — assessment creation/supersede, response recording, decision-maker management, evidence link / unlink; ADMIN/COMPLIANCE_OFFICER only; user-JWT (no service-role)
+- **CPI Assessment tab** — `components/case-workspace/tabs/CPIAssessment.tsx`; gated by CPI classification status; section-by-section readiness display; Step 1C two-condition model for Area D (ANSWERED + ACTIVE_CURRENT evidence); read-only for RELATIONSHIP_MANAGER / VIEWER
+- **Known non-blocking UI issue** — browser adds `fdprocessedid` attributes to form inputs (React hydration warning badge); separate from CPI workflow; did not prevent acceptance
+
+**Readiness statuses:**
+- `NOT_EVALUABLE` — classification is CPI_NOT_APPLICABLE / CPI_MANUAL_MAPPING_REQUIRED, or no config items
+- `PENDING` — evaluable, no responses or decision makers yet
+- `INFORMATION_INCOMPLETE` — required items missing or Area B incomplete
+- `INFORMATION_COMPLETE` — all required items responded + Area B complete (≥1 complete decision maker) + all Area D EVIDENCE_REFERENCE items have ANSWERED response + ACTIVE_CURRENT evidence
+
+**Live acceptance result (TAML-2026-0002):**
+- PI classification: CORPORATE_STANDARD → CPI_APPLICABLE
+- Synthetic scope: SYNTHETIC_CPI_TEST_SCOPE_001
+- Area A: COMPLETE (Treasury = YES, Investment committee = NO, External advisory = NO, Related-corp reliance = NOT_APPLICABLE; conditional items correctly excluded)
+- Area B: COMPLETE (SYNTHETIC_DM_001; 1 active, 1 information complete)
+- Area C: COMPLETE (Risk awareness = YES)
+- Area D: COMPLETE (human ANSWERED action + 1 ACTIVE_CURRENT DOCUMENT link: `synthetic-address-proof-phase2b.pdf`, `6eb05d6f-4547-41c5-9ef1-8292881f29e0`; 1 removed historical duplicate preserved; duplicate re-link attempt correctly rejected by Migration 017)
+- Overall readiness: **INFORMATION_COMPLETE**
+- Pure smoke test: **54/54 PASS**
+
+**Regulatory boundary:** `INFORMATION_COMPLETE` is never displayed as CPI PASS, PI APPROVED, CPI QUALIFIED, or equivalent.
+
+**Synthetic acceptance state (PRESERVE):** TAML-2026-0002 holds a full CPI assessment (scope `SYNTHETIC_CPI_TEST_SCOPE_001`, readiness `INFORMATION_COMPLETE`, 1 active evidence link, 1 removed duplicate, 1 active decision maker `SYNTHETIC_DM_001`). Do not delete this state.
+
+**Migrations:** 014, 015, 016, 017
 
 ---
 
@@ -684,7 +733,7 @@ The following are explicitly NOT production-ready and must not be used with real
 | **Real-client-data readiness** | ❌ PROHIBITED | Synthetic data only until security hardening and UAT gate |
 | **External sanctions / PEP screening** | ❌ Not implemented | Phase 6 |
 | **PI monetary assessment engine** | ✅ Implemented | Phase 3C-1 — COMPLETE (monetary evidence + threshold only; not final PI determination) |
-| **PI CPI assessment** | ❌ Not implemented | Phase 3C-2 |
+| **PI CPI assessment readiness** | ✅ Implemented | Phase 3C-2 — COMPLETE (readiness information collection only; final CPI determination is future human workflow) |
 | **PI exemption / regulatory consequences engine** | ❌ Not implemented | Future phase (post-3C-2) |
 | **AML risk assessment engine** | ❌ Not implemented | Phase 3D |
 | **Forms engine** | ❌ Not implemented | Phase 3F |
@@ -703,7 +752,7 @@ The following are explicitly NOT production-ready and must not be used with real
 
 ## Current Synthetic Test Baseline
 
-These IDs reflect the live demo/development database state post-Phase-3C1:
+These IDs reflect the live demo/development database state post-Phase-3C2:
 
 | Entity | ID |
 |---|---|
@@ -723,6 +772,16 @@ These IDs reflect the live demo/development database state post-Phase-3C1:
 - This is the Phase 3C-1 synthetic end-to-end acceptance record. Do not delete it.
 - No PI financial evidence loaded; monetary result = INSUFFICIENT_EVIDENCE (Route A + Route B)
 
+**CPI assessment state (TAML-2026-0002) — PRESERVE:**
+- CPI classification status: `CPI_APPLICABLE` (CORPORATE_STANDARD maps to CPI_APPLICABLE)
+- Active CPI assessment: scope `SYNTHETIC_CPI_TEST_SCOPE_001` ("Synthetic CPI Test Scope"), questionnaire version `TAML_ANNEX3_V1`, effective date 2026-08-15
+- Readiness: `INFORMATION_COMPLETE`
+- Area A: complete (Treasury YES; Investment committee NO; External advisory NO; Related-corp reliance NOT_APPLICABLE; conditional items correctly excluded)
+- Area B: complete (decision maker `SYNTHETIC_DM_001`, 1 active, 1 information complete)
+- Area C: complete (Risk awareness YES)
+- Area D: complete (ANSWERED human action + 1 active DOCUMENT evidence link for document `6eb05d6f-4547-41c5-9ef1-8292881f29e0`; 1 removed historical duplicate link retained)
+- This is the Phase 3C-2 synthetic acceptance record. Do not delete it.
+
 ---
 
 ## Manual Actions / Operational Notes
@@ -737,6 +796,11 @@ These IDs reflect the live demo/development database state post-Phase-3C1:
 - **PI classifications are always human-selected** — never infer PI classification from `cases.client_type`, subscription amount, fund, or document values. A human ADMIN or COMPLIANCE_OFFICER must use the PI Assessment tab or call `fn_set_pi_case_classification` directly.
 - **Migration 013 advisory-lock fix** — the `pg_advisory_xact_lock(bigint, bigint)` error will not occur after Migration 013 is applied. If this error reappears, it means Migration 013 was not applied to the target database.
 - **PI financial evidence is written by DB trigger only** — do not attempt to INSERT into `pi_financial_evidence` directly; it will be rejected. The trigger fires automatically when all three field components (amount, currency, date) from the same extraction are CONFIRMED or CORRECTED.
+- **CPI classification mapping** — `pi_classification_config.cpi_status` is seeded in Migration 014. Production regulatory/legal validation of the `INDIVIDUAL_WHOLLY_OWNED_CORP → CPI_MANUAL_MAPPING_REQUIRED` mapping and all others remains required before real-client use.
+- **CPI write RPCs require AAL2 and ADMIN/COMPLIANCE_OFFICER role** — all six CPI write RPCs (`fn_create_cpi_assessment`, `fn_supersede_cpi_assessment`, `fn_record_cpi_readiness_response`, `fn_manage_cpi_decision_maker`, `fn_link_cpi_evidence`, `fn_remove_cpi_evidence_link`) enforce auth.uid(), AAL2, active profile, same-firm, and role internally. They are called via user-JWT API routes; admin client is NOT used for CPI writes.
+- **INFORMATION_COMPLETE is not CPI PASS** — readiness status means only that required information has been collected. It must never be displayed or interpreted as regulatory approval, CPI passed, client qualified, or PI determination complete.
+- **Known non-blocking UI issue** — browser adds `fdprocessedid` attributes to form inputs (React hydration warning badge); this is separate from the CPI workflow and did not prevent Phase 3C-2 acceptance. Track as a development/UI issue if not already resolved.
+- **Evidence duplicate protection (Migration 017)** — three partial unique indexes (`WHERE removed_at IS NULL`) on `cpi_evidence_links` prevent duplicate active links per source type. `fn_link_cpi_evidence` also performs a controlled duplicate check at step 8b. Removed historical links are excluded from all indexes and do not block re-linking.
 
 ---
 
@@ -752,7 +816,7 @@ The following architectural decisions are compliance-critical and must not be we
 6. **Evidence ≠ KYC approval** — a `kyc_evidence_fact` records what a document contains; it does NOT record that a KYC requirement is satisfied; no future code should interpret or display evidence as KYC approval
 7. **Do not overwrite historical extraction versions** — each reprocess creates a new version; prior versions are permanent historical records
 8. **Do not overwrite completed field-verification decisions** — terminal status fields (CONFIRMED/CORRECTED/REJECTED/NOT_APPLICABLE) are immutable; amendment requires a new extraction version
-9. **Do not modify already-applied migrations** — migrations 001–013 are historical once applied; new schema changes use migration 014+
+9. **Do not modify already-applied migrations** — migrations 001–017 are historical once applied; new schema changes use migration 018+
 10. **Preserve audit / security separation** — `audit_events` (business trail) and `security_events` (access / security log) must remain distinct append-only tables with different write paths
 11. **No real client personal data** until production security hardening, UAT, compliance signoff, and real-data readiness gate are formally complete
 
@@ -760,11 +824,11 @@ The following architectural decisions are compliance-critical and must not be we
 
 ## Next Development Step
 
-**Phase 3C-2 — Corporate Professional Investor Assessment Readiness**
+**Phase 3D — AML / Risk Assessment Engine**
 
-Phase 3C-2 will introduce CPI assessment readiness using the actual TAML Annex 3 structure. It builds on the Phase 3C-1 PI classification and monetary evidence foundation. Phase 3C-2 has NOT been designed or implemented yet. No code changes related to Phase 3C-2 have been made. Next migration number: **014**.
+Phase 3C-2 is complete and accepted. The next major development area is Phase 3D: structured AML risk assessment for each client and subscription, reading from the canonical KYC evidence layer (Phase 3A). Phase 3D has NOT been designed or implemented yet. Next migration number: **018**.
 
-The future PI Exemption / Regulatory Consequences Engine (which combines PI classification, monetary result, CPI status, product scope, 15.3B consent, SPI qualification, and Streamlining Threshold) is planned but NOT part of Phase 3C-2 scope and has NOT been implemented.
+The future PI Exemption / Regulatory Consequences Engine (which combines PI classification, monetary result, CPI readiness status, product scope, 15.3B consent, SPI qualification, and Streamlining Threshold) is planned but NOT part of Phase 3C-2 and has NOT been implemented. Final human CPI determination / Area E workflow is also future.
 
 ---
 
