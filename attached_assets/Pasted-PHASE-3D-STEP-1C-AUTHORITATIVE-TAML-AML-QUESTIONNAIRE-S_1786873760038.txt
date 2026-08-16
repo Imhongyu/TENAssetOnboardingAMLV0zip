@@ -1,0 +1,520 @@
+PHASE 3D — STEP 1C
+AUTHORITATIVE TAML AML QUESTIONNAIRE SOURCE LOCK
+
+READ-ONLY ANALYSIS / DESIGN TASK ONLY.
+
+DO NOT modify application code.
+DO NOT create Migration 018.
+DO NOT change Supabase.
+DO NOT change database data.
+DO NOT modify migrations 001–017.
+
+Use the attached:
+
+AML Risk Assessment Questionnaire.pdf
+
+as the authoritative TAML AML questionnaire source for this review.
+
+The document is:
+
+Ten Asset Management Limited
+Anti-Money Laundering and Counter-Financing of Terrorism
+Policy and Procedures
+Annex D
+AML Risk Assessment Questionnaire
+Version as of March 2023
+pages 113–120.
+
+============================================================
+AUTHORITATIVE PROJECT BASELINE
+============================================================
+
+Checkpoint:
+
+POST-PHASE-3C2-PASS
+
+Commit:
+
+022e5c91d922f956c01e254624b4d4cee7f26576
+
+Latest migration:
+
+017_prevent_duplicate_active_cpi_evidence_links.sql
+
+Next migration:
+
+018
+
+============================================================
+OBJECTIVE
+============================================================
+
+Replace all prototype assumptions about the AML questionnaire with an
+exact source-controlled mapping of the attached TAML Annex D.
+
+Do NOT invent questions.
+
+Do NOT invent numerical AML scores.
+
+Do NOT use the investment Risk Profiling Questionnaire scoring system.
+
+Do NOT assume Low/Medium/High numerical thresholds.
+
+============================================================
+1. EXACT QUESTIONNAIRE INVENTORY
+============================================================
+
+Extract and map all 19 questions exactly.
+
+Expected source structure:
+
+A — Country Risk
+Q1–Q3
+
+B — Customer Risk (General)
+Q4–Q8
+
+C — Customer Risk (Corporate Only)
+Q9–Q11
+
+D — Customer Risk (Individual Only)
+Q12–Q13
+
+E — Delivery / Distribution Channel Risk
+Q14–Q15
+
+F — Product / Service / Transactions Risk
+Q16–Q19
+
+For every question return:
+
+section_code
+question_number
+question_code
+exact question text
+client applicability
+response structure
+sub-options
+details field requirement
+whether YES triggers presumptive HIGH
+whether NO triggers presumptive HIGH
+conditional logic
+source page
+
+Do not infer a High flag where the source does not show one.
+
+============================================================
+2. HIGH-RISK RULE MODEL
+============================================================
+
+The source states:
+
+Where a cell containing “High” is ticked, the client will be
+presumably classified as High Risk unless reasonable justifications
+indicate otherwise.
+
+Design this as:
+
+raw questionnaire response
+
+→ deterministic presumptive AML risk
+
+→ human determination / rationale
+
+Do NOT implement numerical scoring.
+
+Do NOT store LOW/MEDIUM/HIGH merely by summing question scores.
+
+Identify exactly which source responses trigger presumptive HIGH.
+
+============================================================
+3. F16 FIRM RULE
+============================================================
+
+Source question:
+
+F16
+"Does the service provided to the client by the Company involve
+holding cash or assets on behalf of the client?"
+
+For TAML this refers to:
+
+Ten Asset Management Limited as the licensed corporation.
+
+It does NOT refer to:
+
+fund
+custodian
+broker
+bank
+client
+
+Established firm rule:
+
+TAML-AML-F16-001
+
+forced_response = NO
+override_allowed = FALSE
+AI override = FALSE
+
+Design this as a firm rule targeting the source-locked F16 question.
+
+F16 is NOT itself a presumptive HIGH trigger in the source form.
+
+Do not turn F16 into a risk-score rule.
+
+============================================================
+4. CLIENT-TYPE APPLICABILITY
+============================================================
+
+Model:
+
+ALL CLIENTS
+
+CORPORATE / PARTNERSHIP ONLY
+
+INDIVIDUAL ONLY
+
+TRUST where applicable from questionnaire header / workflow
+
+Questions that do not apply must become:
+
+NOT_APPLICABLE
+
+through deterministic applicability logic.
+
+Do not ask users to answer irrelevant Corporate or Individual sections.
+
+============================================================
+5. RESPONSE MODEL
+============================================================
+
+Preserve project history pattern.
+
+Use conceptually:
+
+ANSWERED
+NOT_APPLICABLE
+
+with typed response values.
+
+Support:
+
+YES_NO
+
+MULTI_SELECT
+
+YES_NO_WITH_DETAILS
+
+where actually required by Annex D.
+
+Do not build a generic form-builder.
+
+Responses must be append/supersede rather than destructive overwrite.
+
+============================================================
+6. MULTI-SELECT ITEMS
+============================================================
+
+Inspect questions with sub-options, including for example:
+
+cash-intensive / higher-risk business categories
+
+listed company / government/public-body classification
+
+financial institution / equivalent-jurisdiction classification
+
+Design their response representation without flattening important
+sub-options into unstructured text.
+
+Free-text "Others" details may remain separate typed detail fields.
+
+============================================================
+7. PRESUMPTIVE HIGH vs HUMAN DETERMINATION
+============================================================
+
+The source expressly allows a different view where the questionnaire
+would classify the client High Risk, provided rationale and supporting
+documents are recorded.
+
+Design separation between:
+
+calculated/presumptive risk
+
+human-determined AML risk category
+
+override direction
+
+override rationale
+
+supporting evidence
+
+reviewer
+
+timestamp
+
+Do not implement final account-opening approval here.
+
+============================================================
+8. RISK CATEGORIES
+============================================================
+
+Source-confirmed categories:
+
+HIGH → Enhanced CDD
+
+MEDIUM → Standard CDD
+
+LOW → Simplified CDD
+
+Do not add numerical thresholds.
+
+Do not treat the investment Risk Profiling Questionnaire's scoring bands
+as AML scoring.
+
+============================================================
+9. SANCTIONS / NAME SEARCH
+============================================================
+
+Map source fields:
+
+database(s) used
+date of screening
+result / any hit
+programs covered:
+
+SFC
+UNSC
+OFAC
+EU
+OFSI
+Others
+
+supporting-document requirement
+
+Design internal representation only.
+
+Do NOT implement external screening vendors/APIs.
+
+Screening result must remain separate from human disposition.
+
+============================================================
+10. SOW / SOF
+============================================================
+
+The High-risk EDD section explicitly requires additional information and
+corroboration relating to:
+
+source of wealth
+source of funds
+
+Preserve SOW and SOF as separate structured objects.
+
+Architecture should support:
+
+category
+narrative
+exact amount if available
+amount range if source only supports range
+currency
+jurisdiction
+verification state
+supporting evidence
+
+Sensitive values must NOT be copied to generic audit_events.
+
+============================================================
+11. CDD FOLLOW-UP ACTIONS
+============================================================
+
+Source-confirmed:
+
+HIGH → Enhanced CDD
+MEDIUM → Standard CDD
+LOW → Simplified CDD
+
+Map the source-listed follow-up measures as configuration/checklist
+requirements.
+
+Do not assume every listed measure is always mandatory if the source
+wording allows discretion.
+
+Preserve review-frequency field.
+
+============================================================
+12. MANAGEMENT / COMPLIANCE FIELDS
+============================================================
+
+The source includes:
+
+Assessment Result
+Handling Staff
+Management Approval
+Compliance Review / Sign-off
+Remarks
+
+Design how Phase 3D should represent these.
+
+Distinguish:
+
+AML risk determination
+
+from:
+
+overall account-opening final approval.
+
+Do not move general onboarding maker-checker approval from its future
+roadmap phase into Phase 3D accidentally.
+
+============================================================
+13. MIGRATION SPLIT
+============================================================
+
+Re-evaluate safest migration dependency order.
+
+Preferred candidate:
+
+Phase 3D-1 / Migration 018:
+
+questionnaire versions
+question config
+AML assessment parent
+responses
+firm rules
+presumptive-risk rules
+risk-category configuration
+deterministic evaluator infrastructure
+
+Phase 3D-2 / Migration 019:
+
+SOW
+SOF
+AML evidence links
+CDD follow-up requirements
+
+Phase 3D-3 / Migration 020:
+
+screening results
+human AML risk decision/history
+management/compliance workflow
+
+Do not adopt automatically.
+
+Recommend final split after inspecting the source.
+
+============================================================
+14. SECURITY
+============================================================
+
+Preserve:
+
+UUID identifiers
+AAL2
+active profile
+same-firm isolation
+RLS
+user-JWT reads
+ADMIN / COMPLIANCE_OFFICER controlled writes
+RM / VIEWER read-only unless specifically justified
+SECURITY DEFINER
+SET search_path = ''
+single-BIGINT advisory locks using:
+
+pg_catalog.pg_advisory_xact_lock(
+  pg_catalog.hashtextextended(
+    '<NAMESPACE>:' || ...,
+    0
+  )
+)
+
+no browser direct DML
+no service-role human write path
+metadata-only generic audit events
+
+============================================================
+15. SOURCE STATUS
+============================================================
+
+Explicitly distinguish:
+
+SOURCE-CONFIRMED
+
+PROJECT-CONFIRMED FIRM RULE
+
+PROTOTYPE-ONLY — DO NOT SEED
+
+SOURCE REVISION TO BE CONFIRMED
+
+The AML Annex D is Version as of March 2023.
+
+Flag that production deployment must confirm whether a later TAML AML
+questionnaire exists.
+
+Do not block development architecture solely because the current source
+is dated 2023.
+
+============================================================
+OUTPUT REQUIRED
+============================================================
+
+A. exact authoritative question count
+
+B. exact A–F question inventory
+
+C. exact presumptive-HIGH trigger map
+
+D. exact client-type applicability map
+
+E. exact response-type map
+
+F. multi-select/sub-option map
+
+G. F16 source-lock confirmation
+
+H. deterministic risk architecture
+
+I. human override architecture
+
+J. risk-category architecture
+
+K. sanctions-screening architecture
+
+L. SOW architecture
+
+M. SOF architecture
+
+N. CDD follow-up architecture
+
+O. management/compliance-review architecture
+
+P. revised Migration 018 scope
+
+Q. proposed Migration 019 scope
+
+R. proposed Migration 020 scope
+
+S. exact proposed tables per migration
+
+T. exact proposed RPCs per migration
+
+U. test matrix
+
+V. prototype assumptions that must be deleted/rejected
+
+W. source-version caveat
+
+X. final verdict:
+
+READY TO DRAFT MIGRATION 018
+
+or
+
+BLOCKED — SOURCE AMBIGUITY REMAINS
+
+Y. confirm:
+
+files changed: NO
+Migration 018 created: NO
+database changed: NO
+Supabase changed: NO
+Phase 3D implementation started: NO
