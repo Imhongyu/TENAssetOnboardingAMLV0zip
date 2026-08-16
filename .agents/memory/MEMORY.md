@@ -12,3 +12,4 @@
 - [Phase 2D upload hardening](phase2d-upload-hardening.md) — MIME/ext dual-layer check; sanitizeFilename ext-preservation; REPLAY_ATTEMPT needs migration 009; service_role privilege boundary table.
 - [Phase 3A — KYC Evidence Model](phase3a-kyc-evidence.md) — trigger option A (fail on type error), silent skip on no-mapping, DATE strict ISO only, CURRENT/SUPERSEDED derived at query time, untyped tables need `as any`.
 - [Phase 3C-2 CPI Readiness architecture](phase3c2-cpi-readiness.md) — evaluator bugs, document status vocab, evaluator design constraints.
+- [Phase 3D-1 — AML Questionnaire Foundation](phase3d1-aml-foundation.md) — 8 tables, 2 RPCs, NOT_APPLICABLE derived not stored, Q13 anomaly, F16 firm rule, 19 questions A–F.

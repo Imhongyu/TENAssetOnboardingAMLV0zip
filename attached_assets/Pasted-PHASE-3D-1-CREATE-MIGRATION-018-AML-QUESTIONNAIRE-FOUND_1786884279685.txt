@@ -1,0 +1,973 @@
+PHASE 3D-1 — CREATE MIGRATION 018
+AML QUESTIONNAIRE FOUNDATION
+
+IMPLEMENTATION TASK — DATABASE MIGRATION ONLY.
+
+Create:
+
+supabase/migrations/018_aml_questionnaire_foundation.sql
+
+DO NOT APPLY THE MIGRATION.
+
+DO NOT modify migrations 001–017.
+DO NOT change Supabase.
+DO NOT change live database data.
+DO NOT modify React/UI.
+DO NOT create API routes yet.
+DO NOT implement Migration 019 or 020.
+DO NOT update continuity docs yet.
+
+============================================================
+AUTHORITATIVE BASELINE
+============================================================
+
+Known-good checkpoint:
+
+POST-PHASE-3C2-PASS
+
+Commit:
+
+022e5c91d922f956c01e254624b4d4cee7f26576
+
+Latest applied migration:
+
+017_prevent_duplicate_active_cpi_evidence_links.sql
+
+Next migration:
+
+018
+
+TAML firm UUID:
+
+f1000000-0000-0000-0000-000000000001
+
+============================================================
+AUTHORITATIVE SOURCE LOCK
+============================================================
+
+Use the completed Phase 3D Step 1C + Step 1D source lock.
+
+Authoritative questionnaire:
+
+Ten Asset Management Limited
+AML/CFT Policy and Procedures
+Annex D — AML Risk Assessment Questionnaire
+Version as of March 2023
+
+Exactly:
+
+19 questions
+13 sub-options
+9 ACTIVE presumptive-HIGH rules
+1 TAML firm rule: TAML-AML-F16-001
+0 Q13 HIGH-rule rows
+3 AML risk categories
+
+NO numerical AML scoring.
+
+NO AML-CDD-001 score >=25 rule.
+
+NO prototype AML question structure.
+
+============================================================
+IMPORTANT CORRECTIONS TO STEP 1D
+============================================================
+
+Apply these corrections in Migration 018.
+
+------------------------------------------------------------
+CORRECTION 1 — TAML CONFIG IS FIRM-SPECIFIC
+------------------------------------------------------------
+
+Do NOT seed the Annex D questionnaire as:
+
+firm_id = NULL
+
+The Annex D source is TAML-specific.
+
+Seed the questionnaire version with:
+
+firm_id =
+f1000000-0000-0000-0000-000000000001
+
+Prefer:
+
+aml_questionnaire_versions.firm_id UUID NOT NULL
+
+for Phase 3D-1.
+
+Question config, sub-options, presumptive-HIGH rules and risk-category
+config may inherit tenant ownership through questionnaire_version_id.
+
+Do not duplicate firm_id unnecessarily on every child config table if
+tenant ownership is already enforced through the parent version.
+
+Do NOT invent global/shared AML configuration in Migration 018.
+
+Future shared-template architecture can be introduced separately if
+needed.
+
+------------------------------------------------------------
+CORRECTION 2 — CORPORATE_ONLY APPLICABILITY
+------------------------------------------------------------
+
+The Step 1D example:
+
+clientTypeSnapshot !== 'INDIVIDUAL'
+
+is WRONG because that would treat TRUST as Corporate.
+
+Correct semantics:
+
+ALL
+→ all three AML snapshot categories
+
+CORPORATE_ONLY
+→ client_type_snapshot = 'CORPORATE_PARTNERSHIP' ONLY
+
+INDIVIDUAL_ONLY
+→ client_type_snapshot = 'INDIVIDUAL' ONLY
+
+TRUST therefore receives:
+
+Q9–Q11 = derived N/A
+Q12–Q13 = derived N/A
+
+until TAML confirms whether Trust should complete Section C.
+
+Do not store physical NOT_APPLICABLE response rows.
+
+------------------------------------------------------------
+CORRECTION 3 — NO SILENT CORPORATE MAPPING
+------------------------------------------------------------
+
+Existing public.cases.client_type has:
+
+'Individual'
+'Corporate / Institutional'
+
+AML Annex D snapshot values are system-designed:
+
+INDIVIDUAL
+CORPORATE_PARTNERSHIP
+TRUST
+
+Do NOT silently map every:
+
+'Corporate / Institutional'
+
+case to:
+
+CORPORATE_PARTNERSHIP
+
+inside fn_create_aml_assessment.
+
+fn_create_aml_assessment must accept:
+
+p_client_type_snapshot TEXT
+
+and validate it.
+
+Safe consistency rule:
+
+If cases.client_type = 'Individual':
+  p_client_type_snapshot MUST = 'INDIVIDUAL'
+
+If cases.client_type = 'Corporate / Institutional':
+  p_client_type_snapshot may NOT = 'INDIVIDUAL'
+
+It may be:
+
+CORPORATE_PARTNERSHIP
+or
+TRUST
+
+because the existing cases enum is broader than the Annex D taxonomy.
+
+This is an explicit human/config mapping decision.
+
+Do not infer it silently.
+
+Use controlled error such as:
+
+AML_CLIENT_TYPE_SNAPSHOT_INVALID
+
+if the combination is invalid.
+
+------------------------------------------------------------
+CORRECTION 4 — RLS DOES NOT INHERIT THROUGH FK
+------------------------------------------------------------
+
+Do not write comments saying sub-option RLS "inherits" automatically.
+
+PostgreSQL RLS does not inherit through foreign keys.
+
+Create explicit SELECT policies.
+
+For child config tables without direct firm_id, use EXISTS joins through:
+
+aml_question_config
+→ aml_questionnaire_versions
+
+or:
+
+questionnaire_version_id
+→ aml_questionnaire_versions
+
+and require:
+
+version.firm_id = active authenticated user's firm
+
+plus AAL2 where consistent with project configuration-read policy.
+
+Specifically:
+
+aml_question_sub_options
+aml_presumptive_high_rules
+aml_risk_category_config
+
+must have explicit tenant-safe policies.
+
+Do NOT reference a non-existent firm_id column in
+aml_presumptive_high_rules.
+
+------------------------------------------------------------
+CORRECTION 5 — SEEDED CONFIG created_by
+------------------------------------------------------------
+
+Do not require a human profile FK for migration-seeded configuration.
+
+For configuration tables, if created_by is included:
+
+created_by UUID NULL REFERENCES public.profiles(id)
+
+Migration-seeded rows may use NULL.
+
+Human-created future config may populate created_by.
+
+Case-data created_by / recorded_by behavior remains separate.
+
+------------------------------------------------------------
+CORRECTION 6 — USE EXISTING SECURITY PATTERNS
+------------------------------------------------------------
+
+Do not invent:
+
+auth_firm_id()
+
+or any helper unless it already exists.
+
+Inspect migrations 010–017 and reuse the ACTUAL established:
+
+profile lookup
+auth.uid()
+AAL2
+same-firm
+RLS
+role-check
+SECURITY DEFINER
+SET search_path = ''
+REVOKE / GRANT
+
+patterns.
+
+Audit events MUST use actual columns:
+
+firm_id
+case_id
+user_id
+event_type
+entity_type
+entity_id
+description
+old_value
+new_value
+
+There is NO actor_id.
+
+description is NOT NULL.
+
+============================================================
+TABLES — EXACT MIGRATION 018 SCOPE
+============================================================
+
+Create exactly these 8 tables:
+
+1. public.aml_questionnaire_versions
+2. public.aml_question_config
+3. public.aml_question_sub_options
+4. public.aml_firm_rules
+5. public.aml_presumptive_high_rules
+6. public.aml_risk_category_config
+7. public.aml_assessments
+8. public.aml_responses
+
+Use UUID primary keys consistently.
+
+============================================================
+1. aml_questionnaire_versions
+============================================================
+
+Purpose:
+
+TAML AML questionnaire version registry.
+
+Required concepts:
+
+id UUID PK
+firm_id UUID NOT NULL FK firms
+version_code TEXT NOT NULL
+version_name TEXT NOT NULL
+source_document TEXT
+effective_date DATE
+source_revision_status TEXT
+is_active BOOLEAN
+created_by UUID NULL
+created_at TIMESTAMPTZ
+
+Uniqueness:
+
+firm_id + version_code
+
+Seed one TAML version:
+
+version_code:
+TAML_AML_ANNEX_D_2023_03
+
+version_name:
+TAML Annex D AML Risk Assessment Questionnaire — March 2023
+
+firm_id:
+f1000000-0000-0000-0000-000000000001
+
+source_revision_status:
+
+SOURCE_REVISION_TO_BE_CONFIRMED_BEFORE_PRODUCTION
+
+============================================================
+2. aml_question_config
+============================================================
+
+Exactly 19 rows.
+
+Required concepts:
+
+id UUID PK
+questionnaire_version_id UUID NOT NULL
+question_code TEXT NOT NULL
+question_number INTEGER NOT NULL
+section_code TEXT NOT NULL
+section_label TEXT NOT NULL
+question_text TEXT NOT NULL
+client_applicability TEXT NOT NULL
+response_type TEXT NOT NULL
+details_required_when TEXT NULL
+notes TEXT NULL
+sort_order INTEGER NOT NULL
+is_active BOOLEAN
+
+Codes are SYSTEM-DESIGNED:
+
+AML-A-Q1
+AML-A-Q2
+AML-A-Q3
+AML-B-Q4
+...
+AML-F-Q19
+
+Source text and numbering are SOURCE-CONFIRMED.
+
+Applicability allowed:
+
+ALL
+CORPORATE_ONLY
+INDIVIDUAL_ONLY
+
+Response types:
+
+YES_NO
+YES_NO_WITH_DETAILS
+YES_NO_WITH_MULTI_SELECT
+YES_NO_WITH_MULTI_SELECT_AND_OTHER
+
+Q13 notes MUST record the unresolved source anomaly.
+
+No executable Q13 HIGH rule.
+
+============================================================
+3. aml_question_sub_options
+============================================================
+
+Exactly 13 rows:
+
+Q6 = 9
+Q10 = 2
+Q11 = 2
+
+Codes are SYSTEM-DESIGNED.
+
+Labels are SOURCE-CONFIRMED.
+
+Explicit RLS via parent question/version.
+
+============================================================
+4. aml_firm_rules
+============================================================
+
+Seed exactly one active TAML rule:
+
+TAML-AML-F16-001
+
+firm_id:
+f1000000-0000-0000-0000-000000000001
+
+question:
+AML-F-Q16
+
+rule_type:
+FORCED_RESPONSE
+
+forced_response_value:
+
+{"yes_no": false}
+
+override_allowed:
+FALSE
+
+ai_override_allowed:
+FALSE
+
+is_active:
+TRUE
+
+Do not require created_by for migration seed.
+
+Only one active rule per:
+
+firm + question
+
+Use a partial unique index.
+
+============================================================
+5. aml_presumptive_high_rules
+============================================================
+
+Seed exactly 9 active rows:
+
+AML-A-Q2 YES
+AML-A-Q3 YES
+AML-B-Q4 YES
+AML-B-Q5 YES
+AML-B-Q7 YES
+AML-B-Q8 YES
+AML-E-Q15 YES
+AML-F-Q17 YES
+AML-F-Q18 YES
+
+NO row for Q13.
+
+NO HIGH rule for:
+
+Q1
+Q6
+Q9
+Q10
+Q11
+Q12
+Q13
+Q14
+Q16
+Q19
+
+Rules are questionnaire-version scoped.
+
+Explicit RLS via questionnaire_version_id.
+
+============================================================
+6. aml_risk_category_config
+============================================================
+
+Exactly 3 rows:
+
+HIGH → ENHANCED_CDD
+MEDIUM → STANDARD_CDD
+LOW → SIMPLIFIED_CDD
+
+No scores.
+
+No thresholds.
+
+No points.
+
+Explicit RLS via questionnaire version.
+
+============================================================
+7. aml_assessments
+============================================================
+
+Case data.
+
+Required concepts:
+
+id UUID PK
+firm_id UUID NOT NULL
+case_id UUID NOT NULL
+questionnaire_version_id UUID NOT NULL
+
+nature_of_review:
+INITIAL
+ROUTINE_REVIEW
+TRIGGERING_EVENT
+
+client_type_snapshot:
+INDIVIDUAL
+CORPORATE_PARTNERSHIP
+TRUST
+
+identification_number TEXT NULL
+nationality_country TEXT NULL
+date_of_incorporation DATE NULL
+connected_parties JSONB NULL
+handling_staff_id UUID NULL
+date_of_assessment DATE NOT NULL
+
+created_by UUID NOT NULL
+created_at TIMESTAMPTZ NOT NULL
+
+superseded_at TIMESTAMPTZ NULL
+superseded_by UUID NULL
+
+Prefer the established project supersede pattern:
+
+active = superseded_at IS NULL
+
+rather than maintaining a separate mutable is_active boolean unless
+existing migration conventions strongly require it.
+
+Only one active AML assessment per:
+
+firm + case
+
+using partial unique index:
+
+WHERE superseded_at IS NULL
+
+RLS:
+
+AAL2
+same firm
+authenticated SELECT
+
+No browser direct INSERT/UPDATE/DELETE.
+
+============================================================
+8. aml_responses
+============================================================
+
+Required concepts:
+
+id UUID PK
+firm_id UUID NOT NULL
+assessment_id UUID NOT NULL
+question_config_id UUID NOT NULL
+
+response_status:
+ANSWERED
+
+response_value JSONB NOT NULL
+
+response_origin:
+HUMAN
+FIRM_RULE
+
+firm_rule_id UUID NULL
+
+recorded_by UUID NULL
+recorded_at TIMESTAMPTZ NOT NULL
+
+superseded_at TIMESTAMPTZ NULL
+superseded_by UUID NULL
+
+Exactly one active response per:
+
+assessment + question
+
+WHERE superseded_at IS NULL
+
+Consistency:
+
+FIRM_RULE
+→ firm_rule_id NOT NULL
+→ recorded_by NULL permitted
+
+HUMAN
+→ firm_rule_id NULL
+→ recorded_by NOT NULL
+
+FIRM_RULE response must never be superseded by fn_save_aml_response.
+
+response_value MUST NOT be copied into audit_events.
+
+============================================================
+RPC 1 — fn_create_aml_assessment
+============================================================
+
+SECURITY DEFINER
+
+SET search_path = ''
+
+EXECUTE only authenticated as appropriate.
+
+Inside function enforce:
+
+auth.uid() present
+AAL2
+active profile
+same-firm case
+ADMIN or COMPLIANCE_OFFICER
+
+Validate questionnaire version belongs to same firm.
+
+Validate p_client_type_snapshot using corrected rules:
+
+case Individual
+→ only INDIVIDUAL
+
+case Corporate / Institutional
+→ CORPORATE_PARTNERSHIP or TRUST
+→ never INDIVIDUAL
+
+Do NOT choose between CORPORATE_PARTNERSHIP and TRUST automatically.
+
+Acquire single-BIGINT advisory lock:
+
+namespace:
+
+AML_ASSESSMENT_CREATE
+
+include:
+
+firm_id
+case_id
+
+Use:
+
+pg_catalog.pg_advisory_xact_lock(
+  pg_catalog.hashtextextended(
+    'AML_ASSESSMENT_CREATE:' ||
+    v_profile.firm_id::text || ':' ||
+    p_case_id::text,
+    0
+  )
+);
+
+Create new assessment.
+
+Supersede previous active assessment atomically.
+
+Auto-create Q16 FIRM_RULE response:
+
+ANSWERED
+{"yes_no": false}
+response_origin = FIRM_RULE
+firm_rule_id = TAML-AML-F16-001
+recorded_by = NULL
+
+Audit event metadata only.
+
+Do not log:
+
+identification_number
+nationality_country
+connected_parties
+question response contents
+
+Audit description must be non-null.
+
+============================================================
+RPC 2 — fn_save_aml_response
+============================================================
+
+SECURITY DEFINER
+SET search_path = ''
+
+Enforce:
+
+auth.uid()
+AAL2
+active profile
+same firm
+ADMIN / COMPLIANCE_OFFICER
+assessment active
+question belongs to assessment questionnaire version
+
+Applicability enforcement:
+
+ALL
+→ allowed
+
+CORPORATE_ONLY
+→ ONLY when client_type_snapshot = CORPORATE_PARTNERSHIP
+
+INDIVIDUAL_ONLY
+→ ONLY when client_type_snapshot = INDIVIDUAL
+
+TRUST:
+CORPORATE_ONLY questions are NOT applicable
+INDIVIDUAL_ONLY questions are NOT applicable
+
+until TAML confirms otherwise.
+
+Reject inapplicable response:
+
+QUESTION_NOT_APPLICABLE_FOR_CLIENT_TYPE
+
+Check firm rule BEFORE human write.
+
+If active non-overridable firm rule exists:
+
+reject ALL human attempts to save that question
+
+FIRM_RULE_VIOLATION
+
+This includes trying to save Q16 as NO manually.
+
+Validate JSONB by response_type.
+
+Important validation:
+
+YES_NO:
+boolean yes_no required.
+
+YES_NO_WITH_DETAILS:
+boolean yes_no required.
+if YES and details required by source, non-empty details required.
+
+Q6 multi-select:
+if YES:
+selected_options required as array.
+all codes must belong to active Q6 sub-options.
+if OTHERS selected:
+others_detail required.
+
+Q10/Q11:
+selected_options must contain only valid active option codes.
+
+Acquire single-BIGINT advisory lock namespace:
+
+AML_RESPONSE
+
+include:
+
+firm_id
+assessment_id
+question_config_id
+
+Then supersede old HUMAN response and insert new HUMAN response.
+
+Do NOT supersede FIRM_RULE response.
+
+Audit metadata only.
+
+Do not log response_value.
+
+============================================================
+DETERMINISTIC EVALUATOR
+============================================================
+
+Do NOT create a SECURITY DEFINER read/evaluation RPC in Migration 018.
+
+Evaluation will be application logic later.
+
+Migration 018 only needs to expose configuration and active responses
+through tenant-safe RLS SELECT.
+
+The evaluator later computes:
+
+presumptive_high BOOLEAN
+
+triggering_question_codes[]
+
+using ACTIVE presumptive-high rules only.
+
+Q13 cannot trigger because no rule row exists.
+
+============================================================
+RLS REQUIREMENTS
+============================================================
+
+Inspect migrations 010–017 and follow actual policy conventions.
+
+Do not invent helper functions unless already present.
+
+Config ownership chain:
+
+aml_questionnaire_versions
+→ direct firm_id
+
+aml_question_config
+→ questionnaire version firm_id
+
+aml_question_sub_options
+→ question → version → firm_id
+
+aml_presumptive_high_rules
+→ version → firm_id
+
+aml_risk_category_config
+→ version → firm_id
+
+aml_firm_rules
+→ direct firm_id
+
+Case data:
+
+aml_assessments
+→ direct firm_id
+
+aml_responses
+→ direct firm_id + assessment consistency
+
+All protected reads should respect AAL2 and tenant isolation consistent
+with existing project rules.
+
+No cross-firm leakage.
+
+============================================================
+SEED COUNTS — MUST MATCH EXACTLY
+============================================================
+
+Questionnaire versions:
+1
+
+Questions:
+19
+
+Sub-options:
+13
+
+Firm rules:
+1
+
+ACTIVE presumptive-HIGH rules:
+9
+
+Q13 rule rows:
+0
+
+Risk categories:
+3
+
+============================================================
+STATIC VALIDATION BEFORE REPORT
+============================================================
+
+Verify:
+
+1. migrations 001–017 have zero diff
+
+2. only new migration file is expected:
+
+supabase/migrations/018_aml_questionnaire_foundation.sql
+
+3. exactly 8 CREATE TABLE statements for AML Phase 3D-1 objects
+
+4. exactly 19 question seeds
+
+5. exactly 13 sub-option seeds
+
+6. exactly 9 presumptive-HIGH seeds
+
+7. zero Q13 presumptive-high rows
+
+8. exactly one TAML-AML-F16-001 row
+
+9. no numerical scoring fields / score thresholds / AML-CDD-001
+
+10. no fn_get_aml_assessment
+
+11. no SECURITY DEFINER read RPC
+
+12. exactly two AML write RPCs
+
+13. every pg_advisory_xact_lock has exactly one BIGINT argument via
+hashtextextended
+
+14. no actor_id reference in audit_events inserts
+
+15. every audit_events INSERT supplies description
+
+16. response_value absent from audit_events payload
+
+17. connected_parties absent from audit_events payload
+
+18. TRUST does NOT satisfy CORPORATE_ONLY applicability
+
+19. no silent Corporate / Institutional → CORPORATE_PARTNERSHIP mapping
+
+20. TAML questionnaire seed is firm-specific, not global
+
+============================================================
+DO NOT APPLY
+============================================================
+
+Migration 018 applied:
+
+NO
+
+Database changed:
+
+NO
+
+Supabase changed:
+
+NO
+
+============================================================
+OUTPUT REQUIRED
+============================================================
+
+A. file created
+
+B. table count and list
+
+C. seed counts
+
+D. questionnaire version firm_id
+
+E. applicability implementation
+
+F. client-type snapshot validation
+
+G. F16 auto-response implementation
+
+H. Q13 fail-closed verification
+
+I. RLS architecture
+
+J. RPC signatures
+
+K. advisory-lock verification
+
+L. audit-event verification
+
+M. security verification
+
+N. migrations 001–017 unchanged
+
+O. Migration 018 applied:
+NO
+
+P. database changed:
+NO
+
+Q. Supabase changed:
+NO
+
+R. discrepancies / blockers
+
+If any security/schema ambiguity cannot be resolved safely:
+
+STOP.
+
+Do not guess.
