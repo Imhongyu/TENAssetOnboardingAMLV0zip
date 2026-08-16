@@ -1,0 +1,454 @@
+PHASE 3D — STEP 1D
+FINAL PRE-MIGRATION-018 ARCHITECTURE CORRECTION
+
+READ-ONLY TASK ONLY.
+
+DO NOT modify files.
+DO NOT create Migration 018.
+DO NOT modify migrations 001–017.
+DO NOT change Supabase.
+DO NOT change database data.
+DO NOT start Phase 3D implementation.
+
+AUTHORITATIVE BASELINE:
+
+POST-PHASE-3C2-PASS
+
+Latest applied migration:
+017_prevent_duplicate_active_cpi_evidence_links.sql
+
+Next migration:
+018
+
+Use the completed Step 1C source lock as the questionnaire authority.
+
+============================================================
+1. REMOVE FALSE F1–F13 AMBIGUITY
+============================================================
+
+Delete this purported source ambiguity:
+
+"F1–F13 numbering gap"
+
+There is no F1–F13 gap.
+
+The questionnaire uses:
+
+Section F
+
+containing sequential questionnaire Questions:
+
+16
+17
+18
+19
+
+Therefore:
+
+F = section identifier
+16–19 = overall questionnaire numbers
+
+Do NOT create any production caveat asking whether F1–F13 exist.
+
+Confirm this issue is removed from the Phase 3D design.
+
+============================================================
+2. IDENTIFIER PROVENANCE
+============================================================
+
+Distinguish clearly between:
+
+SOURCE-CONFIRMED text / labels
+
+and
+
+SYSTEM-DESIGNED stable codes.
+
+Examples:
+
+Question text:
+SOURCE-CONFIRMED
+
+Question number:
+SOURCE-CONFIRMED
+
+Section:
+SOURCE-CONFIRMED
+
+Internal code:
+AML-A-Q1
+SYSTEM-DESIGNED
+
+Sub-option label:
+"Remittance agent / money transfer / money exchange"
+SOURCE-CONFIRMED
+
+Sub-option code:
+REMITTANCE_AGENT
+SYSTEM-DESIGNED
+
+Do not describe invented database codes as source-confirmed.
+
+============================================================
+3. EXISTING TABLE NAME CORRECTION
+============================================================
+
+Inspect migrations 001–017 and confirm the ACTUAL existing tables.
+
+Expected:
+
+public.kyc_evidence_facts
+
+public.pi_financial_evidence
+
+NOT:
+
+kyc_facts
+
+pi_evidence_items
+
+Correct the future Migration 019 architecture accordingly.
+
+Do not alter files yet.
+
+============================================================
+4. READ-PATH ARCHITECTURE
+============================================================
+
+Do NOT create a broad SECURITY DEFINER:
+
+fn_get_aml_assessment
+
+unless there is a compelling technical requirement.
+
+Preserve established architecture:
+
+Browser
+→ Next.js API
+→ user JWT
+→ RLS-protected SELECT
+
+Write operations may use narrowly scoped SECURITY DEFINER RPCs.
+
+Migration 018 proposed write RPCs should therefore be:
+
+fn_create_aml_assessment
+
+fn_save_aml_response
+
+fn_evaluate_aml_presumptive_risk
+ONLY if evaluation genuinely benefits from SQL RPC;
+otherwise evaluator may remain deterministic application logic over
+RLS-read data.
+
+Recommend the safest architecture.
+
+============================================================
+5. QUESTION APPLICABILITY / N-A MODEL
+============================================================
+
+Review whether client-type inapplicability should create physical
+aml_responses rows with:
+
+response_status = NOT_APPLICABLE
+
+or whether applicability should be derived from:
+
+assessment client-type snapshot
++
+question configuration
+
+Do not create fake human responses.
+
+If system-generated NOT_APPLICABLE rows are used, they must be clearly
+marked:
+
+response_origin = SYSTEM_APPLICABILITY
+
+not human input.
+
+Recommend one approach and justify it.
+
+============================================================
+6. CLIENT-TYPE SNAPSHOT
+============================================================
+
+Inspect the actual existing:
+
+public.cases
+
+client-type representation.
+
+Do NOT invent a database enum such as:
+
+CORPORATE_PARTNERSHIP
+
+unless it already exists.
+
+AML assessment needs to preserve the client type used for questionnaire
+applicability.
+
+Recommend whether to store:
+
+client_type_snapshot
+
+on aml_assessments
+
+and how to map current case client types to Annex D source categories:
+
+INDIVIDUAL
+CORPORATE/PARTNERSHIP
+TRUST
+
+Do not silently conflate "Corporate / Institutional" UI labels with
+Annex D categories.
+
+============================================================
+7. LICENSED REPRESENTATIVE WORKFLOW
+============================================================
+
+Annex D states the questionnaire is completed by a Licensed
+Representative.
+
+Current project roles are:
+
+ADMIN
+COMPLIANCE_OFFICER
+RM
+VIEWER
+
+Do NOT assume:
+
+RM = Licensed Representative.
+
+For Phase 3D-1:
+
+keep questionnaire writes restricted to existing authorised secure roles
+unless an explicit licensed-representative entitlement exists.
+
+Recommend:
+
+A. ADMIN / COMPLIANCE_OFFICER only for initial implementation
+
+or
+
+B. introduce a future capability / entitlement such as
+AML_QUESTIONNAIRE_EDITOR / LICENSED_REPRESENTATIVE
+
+Do NOT grant all RM users write access merely because the source says
+Licensed Representative.
+
+============================================================
+8. F16 FORCED RESPONSE BEHAVIOR
+============================================================
+
+TAML-AML-F16-001:
+
+AML-F-Q16
+forced NO
+override_allowed FALSE
+AI override FALSE
+
+Decide whether the safest UX/data behavior is:
+
+A. create a SYSTEM_FIRM_RULE response automatically when the AML
+assessment is created
+
+or
+
+B. require a human to click NO but reject every other response.
+
+Prefer minimising unnecessary human interaction for a truly fixed firm
+fact while preserving audit provenance.
+
+If automatically created, preserve:
+
+response_origin = FIRM_RULE
+
+and make UI read-only/locked.
+
+============================================================
+9. Q13 ANOMALY
+============================================================
+
+Preserve:
+
+Q13 question itself = active
+
+Q13 printed HIGH rule = unresolved source anomaly.
+
+Review whether Migration 018 should:
+
+A. seed an inactive presumptive-high rule row
+
+or
+
+B. not create the executable rule at all and record the source anomaly
+in question/config metadata until TAML confirms it.
+
+Prefer fail-closed behavior that minimises accidental future activation.
+
+Return one recommendation.
+
+============================================================
+10. TEST MATRIX CORRECTION
+============================================================
+
+Remove test:
+
+"All 19 questions answered NO"
+
+because Sections C and D are mutually client-type-specific.
+
+Replace with tests such as:
+
+INDIVIDUAL:
+all applicable questions answered NO
+Section C N/A
+→ presumptive_high FALSE
+
+CORPORATE:
+all applicable questions answered NO
+Section D N/A
+→ presumptive_high FALSE
+
+Also test:
+
+Q13 YES
+→ does NOT trigger HIGH while anomaly unresolved
+
+Q16
+→ firm-rule NO present/locked
+
+============================================================
+11. MIGRATION 018 FINAL SCOPE
+============================================================
+
+Reconfirm whether Migration 018 should contain exactly:
+
+aml_questionnaire_versions
+aml_question_config
+aml_question_sub_options
+aml_firm_rules
+aml_presumptive_high_rules
+aml_risk_category_config
+aml_assessments
+aml_responses
+
+Do not create the migration.
+
+For each table provide:
+
+purpose
+UUID PK
+FKs
+important constraints
+RLS
+mutable vs append/supersede
+seed rows
+whether configuration or case data
+
+============================================================
+12. RPC FINAL SCOPE
+============================================================
+
+Return the exact Migration 018 write RPC list.
+
+For every RPC state:
+
+purpose
+roles
+AAL2
+same-firm check
+advisory-lock namespace
+audit event
+privacy exclusions
+
+Use project-standard locks only:
+
+pg_catalog.pg_advisory_xact_lock(
+  pg_catalog.hashtextextended(
+    '<NAMESPACE>:' || ...,
+    0
+  )
+)
+
+Exactly one BIGINT.
+
+============================================================
+13. FINAL MIGRATION 018 SEEDS
+============================================================
+
+Return exact counts:
+
+questionnaire versions
+questions
+sub-options
+firm rules
+ACTIVE presumptive-HIGH rules
+INACTIVE/PENDING Q13 rule if applicable
+risk categories
+
+Confirm:
+
+NO numerical scoring
+
+NO AML-CDD-001 prototype score rule
+
+NO prototype questionnaire questions
+
+NO invented risk triggers
+
+============================================================
+14. FINAL VERDICT
+============================================================
+
+Return exactly one:
+
+READY TO IMPLEMENT MIGRATION 018
+
+or
+
+BLOCKED — MATERIAL ARCHITECTURE ISSUE REMAINS
+
+============================================================
+OUTPUT REQUIRED
+============================================================
+
+A. F1–F13 correction
+
+B. identifier provenance correction
+
+C. actual evidence FK table names
+
+D. AML read-path decision
+
+E. N/A architecture decision
+
+F. client-type snapshot/mapping decision
+
+G. Licensed Representative permission decision
+
+H. F16 forced-response implementation decision
+
+I. Q13 fail-closed implementation decision
+
+J. corrected tests
+
+K. final Migration 018 table list
+
+L. final Migration 018 RPC list
+
+M. final seed counts
+
+N. security confirmation
+
+O. final verdict
+
+P. confirm:
+
+files changed: NO
+Migration 018 created: NO
+database changed: NO
+Supabase changed: NO
+Phase 3D implementation started: NO
