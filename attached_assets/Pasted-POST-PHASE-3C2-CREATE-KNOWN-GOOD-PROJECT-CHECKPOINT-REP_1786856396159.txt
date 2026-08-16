@@ -1,0 +1,268 @@
+POST-PHASE-3C2 — CREATE KNOWN-GOOD PROJECT CHECKPOINT
+
+REPOSITORY / CHECKPOINT TASK ONLY.
+
+DO NOT modify application code.
+DO NOT modify migrations.
+DO NOT modify documentation.
+DO NOT change Supabase.
+DO NOT change database data.
+DO NOT create Migration 018.
+DO NOT start Phase 3D.
+DO NOT implement final CPI determination.
+DO NOT implement the exemption engine.
+
+============================================================
+AUTHORITATIVE STATE
+============================================================
+
+Official documentation checkpoint:
+
+POST-PHASE-3C2
+
+Phase:
+
+Phase 3C-2 — COMPLETE / ACCEPTED
+
+Latest applied migration:
+
+017_prevent_duplicate_active_cpi_evidence_links.sql
+
+Applied migrations:
+
+001–017
+
+Next migration:
+
+018
+
+Next roadmap phase:
+
+Phase 3D — AML / Risk Assessment Engine
+
+Known-good previous checkpoint:
+
+POST-PHASE-3C1-PASS
+
+============================================================
+OBJECTIVE
+============================================================
+
+Create the final known-good Git checkpoint representing the exact
+accepted Phase 3C-2 state.
+
+Tag name:
+
+POST-PHASE-3C2-PASS
+
+Recommended commit message:
+
+POST-PHASE-3C2-PASS: CPI readiness accepted; migrations 014-017 applied; continuity docs updated
+
+============================================================
+BEFORE CHECKPOINT
+============================================================
+
+1. Run:
+
+git status --short
+
+2. Confirm migrations 001–017 exist.
+
+3. Confirm migrations 001–017 have not been modified during this
+checkpoint task.
+
+4. Confirm these docs exist:
+
+docs/PROJECT_HANDOVER.md
+docs/MIGRATION_REGISTER.md
+docs/DEVELOPMENT_ROADMAP.md
+
+5. Confirm documentation states:
+
+Official checkpoint:
+POST-PHASE-3C2
+
+Phase 3C-2:
+COMPLETE / ACCEPTED
+
+Next phase:
+Phase 3D — AML / Risk Assessment Engine
+
+Latest applied migration:
+017_prevent_duplicate_active_cpi_evidence_links.sql
+
+Next migration:
+018
+
+6. Run:
+
+npx tsc --noEmit
+
+Expected:
+
+EXIT 0
+
+7. Run:
+
+npx tsx scripts/smoke-test-cpi-readiness.ts
+
+Expected pure evaluator:
+
+54 PASS
+0 FAIL
+
+Database-labelled / PRE-MIGRATION test labels, if any remain in the
+script, must be reported separately and not confused with the already
+completed live manual acceptance.
+
+============================================================
+FILES TO COMMIT
+============================================================
+
+Commit all legitimate Phase 3C-2 changes that are part of the accepted
+working state, including as applicable:
+
+Migration 014
+Migration 015
+Migration 016
+Migration 017
+
+Phase 3C-2 CPI application implementation
+
+CPI evaluator
+
+CPI API routes
+
+CPI UI integration
+
+evidence-reference correction
+
+frontend CPI API mapping fix
+
+evidence-link display/read fix
+
+updated smoke tests
+
+updated continuity documentation
+
+Do NOT commit unrelated prompt / attached_assets temporary files.
+
+============================================================
+IMPORTANT
+============================================================
+
+Do not edit files merely to make the checkpoint.
+
+If a legitimate Phase 3C-2 file is already committed, leave it as-is.
+
+If all Phase 3C-2 implementation is already committed and only the
+documentation commit is current HEAD, that is fine.
+
+The new tag must point to the final commit containing the complete
+accepted Phase 3C-2 state.
+
+============================================================
+CREATE CHECKPOINT
+============================================================
+
+If legitimate uncommitted accepted Phase 3C-2 changes exist:
+
+commit them.
+
+Then create annotated tag:
+
+POST-PHASE-3C2-PASS
+
+Do not move or recreate existing historical tags.
+
+============================================================
+PRESERVE HISTORICAL TAGS
+============================================================
+
+Confirm these remain intact:
+
+POST-PHASE-3A-PASS
+
+POST-PHASE-3B-PASS
+
+POST-PHASE-3C1-PASS
+
+Do not delete, move or recreate them.
+
+============================================================
+FINAL VERIFY
+============================================================
+
+Run:
+
+git status --short
+
+after checkpoint creation.
+
+Only unrelated/untracked temporary prompt files may remain.
+
+Confirm:
+
+migrations 001–017 remain intact
+
+Phase 3D has not started
+
+Migration 018 does not exist
+
+============================================================
+OUTPUT REQUIRED
+============================================================
+
+Return:
+
+A. checkpoint created:
+YES / NO
+
+B. final commit identifier
+
+C. tag name
+
+D. git status before
+
+E. files committed in this checkpoint
+
+F. git status after
+
+G. TypeScript result
+
+H. CPI smoke-test result
+
+I. historical tags confirmed:
+
+POST-PHASE-3A-PASS
+POST-PHASE-3B-PASS
+POST-PHASE-3C1-PASS
+
+J. new tag confirmed:
+
+POST-PHASE-3C2-PASS
+
+K. latest applied migration recorded in docs:
+
+017_prevent_duplicate_active_cpi_evidence_links.sql
+
+L. next migration:
+
+018
+
+M. next phase:
+
+Phase 3D — AML / Risk Assessment Engine
+
+N. confirm:
+
+application code changed by checkpoint task: NO
+migration files changed by checkpoint task: NO
+documentation changed by checkpoint task: NO
+database changed: NO
+Supabase changed: NO
+Phase 3D started: NO
+Migration 018 created: NO
+
+If checkpointing cannot be completed safely, STOP and explain why.
