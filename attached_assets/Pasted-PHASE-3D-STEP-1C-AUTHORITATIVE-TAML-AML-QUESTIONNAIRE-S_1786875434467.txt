@@ -1,0 +1,1206 @@
+PHASE 3D — STEP 1C
+AUTHORITATIVE TAML AML QUESTIONNAIRE SOURCE LOCK
+SOURCE TRANSCRIPTION PROVIDED IN PROMPT
+
+READ-ONLY ANALYSIS / DESIGN TASK ONLY.
+
+DO NOT modify files.
+DO NOT create Migration 018.
+DO NOT change Supabase.
+DO NOT change database data.
+DO NOT modify migrations 001–017.
+DO NOT start Phase 3D implementation.
+
+============================================================
+AUTHORITATIVE PROJECT BASELINE
+============================================================
+
+Checkpoint:
+
+POST-PHASE-3C2-PASS
+
+Commit:
+
+022e5c91d922f956c01e254624b4d4cee7f26576
+
+Latest applied migration:
+
+017_prevent_duplicate_active_cpi_evidence_links.sql
+
+Next migration:
+
+018
+
+============================================================
+AUTHORITATIVE SOURCE
+============================================================
+
+The following is an exact source transcription supplied from:
+
+Ten Asset Management Limited
+
+Anti-Money Laundering and Counter-Financing of Terrorism
+Policy and Procedures
+
+Annex D
+
+AML Risk Assessment Questionnaire
+
+Version as of March 2023
+
+Original document pages 113–120.
+
+Treat this transcription as the authoritative source for Step 1C.
+
+Do NOT substitute the existing Replit prototype questionnaire.
+
+Do NOT invent numerical scoring.
+
+Do NOT use investment Risk Profile scores.
+
+============================================================
+SOURCE GENERAL RULE
+============================================================
+
+The questionnaire states:
+
+"The following questionnaire is to be completed by a Licensed
+Representative. Where a cell containing 'High' is ticked, the client
+will be presumably classified as High Risk, unless there are reasonable
+justifications indicating otherwise."
+
+Therefore architecture must separate:
+
+1. raw questionnaire response
+2. deterministic PRESUMPTIVE HIGH result
+3. human AML risk determination / rationale
+
+There is NO source-controlled numerical AML scoring system.
+
+============================================================
+HEADER / ASSESSMENT METADATA
+============================================================
+
+Source contains:
+
+Client Name
+
+Identification Number
+(ID/Passport/Certificate No.)
+
+Nature of Review:
+- Initial review
+- Routine review of existing customer
+- Triggering event
+
+Name of Handling Staff
+
+Date of Assessment by the Staff
+
+Client Type:
+- Individual
+- Corporate/Partnership
+- Trust
+
+Nationality / Country of Residence, Registration or Incorporation
+
+Date of Incorporation / Registration
+
+Connected Parties
+(e.g. Directors, Trustees, CEO, CFO, MD, ED)
+
+Connected-party fields:
+- Name
+- Title / Position
+
+============================================================
+SECTION A — COUNTRY RISK
+QUESTIONS 1–3
+============================================================
+
+Q1
+
+Exact text:
+
+Is the client residing/located in a Financial Action Task Force
+("FATF") member country?
+
+Response:
+
+YES / NO
+
+Printed HIGH marker:
+
+NONE
+
+Do NOT invent a HIGH trigger.
+
+------------------------------------------------------------
+
+Q2
+
+Exact text:
+
+Is the client residing/located in a country that is classified by the
+FATF as a high-risk and other monitored jurisdiction?
+
+Response:
+
+YES / NO
+
+Printed HIGH marker:
+
+YES → HIGH
+
+------------------------------------------------------------
+
+Q3
+
+Exact text:
+
+Is the client residing/located in a country that scores below 40 in the
+Corruptions Perception Index issued by Transparency International?
+
+Response:
+
+YES / NO
+
+Printed HIGH marker:
+
+YES → HIGH
+
+------------------------------------------------------------
+
+Source note:
+
+Please check against latest records available on FATF website:
+FATF High-risk & other monitored jurisdictions list.
+
+Architecture must NOT hardcode a permanently current FATF list into the
+questionnaire version.
+
+Country-list/reference data requires separate effective-dated
+configuration.
+
+============================================================
+SECTION B — CUSTOMER RISK (GENERAL)
+QUESTIONS 4–8
+============================================================
+
+Q4
+
+Exact text:
+
+Is the client a Politically Exposed Person (PEP) or connected to PEP?
+
+If YES, please provide details.
+
+Response:
+
+YES / NO
+
+Additional details:
+
+required/available when YES.
+
+Printed HIGH marker:
+
+YES → HIGH
+
+------------------------------------------------------------
+
+Q5
+
+Exact text:
+
+Has the client been rejected by other financial institutions for
+account opening?
+
+Response:
+
+YES / NO
+
+Printed HIGH marker:
+
+YES → HIGH
+
+------------------------------------------------------------
+
+Q6
+
+Exact text:
+
+Does the business/employment of the client involve handling large
+amount of cash or is cash intensive (please tick where applicable)
+
+Sub-options:
+
+- Remittance agent / money transfer / money exchange
+- Casino or gambling operations
+- Jewellery
+- Cryptocurrency
+- Production or distribution of arms / military products
+- Night club / sauna / massage parlor
+- Pawn shop
+- Charity / religious organization
+- Others: [free text]
+
+Response architecture:
+
+YES / NO
+plus structured MULTI_SELECT sub-options when applicable
+plus separate Others detail.
+
+Printed HIGH marker:
+
+NONE shown in the source.
+
+Do NOT invent a presumptive HIGH rule merely because the activities may
+be higher-risk.
+
+------------------------------------------------------------
+
+Q7
+
+Exact text:
+
+Has the client ever been the subject of any criminal or civil
+enforcement action / proceedings / investigations or any violations in
+relation to AML/CFT laws or regulations?
+
+Response:
+
+YES / NO
+
+Printed HIGH marker:
+
+YES → HIGH
+
+------------------------------------------------------------
+
+Q8
+
+Exact text:
+
+Has the client been on any sanctions lists?
+
+Response:
+
+YES / NO
+
+Printed HIGH marker:
+
+YES → HIGH
+
+============================================================
+SECTION C — CUSTOMER RISK (CORPORATE ONLY)
+QUESTIONS 9–11
+============================================================
+
+IMPORTANT:
+
+The source heading says exactly:
+
+Customer Risk (Corporate Only)
+
+Do NOT silently broaden this section to Partnership or Trust.
+
+The questionnaire header separately allows client types:
+
+Individual
+Corporate/Partnership
+Trust
+
+But the source does not explain whether Partnerships/Trusts should use
+Section C.
+
+Record this as:
+
+SOURCE APPLICABILITY AMBIGUITY — TAML CONFIRMATION REQUIRED BEFORE
+PRODUCTION.
+
+For current source-lock design, preserve the literal heading:
+CORPORATE ONLY.
+
+------------------------------------------------------------
+
+Q9
+
+Exact text:
+
+Is the client set up as a shell company or has complex shareholding
+structure (e.g. involving at least 3 layers of shareholding, different
+jurisdictions) without any obvious commercial purpose?
+
+Response:
+
+YES / NO
+
+Printed HIGH marker:
+
+NONE shown.
+
+Do NOT invent a HIGH trigger.
+
+------------------------------------------------------------
+
+Q10
+
+Exact text:
+
+Does the client or its beneficial owner satisfy one or more of the
+following descriptions (please tick where applicable):
+
+Sub-options:
+
+- Listed Company on any stock exchange
+- Government or any public body in Hong Kong
+
+Response architecture:
+
+YES / NO
+plus structured MULTI_SELECT sub-options.
+
+Printed HIGH marker:
+
+NONE shown.
+
+------------------------------------------------------------
+
+Q11
+
+Exact text:
+
+Does the client satisfy one or more of the following descriptions
+(please tick where applicable):
+
+Sub-options:
+
+- Financial Institution (FI)
+
+- Incorporated / established in Hong Kong or an equivalent jurisdiction
+  that:
+
+  - Has measures in place to ensure compliance with requirements similar
+    to those imposed under Sch. 2 to AMLO; and
+
+  - Is supervised for compliance with those requirements
+
+Response architecture:
+
+YES / NO
+plus structured MULTI_SELECT sub-options.
+
+Printed HIGH marker:
+
+NONE shown.
+
+============================================================
+SECTION D — CUSTOMER RISK (INDIVIDUAL ONLY)
+QUESTIONS 12–13
+============================================================
+
+Q12
+
+Exact text:
+
+Does the client have an employment with regular legitimate source of
+income?
+
+Response:
+
+YES / NO
+
+Printed HIGH marker:
+
+NONE shown.
+
+------------------------------------------------------------
+
+Q13
+
+Exact text:
+
+Do the amount of net worth / net assets / source of fund alleged by the
+client correspond with the client's background / occupation / age?
+
+Response:
+
+YES / NO
+
+IMPORTANT SOURCE ANOMALY:
+
+The source document visually places:
+
+HIGH
+
+in the YES column.
+
+Therefore source transcription is:
+
+YES → HIGH
+
+However this appears semantically unusual because the question asks
+whether the amounts DO correspond with the client's background.
+
+DO NOT silently reverse it to NO → HIGH.
+
+DO NOT "fix" the source.
+
+Flag this exact item as:
+
+SOURCE_ANOMALY_REQUIRES_TAML_CONFIRMATION
+
+Recommendation for design:
+
+- store the question exactly
+- architecture must support the source rule
+- before production activation of the Q13 HIGH rule, require TAML
+  Compliance confirmation whether YES or NO is intended to be the HIGH
+  answer.
+
+State whether Migration 018 should defer only this risk-rule seed while
+still allowing the question itself to be seeded.
+
+============================================================
+SECTION E — DELIVERY / DISTRIBUTION CHANNEL RISK
+QUESTIONS 14–15
+============================================================
+
+Q14
+
+Exact text:
+
+Is the account opening process conducted in a non-face-to-face approach?
+(online / offline)
+
+Response:
+
+YES / NO
+
+Printed HIGH marker:
+
+NONE shown.
+
+------------------------------------------------------------
+
+Q15
+
+Exact text:
+
+Does the client apply for "Third Party Instruction / Authorization" for
+the account?
+
+If YES, please specify relationship between client and the third party.
+
+Response:
+
+YES / NO
+
+Additional detail when YES:
+
+relationship between client and third party.
+
+Printed HIGH marker:
+
+YES → HIGH
+
+============================================================
+SECTION F — PRODUCT / SERVICE / TRANSACTIONS RISK
+QUESTIONS 16–19
+============================================================
+
+Q16
+
+Exact text:
+
+Does the service provided to the client by the Company involve holding
+cash or assets on behalf of the client?
+
+Response:
+
+YES / NO
+
+Printed HIGH marker:
+
+NONE shown.
+
+PROJECT-CONFIRMED TAML FIRM RULE:
+
+TAML-AML-F16-001
+
+For Ten Asset Management Limited:
+
+forced_response = NO
+
+override_allowed = FALSE
+
+AI_override_allowed = FALSE
+
+Interpretation:
+
+"the Company" means Ten Asset Management Limited as the licensed
+corporation.
+
+It does NOT mean:
+
+fund
+custodian
+broker
+bank
+client
+
+F16 is a forced firm/service response.
+
+It is NOT a presumptive-HIGH scoring rule.
+
+------------------------------------------------------------
+
+Q17
+
+Exact text:
+
+Does the Company allow the client to make / receive payment in the name
+of third parties?
+
+Response:
+
+YES / NO
+
+Printed HIGH marker:
+
+YES → HIGH
+
+------------------------------------------------------------
+
+Q18
+
+Exact text:
+
+Does the service provided to the client provide anonymity?
+
+Response:
+
+YES / NO
+
+Printed HIGH marker:
+
+YES → HIGH
+
+------------------------------------------------------------
+
+Q19
+
+Exact text:
+
+Does the service provided to the client involve pooling of funds/assets
+of underlying customers?
+
+Response:
+
+YES / NO
+
+Printed HIGH marker:
+
+NONE shown.
+
+Do NOT invent a HIGH trigger.
+
+============================================================
+AUTHORITATIVE PRESUMPTIVE-HIGH MAP
+============================================================
+
+From the printed HIGH cells:
+
+Q2  YES → HIGH
+Q3  YES → HIGH
+Q4  YES → HIGH
+Q5  YES → HIGH
+Q7  YES → HIGH
+Q8  YES → HIGH
+Q13 YES → HIGH   [SOURCE ANOMALY — requires TAML confirmation]
+Q15 YES → HIGH
+Q17 YES → HIGH
+Q18 YES → HIGH
+
+No printed HIGH marker is shown for:
+
+Q1
+Q6
+Q9
+Q10
+Q11
+Q12
+Q14
+Q16
+Q19
+
+Do NOT create HIGH triggers for those questions unless a later
+authoritative TAML source says otherwise.
+
+============================================================
+RISK DETERMINATION / HUMAN OVERRIDE
+============================================================
+
+Source contains:
+
+Notes on Risk Level Determination / Follow Up Actions / Other Comments
+
+Source note:
+
+If a client is classified High Risk according to the above questionnaire
+but the Company holds a different view, please state the rationale below
+and list out supporting documents supporting this view (if any).
+
+Therefore human workflow must support:
+
+presumptive_risk = HIGH
+
+human_determined_risk
+
+override direction
+
+override rationale
+
+supporting evidence references
+
+reviewer
+
+timestamp
+
+Do NOT overwrite the calculated/presumptive result.
+
+Do NOT turn the human determination into generic account approval.
+
+============================================================
+SANCTIONS SCREENING / NAME SEARCH
+============================================================
+
+Source fields:
+
+Database(s) used
+
+Date of Screening
+
+Result (any hit?)
+
+Programs covered:
+
+- SFC
+- UNSC
+- OFAC
+- EU
+- OFSI
+- Others [with details]
+
+Source states:
+
+Please attach any supporting documents
+(e.g. screen capture)
+
+Design internal representation only.
+
+Do NOT implement vendor integrations in Phase 3D-1.
+
+Screening raw result must remain separate from later human disposition.
+
+============================================================
+ASSESSMENT RESULT
+============================================================
+
+Source-confirmed AML risk categories:
+
+HIGH
+→ Enhanced CDD
+
+MEDIUM
+→ Standard CDD
+
+LOW
+→ Simplified CDD
+
+Source contains NO numerical AML scoring bands.
+
+Explicitly reject prototype values such as:
+
+Low 0–15
+Medium 16–25
+High 26+
+score >= 25
+
+These must NOT become permanent AML configuration.
+
+============================================================
+ASSESSMENT / MANAGEMENT FIELDS
+============================================================
+
+Source includes:
+
+Assessment Result / Risk Category
+
+Name of Handling Staff
+
+Title
+
+Date
+
+Remarks (if any)
+
+Management Approval:
+
+- Name of Management
+- Title
+- Date
+- Remarks (if any)
+
+Compliance Review / Sign-off:
+
+YES / NO
+
+Architecture must distinguish:
+
+questionnaire completion
+
+presumptive risk
+
+human AML risk determination
+
+management approval of AML risk assessment where applicable
+
+compliance review/sign-off
+
+overall account-opening approval
+
+Do NOT merge all of these into one status.
+
+Do NOT implement final general onboarding approval in Phase 3D unless
+the roadmap explicitly requires it.
+
+============================================================
+HIGH — ENHANCED CDD FOLLOW-UP
+============================================================
+
+Source says HIGH = Enhanced CDD.
+
+Source lists measures including:
+
+- obtaining additional information from a wide variety of sources,
+  including internet and public/commercial databases, on customer and
+  beneficial owner, including:
+  - occupation
+  - volume of assets
+  - reputation and background
+
+- increasing frequency of review of existing CDD records
+
+- obtaining additional information and corroborating it with other
+  available sources on purpose and intended nature of business
+  relationship or transaction
+
+- obtaining additional information and corroborating it with other
+  available sources on customer's source of wealth/funds involved in
+  transaction or business relationship
+
+- increasing number and timing of controls and selecting patterns of
+  transactions requiring further examination
+
+- evaluating information provided regarding destination of funds and
+  reason for transaction
+
+- requiring investment sale proceeds to be paid to the customer's bank
+  account from which investment funds were originally transferred
+
+- where customer is a Financial Institution, obtaining additional
+  information about:
+  - underlying customer base
+  - AML/CFT controls
+
+- where customer appointed an overseas asset management company to
+  provide discretionary asset services in relation to an investment
+  vehicle, obtaining additional information about:
+  - customer base
+  - reputation
+  - AML/CFT controls
+
+- senior management approval
+
+- frequency of review [recorded field]
+
+Model these as follow-up / CDD requirement configuration.
+
+Do not assume every descriptive source item is an always-mandatory
+boolean unless source wording clearly makes it mandatory.
+
+============================================================
+MEDIUM — STANDARD CDD
+============================================================
+
+Source says MEDIUM = Standard CDD.
+
+For ALL clients source lists:
+
+- identify and verify identity using documents/data/information from a
+  reliable independent source, including:
+  - government body
+  - relevant Hong Kong authority or similar overseas authority
+  - other reliable independent source recognised by relevant authority
+
+For Corporate / Partnership / Trust clients source lists:
+
+- identify and verify beneficial owner(s)
+
+- identify and verify Person Purporting to Act and verify authority
+
+- identify connected parties
+
+- obtain information on purpose and intended nature of business
+  relationship unless obvious
+
+- frequency of review [recorded field]
+
+============================================================
+LOW — SIMPLIFIED CDD
+============================================================
+
+Source says LOW = Simplified CDD.
+
+Source states the Company is permitted not to identify and take
+reasonable measures to verify identity of beneficial owners.
+
+Source lists measures that can be applied:
+
+- limiting type/extent of CDD measures
+
+- reducing frequency of CDD record review
+
+- reducing degree of ongoing monitoring and transaction scrutiny based
+  on a reasonable monetary threshold
+
+- not collecting specific information / measures to understand purpose
+  and intended nature where it can be inferred from the relationship /
+  transactions
+
+- frequency of review [recorded field]
+
+Because wording says measures "can be applied", preserve configurability
+and human selection; do not auto-apply every measure.
+
+============================================================
+SOW / SOF SOURCE SUPPORT
+============================================================
+
+The source explicitly requires, under High / Enhanced CDD, additional
+information and corroboration regarding:
+
+source of wealth
+source of funds
+
+Do not combine them into a single generic field.
+
+Schema should support separate structured SOW and SOF records.
+
+Architecture may support:
+
+category
+narrative
+exact amount if available
+amount range where applicable
+currency
+jurisdiction
+verification status
+supporting evidence
+
+Sensitive contents must NOT be copied into generic audit_events.
+
+============================================================
+RESPONSE MODEL
+============================================================
+
+Use:
+
+response_status:
+ANSWERED
+NOT_APPLICABLE
+
+with typed values.
+
+Recommended actual response structures:
+
+Q1 YES_NO
+Q2 YES_NO
+Q3 YES_NO
+Q4 YES_NO_WITH_DETAILS
+Q5 YES_NO
+Q6 YES_NO_WITH_MULTI_SELECT_AND_OTHER
+Q7 YES_NO
+Q8 YES_NO
+Q9 YES_NO
+Q10 YES_NO_WITH_MULTI_SELECT
+Q11 YES_NO_WITH_MULTI_SELECT
+Q12 YES_NO
+Q13 YES_NO
+Q14 YES_NO
+Q15 YES_NO_WITH_DETAILS
+Q16 YES_NO [firm-forced NO at TAML]
+Q17 YES_NO
+Q18 YES_NO
+Q19 YES_NO
+
+Do not build a general form-builder.
+
+Preserve append/supersede response history.
+
+============================================================
+CLIENT APPLICABILITY
+============================================================
+
+Literal source:
+
+Section A:
+all clients
+
+Section B:
+general / all clients
+
+Section C:
+Corporate Only
+
+Section D:
+Individual Only
+
+Section E:
+all clients
+
+Section F:
+all clients
+
+Questionnaire header supports client types:
+
+Individual
+Corporate/Partnership
+Trust
+
+SOURCE AMBIGUITY:
+
+The form does not explicitly state whether Section C "Corporate Only"
+also applies to Partnership or Trust.
+
+Do NOT invent this mapping.
+
+Design applicability configuration so the mapping can be changed without
+schema migration.
+
+For development source lock:
+
+C = CORPORATE_ONLY
+
+D = INDIVIDUAL_ONLY
+
+Partnership / Trust handling for C must be flagged for TAML Compliance
+confirmation before production.
+
+============================================================
+ARCHITECTURE REQUIREMENTS
+============================================================
+
+Preserve:
+
+UUID primary keys
+
+versioned questionnaire configuration
+
+append/supersede assessments and responses
+
+firm-specific configuration
+
+explicit deterministic presumptive-risk rules
+
+TAML firm-rule table
+
+human risk determination separate from deterministic result
+
+AAL2
+
+active profile
+
+same-firm RLS
+
+ADMIN / COMPLIANCE_OFFICER controlled writes
+
+RM / VIEWER read-only unless separately justified
+
+SECURITY DEFINER
+
+SET search_path = ''
+
+single-BIGINT advisory locks via:
+
+pg_catalog.pg_advisory_xact_lock(
+  pg_catalog.hashtextextended(
+    '<NAMESPACE>:' || ...,
+    0
+  )
+)
+
+user-JWT reads
+
+no browser direct DML
+
+no service-role human write path
+
+metadata-only generic audit events
+
+============================================================
+EVIDENCE MODEL
+============================================================
+
+Do NOT use only polymorphic:
+
+anchor_type
+anchor_id
+
+Use explicit nullable FK anchors with exactly-one-anchor constraint.
+
+Likely AML anchors should support:
+
+AML response
+SOW entry
+SOF entry
+screening result
+
+Evidence sources should support explicit nullable FKs for:
+
+DOCUMENT
+KYC_FACT
+PI_EVIDENCE
+
+with exactly-one-source constraint.
+
+Use soft removal/history and partial active-link uniqueness.
+
+============================================================
+MIGRATION SPLIT — REASSESS
+============================================================
+
+Evaluate this dependency split:
+
+Migration 018 / Phase 3D-1:
+
+- AML questionnaire versions
+- question config
+- assessment parent
+- responses
+- firm rules
+- presumptive-high rule config
+- risk category config
+- deterministic evaluator foundation
+
+Migration 019 / Phase 3D-2:
+
+- SOW
+- SOF
+- AML evidence links
+- CDD follow-up requirement/configuration
+
+Migration 020 / Phase 3D-3:
+
+- sanctions/name screening representation
+- human AML risk decision/history
+- management approval / compliance review workflow
+
+Do not adopt automatically.
+
+Return the safest final split.
+
+============================================================
+SOURCE VERSION CAVEAT
+============================================================
+
+The authoritative source provided is:
+
+Version as of March 2023.
+
+This is sufficient to design and implement the development architecture.
+
+However before PRODUCTION / REAL CLIENT use:
+
+TAML must confirm whether this remains the current questionnaire or a
+newer revision exists.
+
+Record:
+
+SOURCE_REVISION_TO_BE_CONFIRMED_BEFORE_PRODUCTION
+
+Do not block development architecture solely on this date.
+
+============================================================
+OUTPUT REQUIRED
+============================================================
+
+A. exact authoritative question count
+
+B. exact A–F question inventory
+
+C. exact printed presumptive-HIGH trigger map
+
+D. Q13 source-anomaly analysis
+
+E. exact client-applicability map
+
+F. partnership/trust applicability ambiguity
+
+G. exact response-type map
+
+H. exact multi-select/sub-option map
+
+I. F16 source-lock confirmation
+
+J. deterministic risk architecture
+
+K. human override architecture
+
+L. risk-category architecture
+
+M. sanctions-screening architecture
+
+N. SOW architecture
+
+O. SOF architecture
+
+P. CDD follow-up architecture
+
+Q. management/compliance-review architecture
+
+R. revised Migration 018 scope
+
+S. proposed Migration 019 scope
+
+T. proposed Migration 020 scope
+
+U. exact proposed tables per migration
+
+V. exact proposed RPCs per migration
+
+W. test matrix
+
+X. prototype assumptions to delete/reject
+
+Y. source-version caveat
+
+Z. unresolved source ambiguities
+
+AA. final verdict:
+
+READY TO DRAFT MIGRATION 018
+
+or
+
+BLOCKED — MATERIAL SOURCE AMBIGUITY REMAINS
+
+AB. confirm:
+
+files changed: NO
+Migration 018 created: NO
+database changed: NO
+Supabase changed: NO
+Phase 3D implementation started: NO
