@@ -1,0 +1,788 @@
+PHASE 3D — AML / RISK ASSESSMENT ENGINE
+STEP 1 — READ-ONLY ARCHITECTURE / RULE-MAPPING REVIEW
+
+READ-ONLY DESIGN TASK ONLY.
+
+DO NOT modify files.
+DO NOT create Migration 018.
+DO NOT change Supabase.
+DO NOT change database data.
+DO NOT modify migrations 001–017.
+DO NOT implement AML scoring.
+DO NOT implement AI decisioning.
+DO NOT update continuity documentation.
+
+============================================================
+AUTHORITATIVE BASELINE
+============================================================
+
+Known-good checkpoint:
+
+POST-PHASE-3C2-PASS
+
+Commit:
+
+022e5c91d922f956c01e254624b4d4cee7f26576
+
+Latest applied migration:
+
+017_prevent_duplicate_active_cpi_evidence_links.sql
+
+Next migration:
+
+018
+
+Current completed phase:
+
+Phase 3C-2 — COMPLETE / ACCEPTED
+
+Next phase:
+
+Phase 3D — AML / Risk Assessment Engine
+
+Environment:
+
+DEMO / DEVELOPMENT
+
+REAL CLIENT PII:
+
+PROHIBITED
+
+============================================================
+PHASE 3D PRINCIPLE
+============================================================
+
+Phase 3D must build a deterministic, evidence-grounded AML / client-risk
+assessment engine.
+
+The system may:
+
+collect AML risk-factor responses
+collect Source of Wealth / Source of Funds information
+map documentary evidence
+calculate deterministic risk indicators
+identify missing / contradictory information
+apply configured firm rules
+produce a proposed / calculated risk state
+
+The system must NOT:
+
+automatically approve a client
+automatically clear AML concerns
+automatically determine suspicious activity
+automatically file STR/SAR
+represent AI output as final compliance judgment
+override mandatory firm rules
+
+Human Compliance review remains required.
+
+============================================================
+TAML-SPECIFIC RULE ALREADY ACCEPTED
+============================================================
+
+Preserve existing firm rule:
+
+TAML-AML-F16-001
+
+AML Risk Assessment Questionnaire
+Section F
+Question 16:
+
+"Holding cash or assets"
+
+This refers to:
+
+Ten Asset Management Limited
+as the licensed corporation
+
+NOT:
+
+the fund
+custodian
+broker
+bank
+client
+
+For TAML:
+
+answer MUST be:
+
+NO
+
+because TAML cannot hold client assets.
+
+AI override:
+
+DISABLED
+
+This must be configuration/rule driven,
+not hardcoded casually in React.
+
+============================================================
+RECONSTRUCT CURRENT AML STATE FIRST
+============================================================
+
+Inspect:
+
+docs/PROJECT_HANDOVER.md
+
+docs/MIGRATION_REGISTER.md
+
+docs/DEVELOPMENT_ROADMAP.md
+
+all migrations 001–017 relevant to:
+
+cases
+documents
+document_extractions
+document_extracted_fields
+kyc_evidence_facts
+PI financial evidence
+exceptions
+audit_events
+
+Inspect existing UI:
+
+AML Assessment tab
+Risk Profile tab
+KYC tab
+Exceptions tab
+
+Inspect any current AML-related:
+
+components
+types
+API routes
+demo/prototype data
+rules
+placeholders
+
+Inspect existing Gemini/TAML prompt logic if present in repo.
+
+Return what is REAL/LIVE versus prototype/placeholder.
+
+============================================================
+QUESTION 1 — AML ASSESSMENT PARENT
+============================================================
+
+Design the parent record for a case-level AML assessment.
+
+Assess whether we need:
+
+aml_assessments
+
+with concepts such as:
+
+id
+firm_id
+case_id
+assessment_key
+questionnaire_version_id
+assessment_date
+review_date
+created_by
+created_at
+superseded_at
+superseded_by
+
+Determine whether AML assessment should support versions/history.
+
+Prefer append/supersede rather than destructive overwrite.
+
+============================================================
+QUESTION 2 — QUESTIONNAIRE VERSIONING
+============================================================
+
+AML questionnaire/rules may change over time.
+
+Existing assessments must remain tied to the exact questionnaire/rule
+version used when they were created.
+
+Design configuration such as:
+
+aml_questionnaire_versions
+
+and:
+
+aml_question_config
+
+Do not build a generic enterprise form-builder.
+
+Recommend the minimum configuration model needed.
+
+============================================================
+QUESTION 3 — AML RESPONSE TYPES
+============================================================
+
+Determine the minimum safe response types actually needed.
+
+Possible examples:
+
+YES_NO
+SINGLE_SELECT
+MULTI_SELECT
+TEXT
+NUMBER
+DATE
+COUNTRY
+EVIDENCE_REFERENCE
+
+Do not adopt these blindly.
+
+Recommend only what Phase 3D genuinely requires.
+
+Preserve:
+
+NOT_APPLICABLE
+
+as a response status/config capability rather than a fake response type
+where appropriate.
+
+============================================================
+QUESTION 4 — RISK FACTOR MODEL
+============================================================
+
+Design risk-factor architecture covering categories such as:
+
+client/entity risk
+geographic risk
+business/occupation risk
+product/service risk
+delivery/channel risk
+ownership/control risk
+PEP/adverse information indicators
+Source of Wealth
+Source of Funds
+transaction/investment profile
+other firm-specific factors
+
+Do NOT invent final TAML weights yet unless they already exist in repo.
+
+Separate:
+
+raw questionnaire responses
+
+from:
+
+derived risk factors
+
+from:
+
+human override/judgment.
+
+============================================================
+QUESTION 5 — RISK SCORING
+============================================================
+
+Design a deterministic scoring / rules engine.
+
+Do not hardcode risk logic in React.
+
+Determine whether we need configuration tables such as:
+
+aml_risk_rules
+
+aml_risk_factor_config
+
+aml_risk_rating_config
+
+Potential outputs could include:
+
+LOW
+MEDIUM
+HIGH
+
+but do not assume exact TAML terminology without checking repo.
+
+Support:
+
+rule trigger
+factor code
+weight / points if applicable
+mandatory escalation
+manual-review-required
+
+Distinguish:
+
+score-based result
+
+from:
+
+mandatory override/escalation rule.
+
+============================================================
+QUESTION 6 — FIRM RULES / NON-OVERRIDABLE RULES
+============================================================
+
+Design a mechanism for firm-specific rules such as:
+
+TAML-AML-F16-001
+
+Rule properties should potentially support:
+
+firm_id
+rule_code
+question/item target
+rule_type
+forced_response
+severity
+override_allowed
+reason
+effective_from
+effective_to
+is_active
+
+Do not implement a general scripting language.
+
+For TAML-AML-F16-001:
+
+forced_response = NO
+override_allowed = FALSE
+
+Recommend the cleanest model.
+
+============================================================
+QUESTION 7 — SOURCE OF WEALTH / SOURCE OF FUNDS
+============================================================
+
+Design SOW / SOF as structured compliance data.
+
+Do NOT treat both as one generic free-text field.
+
+Consider:
+
+source category
+narrative
+estimated amount/range if applicable
+currency if applicable
+country/jurisdiction if applicable
+supporting evidence links
+verification status
+human review notes
+
+Separate:
+
+Source of Wealth
+
+from:
+
+Source of Funds
+
+Preserve evidence provenance.
+
+Do not duplicate raw document contents.
+
+============================================================
+QUESTION 8 — EVIDENCE MODEL
+============================================================
+
+Determine whether AML should reference existing:
+
+documents
+document_extractions
+kyc_evidence_facts
+pi_financial_evidence
+
+through an AML evidence-link table.
+
+Prefer references over duplicated content.
+
+Assess whether a common AML evidence-link model can support:
+
+questionnaire item
+risk factor
+Source of Wealth
+Source of Funds
+
+without over-engineering.
+
+============================================================
+QUESTION 9 — COUNTRY / JURISDICTION RISK
+============================================================
+
+Design how country-risk configuration should work.
+
+Do NOT hardcode current sanctioned/high-risk-country lists in Migration 018.
+
+Those lists can change.
+
+Recommend architecture allowing:
+
+jurisdiction code
+risk level
+source
+effective date
+version
+is_active
+
+Do not implement external feeds yet.
+
+============================================================
+QUESTION 10 — PEP / SANCTIONS / ADVERSE MEDIA
+============================================================
+
+Phase 3D should be compatible with future external screening integrations.
+
+Do NOT implement vendor integrations yet.
+
+Design only the internal representation needed to consume future:
+
+PEP match
+sanctions match
+adverse media match
+
+Distinguish:
+
+screening result
+
+from:
+
+human disposition.
+
+Do not auto-clear matches.
+
+============================================================
+QUESTION 11 — RISK PROFILE VS AML ASSESSMENT
+============================================================
+
+The app already has:
+
+Risk Profile
+
+and:
+
+AML Assessment
+
+tabs.
+
+Inspect the actual existing meaning of each.
+
+Recommend a clean boundary.
+
+Do not duplicate the same fields in both.
+
+Clarify whether:
+
+Risk Profile
+
+should remain investment/suitability risk
+
+while:
+
+AML Assessment
+
+contains financial-crime/client-risk assessment.
+
+Use actual repository state as the basis.
+
+============================================================
+QUESTION 12 — HUMAN OVERRIDE / JUDGMENT
+============================================================
+
+Design how human Compliance can:
+
+accept calculated rating
+increase rating
+decrease rating where permitted
+record reason
+trigger enhanced due diligence
+mark manual review required
+
+But:
+
+mandatory/non-overridable rules must not be bypassed.
+
+Do NOT implement final approval/sign-off in Phase 3D unless existing roadmap
+explicitly places it here.
+
+============================================================
+QUESTION 13 — EXCEPTIONS
+============================================================
+
+Design how Phase 3D findings should feed the existing:
+
+Exceptions
+
+workflow.
+
+Examples:
+
+missing SOW evidence
+missing SOF evidence
+stale evidence
+unresolved PEP match
+high-risk jurisdiction
+contradictory responses
+mandatory rule breach
+
+Do not duplicate exception infrastructure if existing one can be reused.
+
+============================================================
+QUESTION 14 — AUDIT PRIVACY
+============================================================
+
+Recommend AML audit events.
+
+Safe audit metadata may include:
+
+assessment_id
+item_code
+factor_code
+rule_code
+risk_state
+actor_id/user_id
+evidence_link_id
+
+Do NOT log in generic audit events:
+
+SOW narrative
+SOF narrative
+document contents
+bank balances
+income
+net worth
+transaction values
+PEP/adverse-media narrative
+personal biography
+full free-text response values
+
+Use metadata-only audit patterns.
+
+============================================================
+QUESTION 15 — SECURITY
+============================================================
+
+Preserve:
+
+AAL2
+active profile
+same-firm isolation
+RLS
+user-JWT reads
+no browser direct table DML
+ADMIN / COMPLIANCE_OFFICER writes
+RM / VIEWER read-only unless existing roadmap explicitly says otherwise
+SECURITY DEFINER
+SET search_path = ''
+single-BIGINT advisory locks
+no service-role human write path
+audit privacy
+
+Identify any additional AML-specific privacy/security risks.
+
+============================================================
+QUESTION 16 — DERIVED STATUS VS STORED STATUS
+============================================================
+
+Assess which AML states should be:
+
+derived live
+
+versus:
+
+persisted as human decision/history.
+
+Avoid stale calculated state.
+
+For example distinguish:
+
+calculated risk rating
+
+human confirmed/overridden risk rating
+
+final approval/sign-off
+
+Do not conflate them.
+
+============================================================
+QUESTION 17 — AI ROLE
+============================================================
+
+Phase 3D should remain deterministic first.
+
+AI may later help with:
+
+narrative summarization
+SOW/SOF explanation
+document discrepancy detection
+suggested rationale
+exception summarization
+
+AI must NOT:
+
+override mandatory rules
+auto-approve
+auto-clear PEP/sanctions issues
+declare documents genuine
+produce final AML approval
+
+Recommend where AI should and should not enter later.
+
+============================================================
+PROPOSED MIGRATION 018
+============================================================
+
+At DESIGN LEVEL ONLY, recommend exact tables required.
+
+Avoid a giant schema.
+
+Possible objects to evaluate:
+
+aml_questionnaire_versions
+aml_question_config
+aml_assessments
+aml_responses
+aml_risk_factor_config
+aml_risk_rules
+aml_sow_entries
+aml_sof_entries
+aml_evidence_links
+aml_human_risk_decisions
+
+Do NOT create them.
+
+For each recommended table state:
+
+purpose
+configuration / case data
+source-of-truth role
+append-only / supersede / mutable
+RLS
+write path
+seed requirement
+
+============================================================
+UI DESIGN
+============================================================
+
+Recommend Phase 3D UI.
+
+Potential layout:
+
+AML Assessment Overview
+
+Questionnaire
+
+Client / Entity Risk
+
+Geographic Risk
+
+Business / Occupation Risk
+
+Product / Service Risk
+
+Source of Wealth
+
+Source of Funds
+
+Screening Indicators
+
+Risk Calculation
+
+Exceptions / Missing Information
+
+Human Compliance Review Required
+
+Do not replace existing working Phase 3A–3C2 sections.
+
+============================================================
+TEST DESIGN
+============================================================
+
+Recommend tests for:
+
+questionnaire version locking
+firm-specific forced rules
+TAML-AML-F16-001
+non-overridable answers
+same-firm isolation
+AAL1 denial
+RM/VIEWER denial
+SOW/SOF separation
+evidence provenance
+country-risk versioning
+mandatory escalation rules
+calculated vs human rating
+exceptions
+audit privacy
+single-BIGINT advisory locks
+Phase 3A regression
+Phase 3B regression
+Phase 3C-1 regression
+Phase 3C-2 regression
+
+============================================================
+OUTPUT REQUIRED
+============================================================
+
+Return:
+
+A. CURRENT AML / RISK REPOSITORY STATE
+
+B. RECOMMENDED PHASE 3D ARCHITECTURE
+
+C. AML ASSESSMENT PARENT MODEL
+
+D. QUESTIONNAIRE VERSION MODEL
+
+E. RESPONSE MODEL
+
+F. RISK FACTOR MODEL
+
+G. DETERMINISTIC RULE / SCORING MODEL
+
+H. TAML-AML-F16-001 DESIGN
+
+I. SOURCE OF WEALTH MODEL
+
+J. SOURCE OF FUNDS MODEL
+
+K. EVIDENCE MODEL
+
+L. COUNTRY-RISK MODEL
+
+M. FUTURE SCREENING-INTEGRATION MODEL
+
+N. RISK PROFILE vs AML ASSESSMENT BOUNDARY
+
+O. HUMAN JUDGMENT / OVERRIDE MODEL
+
+P. EXCEPTION INTEGRATION
+
+Q. AUDIT / PRIVACY MODEL
+
+R. SECURITY MODEL
+
+S. AI BOUNDARY
+
+T. PROPOSED MIGRATION 018 TABLE COUNT
+
+U. PROPOSED TABLE LIST
+
+V. PROPOSED RPC LIST
+
+W. PROPOSED API SCOPE
+
+X. PROPOSED UI SCOPE
+
+Y. PROPOSED TEST MATRIX
+
+Z. OPEN QUESTIONS
+
+AA. IMPLEMENTATION RECOMMENDATION
+
+Conclude exactly one:
+
+READY TO DESIGN MIGRATION 018
+
+or
+
+BLOCKED — MORE INFORMATION REQUIRED
+
+AB. CONFIRM:
+
+files changed: NO
+migration created: NO
+database changed: NO
+Supabase changed: NO
+Phase 3D implementation started: NO
