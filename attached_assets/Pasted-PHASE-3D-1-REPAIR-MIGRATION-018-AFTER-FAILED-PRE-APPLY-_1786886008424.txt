@@ -1,0 +1,1153 @@
+PHASE 3D-1 — REPAIR MIGRATION 018 AFTER FAILED PRE-APPLY AUDIT
+
+IMPLEMENTATION / CORRECTION TASK.
+
+Migration 018 exists but HAS NOT BEEN APPLIED:
+
+supabase/migrations/018_aml_questionnaire_foundation.sql
+
+Repair THIS migration file in place.
+
+DO NOT create another migration.
+DO NOT create Migration 019.
+DO NOT apply Migration 018.
+DO NOT change Supabase.
+DO NOT change database data.
+DO NOT modify migrations 001–017.
+DO NOT modify React/UI.
+DO NOT create API routes.
+DO NOT update continuity documentation yet.
+
+============================================================
+WHY THIS IS SAFE
+============================================================
+
+Migration 018 has never been applied anywhere.
+
+Therefore correct Migration 018 directly.
+
+Do NOT create:
+
+018_fix...
+019...
+patch migrations
+
+for defects in an unapplied migration.
+
+============================================================
+AUTHORITATIVE BASELINE
+============================================================
+
+Checkpoint:
+
+POST-PHASE-3C2-PASS
+
+Commit:
+
+022e5c91d922f956c01e254624b4d4cee7f26576
+
+Latest APPLIED migration:
+
+017_prevent_duplicate_active_cpi_evidence_links.sql
+
+Migration 018:
+
+CREATED
+NOT APPLIED
+
+TAML firm UUID:
+
+f1000000-0000-0000-0000-000000000001
+
+============================================================
+PRE-APPLY AUDIT RESULT
+============================================================
+
+Verdict:
+
+FAIL — CORRECTION REQUIRED
+
+Repair all defects D1–D8 below.
+
+D9 source wording is also resolved by the authoritative transcription
+provided later in this prompt.
+
+After repair, run a fresh read-only audit.
+
+============================================================
+D1 — CORRECT TABLE NAMES
+============================================================
+
+Rename the migration objects and ALL references to use exactly:
+
+public.aml_questionnaire_versions
+public.aml_question_config
+public.aml_question_sub_options
+public.aml_firm_rules
+public.aml_presumptive_high_rules
+public.aml_risk_category_config
+public.aml_assessments
+public.aml_responses
+
+Replace everywhere:
+
+aml_firm_response_rules
+→ aml_firm_rules
+
+aml_presumptive_risk_rules
+→ aml_presumptive_high_rules
+
+aml_risk_categories
+→ aml_risk_category_config
+
+This includes:
+
+CREATE TABLE
+FKs
+indexes
+RLS policies
+REVOKE/GRANT
+seed statements
+RPC queries
+comments
+static validation
+
+============================================================
+D2 — CORRECT A / B SECTION BOUNDARY AND QUESTION CODES
+============================================================
+
+Authoritative source:
+
+SECTION A — Country Risk
+Q1–Q3 only
+
+SECTION B — Customer Risk (General)
+Q4–Q8
+
+Correct question codes exactly:
+
+Q1  AML-A-Q1
+Q2  AML-A-Q2
+Q3  AML-A-Q3
+
+Q4  AML-B-Q4
+Q5  AML-B-Q5
+Q6  AML-B-Q6
+Q7  AML-B-Q7
+Q8  AML-B-Q8
+
+Q9  AML-C-Q9
+Q10 AML-C-Q10
+Q11 AML-C-Q11
+
+Q12 AML-D-Q12
+Q13 AML-D-Q13
+
+Q14 AML-E-Q14
+Q15 AML-E-Q15
+
+Q16 AML-F-Q16
+Q17 AML-F-Q17
+Q18 AML-F-Q18
+Q19 AML-F-Q19
+
+There must be NO:
+
+AML-A-Q4
+AML-A-Q5
+
+Correct all foreign references and HIGH rules accordingly.
+
+============================================================
+AUTHORITATIVE QUESTION TEXT — USE EXACTLY
+============================================================
+
+Use the following source-locked wording from TAML Annex D.
+
+SECTION A — Country Risk
+
+Q1 / AML-A-Q1
+
+Is the client residing/located in a Financial Action Task Force
+("FATF") member country?
+
+Q2 / AML-A-Q2
+
+Is the client residing/located in a country that is classified by the
+FATF as a high-risk and other monitored jurisdiction?
+
+Q3 / AML-A-Q3
+
+Is the client residing/located in a country that scores below 40 in the
+Corruptions Perception Index issued by Transparency International?
+
+------------------------------------------------------------
+
+SECTION B — Customer Risk (General)
+
+Q4 / AML-B-Q4
+
+Is the client a Politically Exposed Person (PEP) or connected to PEP?
+
+Source additionally states:
+
+If YES, please provide details:
+
+Q5 / AML-B-Q5
+
+Has the client been rejected by other financial institutions for
+account opening?
+
+Q6 / AML-B-Q6
+
+Does the business/employment of the client involve handling large
+amount of cash or is cash intensive (please tick where applicable)
+
+Q7 / AML-B-Q7
+
+Has the client ever been the subject of any criminal or civil
+enforcement action/ proceedings/ investigations or any violations in
+relation to AML/CFT laws or regulations?
+
+Q8 / AML-B-Q8
+
+Has the client been on any sanctions lists?
+
+------------------------------------------------------------
+
+SECTION C — Customer Risk (Corporate Only)
+
+Q9 / AML-C-Q9
+
+Is the client set up as a shell company or has complex shareholding
+structure (e.g. involving at least 3 layers of shareholding, different
+jurisdictions) without any obvious commercial purpose?
+
+Q10 / AML-C-Q10
+
+Does the client or its beneficial owner satisfy one or more of the
+following descriptions (please tick where applicable):
+
+Q11 / AML-C-Q11
+
+Does the client satisfy one or more of the following descriptions
+(please tick where applicable):
+
+------------------------------------------------------------
+
+SECTION D — Customer Risk (Individual Only)
+
+Q12 / AML-D-Q12
+
+Does the client have an employment with regular legitimate source of
+income?
+
+Q13 / AML-D-Q13
+
+Do the amount of net worth/ net assets/ source of fund alleged by the
+client correspond with the client's background/ occupation/ age?
+
+Q13 remains SOURCE_ANOMALY.
+
+Question is active.
+
+NO aml_presumptive_high_rules row may exist for Q13.
+
+------------------------------------------------------------
+
+SECTION E — Delivery/ Distribution Channel Risk
+
+Q14 / AML-E-Q14
+
+Is the account opening process conducted in a non-face-to-face approach?
+(online/ offline)
+
+Q15 / AML-E-Q15
+
+Does the client apply for "Third Party Instruction/ Authorization" for
+the account?
+
+Source additionally states:
+
+If YES, please specify relationship between client and the third party:
+
+------------------------------------------------------------
+
+SECTION F — Product/ Service/ Transactions Risk
+
+Q16 / AML-F-Q16
+
+Does the service provided to the client by the Company involve holding
+cash or assets on behalf of the client?
+
+Q17 / AML-F-Q17
+
+Does the Company allow the client to make/ receive payment in the name
+of third parties?
+
+Q18 / AML-F-Q18
+
+Does the service provided to the client provide anonymity?
+
+Q19 / AML-F-Q19
+
+Does the service provided to the client involve pooling of funds/ assets
+of underlying customers?
+
+Do not paraphrase these seed texts.
+
+============================================================
+D3 — CORRECT RESPONSE TYPE VOCABULARY
+============================================================
+
+aml_question_config.response_type must allow exactly:
+
+YES_NO
+
+YES_NO_WITH_DETAILS
+
+YES_NO_WITH_MULTI_SELECT
+
+YES_NO_WITH_MULTI_SELECT_AND_OTHER
+
+Remove:
+
+MULTI_SELECT
+TEXT
+
+as response_type values for Phase 3D-1.
+
+Exact mapping:
+
+Q1  YES_NO
+Q2  YES_NO
+Q3  YES_NO
+
+Q4  YES_NO_WITH_DETAILS
+Q5  YES_NO
+Q6  YES_NO_WITH_MULTI_SELECT_AND_OTHER
+Q7  YES_NO
+Q8  YES_NO
+
+Q9  YES_NO
+Q10 YES_NO_WITH_MULTI_SELECT
+Q11 YES_NO_WITH_MULTI_SELECT
+
+Q12 YES_NO
+Q13 YES_NO
+
+Q14 YES_NO
+Q15 YES_NO_WITH_DETAILS
+
+Q16 YES_NO
+Q17 YES_NO
+Q18 YES_NO
+Q19 YES_NO
+
+============================================================
+AUTHORITATIVE SUB-OPTIONS
+============================================================
+
+Exactly 13.
+
+Q6 — 9:
+
+REMITTANCE_AGENT
+label:
+Remittance agent/ money transfer/ money exchange
+
+CASINO_GAMBLING
+label:
+Casino or gambling operations
+
+JEWELLERY
+label:
+Jewellery
+
+CRYPTOCURRENCY
+label:
+Cryptocurrency
+
+ARMS_MILITARY
+label:
+Production or distribution of arms/ military products
+
+NIGHTCLUB_SAUNA_MASSAGE
+label:
+Night club/ sauna/ massage parlor
+
+PAWN_SHOP
+label:
+Pawn shop
+
+CHARITY_RELIGIOUS
+label:
+Charity/ religious organization
+
+OTHERS
+label:
+Others
+
+Q10 — 2:
+
+LISTED_COMPANY
+label:
+Listed Company on any stock exchange
+
+GOVERNMENT_PUBLIC_BODY_HK
+label:
+Government or any public body in Hong Kong
+
+Q11 — 2:
+
+FINANCIAL_INSTITUTION
+label:
+Financial Institution (FI)
+
+INCORPORATED_EQUIVALENT_JURISDICTION
+label:
+
+Incorporated/ established in Hong Kong or an equivalent jurisdiction
+that:
+- Has measures in place to ensure compliance with requirements similar
+  to those imposed under Sch. 2 to AMLO; and
+- Is supervised for compliance with those requirements
+
+Codes are SYSTEM-DESIGNED.
+Labels are SOURCE-CONFIRMED.
+
+============================================================
+D4 + D5 — CORRECT aml_firm_rules
+============================================================
+
+Use table:
+
+public.aml_firm_rules
+
+Required concepts include:
+
+id UUID PK
+
+firm_id UUID NOT NULL
+
+question_config_id UUID NOT NULL
+
+rule_code TEXT NOT NULL
+
+rule_type TEXT NOT NULL
+
+forced_response_value JSONB NOT NULL
+
+override_allowed BOOLEAN NOT NULL DEFAULT FALSE
+
+ai_override_allowed BOOLEAN NOT NULL DEFAULT FALSE
+
+rule_rationale TEXT NOT NULL
+
+is_active BOOLEAN NOT NULL DEFAULT TRUE
+
+created_by UUID NULL
+
+created_at TIMESTAMPTZ NOT NULL
+
+Use partial unique index so only one active rule exists for:
+
+firm_id + question_config_id
+
+Seed exactly:
+
+rule_code:
+TAML-AML-F16-001
+
+rule_type:
+FORCED_RESPONSE
+
+firm_id:
+f1000000-0000-0000-0000-000000000001
+
+target question:
+AML-F-Q16
+
+forced_response_value:
+
+{"yes_no": false}
+
+override_allowed:
+FALSE
+
+ai_override_allowed:
+FALSE
+
+is_active:
+TRUE
+
+============================================================
+D6 — CORRECT aml_responses
+============================================================
+
+aml_responses.response_value MUST be:
+
+JSONB NOT NULL
+
+Add:
+
+response_status TEXT NOT NULL
+CHECK (response_status IN ('ANSWERED'))
+
+Add:
+
+response_origin TEXT NOT NULL
+CHECK (response_origin IN ('HUMAN', 'FIRM_RULE'))
+
+Add:
+
+firm_rule_id UUID NULL
+REFERENCES public.aml_firm_rules(id)
+ON DELETE RESTRICT
+
+recorded_by UUID may be NULL only for FIRM_RULE.
+
+Required consistency constraint conceptually:
+
+FIRM_RULE:
+firm_rule_id IS NOT NULL
+recorded_by IS NULL
+
+HUMAN:
+firm_rule_id IS NULL
+recorded_by IS NOT NULL
+
+Use superseded_at / superseded_by history.
+
+Exactly one active response per:
+
+assessment + question
+
+WHERE superseded_at IS NULL.
+
+============================================================
+D7 — CORRECT ASSESSMENT SUPERSEDE
+============================================================
+
+fn_create_aml_assessment MUST NOT reject merely because an active AML
+assessment already exists.
+
+After acquiring the advisory lock:
+
+1. determine existing active AML assessment for:
+   firm_id + case_id
+
+2. create the new assessment ID
+
+3. atomically supersede the old active assessment:
+
+superseded_at = now()
+superseded_by = new_assessment_id
+
+4. create the new assessment
+
+5. auto-create F16 firm-rule response
+
+All in ONE transaction.
+
+If any step fails:
+
+entire transaction rolls back.
+
+Only one active assessment allowed using partial unique index:
+
+(firm_id, case_id)
+WHERE superseded_at IS NULL
+
+Do not DELETE old assessments.
+
+============================================================
+D8 — CORRECT fn_save_aml_response INPUT AND VALIDATION
+============================================================
+
+Function input:
+
+p_response_value JSONB
+
+NOT TEXT.
+
+Validation must be based on question response_type.
+
+------------------------------------------------------------
+YES_NO
+------------------------------------------------------------
+
+Require JSON object.
+
+Require key:
+
+yes_no
+
+Require JSON boolean.
+
+Valid:
+
+{"yes_no": true}
+
+{"yes_no": false}
+
+Invalid:
+
+"YES"
+
+"NO"
+
+{"yes_no":"YES"}
+
+------------------------------------------------------------
+YES_NO_WITH_DETAILS
+------------------------------------------------------------
+
+Require boolean:
+
+yes_no
+
+If yes_no = TRUE and the source requires details:
+
+details_text must exist
+
+details_text must be a string
+
+trim(details_text) must not be empty
+
+For Phase 3D-1:
+
+Q4 YES
+→ details_text required
+
+Q15 YES
+→ details_text required
+
+------------------------------------------------------------
+YES_NO_WITH_MULTI_SELECT
+------------------------------------------------------------
+
+Require:
+
+yes_no BOOLEAN
+
+If yes_no = TRUE:
+
+selected_options must exist
+
+selected_options must be JSON array
+
+Every array member must be a string.
+
+Every code must exist in:
+
+public.aml_question_sub_options
+
+for that exact question
+
+and:
+
+is_active = TRUE.
+
+Reject arbitrary option codes.
+
+For Phase 3D-1:
+
+Q10
+Q11
+
+------------------------------------------------------------
+YES_NO_WITH_MULTI_SELECT_AND_OTHER
+------------------------------------------------------------
+
+Require:
+
+yes_no BOOLEAN
+
+If yes_no = TRUE:
+
+selected_options must exist
+must be JSON array
+all codes must be valid active options for that question
+
+For Q6:
+
+If selected_options includes:
+
+OTHERS
+
+then require:
+
+others_detail
+
+as non-empty string.
+
+Reject arbitrary option codes.
+
+============================================================
+F16 AUTO RESPONSE
+============================================================
+
+fn_create_aml_assessment must insert:
+
+question:
+AML-F-Q16
+
+response_status:
+ANSWERED
+
+response_value:
+{"yes_no": false}
+
+response_origin:
+FIRM_RULE
+
+firm_rule_id:
+UUID of TAML-AML-F16-001
+
+recorded_by:
+NULL
+
+recorded_at:
+now()
+
+superseded_at:
+NULL
+
+This must occur in the SAME transaction as assessment creation.
+
+Human attempts to save Q16 through fn_save_aml_response:
+
+YES
+or
+NO
+
+must both return controlled:
+
+FIRM_RULE_VIOLATION
+
+The system FIRM_RULE row must never be superseded by this RPC.
+
+============================================================
+HIGH-RISK RULES — EXACTLY 9
+============================================================
+
+Use table:
+
+public.aml_presumptive_high_rules
+
+Exactly:
+
+AML-A-Q2 → YES
+AML-A-Q3 → YES
+AML-B-Q4 → YES
+AML-B-Q5 → YES
+AML-B-Q7 → YES
+AML-B-Q8 → YES
+AML-E-Q15 → YES
+AML-F-Q17 → YES
+AML-F-Q18 → YES
+
+Q13:
+
+ZERO rows.
+
+No inactive row.
+
+No disabled row.
+
+No placeholder executable rule.
+
+No numerical score.
+
+============================================================
+RISK CATEGORY TABLE
+============================================================
+
+Use exact name:
+
+public.aml_risk_category_config
+
+Exactly:
+
+HIGH → ENHANCED_CDD
+
+MEDIUM → STANDARD_CDD
+
+LOW → SIMPLIFIED_CDD
+
+No points.
+
+No numerical thresholds.
+
+No score ranges.
+
+No AML-CDD-001.
+
+============================================================
+CLIENT APPLICABILITY — PRESERVE CORRECT STEP 1D FIX
+============================================================
+
+ALL:
+all snapshots
+
+CORPORATE_ONLY:
+ONLY CORPORATE_PARTNERSHIP
+
+INDIVIDUAL_ONLY:
+ONLY INDIVIDUAL
+
+TRUST:
+
+must NOT satisfy CORPORATE_ONLY
+
+must NOT satisfy INDIVIDUAL_ONLY
+
+Do not create physical NOT_APPLICABLE responses.
+
+============================================================
+CLIENT TYPE SNAPSHOT
+============================================================
+
+Allowed:
+
+INDIVIDUAL
+CORPORATE_PARTNERSHIP
+TRUST
+
+fn_create_aml_assessment receives the snapshot explicitly.
+
+Do NOT silently map every:
+
+Corporate / Institutional
+
+to:
+
+CORPORATE_PARTNERSHIP.
+
+Validation:
+
+cases.client_type = 'Individual'
+→ p_client_type_snapshot MUST = INDIVIDUAL
+
+cases.client_type = 'Corporate / Institutional'
+→ p_client_type_snapshot must NOT = INDIVIDUAL
+→ caller explicitly supplies CORPORATE_PARTNERSHIP or TRUST
+
+============================================================
+QUESTIONNAIRE VERSION
+============================================================
+
+TAML questionnaire is firm-specific.
+
+firm_id:
+
+f1000000-0000-0000-0000-000000000001
+
+version_code:
+
+TAML_AML_ANNEX_D_2023_03
+
+Do NOT seed as global / firm_id NULL.
+
+Record:
+
+SOURCE_REVISION_TO_BE_CONFIRMED_BEFORE_PRODUCTION
+
+============================================================
+RLS
+============================================================
+
+Preserve actual secure project patterns from migrations 010–017:
+
+AAL2 RESTRICTIVE
+same-firm SELECT
+no browser direct DML
+authenticated user-JWT reads
+SECURITY DEFINER writes
+SET search_path = ''
+
+Because Migration 018 currently carries firm_id on child configuration
+tables, either:
+
+A. retain those columns and enforce tenant consistency everywhere
+
+OR
+
+B. remove redundant firm_id and use explicit parent-version EXISTS RLS
+
+Choose the safer implementation after inspecting the migration.
+
+Do NOT leave any possibility that:
+
+child firm_id != questionnaire version firm_id.
+
+If retaining direct firm_id on child tables, add database-enforced
+consistency, not merely application convention.
+
+Do not invent unsupported helper functions.
+
+============================================================
+RPC SECURITY
+============================================================
+
+Exactly two SECURITY DEFINER write RPCs:
+
+public.fn_create_aml_assessment
+
+public.fn_save_aml_response
+
+SET search_path = ''
+
+Require:
+
+auth.uid()
+AAL2
+active profile
+same firm
+ADMIN or COMPLIANCE_OFFICER
+
+service_role must NOT receive EXECUTE.
+
+No SECURITY DEFINER read RPC.
+
+============================================================
+ADVISORY LOCKS
+============================================================
+
+Use one BIGINT only:
+
+pg_catalog.pg_advisory_xact_lock(
+  pg_catalog.hashtextextended(
+    '<namespace>:' || ...,
+    0
+  )
+)
+
+Assessment namespace includes:
+
+AML_ASSESSMENT_CREATE
+firm_id
+case_id
+
+Response namespace includes:
+
+AML_RESPONSE
+firm_id
+assessment_id
+question_config_id
+
+============================================================
+AUDIT EVENTS
+============================================================
+
+Use actual schema only:
+
+firm_id
+case_id
+user_id
+event_type
+entity_type
+entity_id
+description
+old_value
+new_value
+
+NO actor_id.
+
+description required.
+
+NEVER put into generic audit events:
+
+response_value
+details_text
+selected_options
+others_detail
+identification_number
+nationality_country
+connected_parties
+PEP details
+personal narrative
+financial values
+
+============================================================
+SOURCE-VERSION / PRODUCTION CAVEATS
+============================================================
+
+Preserve these real caveats:
+
+1. Q13 printed HIGH-direction anomaly requires TAML Compliance
+   confirmation before production.
+
+2. Section C "Corporate Only" applicability to Partnership / Trust
+   requires TAML confirmation before production.
+
+3. March 2023 Annex D must be confirmed as still-current before real
+   client use.
+
+Do NOT include:
+
+F1–F13 gap
+
+because that ambiguity was false and has been removed.
+
+Question wording is now source-locked by this prompt.
+
+============================================================
+POST-REPAIR STATIC CHECKS
+============================================================
+
+After editing Migration 018, verify:
+
+1. migrations 001–017 unchanged
+
+2. no new migration file created
+
+3. exactly 8 AML CREATE TABLE statements
+
+4. exact table names:
+   aml_questionnaire_versions
+   aml_question_config
+   aml_question_sub_options
+   aml_firm_rules
+   aml_presumptive_high_rules
+   aml_risk_category_config
+   aml_assessments
+   aml_responses
+
+5. exactly 19 questions
+
+6. Section A exactly Q1–Q3
+
+7. Section B exactly Q4–Q8
+
+8. exactly 13 sub-options
+
+9. response type CHECK contains exactly the four approved types
+
+10. Q4/Q15 are YES_NO_WITH_DETAILS
+
+11. Q6 is YES_NO_WITH_MULTI_SELECT_AND_OTHER
+
+12. Q10/Q11 are YES_NO_WITH_MULTI_SELECT
+
+13. aml_responses.response_value = JSONB
+
+14. exactly 9 presumptive-HIGH rules
+
+15. zero Q13 rules
+
+16. exactly one TAML-AML-F16-001 rule
+
+17. F16 forced_response_value = JSONB {"yes_no": false}
+
+18. override_allowed = FALSE
+
+19. ai_override_allowed = FALSE
+
+20. F16 auto response stores firm_rule_id
+
+21. assessment creation supersedes old active assessment atomically
+
+22. HUMAN response updates use append/supersede
+
+23. FIRM_RULE response cannot be superseded by human RPC
+
+24. invalid multi-select code rejected
+
+25. Q4 YES without details rejected
+
+26. Q15 YES without details rejected
+
+27. Q6 OTHERS without others_detail rejected
+
+28. TRUST fails CORPORATE_ONLY
+
+29. no silent Corporate / Institutional mapping
+
+30. exactly two SECURITY DEFINER write RPCs
+
+31. service_role EXECUTE revoked
+
+32. every advisory lock is one BIGINT through hashtextextended
+
+33. no actor_id
+
+34. audit descriptions always supplied
+
+35. no sensitive response content in audit_events
+
+36. no numerical AML scoring
+
+37. no AML-CDD-001
+
+38. no old prototype IDs/questions
+
+============================================================
+DO NOT APPLY
+============================================================
+
+Migration 018 applied:
+
+NO
+
+Database changed:
+
+NO
+
+Supabase changed:
+
+NO
+
+============================================================
+OUTPUT REQUIRED
+============================================================
+
+A. repair completed YES/NO
+
+B. file modified
+
+C. defects D1–D8 resolution table
+
+D. exact final table names
+
+E. exact seed counts
+
+F. exact response-type mapping
+
+G. F16 implementation
+
+H. Q13 verification
+
+I. assessment supersede verification
+
+J. response supersede verification
+
+K. multi-select validation verification
+
+L. client applicability verification
+
+M. RLS verification
+
+N. RPC security verification
+
+O. advisory-lock verification
+
+P. audit-event / audit-privacy verification
+
+Q. historical migration integrity
+
+R. TypeScript/app files changed NO
+
+S. Migration 018 applied NO
+
+T. Database changed NO
+
+U. Supabase changed NO
+
+V. blockers remaining
+
+Then run a NEW read-only pre-apply audit against the repaired Migration
+018.
+
+Do NOT apply it.
