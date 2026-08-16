@@ -1,0 +1,282 @@
+PHASE 3C-2 — FINAL HARDENING
+PREVENT DUPLICATE ACTIVE CPI EVIDENCE LINKS
+
+TARGETED HARDENING ONLY.
+
+DO NOT modify migrations 001–016.
+DO NOT change existing CPI test data.
+DO NOT change questionnaire responses.
+DO NOT remove the remaining current evidence link.
+DO NOT change PI classification.
+DO NOT change CPI scope.
+DO NOT implement CPI determination.
+DO NOT implement exemption engine.
+DO NOT update continuity docs yet.
+
+============================================================
+CURRENT ACCEPTED LIVE STATE
+============================================================
+
+Phase 3C-2 core readiness workflow is now functioning end-to-end.
+
+Case:
+
+TAML-2026-0002
+
+CPI scope:
+
+SYNTHETIC_CPI_TEST_SCOPE_001
+
+Current readiness:
+
+INFORMATION_COMPLETE
+
+Area D currently contains:
+
+1 active CURRENT document evidence link
+
+and:
+
+1 previously removed duplicate link retained historically
+
+The duplicate occurred because the same source document could be linked
+twice while both links were active.
+
+============================================================
+OBJECTIVE
+============================================================
+
+Prevent more than one ACTIVE evidence link for the same:
+
+firm
+CPI assessment
+questionnaire config item
+source record
+
+while preserving:
+
+historical removed links
+ability to re-link a source after its previous link has been removed
+all existing audit/history behavior.
+
+============================================================
+SOURCE TYPES
+============================================================
+
+Phase 3C-2 supports exactly:
+
+DOCUMENT
+
+KYC_FACT
+
+PI_EVIDENCE
+
+Do NOT add EXTRACTION.
+
+============================================================
+DATABASE DEFENCE
+============================================================
+
+Create:
+
+supabase/migrations/017_prevent_duplicate_active_cpi_evidence_links.sql
+
+DO NOT APPLY IT.
+
+Use partial unique indexes so only ACTIVE links are unique.
+
+Design separate indexes for each source type.
+
+Conceptually:
+
+DOCUMENT:
+
+firm_id
+cpi_assessment_id
+config_item_id
+document_id
+
+WHERE:
+
+removed_at IS NULL
+AND source_type = 'DOCUMENT'
+
+KYC_FACT:
+
+firm_id
+cpi_assessment_id
+config_item_id
+kyc_evidence_fact_id
+
+WHERE:
+
+removed_at IS NULL
+AND source_type = 'KYC_FACT'
+
+PI_EVIDENCE:
+
+firm_id
+cpi_assessment_id
+config_item_id
+pi_financial_evidence_id
+
+WHERE:
+
+removed_at IS NULL
+AND source_type = 'PI_EVIDENCE'
+
+Use the ACTUAL column names from Migration 014.
+
+Do not invent names.
+
+Historical rows with removed_at IS NOT NULL must not block a later
+re-link.
+
+============================================================
+RPC FRIENDLY VALIDATION
+============================================================
+
+Also CREATE OR REPLACE only:
+
+public.fn_link_cpi_evidence
+
+Add a duplicate-active-link check AFTER the existing advisory lock is
+acquired and BEFORE INSERT.
+
+If an active identical source link already exists for the same
+assessment + config item:
+
+raise a clear controlled exception such as:
+
+"fn_link_cpi_evidence: this evidence source is already actively linked
+to this CPI assessment item"
+
+Do not expose document contents or sensitive values.
+
+The partial unique indexes remain the final concurrency defence.
+
+============================================================
+PRESERVE
+============================================================
+
+Preserve exactly:
+
+function signature
+
+SECURITY DEFINER
+
+SET search_path = ''
+
+AAL2
+
+active profile
+
+same-firm checks
+
+ADMIN / COMPLIANCE_OFFICER write role
+
+existing source validation
+
+exact-one-source-FK validation
+
+single-BIGINT advisory lock
+
+audit event behavior
+
+audit privacy
+
+removed_at / removed_by history
+
+grants / revokes
+
+return value
+
+============================================================
+DO NOT DISTURB CURRENT HISTORY
+============================================================
+
+The current live test state intentionally has:
+
+1 active link
+1 removed historical duplicate
+
+Migration 017 must be compatible with this state.
+
+A removed historical duplicate must NOT cause index creation to fail.
+
+============================================================
+TESTS
+============================================================
+
+Add/adjust structural tests as appropriate.
+
+Verify:
+
+1. first DOCUMENT link allowed
+
+2. second active link of same document to same assessment/item rejected
+
+3. same document may be linked to a different config item
+
+4. same document may be linked to a different assessment
+
+5. after first link is removed, same document may be linked again
+
+6. equivalent duplicate protection for KYC_FACT
+
+7. equivalent duplicate protection for PI_EVIDENCE
+
+8. removed historical rows preserved
+
+9. no EXTRACTION support introduced
+
+10. advisory lock remains single-BIGINT
+
+Run:
+
+npx tsc --noEmit
+
+Run:
+
+npx tsx scripts/smoke-test-cpi-readiness.ts
+
+Expected pure evaluator:
+
+44/44 PASS
+
+============================================================
+OUTPUT REQUIRED
+============================================================
+
+A. exact current evidence-link uniqueness gap
+
+B. Migration 017 file created
+
+C. exact partial unique indexes
+
+D. exact fn_link_cpi_evidence duplicate check
+
+E. historical re-link behavior
+
+F. current live test-state compatibility
+
+G. security preserved
+
+H. audit privacy preserved
+
+I. advisory-lock verification
+
+J. TypeScript result
+
+K. smoke-test result
+
+L. confirm:
+
+migrations 001–016 changed: NO
+Migration 017 created: YES/NO
+Migration 017 applied: NO
+database changed: NO
+Supabase changed: NO
+existing CPI assessment changed: NO
+existing evidence links changed: NO
+CPI determination implemented: NO

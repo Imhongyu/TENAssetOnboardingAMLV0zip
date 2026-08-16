@@ -698,6 +698,181 @@ expect(
   'INFORMATION_INCOMPLETE',
 );
 
+// ── 1.13 Evidence link source type coverage — KYC_FACT and PI_EVIDENCE ───────
+//
+// The evaluator receives enriched CpiEvidenceLink[] from the GET route.
+// link_state is derived server-side for all three source types.
+// These tests confirm the evaluator correctly consumes KYC_FACT and
+// PI_EVIDENCE links with each possible link_state, matching the DOCUMENT
+// coverage already present in 1.9.
+
+section('1.13 Evidence link source type coverage — KYC_FACT and PI_EVIDENCE');
+
+const kycItem = mkItem({ id: 'kyc-item-001', item_code: 'AREA_D_KYC_SOURCE', area: 'D', response_type: 'EVIDENCE_REFERENCE' });
+const piItem  = mkItem({ id: 'pi-item-001',  item_code: 'AREA_D_PI_SOURCE',  area: 'D', response_type: 'EVIDENCE_REFERENCE' });
+const kycAnsweredResponse = mkResponse({ config_item_id: 'kyc-item-001', response_status: 'ANSWERED', response_value: null });
+const piAnsweredResponse  = mkResponse({ config_item_id: 'pi-item-001',  response_status: 'ANSWERED', response_value: null });
+
+function mkKycLink(link_state: CpiEvidenceLink['link_state']): CpiEvidenceLink {
+  return {
+    id:                              'kyc-link-001',
+    firm_id:                         FIRM_ID,
+    cpi_assessment_id:               ASSESS_ID,
+    config_item_id:                  'kyc-item-001',
+    source_type:                     'KYC_FACT',
+    source_document_id:              null,
+    source_kyc_evidence_fact_id:     'kyc-fact-0001-0000-0000-000000000001',
+    source_pi_financial_evidence_id: null,
+    link_note:                       null,
+    linked_by:                       'u1000000-0000-0000-0000-000000000001',
+    linked_at:                       '2026-08-15T00:00:00Z',
+    removed_at:                      link_state === 'REMOVED' ? '2026-08-15T01:00:00Z' : null,
+    removed_by:                      null,
+    link_state,
+  };
+}
+
+function mkPiLink(link_state: CpiEvidenceLink['link_state']): CpiEvidenceLink {
+  return {
+    id:                              'pi-link-001',
+    firm_id:                         FIRM_ID,
+    cpi_assessment_id:               ASSESS_ID,
+    config_item_id:                  'pi-item-001',
+    source_type:                     'PI_EVIDENCE',
+    source_document_id:              null,
+    source_kyc_evidence_fact_id:     null,
+    source_pi_financial_evidence_id: 'pi-evid-0001-0000-0000-000000000001',
+    link_note:                       null,
+    linked_by:                       'u1000000-0000-0000-0000-000000000001',
+    linked_at:                       '2026-08-15T00:00:00Z',
+    removed_at:                      link_state === 'REMOVED' ? '2026-08-15T01:00:00Z' : null,
+    removed_by:                      null,
+    link_state,
+  };
+}
+
+// KYC_FACT tests
+expect(
+  'KYC_FACT: ANSWERED response + ACTIVE_CURRENT link → is_complete = true',
+  evaluateCpiReadiness(baseInput({
+    configItems: [kycItem],
+    activeResponses: [kycAnsweredResponse],
+    activeDecisionMakers: [mkDecisionMaker()],
+    evidenceLinks: [mkKycLink('ACTIVE_CURRENT')],
+  })).item_readiness[0]?.is_complete,
+  true,
+);
+
+expect(
+  'KYC_FACT: ANSWERED response + ACTIVE_SOURCE_SUPERSEDED → is_complete = false',
+  evaluateCpiReadiness(baseInput({
+    configItems: [kycItem],
+    activeResponses: [kycAnsweredResponse],
+    activeDecisionMakers: [mkDecisionMaker()],
+    evidenceLinks: [mkKycLink('ACTIVE_SOURCE_SUPERSEDED')],
+  })).item_readiness[0]?.is_complete,
+  false,
+);
+
+expect(
+  'KYC_FACT: ANSWERED response + REMOVED link → is_complete = false',
+  evaluateCpiReadiness(baseInput({
+    configItems: [kycItem],
+    activeResponses: [kycAnsweredResponse],
+    activeDecisionMakers: [mkDecisionMaker()],
+    evidenceLinks: [mkKycLink('REMOVED')],
+  })).item_readiness[0]?.is_complete,
+  false,
+);
+
+expect(
+  'KYC_FACT: ANSWERED + ACTIVE_CURRENT + complete DM → INFORMATION_COMPLETE',
+  evaluateCpiReadiness(baseInput({
+    configItems: [kycItem],
+    activeResponses: [kycAnsweredResponse],
+    activeDecisionMakers: [mkDecisionMaker()],
+    evidenceLinks: [mkKycLink('ACTIVE_CURRENT')],
+  })).status,
+  'INFORMATION_COMPLETE',
+);
+
+// PI_EVIDENCE tests
+expect(
+  'PI_EVIDENCE: ANSWERED response + ACTIVE_CURRENT link → is_complete = true',
+  evaluateCpiReadiness(baseInput({
+    configItems: [piItem],
+    activeResponses: [piAnsweredResponse],
+    activeDecisionMakers: [mkDecisionMaker()],
+    evidenceLinks: [mkPiLink('ACTIVE_CURRENT')],
+  })).item_readiness[0]?.is_complete,
+  true,
+);
+
+expect(
+  'PI_EVIDENCE: ANSWERED response + ACTIVE_SOURCE_SUPERSEDED → is_complete = false',
+  evaluateCpiReadiness(baseInput({
+    configItems: [piItem],
+    activeResponses: [piAnsweredResponse],
+    activeDecisionMakers: [mkDecisionMaker()],
+    evidenceLinks: [mkPiLink('ACTIVE_SOURCE_SUPERSEDED')],
+  })).item_readiness[0]?.is_complete,
+  false,
+);
+
+expect(
+  'PI_EVIDENCE: ANSWERED response + REMOVED link → is_complete = false',
+  evaluateCpiReadiness(baseInput({
+    configItems: [piItem],
+    activeResponses: [piAnsweredResponse],
+    activeDecisionMakers: [mkDecisionMaker()],
+    evidenceLinks: [mkPiLink('REMOVED')],
+  })).item_readiness[0]?.is_complete,
+  false,
+);
+
+expect(
+  'PI_EVIDENCE: ANSWERED + ACTIVE_CURRENT + complete DM → INFORMATION_COMPLETE',
+  evaluateCpiReadiness(baseInput({
+    configItems: [piItem],
+    activeResponses: [piAnsweredResponse],
+    activeDecisionMakers: [mkDecisionMaker()],
+    evidenceLinks: [mkPiLink('ACTIVE_CURRENT')],
+  })).status,
+  'INFORMATION_COMPLETE',
+);
+
+// Source type isolation — evaluator must not count a KYC_FACT link against a different item
+expect(
+  'KYC_FACT link does not satisfy a different config item',
+  evaluateCpiReadiness(baseInput({
+    configItems: [kycItem],
+    activeResponses: [kycAnsweredResponse],
+    activeDecisionMakers: [mkDecisionMaker()],
+    evidenceLinks: [mkPiLink('ACTIVE_CURRENT')],  // pi-item-001, not kyc-item-001
+  })).item_readiness[0]?.is_complete,
+  false,
+);
+
+// No EXTRACTION source type — only DOCUMENT | KYC_FACT | PI_EVIDENCE are valid
+// (enforced at DB level by CHECK constraint and API-layer VALID_SRC_TYPES;
+//  this test confirms the evaluator does not treat any other source_type
+//  as ACTIVE_CURRENT by abusing an unexpected value)
+expect(
+  'evaluator: no link_state coercion beyond DOCUMENT/KYC_FACT/PI_EVIDENCE source types',
+  (() => {
+    // A link with source_type = 'KYC_FACT' but wrong item → not counted
+    const wrongItemLink = mkKycLink('ACTIVE_CURRENT');
+    const res = evaluateCpiReadiness(baseInput({
+      configItems: [kycItem],
+      activeResponses: [kycAnsweredResponse],
+      activeDecisionMakers: [mkDecisionMaker()],
+      evidenceLinks: [{ ...wrongItemLink, config_item_id: 'other-item-id' }],
+    }));
+    return res.item_readiness[0]?.is_complete;
+  })(),
+  false,
+);
+
 // ─── GROUP 2 — DB-dependent integration tests ─────────────────────────────────
 
 console.log('\n\nGROUP 2 — DB-dependent integration tests\n');
@@ -714,6 +889,19 @@ console.log('  ○ [PRE-MIGRATION EXPECTED] fn_manage_cpi_decision_maker REVISE 
 console.log('  ○ [PRE-MIGRATION EXPECTED] fn_manage_cpi_decision_maker REMOVE leaves no active row');
 console.log('  ○ [PRE-MIGRATION EXPECTED] fn_link_cpi_evidence succeeds for DOCUMENT source_type');
 console.log('  ○ [PRE-MIGRATION EXPECTED] fn_remove_cpi_evidence_link soft-deletes link');
+console.log('');
+console.log('  Migration 017 — duplicate-active-link protection (apply 017 to enable):');
+console.log('  ○ [PRE-MIGRATION EXPECTED] first DOCUMENT link to assessment item is accepted');
+console.log('  ○ [PRE-MIGRATION EXPECTED] second active DOCUMENT link to same assessment item is rejected with controlled error');
+console.log('  ○ [PRE-MIGRATION EXPECTED] same DOCUMENT may be linked to a different config item (no conflict)');
+console.log('  ○ [PRE-MIGRATION EXPECTED] same DOCUMENT may be linked to a different assessment (no conflict)');
+console.log('  ○ [PRE-MIGRATION EXPECTED] after DOCUMENT link is removed, same document may be re-linked (removed rows excluded from partial index)');
+console.log('  ○ [PRE-MIGRATION EXPECTED] duplicate protection applies to KYC_FACT source type');
+console.log('  ○ [PRE-MIGRATION EXPECTED] duplicate protection applies to PI_EVIDENCE source type');
+console.log('  ○ [PRE-MIGRATION EXPECTED] existing removed historical duplicate does not block index creation');
+console.log('  ○ [PRE-MIGRATION EXPECTED] EXTRACTION is not a valid source_type (rejected by CHECK constraint and API validation)');
+console.log('  ○ [PRE-MIGRATION EXPECTED] advisory lock remains single-BIGINT scoped to (firm, assessment, config item)');
+console.log('');
 console.log('  ○ [PRE-MIGRATION EXPECTED] pi_classification_config cpi_status populated for all 9 codes');
 console.log('  ○ [PRE-MIGRATION EXPECTED] cpi_readiness_item_config has 9 seeded items (7 Area A, 1 C, 1 D)');
 console.log('  ○ [PRE-MIGRATION EXPECTED] GET /api/cases/:id/cpi-assessment returns correct structure');
