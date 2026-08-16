@@ -1,0 +1,745 @@
+PHASE 3D-1 — MIGRATION 018 PRE-APPLY AUDIT
+
+READ-ONLY VERIFICATION TASK ONLY.
+
+Migration 018 has been CREATED:
+
+supabase/migrations/018_aml_questionnaire_foundation.sql
+
+DO NOT modify Migration 018.
+DO NOT modify migrations 001–017.
+DO NOT create Migration 019.
+DO NOT apply Migration 018.
+DO NOT change Supabase.
+DO NOT change the database.
+DO NOT change application code.
+
+============================================================
+OBJECTIVE
+============================================================
+
+Audit the ACTUAL contents of:
+
+supabase/migrations/018_aml_questionnaire_foundation.sql
+
+against the final Phase 3D Step 1D design.
+
+Do not rely on the previous summary.
+
+Inspect the SQL line by line.
+
+If you find any defect, report it and STOP.
+
+Do not fix it automatically.
+
+============================================================
+1. HISTORICAL MIGRATION INTEGRITY
+============================================================
+
+Run:
+
+git diff HEAD -- supabase/migrations/001*
+git diff HEAD -- supabase/migrations/002*
+...
+through migration 017 as practical
+
+or equivalent verification.
+
+Confirm migrations 001–017 are unchanged.
+
+Migration 018 must be the only new AML migration.
+
+============================================================
+2. EXACT TABLE COUNT
+============================================================
+
+Confirm exactly these 8 tables are created:
+
+public.aml_questionnaire_versions
+public.aml_question_config
+public.aml_question_sub_options
+public.aml_firm_rules
+public.aml_presumptive_high_rules
+public.aml_risk_category_config
+public.aml_assessments
+public.aml_responses
+
+No extra AML tables.
+
+No Migration 019 objects.
+
+============================================================
+3. UUID / FK VALIDATION
+============================================================
+
+Confirm all 8 tables use:
+
+UUID PRIMARY KEY DEFAULT gen_random_uuid()
+
+Confirm every FK target actually exists in migrations 001–017.
+
+Especially verify:
+
+firms
+profiles
+cases
+
+Do not use invented table names.
+
+============================================================
+4. TAML QUESTIONNAIRE VERSION
+============================================================
+
+Confirm the seeded questionnaire version is FIRM-SPECIFIC.
+
+firm_id must equal:
+
+f1000000-0000-0000-0000-000000000001
+
+It must NOT be:
+
+NULL
+
+Confirm version code:
+
+TAML_AML_ANNEX_D_2023_03
+
+Confirm source revision status records that the March 2023 source must
+be reconfirmed before production.
+
+============================================================
+5. QUESTION SEEDS
+============================================================
+
+Confirm exactly 19 questions.
+
+Confirm question numbers are exactly:
+
+1 through 19
+
+Confirm system-designed question codes:
+
+AML-A-Q1
+AML-A-Q2
+AML-A-Q3
+AML-B-Q4
+AML-B-Q5
+AML-B-Q6
+AML-B-Q7
+AML-B-Q8
+AML-C-Q9
+AML-C-Q10
+AML-C-Q11
+AML-D-Q12
+AML-D-Q13
+AML-E-Q14
+AML-E-Q15
+AML-F-Q16
+AML-F-Q17
+AML-F-Q18
+AML-F-Q19
+
+Confirm no old prototype IDs such as:
+
+A1
+A2
+F14
+F15
+
+are seeded.
+
+============================================================
+6. SOURCE QUESTION TEXT
+============================================================
+
+Confirm the 19 question texts match the authoritative Annex D source
+lock from Step 1C.
+
+Do not silently paraphrase source question wording in the seed rows.
+
+Report any wording difference.
+
+============================================================
+7. RESPONSE TYPES
+============================================================
+
+Confirm the actual allowed response_type values include exactly what is
+needed:
+
+YES_NO
+YES_NO_WITH_DETAILS
+YES_NO_WITH_MULTI_SELECT
+YES_NO_WITH_MULTI_SELECT_AND_OTHER
+
+Confirm actual mapping:
+
+Q4 and Q15:
+YES_NO_WITH_DETAILS
+
+Q6:
+YES_NO_WITH_MULTI_SELECT_AND_OTHER
+
+Q10 and Q11:
+YES_NO_WITH_MULTI_SELECT
+
+all others:
+YES_NO
+
+Report if Migration 018 instead collapses these into generic
+MULTI_SELECT or TEXT types.
+
+============================================================
+8. SUB-OPTION SEEDS
+============================================================
+
+Confirm exactly 13 sub-options:
+
+Q6 = 9
+Q10 = 2
+Q11 = 2
+
+Confirm all option labels match the source lock.
+
+Confirm internal option codes are unique per question.
+
+============================================================
+9. Q13 FAIL-CLOSED
+============================================================
+
+Confirm:
+
+Q13 exists as an active question.
+
+Q13 notes document the source anomaly.
+
+There is:
+
+ZERO
+
+aml_presumptive_high_rules row for Q13.
+
+There must not be:
+
+an inactive Q13 rule
+a disabled Q13 rule
+a YES trigger
+a NO trigger
+
+No executable Q13 rule object at all.
+
+============================================================
+10. PRESUMPTIVE-HIGH RULES
+============================================================
+
+Confirm exactly 9 active rule rows:
+
+Q2 YES
+Q3 YES
+Q4 YES
+Q5 YES
+Q7 YES
+Q8 YES
+Q15 YES
+Q17 YES
+Q18 YES
+
+Confirm no rules for:
+
+Q1
+Q6
+Q9
+Q10
+Q11
+Q12
+Q13
+Q14
+Q16
+Q19
+
+Confirm no numerical scoring columns or threshold logic.
+
+============================================================
+11. F16 FIRM RULE
+============================================================
+
+Confirm exactly one seeded firm rule:
+
+TAML-AML-F16-001
+
+firm:
+
+f1000000-0000-0000-0000-000000000001
+
+question:
+
+AML-F-Q16
+
+forced response:
+
+{"yes_no": false}
+
+override_allowed = FALSE
+
+ai_override_allowed = FALSE
+
+Confirm F16 is NOT in presumptive-high rules.
+
+============================================================
+12. RISK CATEGORY SEEDS
+============================================================
+
+Confirm exactly:
+
+HIGH -> ENHANCED_CDD
+MEDIUM -> STANDARD_CDD
+LOW -> SIMPLIFIED_CDD
+
+Confirm there are:
+
+NO score ranges
+NO score points
+NO score thresholds
+NO AML-CDD-001 >= 25 rule
+
+============================================================
+13. CLIENT APPLICABILITY
+============================================================
+
+Confirm the allowed values are:
+
+ALL
+CORPORATE_ONLY
+INDIVIDUAL_ONLY
+
+Confirm actual RPC logic:
+
+CORPORATE_ONLY
+→ ONLY client_type_snapshot = CORPORATE_PARTNERSHIP
+
+INDIVIDUAL_ONLY
+→ ONLY client_type_snapshot = INDIVIDUAL
+
+TRUST must NOT satisfy CORPORATE_ONLY.
+
+TRUST must NOT satisfy INDIVIDUAL_ONLY.
+
+No physical NOT_APPLICABLE response rows are created.
+
+============================================================
+14. CLIENT TYPE SNAPSHOT
+============================================================
+
+Confirm aml_assessments allows:
+
+INDIVIDUAL
+CORPORATE_PARTNERSHIP
+TRUST
+
+Confirm fn_create_aml_assessment does NOT silently choose
+CORPORATE_PARTNERSHIP for every existing:
+
+Corporate / Institutional
+
+case.
+
+Required validation:
+
+cases.client_type = Individual
+→ snapshot must be INDIVIDUAL
+
+cases.client_type = Corporate / Institutional
+→ snapshot may be CORPORATE_PARTNERSHIP or TRUST
+→ snapshot must not be INDIVIDUAL
+
+The caller must explicitly supply the snapshot.
+
+============================================================
+15. ASSESSMENT SUPERSEDE MODEL
+============================================================
+
+Confirm active assessment is defined using:
+
+superseded_at IS NULL
+
+Confirm only one active assessment exists per:
+
+firm_id + case_id
+
+through a partial unique index.
+
+Confirm new assessment creation atomically supersedes the prior active
+assessment.
+
+Confirm no destructive deletion.
+
+============================================================
+16. RESPONSE SUPERSEDE MODEL
+============================================================
+
+Confirm active response is defined using:
+
+superseded_at IS NULL
+
+Confirm only one active response exists per:
+
+assessment_id + question_config_id
+
+Confirm HUMAN responses are append/supersede.
+
+Confirm no destructive overwrite of response_value.
+
+Confirm FIRM_RULE responses cannot be superseded through
+fn_save_aml_response.
+
+============================================================
+17. F16 AUTO-CREATION
+============================================================
+
+Inspect fn_create_aml_assessment.
+
+Confirm it automatically creates the Q16 response:
+
+response_status = ANSWERED
+
+response_value = {"yes_no": false}
+
+response_origin = FIRM_RULE
+
+firm_rule_id = TAML-AML-F16-001
+
+recorded_by = NULL
+
+Confirm this occurs in the same transaction as assessment creation.
+
+Confirm failure of F16 insertion rolls back assessment creation.
+
+============================================================
+18. fn_save_aml_response VALIDATION
+============================================================
+
+Confirm the function validates:
+
+auth.uid()
+AAL2
+active profile
+ADMIN / COMPLIANCE_OFFICER
+same firm
+active assessment
+question belongs to assessment's questionnaire version
+client applicability
+firm-rule lock
+
+Then validate JSONB shapes.
+
+Exact required behavior:
+
+YES_NO:
+yes_no must be BOOLEAN.
+
+YES_NO_WITH_DETAILS:
+yes_no must be BOOLEAN.
+when YES and details are required:
+non-empty details_text required.
+
+YES_NO_WITH_MULTI_SELECT:
+yes_no must be BOOLEAN.
+when YES:
+selected_options must be JSON array.
+every option must exist and be active for that question.
+
+YES_NO_WITH_MULTI_SELECT_AND_OTHER:
+same as above.
+if OTHERS is selected:
+non-empty others_detail required.
+
+Confirm Q6, Q10, Q11 use active option validation.
+
+Confirm arbitrary option codes are rejected.
+
+============================================================
+19. FIRM RULE HUMAN WRITE GATE
+============================================================
+
+Confirm every human attempt to write Q16 is rejected.
+
+This includes:
+
+Q16 YES
+
+and:
+
+Q16 NO
+
+Expected controlled error:
+
+FIRM_RULE_VIOLATION
+
+Do not allow a human to supersede the system-created FIRM_RULE row.
+
+============================================================
+20. ADVISORY LOCKS
+============================================================
+
+Confirm every:
+
+pg_advisory_xact_lock
+
+takes exactly ONE BIGINT argument.
+
+Expected patterns:
+
+AML_ASSESSMENT_CREATE:
+firm_id + case_id
+
+AML_RESPONSE:
+firm_id + assessment_id + question_config_id
+
+Use exactly:
+
+pg_catalog.pg_advisory_xact_lock(
+  pg_catalog.hashtextextended(
+    '<namespace>:' || ...,
+    0
+  )
+)
+
+No:
+
+pg_advisory_xact_lock(bigint, bigint)
+
+No:
+
+hashtext(...)::bigint
+
+============================================================
+21. RLS — DIRECT TENANT TABLES
+============================================================
+
+Verify explicit AAL2 + same-firm SELECT policies for:
+
+aml_questionnaire_versions
+aml_firm_rules
+aml_assessments
+aml_responses
+
+Do not assume FK inheritance.
+
+============================================================
+22. RLS — CHILD CONFIG TABLES
+============================================================
+
+Verify explicit EXISTS-based tenant policies for:
+
+aml_question_config
+aml_question_sub_options
+aml_presumptive_high_rules
+aml_risk_category_config
+
+They must resolve tenant ownership through the parent
+aml_questionnaire_versions row.
+
+No policy may reference a non-existent firm_id column.
+
+============================================================
+23. DIRECT DML GRANTS
+============================================================
+
+Confirm normal authenticated browser users cannot directly:
+
+INSERT
+UPDATE
+DELETE
+
+AML case tables.
+
+Confirm human writes occur through the two RPCs.
+
+Report exact REVOKE/GRANT statements.
+
+Confirm service_role is not accidentally granted EXECUTE on the human
+write RPCs if the project-standard pattern revokes it.
+
+============================================================
+24. SECURITY DEFINER
+============================================================
+
+Confirm both RPCs use:
+
+SECURITY DEFINER
+
+SET search_path = ''
+
+Confirm function signatures exactly.
+
+Confirm EXECUTE privileges follow existing secure migration pattern.
+
+No broad SECURITY DEFINER read RPC.
+
+============================================================
+25. AUDIT_EVENTS SCHEMA
+============================================================
+
+Inspect every AML audit INSERT.
+
+Confirm columns used are actual:
+
+firm_id
+case_id
+user_id
+event_type
+entity_type
+entity_id
+description
+old_value
+new_value
+
+There must be:
+
+NO actor_id column usage.
+
+description must always be supplied.
+
+============================================================
+26. AUDIT PRIVACY
+============================================================
+
+Confirm generic audit_events DO NOT contain:
+
+response_value
+details_text
+selected_options
+others_detail
+identification_number
+nationality_country
+connected_parties
+PEP narrative
+personal biography
+financial values
+
+Metadata-only audit information is allowed.
+
+============================================================
+27. CONFIG created_by
+============================================================
+
+Confirm migration-seeded config does not require an existing human
+profile UUID.
+
+If created_by exists on config tables:
+
+it must be nullable for migration seeds.
+
+============================================================
+28. SQL DEPENDENCY ORDER
+============================================================
+
+Verify objects are created in an order that satisfies all FKs.
+
+Pay particular attention to:
+
+aml_responses → aml_firm_rules
+
+and:
+
+aml_firm_rules → aml_question_config
+
+No forward FK reference to a table that does not yet exist.
+
+============================================================
+29. STATIC COUNTS
+============================================================
+
+Report:
+
+CREATE TABLE count
+
+question seeds
+
+sub-option seeds
+
+firm-rule seeds
+
+presumptive-high seeds
+
+Q13 rules
+
+risk-category seeds
+
+SECURITY DEFINER function count
+
+AML write RPC count
+
+============================================================
+30. PRE-APPLY STATUS
+============================================================
+
+Confirm:
+
+Migration 018 applied = NO
+
+Database changed = NO
+
+Supabase changed = NO
+
+============================================================
+OUTPUT REQUIRED
+============================================================
+
+A. overall audit verdict:
+
+PASS — SAFE TO APPLY
+
+or
+
+FAIL — CORRECTION REQUIRED
+
+B. migration file
+
+C. table count
+
+D. exact seed counts
+
+E. response-type verification
+
+F. Q13 verification
+
+G. F16 verification
+
+H. applicability verification
+
+I. client-type snapshot verification
+
+J. assessment supersede verification
+
+K. response supersede verification
+
+L. RLS verification
+
+M. RPC security verification
+
+N. advisory-lock verification
+
+O. audit-event verification
+
+P. audit-privacy verification
+
+Q. privilege verification
+
+R. historical migrations verification
+
+S. exact discrepancies found
+
+T. Migration 018 applied:
+NO
+
+U. Database changed:
+NO
+
+V. Supabase changed:
+NO
+
+If ANY discrepancy exists, verdict must be:
+
+FAIL — CORRECTION REQUIRED
+
+Do not repair anything in this task.
