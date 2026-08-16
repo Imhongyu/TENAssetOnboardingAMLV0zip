@@ -1,0 +1,463 @@
+PHASE 3D — STEP 1B
+ARCHITECTURE CORRECTION + QUESTIONNAIRE SOURCE LOCK
+
+READ-ONLY DESIGN TASK ONLY.
+
+DO NOT modify files.
+DO NOT create Migration 018.
+DO NOT change Supabase.
+DO NOT change database data.
+DO NOT modify migrations 001–017.
+DO NOT start Phase 3D implementation.
+
+AUTHORITATIVE BASELINE:
+
+POST-PHASE-3C2-PASS
+
+Commit:
+022e5c91d922f956c01e254624b4d4cee7f26576
+
+Latest applied migration:
+017_prevent_duplicate_active_cpi_evidence_links.sql
+
+Next migration:
+018
+
+============================================================
+OBJECTIVE
+============================================================
+
+Correct the Step 1 Phase 3D architecture before Migration 018 is
+designed.
+
+Do not silently invent TAML AML questionnaire content, score weights,
+risk bands, EDD thresholds, SOW/SOF categories or jurisdiction risk.
+
+Where the repository contains only prototype values rather than a
+source-controlled TAML rule/form, mark them:
+
+UNCONFIRMED — DO NOT SEED
+
+============================================================
+1. QUESTIONNAIRE COUNT DISCREPANCY
+============================================================
+
+The prior report says:
+
+"19 questions"
+
+but separately proposes:
+
+A1-A5 = 5
+B1-B4 = 4
+C1-C3 = 3
+D1-D4 = 4
+E1-E3 = 3
+F14-F16 = 3
+
+which totals 22.
+
+Resolve this discrepancy.
+
+Inspect the actual AMLAssessment.tsx prototype.
+
+Return the EXACT current questionnaire inventory:
+
+section
+item code
+question text
+response type
+score/options
+assessment type
+firm-rule status
+conditional logic
+
+Count it exactly.
+
+Do not assume 19 or 22.
+
+If the actual current TAML AML source questionnaire is NOT present in
+the repository, state:
+
+SOURCE DOCUMENT REQUIRED BEFORE QUESTION SEED IS LOCKED
+
+The prototype may guide design but is not authoritative enough to become
+permanent production seed data.
+
+============================================================
+2. SCORE / BAND SOURCE LOCK
+============================================================
+
+Review:
+
+Low 0-15
+Medium 16-25
+High 26+
+AML-CDD-001 score >= 25
+
+Classify each as:
+
+SOURCE-CONFIRMED
+or
+PROTOTYPE-ONLY / UNCONFIRMED
+
+Do not recommend permanent Migration 018 seeds for unconfirmed values.
+
+Specifically flag the overlap:
+
+Medium includes 25
+while EDD triggers at 25
+
+Do not decide whether this is intentional.
+
+============================================================
+3. RESPONSE MODEL
+============================================================
+
+Preserve the established project pattern:
+
+response_status
+
+rather than introducing a standalone boolean
+is_not_applicable unless there is a strong reason.
+
+Recommended conceptual states:
+
+ANSWERED
+NOT_APPLICABLE
+
+with type-specific response values stored separately.
+
+Explain whether AML should reuse the same conceptual response-history
+pattern as CPI Phase 3C-2.
+
+Preserve append/supersede history.
+
+============================================================
+4. EVIDENCE ANCHOR MODEL — CORRECT FK INTEGRITY
+============================================================
+
+Do NOT use only:
+
+anchor_type
+anchor_id
+
+because PostgreSQL cannot enforce a real FK from one polymorphic numeric
+column to multiple parent tables.
+
+Recommend explicit nullable FK columns such as:
+
+source_aml_response_id
+source_aml_sow_entry_id
+source_aml_sof_entry_id
+source_aml_screening_result_id
+
+or equivalent ACTUAL names.
+
+Enforce:
+
+exactly one AML anchor FK is non-null.
+
+Separately enforce:
+
+exactly one evidence-source FK is non-null:
+
+DOCUMENT
+KYC_FACT
+PI_EVIDENCE
+
+Preserve soft removal and partial unique active-link indexes.
+
+Return the corrected aml_evidence_links design.
+
+============================================================
+5. SOW / SOF DATA MODEL
+============================================================
+
+Do NOT assume only amount ranges should be stored.
+
+Privacy is NOT a reason to destroy potentially necessary compliance
+information.
+
+Design the schema so it CAN support:
+
+exact amount
+currency
+amount range where source form only provides a range
+jurisdiction
+category
+verification state
+human narrative / explanation
+evidence provenance
+
+But:
+
+exact amounts and narratives must NEVER enter generic audit_events.
+
+Determine whether exact amount fields should be nullable until the
+actual TAML form is source-locked.
+
+Do not invent required values.
+
+============================================================
+6. UUID CONSISTENCY REVIEW
+============================================================
+
+Existing core project tables predominantly use UUID identifiers.
+
+Review whether new Phase 3D tables should also use UUID primary keys
+instead of BIGSERIAL.
+
+Prefer consistency unless there is a concrete technical reason not to.
+
+Return one recommendation:
+
+USE UUID CONSISTENTLY
+
+or
+
+KEEP BIGSERIAL — with justification.
+
+============================================================
+7. GLOBAL CONFIG RLS
+============================================================
+
+Some proposed configuration tables allow:
+
+firm_id IS NULL
+
+for global/default configuration.
+
+A normal same-firm RLS policy would hide these rows.
+
+Design explicit read semantics:
+
+global row
+OR
+same-firm row
+
+and define precedence if both exist.
+
+Do NOT allow a firm override to silently bypass a mandatory global
+regulatory floor.
+
+For jurisdiction risk specifically:
+
+do not design "firm can downgrade global HIGH to LOW" as a default
+behavior.
+
+Return safe precedence architecture.
+
+============================================================
+8. ADVISORY LOCK STANDARD
+============================================================
+
+Preserve the project-standard lock pattern established after Migration
+013:
+
+pg_catalog.pg_advisory_xact_lock(
+  pg_catalog.hashtextextended(
+    '<NAMESPACE>:' || ...,
+    0
+  )
+)
+
+Exactly ONE BIGINT argument.
+
+Do NOT use:
+
+hashtext(...)::BIGINT
+
+Do NOT use:
+
+pg_advisory_xact_lock(bigint, bigint)
+
+List proposed AML lock namespaces only at design level.
+
+============================================================
+9. SCREENING SCOPE REVIEW
+============================================================
+
+Determine whether full:
+
+aml_screening_results
+
+belongs in Phase 3D now or should be a minimal compatibility table for
+future integrations.
+
+Do not over-build provider-specific functionality.
+
+The Phase 3D requirement is:
+
+compatible with future PEP / sanctions / adverse-media screening
+
+not:
+
+build World-Check integration now.
+
+Return:
+
+FULL PHASE 3D SCREENING TABLE
+
+or
+
+MINIMAL PHASE 3D SCREENING REPRESENTATION
+
+with rationale.
+
+============================================================
+10. HUMAN RISK DECISION ROLE
+============================================================
+
+The prior design proposed:
+
+COMPLIANCE_OFFICER only
+
+for human risk decisions.
+
+Review this against current project role architecture.
+
+Do not change the principle casually.
+
+State whether:
+
+ADMIN should be technically prohibited
+
+or
+
+ADMIN may act only if it also represents a compliance-authorised user.
+
+Keep final approval/sign-off outside Phase 3D.
+
+============================================================
+11. MIGRATION 018 SCOPE
+============================================================
+
+Re-evaluate whether Migration 018 should really create all 13 tables at
+once.
+
+Prefer a smaller, testable first migration if possible.
+
+Possible split:
+
+Phase 3D-1:
+questionnaire + assessment + responses + firm rules + deterministic
+risk config
+
+Phase 3D-2:
+SOW / SOF + evidence
+
+Phase 3D-3:
+screening + human risk decisions
+
+Do not adopt this automatically.
+
+Recommend the safest migration split based on dependency order and
+acceptance-testability.
+
+============================================================
+12. WHAT MAY BE SEEDED NOW
+============================================================
+
+Return three lists:
+
+A. SAFE TO SEED NOW
+Only source-confirmed, noncontroversial configuration.
+
+B. DO NOT SEED YET
+Prototype-only / TAML-unconfirmed configuration.
+
+C. REQUIRES SOURCE DOCUMENT
+Values that cannot be safely locked without the actual TAML form or
+policy.
+
+TAML-AML-F16-001 may remain source-confirmed from the established project
+decision:
+
+Question F16 "Holding cash or assets"
+refers to TAML as licensed corporation.
+Forced response = NO.
+override_allowed = FALSE.
+AI override disabled.
+
+Do not broaden this into other firm rules without evidence.
+
+============================================================
+13. FINAL REVISED TABLE PLAN
+============================================================
+
+Return the corrected proposed tables with:
+
+table name
+purpose
+UUID/BIGSERIAL decision
+config vs case data
+append/supersede model
+RLS behavior
+write path
+seed status
+
+Do not create them.
+
+============================================================
+14. FINAL VERDICT
+============================================================
+
+Return exactly one:
+
+READY TO DRAFT MIGRATION 018
+
+or
+
+SOURCE LOCK REQUIRED BEFORE MIGRATION 018
+
+If source lock is required, list exactly which TAML source documents or
+policy decisions are still needed.
+
+============================================================
+OUTPUT REQUIRED
+============================================================
+
+A. exact AML prototype question inventory and count
+
+B. questionnaire source status
+
+C. score/band source status
+
+D. corrected response model
+
+E. corrected evidence-anchor model
+
+F. corrected SOW model
+
+G. corrected SOF model
+
+H. UUID decision
+
+I. global-config RLS/precedence design
+
+J. advisory-lock standard
+
+K. screening scope decision
+
+L. human-risk-decision role recommendation
+
+M. revised Migration 018 scope
+
+N. safe-to-seed list
+
+O. do-not-seed-yet list
+
+P. source-document-required list
+
+Q. revised table count/list
+
+R. final verdict
+
+S. confirm:
+
+files changed: NO
+Migration 018 created: NO
+database changed: NO
+Supabase changed: NO
+Phase 3D implementation started: NO
