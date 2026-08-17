@@ -308,23 +308,53 @@ AML questionnaire data model and write RPCs based on TAML Annex D (March 2023). 
 
 ---
 
-## 🔜 PHASE 3D-2 — AML SOW/SOF, Evidence and CDD Follow-up Foundation
+## ✅ PHASE 3D-2 — AML SOW/SOF, Evidence and CDD Follow-up Foundation
 
-**Status: NEXT — Not yet started**
+**Status: COMPLETE — Formally accepted 2026-08-17**
 
-Source of Wealth and Source of Funds evidence collection and CDD follow-up foundation. Migration number: **020**.
+Source of Wealth and Source of Funds evidence collection and CDD follow-up configuration foundation. Builds on the Phase 3D-1 questionnaire and assessment model. Does NOT implement case-level CDD completion state, human AML risk determination, screening, management approval, or compliance review — those are Phase 3D-3.
 
-**Planned scope (not yet designed):**
-- Source of Wealth (SOW) assessment and evidence model
-- Source of Funds (SOF) assessment and evidence model
-- CDD follow-up and enhanced due diligence foundation
-- Geographic risk scoring (country of residence, nationality, fund domicile)
+**Delivered:**
+
+**Database (Migration 020):**
+- 5 new tables: `aml_sow_entries`, `aml_sof_entries`, `aml_evidence_links`, `aml_cdd_requirement_config`, `aml_cdd_requirement_options`; all firm-scoped; AAL2 RESTRICTIVE + firm-membership PERMISSIVE RLS; no browser DML; all writes through SECURITY DEFINER RPCs only
+- 4 human-write SECURITY DEFINER RPCs: `fn_save_aml_sow_entry`, `fn_save_aml_sof_entry`, `fn_link_aml_evidence`, `fn_remove_aml_evidence_link`; all enforce auth.uid(), AAL2, active profile, same-firm, ADMIN/COMPLIANCE_OFFICER role, single-BIGINT advisory lock, audit privacy
+- 5 trigger-only SECURITY DEFINER validation functions (`BEFORE INSERT OR UPDATE`; `REVOKE EXECUTE FROM PUBLIC, anon, authenticated, service_role`): enforce DB-level tenant/parent consistency on all 5 tables; SOW/SOF triggers also validate `superseded_by` lineage (same firm/case/assessment/entry_key) and reject self-supersession
+- SOW/SOF append-only supersession: Migration-019-safe three-step order; stable `entry_key` across versions; non-null caller-supplied key must resolve active lineage
+- AML evidence links: 9 partial unique indexes prevent duplicate active links; exactly-one-anchor + exactly-one-source DB CHECK constraints; document status positive allowlist; KYC/PI evidence currentness fail-closed (Phase 3A / 3C-1 MAX version model + document_id defence-in-depth); removal rejects superseded assessments
+- CDD configuration: 19 requirements seeded (H1–H10 REQUIRED/CONDITIONAL, M1–M5 REQUIRED, L1–L4 OPTIONAL); 9 nested options (H1×3, H9×3, M1×3); fail-closed seed prerequisites + 5 post-seed count assertions (all RAISE EXCEPTION); entire migration wrapped in explicit `BEGIN;` / `COMMIT;` (atomic — any error rolls back all schema changes)
+- Audit payloads: metadata only (`evidence_link_id`, `assessment_id`, `anchor_type`, `source_type`); `link_purpose_code`, notes, narrative, amounts, currency all excluded; `user_id` throughout
+
+**Acceptance results:**
+- Static pre-apply audit: **109 / 109 PASS**
+- Live consolidated acceptance: **23 / 23 PASS**
+
+**Synthetic acceptance state (PRESERVE — not disposable):**
+- Case TAML-2026-0002, AML assessment `f8530287-2378-4964-8023-26e2217558aa`
+- SOW: `entry_key` `b2d4b1c7-e519-4768-b9ef-b9db2b205e9d`; historical row `35175d74-0c77-490f-bbb9-ff4003ab4be9`; active row `39415f13-73d8-451d-bcce-b61a2fe80b9d`; 2 versions, 1 active, 1 historical; supersession chain verified
+- SOF: `entry_key` `d013e83b-1d13-41cf-94da-8efbe6ada10d`; historical row `cb72b1b2-bef4-4cd0-be0e-d1b811c03bde`; active row `55f7a365-04f5-4593-9128-e9a648bbb126`; 2 versions, 1 active, 1 historical
+- Document evidence link: active re-link `e5a22b97-26ee-40d9-8759-930c510d4f1f` (original `f26513d9-b04d-48ef-b801-deb804a62fdc` soft-removed); lifecycle: link → duplicate rejection → soft removal → re-link proved
+- KYC currentness: stale KYC fact (extraction v7) correctly rejected; current KYC fact `56dbca46-1cf4-47a6-9c5a-0a7355950701` (v10) linked as `819f0074-f52f-4b92-a676-bd4ba82411df`
+- Historical anchor rejection: attempt to link evidence to superseded SOW `35175d74-0c77-490f-bbb9-ff4003ab4be9` rejected correctly; zero residue
+- Security: AAL1 write attempt rejected; service_role EXECUTE denied; PUBLIC EXECUTE denied
+- RM/VIEWER direct behavioral test: N/A — no suitable synthetic identity existed; role gate and privilege controls confirmed PASS by RPC inspection
+
+**Pre-production confirmations still required (not Phase 3D-2 technical blockers):**
+1. Q13 anomaly: TAML Compliance must confirm the intended HIGH-trigger direction (inherited from Phase 3D-1)
+2. TRUST applicability: TAML Compliance must confirm applicability of Sections C and D (inherited from Phase 3D-1)
+3. Questionnaire currency: TAML must confirm March 2023 Annex D remains operative (inherited from Phase 3D-1)
+4. All 19 CDD requirement labels and 9 option labels must be validated by TAML Compliance before production use
+5. Real client data prohibited until the broader production security/privacy/UAT gate passes
+
+**Does not include:** Case-level CDD completion state, human AML risk determination, screening, management approval, compliance review/sign-off — all deferred to Phase 3D-3.
+
+**Migration:** 020
 
 ---
 
-## 🔲 PHASE 3D-3 — Screening, Human Risk Determination, Management Approval and Compliance Review
+## 🔜 PHASE 3D-3 — Screening, Human Risk Determination, Management Approval and Compliance Review
 
-**Status: FUTURE**
+**Status: NEXT — Not yet started**
 
 Completion of the AML assessment workflow. Migration number: **021**.
 

@@ -552,12 +552,76 @@
 
 ---
 
+### 020 — `020_aml_sow_sof_evidence_cdd_foundation.sql`
+
+| Field | Value |
+|---|---|
+| **Phase** | Phase 3D-2 |
+| **Status** | ✅ APPLIED |
+| **Applied to Supabase** | Yes |
+| **Acceptance date** | 2026-08-17 |
+| **Static audit** | 109 / 109 PASS |
+| **Live acceptance** | 23 / 23 PASS |
+| **Immutable** | Yes |
+| **Prerequisite** | 001–019 applied |
+
+**Purpose:** Phase 3D-2 — AML Source of Wealth / Source of Funds evidence collection and CDD follow-up configuration foundation. Creates five new tables, seeds 19 CDD requirements and 9 nested options from TAML AML/CFT Policy Annex D (March 2023), and creates 4 human-write SECURITY DEFINER RPCs plus 5 trigger-only relational consistency validation functions. Entire migration is atomic: one top-level `BEGIN;` / `COMMIT;`; any error — including seed assertions — rolls back all schema changes.
+
+**Creates:**
+- Tables: `aml_sow_entries`, `aml_sof_entries`, `aml_evidence_links`, `aml_cdd_requirement_config`, `aml_cdd_requirement_options`
+- Human-write RPCs (4): `fn_save_aml_sow_entry`, `fn_save_aml_sof_entry`, `fn_link_aml_evidence`, `fn_remove_aml_evidence_link`
+- Trigger-only validation functions (5, no EXECUTE grant to any role): `fn_trg_validate_aml_sow_entry`, `fn_trg_validate_aml_sof_entry`, `fn_trg_validate_aml_evidence_link`, `fn_trg_validate_aml_cdd_req_config`, `fn_trg_validate_aml_cdd_req_option`; all `SECURITY DEFINER SET search_path = ''`; all `BEFORE INSERT OR UPDATE`
+- Seed: 19 CDD requirements (HIGH×10 / MEDIUM×5 / LOW×4); LOW all `OPTIONAL`; 2 CONDITIONAL requirements (H8: `CUSTOMER_IS_FINANCIAL_INSTITUTION`; H9: `OVERSEAS_ASSET_MANAGER_APPOINTED`); 9 nested options (H1×3, H9×3, M1×3)
+- All 5 tables: AAL2 RESTRICTIVE + firm-membership PERMISSIVE RLS; `REVOKE INSERT/UPDATE/DELETE/TRUNCATE` from authenticated and service_role; all writes exclusively via SECURITY DEFINER RPCs
+
+**Security model:**
+- All 4 write RPCs: `SECURITY DEFINER SET search_path = ''`; AAL2 required; ADMIN/COMPLIANCE_OFFICER role gate; same-firm validation; single-BIGINT `pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(..., 0))`; `FOR UPDATE` row locks on assessment (SOW, SOF, link) and active anchor row (link); `REVOKE EXECUTE FROM PUBLIC, anon, service_role`; `GRANT EXECUTE TO authenticated`
+- All 5 trigger functions: `REVOKE EXECUTE FROM PUBLIC, anon, authenticated, service_role` (trigger-only, no app grant)
+- Evidence audit payloads: `evidence_link_id`, `assessment_id`, `anchor_type`, `source_type` only; `link_purpose_code`, notes, narrative, amounts, currency excluded
+- `user_id` used throughout (not `actor_id`)
+
+**SOW/SOF model:**
+- Append-only with Migration-019-safe three-step supersession (mark inactive → insert new → back-fill `superseded_by`)
+- Stable `entry_key` UUID across versions; partial unique index on active rows; DB-level self-supersession rejected; `superseded_by` lineage validated same firm/case/assessment/entry_key
+- Non-null caller-supplied `p_entry_key` must resolve an existing active lineage (RAISE EXCEPTION if not found)
+
+**Evidence link model:**
+- 9 partial unique indexes (`WHERE removed_at IS NULL`) prevent duplicate active links per anchor+source combination; anchor+source mutual exclusion enforced by DB CHECK; soft-delete preserves history
+- Document status positive allowlist: `Uploaded`, `Processing`, `Verified` only — any other status fails closed
+- KYC and PI evidence currentness: Phase 3A / Phase 3C-1 MAX(version) model + `de.document_id = source_document_id` defence-in-depth; stale fact rejected
+- Removal rejects superseded assessments
+
+**CDD configuration:**
+- Fail-closed seed prerequisites: all 5 prerequisite lookups use `RAISE EXCEPTION` (never `NOTICE + RETURN`); all 5 post-seed count assertions use `RAISE EXCEPTION` (total=19, HIGH=10, MEDIUM=5, LOW=4, options=9); partial state cannot be committed
+- `ON CONFLICT DO NOTHING` idempotent inserts; `CONSTRAINT aml_cdd_req_config_condition_code_consistency` CHECK enforces `CONDITIONAL` requires non-null/non-blank `condition_code`; `REQUIRED`/`OPTIONAL` require `condition_code IS NULL`
+
+**Repairs included (D1–D11):**
+- D1: Fail-closed seed prerequisites + post-seed count assertions
+- D2: `link_purpose_code` removed from both evidence audit payloads
+- D3: Non-null `p_entry_key` must resolve active lineage (RAISE EXCEPTION if not found)
+- D4: `FOR UPDATE` on assessment (SOW, SOF, link) and anchor rows (link)
+- D5: Five SECURITY DEFINER trigger functions enforce DB-level tenant/parent consistency
+- D6: Document status positive allowlist (NOT IN pattern → fails closed on unknown values)
+- D7: KYC/PI currentness adds `de.document_id = source_document_id`
+- D8: Evidence unlink rejects superseded AML assessments
+- D9: `aml_cdd_req_config_condition_code_consistency` CHECK
+- D10: Top-level `BEGIN;` / `COMMIT;` — entire migration is atomic
+- D11: All 5 triggers extended to `BEFORE INSERT OR UPDATE`; SOW/SOF triggers validate `superseded_by` lineage and reject self-reference; evidence-link UPDATE fully re-validates all tenant/parent/source fields
+
+**Important notes:**
+- TAML Compliance must validate all 19 CDD requirement labels and 9 option labels before production use
+- Q13 HIGH-trigger direction remains open (Phase 3D-1 hold — unchanged)
+- TRUST applicability for Sections C/D remains open (Phase 3D-1 hold — unchanged)
+- March 2023 Annex D currency confirmation remains open
+- No case-level CDD completion state — deferred to Migration 021
+
+---
+
 ## Future Migration Slots
 
 | Number | Status | Notes |
 |---|---|---|
-| 020 | Available | Phase 3D-2 — AML SOW/SOF, evidence and CDD follow-up foundation |
-| 021 | Available | Phase 3D-3 — screening, human risk determination, management approval and compliance review |
+| 021 | Available | Phase 3D-3 — screening, human AML risk determination, management approval and compliance review |
 | 022+ | Available | |
 
 ---

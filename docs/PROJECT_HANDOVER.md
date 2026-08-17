@@ -786,7 +786,8 @@ The following are explicitly NOT production-ready and must not be used with real
 | **PI CPI assessment readiness** | ✅ Implemented | Phase 3C-2 — COMPLETE (readiness information collection only; final CPI determination is future human workflow) |
 | **PI exemption / regulatory consequences engine** | ❌ Not implemented | Future phase (post-3C-2) |
 | **AML questionnaire foundation (Phase 3D-1)** | ✅ Implemented | Phase 3D-1 — COMPLETE (8 tables, 19-question TAML Annex D config, 2 SECURITY DEFINER RPCs, F16 firm rule, response/assessment supersession; UI not yet implemented) |
-| **AML SOW/SOF and risk determination** | ❌ Not implemented | Phase 3D-2 / 3D-3 |
+| **AML SOW/SOF evidence and CDD foundation (Phase 3D-2)** | ✅ Implemented | Phase 3D-2 — COMPLETE (5 tables, 4 human-write RPCs, 5 trigger-only validation functions, 19 CDD requirements seeded, 9 options seeded; static 109/109 PASS; live 23/23 PASS) |
+| **AML screening, risk determination, management approval (Phase 3D-3)** | ❌ Not implemented | Phase 3D-3 — Migration 021 |
 | **Forms engine** | ❌ Not implemented | Phase 3F |
 | **Exception / missing information workflow** | ❌ Not implemented | Phase 3E |
 | **Approval workflow (maker-checker)** | ❌ Not implemented | Phase 4 |
@@ -842,6 +843,13 @@ These IDs reflect the live demo/development database state post-Phase-3D1:
 - Q2 response: 2 total rows (1 active NO, 1 historical superseded YES); `superseded_by` back-filled correctly
 - Do not recreate Phase 3D-1 architecture from older conversation state. Live Supabase is the source of truth.
 
+**AML SOW/SOF and evidence state (TAML-2026-0002) — PRESERVE (Phase 3D-2 acceptance):**
+- SOW entry_key: `b2d4b1c7-e519-4768-b9ef-b9db2b205e9d`; historical row `35175d74-0c77-490f-bbb9-ff4003ab4be9`; active (superseding) row `39415f13-73d8-451d-bcce-b61a2fe80b9d`; 2 versions total
+- SOF entry_key: `d013e83b-1d13-41cf-94da-8efbe6ada10d`; historical row `cb72b1b2-bef4-4cd0-be0e-d1b811c03bde`; active (superseding) row `55f7a365-04f5-4593-9128-e9a648bbb126`; 2 versions total
+- Document evidence link: initial link `f26513d9-b04d-48ef-b801-deb804a62fdc` (soft-removed, preserved); active re-link `e5a22b97-26ee-40d9-8759-930c510d4f1f` (SOW anchor → Address Proof document `6eb05d6f-4547-41c5-9ef1-8292881f29e0`)
+- KYC evidence link: stale fact `52d36db4-4758-464c-853a-90855f2ad0bb` (extraction v7) rejected — zero residue; current KYC fact `56dbca46-1cf4-47a6-9c5a-0a7355950701` (extraction v10) linked as `819f0074-f52f-4b92-a676-bd4ba82411df`
+- These are Phase 3D-2 synthetic acceptance records. Do not delete them.
+
 ---
 
 ## Manual Actions / Operational Notes
@@ -876,7 +884,7 @@ The following architectural decisions are compliance-critical and must not be we
 6. **Evidence ≠ KYC approval** — a `kyc_evidence_fact` records what a document contains; it does NOT record that a KYC requirement is satisfied; no future code should interpret or display evidence as KYC approval
 7. **Do not overwrite historical extraction versions** — each reprocess creates a new version; prior versions are permanent historical records
 8. **Do not overwrite completed field-verification decisions** — terminal status fields (CONFIRMED/CORRECTED/REJECTED/NOT_APPLICABLE) are immutable; amendment requires a new extraction version
-9. **Do not modify already-applied migrations** — migrations 001–019 are historical once applied; new schema changes use migration 020+
+9. **Do not modify already-applied migrations** — migrations 001–020 are historical once applied; new schema changes use migration 021+
 10. **Preserve audit / security separation** — `audit_events` (business trail) and `security_events` (access / security log) must remain distinct append-only tables with different write paths
 11. **No real client personal data** until production security hardening, UAT, compliance signoff, and real-data readiness gate are formally complete
 
@@ -884,11 +892,11 @@ The following architectural decisions are compliance-critical and must not be we
 
 ## Next Development Step
 
-**Phase 3D-2 — AML SOW/SOF, Evidence and CDD Follow-up Foundation**
+**Phase 3D-3 — Screening, Human Risk Determination, Management Approval and Compliance Review**
 
-Phase 3D-1 is complete and accepted. The next step is Phase 3D-2: Source of Wealth and Source of Funds evidence collection and CDD follow-up foundation. Next migration number: **020**.
+Phase 3D-2 is complete and accepted (Migration 020; static 109/109 PASS; live 23/23 PASS; accepted 2026-08-17). Migrations 001–020 are frozen and immutable.
 
-Phase 3D-3 (screening, human risk determination, management approval and compliance review) follows Phase 3D-2 and will use migration number **021**.
+The next step is Phase 3D-3: screening, human AML risk determination, case-level CDD follow-up/completion, management approval, and compliance review/sign-off. Next migration number: **021**.
 
 The future PI Exemption / Regulatory Consequences Engine (which combines PI classification, monetary result, CPI readiness status, product scope, 15.3B consent, SPI qualification, and Streamlining Threshold) is planned but NOT part of Phase 3D-1 and has NOT been implemented. Final human CPI determination / Area E workflow is also future.
 
