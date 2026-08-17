@@ -1,0 +1,247 @@
+PHASE 3D-1 — POST-APPLY HOTFIX MIGRATION 019
+AML SUPERSESSION FOREIGN-KEY SEQUENCING
+
+IMPORTANT CONTEXT
+
+Migration 018 has already been applied successfully to live Supabase.
+
+DO NOT edit migrations 001–018.
+They are now immutable.
+
+During live post-apply acceptance, fn_save_aml_response failed when
+superseding an existing AML response.
+
+Exact live error:
+
+ERROR: 23503:
+insert or update on table "aml_responses" violates foreign key constraint
+"aml_responses_superseded_by_fkey"
+
+DETAIL:
+Key (superseded_by)=(<new response UUID>) is not present in table
+"aml_responses".
+
+The failing logic currently does:
+
+1. pre-generate new response UUID
+2. UPDATE old active response:
+      superseded_at = now(),
+      superseded_by = new UUID
+3. INSERT new response using that UUID
+
+Because superseded_by is an immediate self-referencing FK,
+step 2 references a row that does not yet exist.
+
+The same architectural pattern also exists in
+fn_create_aml_assessment and may cause the same defect when an
+existing AML assessment is superseded.
+
+OBJECTIVE
+
+Create ONE new migration:
+
+supabase/migrations/019_fix_aml_supersession_fk_order.sql
+
+This migration must fix BOTH:
+
+1. public.fn_save_aml_response
+2. public.fn_create_aml_assessment
+
+Do not make any unrelated schema, UI, API or business-rule changes.
+
+DO NOT APPLY THE MIGRATION.
+Only create it and perform a static audit.
+
+============================================================
+REQUIRED FIX
+============================================================
+
+Use a safe three-step supersession sequence inside the existing
+transaction.
+
+For RESPONSE supersession:
+
+A. Generate v_new_id.
+
+B. Identify / lock the currently active response.
+
+C. If an active response exists:
+   UPDATE the old row first with:
+
+       superseded_at = now(),
+       superseded_by = NULL
+
+   This removes it from the partial unique active-row constraint
+   without creating an invalid FK reference.
+
+D. INSERT the new response using v_new_id.
+
+E. After the new row exists:
+   UPDATE the historical old row:
+
+       superseded_by = v_new_id
+
+F. Preserve append-only history.
+   Never DELETE or overwrite the historical response_value.
+
+All of B–E must remain within the same RPC transaction.
+
+The final committed state must be:
+
+OLD ROW:
+- superseded_at IS NOT NULL
+- superseded_by = new row id
+
+NEW ROW:
+- superseded_at IS NULL
+- superseded_by IS NULL
+
+Exactly one active response must remain.
+
+============================================================
+ASSESSMENT SUPERSESSION
+============================================================
+
+Apply the same safe sequencing to fn_create_aml_assessment.
+
+Current intended behavior must remain:
+
+- existing active assessment becomes historical
+- new assessment inherits the same assessment_key
+- old assessment points to new assessment through superseded_by
+- exactly one active assessment remains
+- old assessment is never deleted
+
+Required sequence:
+
+A. Generate v_new_id.
+
+B. Lock/read current active assessment.
+
+C. If one exists:
+   UPDATE old assessment:
+       superseded_at = now(),
+       superseded_by = NULL
+
+D. INSERT new assessment using v_new_id.
+
+E. UPDATE old assessment:
+       superseded_by = v_new_id
+
+F. Preserve the existing AML_ASSESSMENT_SUPERSEDED and
+   AML_ASSESSMENT_CREATED audit behavior.
+
+Do not expose any sensitive AML response content in audit_events.
+
+============================================================
+DO NOT CHANGE
+============================================================
+
+Preserve all Migration 018 behavior, including:
+
+- all 8 AML tables
+- 19-question configuration
+- 13 sub-options
+- Q13 zero presumptive-HIGH rules
+- 9 HIGH rules exactly
+- F16 TAML-AML-F16-001 forced:
+      {"yes_no": false}
+- override_allowed = false
+- ai_override_allowed = false
+- F16 officer writes rejected
+- response JSON validation
+- applicability behavior
+- ADMIN / COMPLIANCE_OFFICER write restriction
+- AAL2
+- tenant isolation
+- RLS
+- user-JWT read model
+- SECURITY DEFINER
+- SET search_path = ''
+- service_role must NOT receive human RPC EXECUTE
+- single BIGINT hashtextextended advisory locks
+- metadata-only audit events
+- no numerical AML scoring
+- no UI/API work
+- no SOW/SOF work
+- no screening work
+
+Do NOT change the self-referencing FK to remove referential integrity.
+
+Prefer fixing operation order rather than weakening the FK.
+
+============================================================
+SECURITY
+============================================================
+
+Both replacement functions must continue to:
+
+- SECURITY DEFINER
+- SET search_path = ''
+- validate auth.uid()
+- validate active profile
+- require AAL2
+- require ADMIN or COMPLIANCE_OFFICER
+- verify same-firm ownership
+- use one BIGINT advisory transaction lock through
+  pg_catalog.hashtextextended(..., 0)
+- REVOKE EXECUTE FROM PUBLIC, anon, service_role
+- GRANT EXECUTE TO authenticated
+
+============================================================
+STATIC ACCEPTANCE AUDIT
+============================================================
+
+After creating Migration 019, perform a fresh read-only audit and
+report PASS/FAIL for each item:
+
+1. migrations 001–018 unchanged
+2. exactly one new migration: 019_fix_aml_supersession_fk_order.sql
+3. no table creation
+4. no table deletion
+5. no business-rule seed changes
+6. fn_save_aml_response replaced
+7. fn_create_aml_assessment replaced
+8. response old row is made inactive before new insert
+9. response old superseded_by is populated only after new row exists
+10. assessment old row is made inactive before new insert
+11. assessment old superseded_by is populated only after new row exists
+12. append-only response history retained
+13. append-only assessment history retained
+14. exactly one active response enforced
+15. exactly one active assessment enforced
+16. F16 behavior unchanged
+17. Q13 behavior unchanged
+18. SECURITY DEFINER retained
+19. search_path='' retained
+20. AAL2 retained
+21. ADMIN/COMPLIANCE_OFFICER role gate retained
+22. same-firm validation retained
+23. service_role EXECUTE revoked
+24. approved advisory-lock pattern retained
+25. audit_events uses user_id, not actor_id
+26. sensitive response content not written to audit_events
+27. no React/Next/API/TypeScript files changed
+28. Migration 019 NOT applied
+29. Supabase/database NOT changed by this task
+
+Also inspect whether any other line in either RPC assigns a
+self-referencing superseded_by UUID before the referenced row exists.
+
+OUTPUT
+
+A. HOTFIX CREATED: YES/NO
+B. NEW MIGRATION FILE
+C. ROOT CAUSE
+D. RESPONSE SUPERSESSION FIX
+E. ASSESSMENT SUPERSESSION FIX
+F. SECURITY PRESERVATION
+G. STATIC AUDIT TABLE
+H. HISTORICAL MIGRATIONS 001–018 UNCHANGED: YES/NO
+I. APP FILES CHANGED: YES/NO
+J. MIGRATION APPLIED: NO
+K. DATABASE CHANGED: NO
+L. BLOCKERS / DEFECTS REMAINING
+
+STOP after the report.
+Do not apply Migration 019.
