@@ -1,0 +1,972 @@
+PHASE 3D-2 — MIGRATION 020
+AML SOW / SOF / EVIDENCE / CDD FOLLOW-UP FOUNDATION
+
+OFFICIAL BASELINE
+
+Repository checkpoint:
+POST-PHASE-3D1-PASS
+
+Checkpoint commit:
+99e8ccb
+
+Migration 019 is separately tracked in prior commit 19cc5e1.
+
+Live Supabase:
+Migrations 001–019 APPLIED and ACCEPTED.
+
+Migrations 001–019 are IMMUTABLE.
+
+NEXT MIGRATION:
+020
+
+DO NOT edit migrations 001–019.
+DO NOT apply Migration 020.
+DO NOT change Supabase.
+DO NOT change React / Next.js / API / TypeScript files.
+DO NOT start Migration 021.
+
+This task is:
+1. inspect the actual existing migrations/schema conventions;
+2. create Migration 020 only;
+3. perform a complete static pre-apply audit;
+4. STOP.
+
+============================================================
+SOURCE OF TRUTH HIERARCHY
+============================================================
+
+Use:
+
+1. Existing repository migrations 001–019 for exact schema/table/column
+   conventions.
+2. docs/PROJECT_HANDOVER.md
+3. docs/MIGRATION_REGISTER.md
+4. docs/DEVELOPMENT_ROADMAP.md
+5. The architecture requirements in this prompt.
+
+Do NOT reconstruct schema names from old conversation text if they
+conflict with actual migrations.
+
+In particular inspect the actual definitions/currentness model for:
+
+public.profiles
+public.documents
+public.kyc_evidence_facts
+public.pi_financial_evidence
+public.aml_assessments
+public.aml_responses
+public.aml_risk_category_config
+public.aml_questionnaire_versions
+public.audit_events
+
+Use the exact existing actor/profile FK convention.
+Do not guess.
+
+============================================================
+AUTHORITATIVE TAML SOURCE
+============================================================
+
+Source:
+Ten Asset Management Limited
+AML/CFT Policy and Procedures
+Annex D
+Version as of March 2023
+pages 113–120.
+
+SOURCE-CONFIRMED principles relevant to Migration 020:
+
+HIGH / Enhanced CDD:
+"The following measures will be applicable."
+
+Includes:
+- additional information from a wide variety of sources on customer
+  and beneficial owner;
+- occupation;
+- volume of assets;
+- reputation and background;
+- increased review frequency;
+- additional information and corroboration on purpose and intended
+  nature of business relationship / transaction;
+- additional information and corroboration on source of wealth /
+  funds involved in the transaction / business relationship;
+- increased controls and examination of selected transaction patterns;
+- evaluation of destination of funds and reason for transaction;
+- requiring investment sale proceeds to the bank account from which
+  investment funds were originally transferred;
+- where customer is FI: additional information regarding underlying
+  customer base and AML/CFT controls;
+- where an overseas asset-management company provides discretionary
+  services for an investment vehicle: information regarding its
+  customer base, reputation and AML/CFT controls;
+- senior management approval;
+- frequency of review.
+
+MEDIUM / Standard CDD:
+"Standard customer due diligence measures will be applicable."
+
+ALL clients:
+- identify and verify client identity using reliable independent
+  documents/data/information.
+
+Printed source examples/options under identity verification:
+- Government body
+- Relevant authorities in Hong Kong or similar authorities outside
+  Hong Kong
+- Any other reliable and independent source recognised by relevant
+  authorities
+
+Corporate / Partnership / Trust:
+- identify and verify beneficial owner(s);
+- identify and verify Person Purporting to Act and verify authority;
+- identify connected parties;
+- obtain purpose and intended nature unless obvious.
+
+LOW / Simplified CDD:
+"The following measures can be applied."
+
+Therefore LOW measures are OPTIONAL, not automatically mandatory.
+
+Measures:
+- limit type or extent of CDD measures;
+- reduce frequency of existing CDD records;
+- reduce degree of ongoing monitoring / transaction scrutiny based on
+  a reasonable monetary threshold;
+- not collect specific purpose/intended-nature information where it
+  can reasonably be inferred.
+
+Do NOT invent any additional TAML CDD measures.
+
+============================================================
+CRITICAL SCOPE DECISION
+============================================================
+
+Migration 020 creates the CONFIGURATION FOUNDATION for CDD follow-up.
+
+DO NOT create case-level HIGH/MEDIUM/LOW CDD completion instances yet.
+
+Reason:
+The authoritative human AML risk determination is not implemented
+until Migration 021.
+
+Do NOT create a duplicate risk-category decision field in Migration
+020.
+
+Migration 021 will later consume the CDD config and instantiate the
+correct per-assessment follow-up items after human risk determination.
+
+============================================================
+CREATE EXACTLY FIVE TABLES
+============================================================
+
+1. public.aml_sow_entries
+2. public.aml_sof_entries
+3. public.aml_evidence_links
+4. public.aml_cdd_requirement_config
+5. public.aml_cdd_requirement_options
+
+No other new table.
+
+============================================================
+1. AML SOW ENTRIES
+============================================================
+
+Purpose:
+Human-recorded, evidence-backed Source of Wealth information.
+
+Requirements:
+
+- UUID PK
+- firm_id FK
+- case_id FK
+- aml_assessment_id FK
+- stable entry_key UUID NOT NULL
+- source_category_text TEXT NULL
+- narrative TEXT NOT NULL
+- exact_amount NUMERIC NULL
+- amount_range_text TEXT NULL
+- currency TEXT NULL
+- corroboration_status TEXT NOT NULL
+- recorded_by actor/profile FK using actual repo convention
+- recorded_at TIMESTAMPTZ
+- superseded_at TIMESTAMPTZ NULL
+- superseded_by self-FK NULL
+- created_at TIMESTAMPTZ
+
+corroboration_status approved SYSTEM-DESIGNED values:
+
+PENDING
+PARTIALLY_CORROBORATED
+CORROBORATED
+CONTRADICTED
+INSUFFICIENT_EVIDENCE
+
+Do NOT add AI-generated/AI-approved status values.
+
+Constraints:
+
+- narrative must not be blank.
+- exact_amount >= 0 when present.
+- exact_amount and amount_range_text are mutually exclusive.
+- if exact_amount is present, currency must be present/nonblank.
+- multiple separate logical SOW sources are allowed.
+- exactly one active version for a given
+  (firm_id, aml_assessment_id, entry_key).
+
+IMPORTANT:
+The source does NOT provide a SOW category enum.
+Do NOT seed or CHECK-constraint categories such as salary,
+inheritance, business sale, dividends, etc.
+
+The source does NOT provide amount-range buckets.
+Do NOT invent any range codes.
+
+============================================================
+2. AML SOF ENTRIES
+============================================================
+
+Same lifecycle/security model as SOW, but independent table.
+
+Purpose:
+Human-recorded Source of Funds for the relevant transaction /
+business relationship.
+
+Fields:
+
+- UUID PK
+- firm_id
+- case_id
+- aml_assessment_id
+- stable entry_key
+- source_category_text nullable
+- narrative required
+- exact_amount nullable
+- amount_range_text nullable
+- currency nullable
+- corroboration_status
+- recorded_by
+- recorded_at
+- superseded_at
+- superseded_by
+- created_at
+
+Same constraints as SOW.
+
+SOW and SOF MUST remain separate tables.
+Do not combine them into one generic source table.
+
+No source-category enum.
+No invented amount buckets.
+
+============================================================
+SOW / SOF SUPERSESSION
+============================================================
+
+Use the Migration 019-safe FK sequencing.
+
+NEVER do:
+
+UPDATE old.superseded_by = new UUID
+before new row exists.
+
+Required sequence:
+
+1. advisory lock
+2. identify active old version, if any
+3. old:
+     superseded_at = now()
+     superseded_by = NULL
+4. INSERT new row
+5. after new row exists:
+     old.superseded_by = new row id
+
+All within the same RPC transaction.
+
+Old sensitive values must never be overwritten or deleted.
+
+============================================================
+3. AML EVIDENCE LINKS
+============================================================
+
+Use explicit nullable FKs.
+NO polymorphic anchor_type + anchor_id pattern.
+
+Required AML anchors in Migration 020:
+
+- aml_response_id FK → public.aml_responses
+- aml_sow_entry_id FK → public.aml_sow_entries
+- aml_sof_entry_id FK → public.aml_sof_entries
+
+EXACTLY ONE anchor must be non-null.
+
+Required evidence sources:
+
+- source_document_id FK → public.documents
+- source_kyc_evidence_fact_id FK →
+  public.kyc_evidence_facts
+- source_pi_financial_evidence_id FK →
+  public.pi_financial_evidence
+
+EXACTLY ONE source must be non-null.
+
+Also include:
+
+- id UUID PK
+- firm_id
+- aml_assessment_id
+- link_purpose_code TEXT NOT NULL
+- notes TEXT NULL
+- created_by
+- created_at
+- removed_at NULL
+- removed_by NULL
+
+Do NOT add a redundant source_type column if type can be derived from
+which source FK is populated.
+
+DB constraints must enforce exactly-one-anchor and
+exactly-one-source.
+
+Create active-link duplicate prevention using partial unique indexes.
+
+There are 3 AML anchor types × 3 evidence-source types:
+9 active duplicate-prevention combinations.
+
+Removed links must not block later legitimate re-linking.
+
+============================================================
+EVIDENCE TENANT / CURRENTNESS VALIDATION
+============================================================
+
+The link RPC must verify:
+
+- assessment belongs to caller's firm;
+- AML anchor belongs to the SAME firm and SAME assessment;
+- evidence source belongs to the SAME firm and SAME case;
+- source is a valid usable/current evidence item according to the
+  existing project currentness rules.
+
+IMPORTANT:
+Inspect and REUSE the actual Phase 3A / 3C-1 currentness logic.
+Do not invent a new "current" column if the project derives currentness
+another way.
+
+For KYC evidence:
+use the existing fail-closed Phase 3A currentness model.
+
+For PI financial evidence:
+use the existing fail-closed Phase 3C-1 currentness model.
+
+For documents:
+inspect the actual document lifecycle/status fields and require a valid
+same-case usable document.
+
+A link records provenance.
+It does NOT freeze a source forever as "current".
+
+If a linked KYC/PI source becomes superseded later, retain the
+historical AML link but downstream readiness must be able to recognise
+that the source is no longer current.
+
+Do NOT copy KYC/PI amounts or personal data into aml_evidence_links.
+
+============================================================
+4. AML CDD REQUIREMENT CONFIG
+============================================================
+
+This is firm-specific, questionnaire-version-specific configuration.
+
+Use:
+
+- UUID PK
+- firm_id
+- questionnaire_version_id
+- existing risk-category configuration FK where possible
+  (inspect aml_risk_category_config; do not duplicate unnecessarily)
+- requirement_code
+- requirement_label
+- requirement_mode
+- client_applicability
+- condition_code nullable
+- sort_order
+- source_page
+- source_note nullable
+- is_active
+- created_at
+
+requirement_mode:
+
+REQUIRED
+CONDITIONAL
+OPTIONAL
+
+client_applicability:
+
+ALL
+CORPORATE_PARTNERSHIP_TRUST
+
+Do NOT create per-assessment completion state here.
+
+============================================================
+EXACT TOP-LEVEL CDD SEEDS — 19
+============================================================
+
+HIGH / ENHANCED CDD — 10 TOP-LEVEL REQUIREMENTS
+
+All are REQUIRED unless explicitly marked CONDITIONAL.
+
+H1
+code:
+ECDD_ADDITIONAL_CUSTOMER_BO_INFORMATION
+mode: REQUIRED
+label:
+Obtaining additional information from a wide variety of sources
+(including the internet and public/commercial databases) on the
+customer and the beneficial owner of the customer
+
+H2
+code:
+ECDD_INCREASE_REVIEW_FREQUENCY
+mode: REQUIRED
+label:
+Increasing the frequency of review of existing CDD records
+
+H3
+code:
+ECDD_CORROBORATE_PURPOSE_INTENDED_NATURE
+mode: REQUIRED
+label:
+Obtaining additional information and corroborating it with other
+available sources on the purpose and intended nature of the business
+relationship or transaction
+
+H4
+code:
+ECDD_CORROBORATE_SOW_SOF
+mode: REQUIRED
+label:
+Obtaining additional information and corroborating it with other
+available sources on the customer's source of wealth/funds involved
+in the transaction or business relationship
+
+H5
+code:
+ECDD_INCREASE_TRANSACTION_CONTROLS
+mode: REQUIRED
+label:
+Increasing the number and timing of controls applied and selecting
+patterns of transactions that need further examination
+
+H6
+code:
+ECDD_EVALUATE_DESTINATION_AND_REASON
+mode: REQUIRED
+label:
+Evaluating information regarding destination of funds and the reason
+for the transaction to better assess ML/TF risk
+
+H7
+code:
+ECDD_RETURN_PROCEEDS_TO_ORIGINATING_ACCOUNT
+mode: REQUIRED
+label:
+Requiring investment sale proceeds to be paid to the customer's bank
+account from which the funds for investment were originally
+transferred
+
+H8
+code:
+ECDD_FI_CUSTOMER_BASE_AMLCFT
+mode: CONDITIONAL
+condition_code:
+CUSTOMER_IS_FINANCIAL_INSTITUTION
+label:
+Where the customer is a Financial Institution, obtaining additional
+or more particular information about the FI's underlying customer
+base and its AML/CFT controls
+
+H9
+code:
+ECDD_OVERSEAS_ASSET_MANAGER_INFORMATION
+mode: CONDITIONAL
+condition_code:
+OVERSEAS_ASSET_MANAGER_APPOINTED
+label:
+Where the customer appointed an overseas asset-management company
+to provide discretionary asset services in relation to an investment
+vehicle, obtaining additional customer information about the asset
+management company
+
+H10
+code:
+ECDD_SENIOR_MANAGEMENT_APPROVAL
+mode: REQUIRED
+label:
+Senior management approval
+
+All HIGH rows:
+client_applicability = ALL
+
+source_page = 119
+
+------------------------------------------------------------
+
+MEDIUM / STANDARD CDD — 5 TOP-LEVEL REQUIREMENTS
+
+M1
+code:
+SCDD_IDENTIFY_VERIFY_CLIENT
+mode: REQUIRED
+client_applicability: ALL
+label:
+Identifying and verifying the identity of the client using documents,
+data or information provided by a reliable and independent source
+
+M2
+code:
+SCDD_IDENTIFY_VERIFY_BENEFICIAL_OWNERS
+mode: REQUIRED
+client_applicability: CORPORATE_PARTNERSHIP_TRUST
+label:
+Identifying and verifying the identity of beneficial owner(s) of the
+client
+
+M3
+code:
+SCDD_VERIFY_PERSON_PURPORTING_TO_ACT
+mode: REQUIRED
+client_applicability: CORPORATE_PARTNERSHIP_TRUST
+label:
+Identifying and verifying the identity of a Person Purporting to Act
+on behalf of the client, and verifying the person's authority
+
+M4
+code:
+SCDD_IDENTIFY_CONNECTED_PARTIES
+mode: REQUIRED
+client_applicability: CORPORATE_PARTNERSHIP_TRUST
+label:
+Identifying the identity of connected parties of the client
+
+M5
+code:
+SCDD_OBTAIN_PURPOSE_INTENDED_NATURE
+mode: REQUIRED
+client_applicability: CORPORATE_PARTNERSHIP_TRUST
+label:
+Obtaining information on the purpose and intended nature of the
+business relationship to be established with the client unless it is
+obvious
+
+source_page = 120
+
+------------------------------------------------------------
+
+LOW / SIMPLIFIED CDD — 4 TOP-LEVEL REQUIREMENTS
+
+All LOW rows:
+mode = OPTIONAL
+client_applicability = ALL
+source_page = 120
+
+L1
+code:
+LCDD_LIMIT_TYPE_OR_EXTENT
+label:
+Limiting the type or extent of CDD measures, including altering the
+type/range of documents, data or information used for identity
+verification
+
+L2
+code:
+LCDD_REDUCE_REVIEW_FREQUENCY
+label:
+Reducing the frequency of existing CDD records
+
+L3
+code:
+LCDD_REDUCE_ONGOING_MONITORING
+label:
+Reducing the degree of ongoing monitoring and scrutiny of
+transactions based on a reasonable monetary threshold
+
+L4
+code:
+LCDD_INFER_PURPOSE_INTENDED_NATURE
+label:
+Not collecting specific information or carrying out specific measures
+to understand purpose and intended nature where these can be inferred
+from the transactions or business relationship
+
+EXACT CDD REQUIREMENT SEED COUNT:
+19
+
+Do NOT seed anything else.
+
+============================================================
+5. AML CDD REQUIREMENT OPTIONS
+============================================================
+
+Purpose:
+Represent source-printed nested checkbox/options while keeping
+top-level CDD requirements clean.
+
+Fields:
+
+- UUID PK
+- firm_id
+- cdd_requirement_config_id
+- option_code
+- option_label
+- sort_order
+- is_active
+- created_at
+
+Seed EXACTLY 9 options:
+
+Under H1 / ECDD_ADDITIONAL_CUSTOMER_BO_INFORMATION:
+
+1.
+option_code: OCCUPATION
+label: Occupation
+
+2.
+option_code: VOLUME_OF_ASSETS
+label: Volume of assets
+
+3.
+option_code: REPUTATION_BACKGROUND
+label: Reputation and background
+
+Under H9 / ECDD_OVERSEAS_ASSET_MANAGER_INFORMATION:
+
+4.
+option_code: CUSTOMER_BASE
+label: Customer base
+
+5.
+option_code: REPUTATION
+label: Reputation
+
+6.
+option_code: AML_CFT_CONTROLS
+label: AML/CFT controls
+
+Under M1 / SCDD_IDENTIFY_VERIFY_CLIENT:
+
+7.
+option_code: GOVERNMENT_BODY
+label: Government body
+
+8.
+option_code: RELEVANT_AUTHORITIES
+label:
+Relevant authorities in Hong Kong or similar authorities outside
+Hong Kong
+
+9.
+option_code: OTHER_RELIABLE_INDEPENDENT_SOURCE
+label:
+Any other reliable and independent source recognised by relevant
+authorities
+
+EXACT OPTION SEED COUNT:
+9
+
+Do not invent any other option.
+
+============================================================
+IMPORTANT — FREQUENCY OF REVIEW
+============================================================
+
+The source contains a "Frequency of review" field under HIGH, MEDIUM
+and LOW.
+
+Do NOT invent a frequency enum or schedule in Migration 020.
+
+Case-level review-frequency recording belongs with the future
+per-assessment CDD follow-up instance in Migration 021.
+
+Migration 020 only configures the measures.
+
+============================================================
+WRITE RPCs — EXACTLY FOUR
+============================================================
+
+Create:
+
+1.
+public.fn_save_aml_sow_entry
+
+Purpose:
+Create or supersede one human SOW entry.
+
+2.
+public.fn_save_aml_sof_entry
+
+Purpose:
+Create or supersede one human SOF entry.
+
+3.
+public.fn_link_aml_evidence
+
+Purpose:
+Create an AML evidence link after strict tenant/assessment/currentness
+validation.
+
+4.
+public.fn_remove_aml_evidence_link
+
+Purpose:
+Soft-remove an active evidence link.
+
+Do NOT create a CDD-completion write RPC yet.
+
+Do NOT create a risk-determination RPC.
+Do NOT create screening RPCs.
+Do NOT create management-approval RPCs.
+Do NOT create compliance-signoff RPCs.
+
+Those belong to Migration 021.
+
+============================================================
+SOW / SOF RPC AUTHORITY
+============================================================
+
+Human writes only:
+
+ADMIN
+COMPLIANCE_OFFICER
+
+Do NOT assume RM = Licensed Representative.
+
+AI must not directly execute SOW/SOF human conclusion writes.
+
+RM / VIEWER may read through normal user-JWT + RLS if existing project
+policy permits.
+
+============================================================
+SECURITY
+============================================================
+
+All four RPCs:
+
+SECURITY DEFINER
+SET search_path = ''
+
+Validate:
+
+auth.uid()
+active profile
+AAL2
+ADMIN / COMPLIANCE_OFFICER
+same firm
+same case/assessment ownership
+
+Use approved advisory transaction locks:
+
+pg_catalog.pg_advisory_xact_lock(
+  pg_catalog.hashtextextended(<stable namespace string>, 0)
+)
+
+ONE BIGINT argument only.
+
+REVOKE EXECUTE FROM:
+
+PUBLIC
+anon
+service_role
+
+GRANT EXECUTE TO:
+
+authenticated
+
+Do not give service_role execute authority to human-write RPCs.
+
+============================================================
+RLS
+============================================================
+
+All five tables:
+
+- ENABLE ROW LEVEL SECURITY
+- restrictive AAL2 policy
+- same-firm SELECT policy
+- authenticated browser SELECT as appropriate
+- NO authenticated browser INSERT / UPDATE / DELETE
+- no direct human table writes
+- writes only through approved RPCs
+
+Follow the exact established repository policy syntax.
+
+============================================================
+AUDIT EVENTS / PRIVACY
+============================================================
+
+Use actual audit_events columns.
+
+Do NOT use actor_id.
+Use user_id.
+
+Suggested event types:
+
+AML_SOW_ENTRY_SAVED
+AML_SOF_ENTRY_SAVED
+AML_EVIDENCE_LINKED
+AML_EVIDENCE_UNLINKED
+
+Metadata only.
+
+NEVER put any of the following into audit_events:
+
+- SOW narrative
+- SOF narrative
+- source_category_text
+- exact_amount
+- amount_range_text
+- currency
+- document contents
+- KYC fact values
+- PI financial amounts
+- evidence notes
+- PEP details
+- any other sensitive client narrative
+
+Safe audit metadata:
+
+- entity id
+- assessment id
+- entry_key
+- action
+- corroboration_status
+- evidence link id
+- source/anchor table TYPE only if needed
+- no source value/content
+
+============================================================
+NO AI COMPLIANCE CONCLUSIONS
+============================================================
+
+Migration 020 must not allow AI to:
+
+- determine SOW/SOF corroboration status
+- determine AML risk
+- approve CDD
+- waive CDD requirements
+- make management approval
+- perform compliance sign-off
+
+AI may later suggest/extract information, but human acceptance remains
+separate.
+
+============================================================
+DO NOT IMPLEMENT IN MIGRATION 020
+============================================================
+
+NO sanctions-screening table.
+NO screening vendor integration.
+NO aml_risk_determinations table.
+NO case-level CDD follow-up/completion table.
+NO management approval table.
+NO compliance review table.
+NO account-opening final approval.
+NO numerical AML scoring.
+NO jurisdiction risk hardcoding.
+NO new Q13 rule.
+NO change to F16.
+NO UI.
+NO API route.
+NO TypeScript.
+
+============================================================
+STATIC PRE-APPLY AUDIT
+============================================================
+
+After creating Migration 020, perform a fresh static read-only audit.
+
+At minimum report PASS/FAIL for:
+
+1. migrations 001–019 unchanged
+2. exactly one new migration file: 020
+3. exactly 5 CREATE TABLE statements
+4. exact five table names
+5. no other tables created
+6. SOW and SOF remain separate
+7. SOW category has no enum/closed CHECK list
+8. SOF category has no enum/closed CHECK list
+9. no invented amount-range buckets
+10. SOW exact/range mutually exclusive
+11. SOF exact/range mutually exclusive
+12. SOW stable entry_key + append/supersede
+13. SOF stable entry_key + append/supersede
+14. SOW supersession uses safe Migration-019 FK order
+15. SOF supersession uses safe Migration-019 FK order
+16. evidence links use explicit FKs, not polymorphic IDs
+17. exactly-one AML anchor DB constraint
+18. exactly-one evidence source DB constraint
+19. exactly 9 active duplicate-prevention evidence index combinations
+20. link RPC validates same firm
+21. link RPC validates same assessment/case
+22. link RPC reuses existing KYC currentness logic
+23. link RPC reuses existing PI currentness logic
+24. link RPC validates usable same-case document
+25. exactly 19 CDD top-level requirement seeds
+26. HIGH requirement count = 10
+27. MEDIUM requirement count = 5
+28. LOW requirement count = 4
+29. LOW requirement_mode = OPTIONAL for all 4
+30. H8 conditional CUSTOMER_IS_FINANCIAL_INSTITUTION
+31. H9 conditional OVERSEAS_ASSET_MANAGER_APPOINTED
+32. exactly 9 CDD option seeds
+33. no case-level CDD completion rows/table
+34. no risk determination field/table
+35. exactly 4 SECURITY DEFINER write RPCs
+36. SET search_path='' on all 4
+37. ADMIN/COMPLIANCE_OFFICER gate on all human writes
+38. AAL2 on all 4
+39. same-firm validation on all 4
+40. approved one-BIGINT hashtextextended advisory locks
+41. service_role EXECUTE revoked
+42. RLS enabled on all 5 tables
+43. no authenticated browser DML
+44. audit_events uses user_id, never actor_id
+45. no sensitive SOW/SOF/evidence content in audit payloads
+46. no AI approval/conclusion authority
+47. no Q13 changes
+48. no F16 changes
+49. no numerical AML scoring
+50. no screening/management/compliance-review implementation
+51. no React/Next/API/TypeScript files changed
+52. Migration 020 NOT applied
+53. Supabase/database NOT changed
+
+Also inspect every self-referencing superseded_by operation and confirm
+there is NO FK reference to a new UUID before the new row exists.
+
+============================================================
+OUTPUT FORMAT
+============================================================
+
+A. MIGRATION 020 CREATED: YES/NO
+B. FILE CREATED
+C. TABLES CREATED
+D. SOW MODEL
+E. SOF MODEL
+F. EVIDENCE MODEL
+G. CDD CONFIG MODEL
+H. EXACT CDD SEED COUNTS
+I. RPCS CREATED
+J. SUPERSESSION SAFETY
+K. EVIDENCE CURRENTNESS VALIDATION
+L. RLS / SECURITY
+M. AUDIT PRIVACY
+N. STATIC AUDIT TABLE
+O. MIGRATIONS 001–019 UNCHANGED: YES/NO
+P. APP FILES CHANGED: YES/NO
+Q. MIGRATION APPLIED: NO
+R. DATABASE / SUPABASE CHANGED: NO
+S. BLOCKERS / DEFECTS
+
+STOP.
+
+Do not apply Migration 020.
+Do not start Migration 021.
