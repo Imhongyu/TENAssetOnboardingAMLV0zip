@@ -1,0 +1,544 @@
+PHASE 3D-2 — FINAL ACCEPTANCE CHECKPOINT
+
+STATUS
+
+Phase 3D-2 / Migration 020 has completed:
+
+1. Manual SQL review
+2. Final static pre-apply audit
+3. Live Supabase application
+4. Live structural verification
+5. Live functional acceptance testing
+6. Consolidated live acceptance snapshot
+
+FINAL RESULTS
+
+STATIC PRE-APPLY AUDIT:
+109 / 109 PASS
+
+LIVE CONSOLIDATED ACCEPTANCE:
+23 / 23 PASS
+
+Migration 020 is now technically ACCEPTED.
+
+This task is DOCUMENTATION + GIT CHECKPOINT ONLY.
+
+DO NOT:
+- modify Supabase
+- run any SQL against Supabase
+- edit Migration 020
+- edit migrations 001–019
+- create Migration 021
+- change React / Next.js / API / TypeScript
+- alter any synthetic test records
+- delete or clean acceptance-test history
+- change any business/regulatory rule
+
+============================================================
+AUTHORITATIVE STATE
+============================================================
+
+Repository/database authority hierarchy remains:
+
+1. Live Supabase
+2. Replit repository
+3. docs/PROJECT_HANDOVER.md
+4. docs/MIGRATION_REGISTER.md
+5. docs/DEVELOPMENT_ROADMAP.md
+6. conversation history
+
+Migrations 001–020 become IMMUTABLE after this checkpoint.
+
+NEXT MIGRATION:
+021
+
+Phase 3D-3 scope remains:
+- screening
+- human AML risk determination
+- case-level CDD follow-up/completion
+- management approval
+- compliance review/sign-off
+
+Do NOT implement any Phase 3D-3 code in this task.
+
+============================================================
+MIGRATION 020
+============================================================
+
+File:
+
+supabase/migrations/020_aml_sow_sof_evidence_cdd_foundation.sql
+
+Purpose:
+
+AML SOW / SOF / evidence-link / CDD configuration foundation.
+
+Migration 020 created exactly five tables:
+
+1. public.aml_sow_entries
+2. public.aml_sof_entries
+3. public.aml_evidence_links
+4. public.aml_cdd_requirement_config
+5. public.aml_cdd_requirement_options
+
+Human-write RPCs:
+
+1. fn_save_aml_sow_entry
+2. fn_save_aml_sof_entry
+3. fn_link_aml_evidence
+4. fn_remove_aml_evidence_link
+
+Trigger-only relational validation functions:
+5 total.
+
+Migration is atomic:
+one top-level BEGIN;
+one final COMMIT;
+no partial-success path.
+
+============================================================
+CDD CONFIGURATION ACCEPTED
+============================================================
+
+Firm:
+f1000000-0000-0000-0000-000000000001
+
+Questionnaire:
+TAML_AML_ANNEX_D_2023_03
+
+Live accepted counts:
+
+- total CDD requirements: 19
+- HIGH / Enhanced CDD: 10
+- MEDIUM / Standard CDD: 5
+- LOW / Simplified CDD: 4
+- LOW all OPTIONAL: 4
+- CONDITIONAL requirements: exactly 2
+- CDD nested options: 9
+
+Conditional rules:
+
+H8:
+CUSTOMER_IS_FINANCIAL_INSTITUTION
+
+H9:
+OVERSEAS_ASSET_MANAGER_APPOINTED
+
+No case-level CDD completion state exists yet.
+That is deferred to Migration 021.
+
+============================================================
+LIVE ACCEPTANCE TEST CASE
+============================================================
+
+All acceptance data is synthetic.
+
+Firm:
+f1000000-0000-0000-0000-000000000001
+
+Synthetic ADMIN user:
+dc9e4c55-21a2-4048-833a-3adfdafb8fc1
+
+Synthetic case:
+TAML-2026-0002
+
+Case ID:
+1d1835ac-bc77-4ec7-9262-c1e02a774b46
+
+Active AML assessment:
+f8530287-2378-4964-8023-26e2217558aa
+
+Synthetic source document:
+6eb05d6f-4547-41c5-9ef1-8292881f29e0
+
+Document type:
+Address Proof
+
+Document remained usable throughout testing.
+
+============================================================
+SOW ACCEPTANCE
+============================================================
+
+Stable SOW entry_key:
+
+b2d4b1c7-e519-4768-b9ef-b9db2b205e9d
+
+Original/historical SOW row:
+
+35175d74-0c77-490f-bbb9-ff4003ab4be9
+
+Active superseding SOW row:
+
+39415f13-73d8-451d-bcce-b61a2fe80b9d
+
+Accepted behavior:
+
+- create succeeded
+- supersession succeeded
+- exactly 2 versions
+- exactly 1 active
+- exactly 1 historical
+- historical row preserved
+- old.superseded_by points to active new row
+- same entry_key retained
+- sensitive narrative/amount/category/currency excluded from audit payload
+- invalid arbitrary non-null entry_key rejected
+- rejected invalid entry_key left zero row/audit residue
+
+============================================================
+SOF ACCEPTANCE
+============================================================
+
+Stable SOF entry_key:
+
+d013e83b-1d13-41cf-94da-8efbe6ada10d
+
+Original/historical SOF row:
+
+cb72b1b2-bef4-4cd0-be0e-d1b811c03bde
+
+Active superseding SOF row:
+
+55f7a365-04f5-4593-9128-e9a648bbb126
+
+Accepted behavior:
+
+- create succeeded
+- supersession succeeded
+- exactly 2 versions
+- exactly 1 active
+- exactly 1 historical
+- historical row preserved
+- old.superseded_by points to active new row
+- same entry_key retained
+- sensitive narrative/amount/category/currency excluded from audit payload
+
+============================================================
+DOCUMENT EVIDENCE-LINK ACCEPTANCE
+============================================================
+
+Initial SOW-document link:
+
+f26513d9-b04d-48ef-b801-deb804a62fdc
+
+Lifecycle:
+
+- initial link succeeded
+- duplicate active link rejected by:
+  uq_aml_evlink_sow_document
+- rejected duplicate left no residue
+- link soft-removed successfully
+- historical removed row preserved
+- source document remained intact
+- re-link after removal succeeded
+
+Active re-link:
+
+e5a22b97-26ee-40d9-8759-930c510d4f1f
+
+Accepted lifecycle:
+
+link
+→ duplicate rejection
+→ soft removal
+→ historical preservation
+→ re-link
+
+Audit accepted:
+
+- LINK audit payload contains only:
+  evidence_link_id
+  assessment_id
+  anchor_type
+  source_type
+
+- UNLINK audit payload contains only same safe metadata
+
+No:
+- link_purpose_code
+- notes
+- narrative
+- amounts
+- currency
+- document contents
+
+were copied into audit_events.
+
+============================================================
+KYC CURRENTNESS ACCEPTANCE
+============================================================
+
+Synthetic document latest extraction:
+version 10
+
+STALE KYC fact used for negative test:
+
+52d36db4-4758-464c-853a-90855f2ad0bb
+
+Its extraction:
+version 7
+
+Result:
+REJECTED correctly by fail-closed Phase 3A currentness rule.
+
+Rejected stale evidence link left:
+- zero evidence-link residue
+- zero audit residue
+
+CURRENT KYC fact:
+
+56dbca46-1cf4-47a6-9c5a-0a7355950701
+
+Its extraction:
+version 10
+
+Successful CURRENT KYC evidence link:
+
+819f0074-f52f-4b92-a676-bd4ba82411df
+
+Accepted behavior:
+
+- current fact linked successfully
+- correct active SOW anchor
+- correct KYC source only
+- evidence link active
+- KYC fact still latest extraction
+- privacy-safe audit event
+
+============================================================
+HISTORICAL ANCHOR ACCEPTANCE
+============================================================
+
+Attempt to link evidence to superseded SOW:
+
+35175d74-0c77-490f-bbb9-ff4003ab4be9
+
+Result:
+REJECTED correctly.
+
+Error confirmed SOW entry is superseded.
+
+Rejected attempt left:
+- zero evidence-link residue
+- zero audit residue
+
+============================================================
+SECURITY ACCEPTANCE
+============================================================
+
+AAL1 write attempt:
+
+REJECTED correctly with:
+
+fn_save_aml_sow_entry: AAL2 MFA required
+
+Rejected AAL1 attempt left:
+- zero SOW row
+- zero audit residue
+
+Live user_role enum confirmed:
+
+ADMIN
+COMPLIANCE_OFFICER
+RELATIONSHIP_MANAGER
+VIEWER
+
+No active RELATIONSHIP_MANAGER or VIEWER profile currently exists in
+the TAML synthetic tenant.
+
+Therefore direct behavioral unauthorized-role test was NOT APPLICABLE
+because there was no suitable synthetic identity.
+
+Do NOT create or alter a user merely to manufacture this test.
+
+Live deployed RPC verification confirmed:
+
+- fn_save_aml_sow_entry contains ADMIN / COMPLIANCE_OFFICER gate
+- authenticated may execute and is then subject to RPC checks
+- service_role CANNOT execute human SOW RPC
+- PUBLIC CANNOT execute human SOW RPC
+
+Record this accurately:
+direct RM/VIEWER behavioral test = N/A due no suitable identity,
+while deployed role gate and privilege controls = PASS.
+
+============================================================
+FINAL CONSOLIDATED LIVE ACCEPTANCE
+============================================================
+
+Final read-only acceptance query produced:
+
+23 / 23 PASS
+
+Checks included:
+
+1. Migration 020 tables = 5
+2. RLS enabled on all five
+3. CDD total = 19
+4. HIGH/MEDIUM/LOW = 10/5/4
+5. CDD nested options = 9
+6. LOW all OPTIONAL
+7. exactly two CONDITIONAL requirements
+8. SOW lineage two versions
+9. SOW one active / one historical
+10. old SOW points to new SOW
+11. SOF lineage two versions
+12. SOF one active / one historical
+13. old SOF points to new SOF
+14. document evidence pair one active / one removed
+15. current KYC evidence link active
+16. linked KYC fact remains latest extraction
+17. no invalid-entry-key residue
+18. no stale-KYC negative-test residue
+19. no historical-SOW negative-test residue
+20. relevant audit payloads exclude sensitive AML fields
+21. service_role cannot execute human SOW RPC
+22. PUBLIC cannot execute human SOW RPC
+23. synthetic source document remains usable
+
+FINAL:
+23 / 23 PASS
+
+============================================================
+PRE-EXISTING COMPLIANCE HOLDS
+============================================================
+
+These remain open and must NOT be silently resolved:
+
+1. Q13 HIGH-trigger direction
+2. TRUST applicability to Sections C/D
+3. confirmation that March 2023 Annex D remains current/operative
+4. production confirmation of all 19 CDD requirement labels and
+   9 nested option labels
+5. broader real-data production security/privacy/UAT gate
+
+These are production-governance items, not Phase 3D-2 technical defects.
+
+============================================================
+DOCUMENTATION UPDATES
+============================================================
+
+Update exactly:
+
+1. docs/PROJECT_HANDOVER.md
+2. docs/MIGRATION_REGISTER.md
+3. docs/DEVELOPMENT_ROADMAP.md
+
+PROJECT_HANDOVER.md:
+
+Record:
+- Phase 3D-2 COMPLETE / ACCEPTED
+- Migration 020 applied to live Supabase
+- static audit 109/109 PASS
+- live acceptance 23/23 PASS
+- accepted synthetic test IDs and lifecycle results
+- role-test N/A nuance
+- remaining compliance holds
+- Migration 021 next
+- migrations 001–020 frozen/immutable
+
+MIGRATION_REGISTER.md:
+
+Record Migration 020 as:
+
+APPLIED
+ACCEPTED
+IMMUTABLE
+
+Include:
+- purpose
+- five tables
+- four human-write RPCs
+- five validation triggers
+- static 109/109
+- live 23/23
+- acceptance date: 2026-08-17
+- next migration = 021
+
+Do not rewrite historical migration entries.
+
+DEVELOPMENT_ROADMAP.md:
+
+Mark Phase 3D-2 complete.
+
+Set next phase:
+
+Phase 3D-3
+
+Migration:
+021
+
+Scope:
+screening + human risk determination + case-level CDD follow-up +
+management approval + compliance review/sign-off.
+
+Do NOT design or implement 021 in this task.
+
+============================================================
+GIT / REPOSITORY CHECKPOINT
+============================================================
+
+Before committing:
+
+1. inspect git status
+2. confirm migrations 001–019 unchanged
+3. confirm Migration 020 is tracked in Git
+4. if Migration 020 is modified/uncommitted, include its FINAL accepted
+   version in the checkpoint commit
+5. include the three documentation files
+6. do NOT include unrelated/untracked prompt artifacts
+7. leave unrelated existing untracked files untouched
+
+Checkpoint commit should contain only intended Phase 3D-2 files.
+
+Create commit with an appropriate message such as:
+
+Phase 3D-2 accepted: AML SOW SOF evidence and CDD foundation
+
+Then create annotated/lightweight tag:
+
+POST-PHASE-3D2-PASS
+
+Tag must point to the final Phase 3D-2 checkpoint commit.
+
+After tagging, verify:
+
+git status
+git show --stat --oneline HEAD
+git rev-parse POST-PHASE-3D2-PASS
+git ls-files supabase/migrations/020_aml_sow_sof_evidence_cdd_foundation.sql
+
+Do NOT push unless the repository workflow already automatically
+handles it.
+Do not alter remote settings.
+
+============================================================
+OUTPUT FORMAT
+============================================================
+
+Return:
+
+A. PHASE 3D-2 STATUS
+B. MIGRATION 020 STATUS
+C. STATIC ACCEPTANCE RESULT
+D. LIVE ACCEPTANCE RESULT
+E. SYNTHETIC TEST STATE PRESERVED
+F. DOCUMENTATION FILES UPDATED
+G. MIGRATION REGISTER UPDATE
+H. ROADMAP UPDATE
+I. GIT FILES INCLUDED IN CHECKPOINT
+J. GIT FILES EXCLUDED / LEFT UNTOUCHED
+K. CHECKPOINT COMMIT HASH
+L. POST-PHASE-3D2-PASS TAG TARGET
+M. MIGRATION 020 TRACKED: YES/NO
+N. MIGRATIONS 001–019 UNCHANGED: YES/NO
+O. SUPABASE CHANGED DURING CHECKPOINT TASK: NO
+P. APPLICATION FILES CHANGED: NO
+Q. MIGRATION 021 CREATED: NO
+R. REMAINING COMPLIANCE HOLDS
+S. FINAL DEFECTS / BLOCKERS
+
+STOP.
+
+Do not start Phase 3D-3.
