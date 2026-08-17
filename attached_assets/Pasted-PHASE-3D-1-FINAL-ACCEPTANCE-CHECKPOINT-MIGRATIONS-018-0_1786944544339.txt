@@ -1,0 +1,262 @@
+PHASE 3D-1 — FINAL ACCEPTANCE CHECKPOINT
+MIGRATIONS 018 + 019
+
+IMPORTANT
+
+Do NOT create Migration 020.
+Do NOT change application code.
+Do NOT change Supabase.
+Do NOT change database schema/data.
+Do NOT perform new development.
+
+This task is documentation + repository checkpoint only.
+
+============================================================
+OFFICIAL LIVE ACCEPTANCE STATE
+============================================================
+
+Migration 018:
+supabase/migrations/018_aml_questionnaire_foundation.sql
+
+STATUS:
+APPLIED TO SUPABASE
+LIVE STRUCTURAL ACCEPTANCE PASSED
+
+Migration 019:
+supabase/migrations/019_fix_aml_supersession_fk_order.sql
+
+STATUS:
+APPLIED TO SUPABASE
+LIVE FUNCTIONAL ACCEPTANCE PASSED
+
+Migrations 001–019 are now IMMUTABLE.
+
+============================================================
+PHASE 3D-1 ACCEPTED ARCHITECTURE
+============================================================
+
+8 AML tables:
+
+public.aml_questionnaire_versions
+public.aml_question_config
+public.aml_question_sub_options
+public.aml_risk_category_config
+public.aml_presumptive_high_rules
+public.aml_firm_rules
+public.aml_assessments
+public.aml_responses
+
+TAML questionnaire:
+TAML_AML_ANNEX_D_2023_03
+
+Configuration:
+- 19 questions
+- 13 sub-options
+- Sections A–F
+- no numerical AML scoring
+- exactly 9 presumptive-HIGH rules:
+  Q2, Q3, Q4, Q5, Q7, Q8, Q15, Q17, Q18
+- Q13 has ZERO executable HIGH rule rows
+- Q13 remains source-anomaly / Compliance-confirmation required
+
+F16:
+rule_code TAML-AML-F16-001
+question AML-F-Q16
+forced response {"yes_no": false}
+response_origin FIRM_RULE
+response_status ANSWERED
+override_allowed false
+ai_override_allowed false
+recorded_by NULL
+human YES rejected
+human NO rejected
+both return FIRM_RULE_VIOLATION
+
+Client applicability:
+- CORPORATE_ONLY = CORPORATE_PARTNERSHIP only
+- INDIVIDUAL_ONLY = INDIVIDUAL only
+- TRUST satisfies neither until TAML confirmation
+- no physical NOT_APPLICABLE response rows
+- no silent Corporate / Institutional → CORPORATE_PARTNERSHIP mapping
+
+Security:
+- AAL2
+- ADMIN / COMPLIANCE_OFFICER writes only
+- same-firm tenant validation
+- RLS
+- user-JWT reads
+- SECURITY DEFINER write RPCs
+- SET search_path=''
+- service_role has no human RPC EXECUTE
+- one BIGINT advisory lock via hashtextextended
+- metadata-only audit events
+- no sensitive AML response values in audit_events
+
+============================================================
+LIVE ACCEPTANCE TESTS PASSED
+============================================================
+
+1. Structural deployment:
+   11/11 live structural verification checks PASS.
+
+2. Initial AML assessment:
+   synthetic case TAML-2026-0002
+   assessment created successfully.
+
+3. F16 auto-response:
+   AML-F-Q16 created automatically as:
+   ANSWERED
+   FIRM_RULE
+   {"yes_no": false}
+   TAML-AML-F16-001
+   recorded_by NULL.
+
+4. F16 non-overridability:
+   human YES attempt → PASS / FIRM_RULE_VIOLATION
+   human NO attempt → PASS / FIRM_RULE_VIOLATION
+
+5. Ordinary human AML response:
+   Q2 = YES saved as HUMAN.
+   Q2 active rule:
+   trigger_response_value YES
+   risk_outcome HIGH
+   linkage test PASS.
+
+6. Response supersession after Migration 019:
+   Q2 YES → NO
+   total rows = 2
+   active rows = 1
+   historical rows = 1
+   old YES retained
+   new NO active
+   historical superseded_by points to new active response
+   PASS.
+
+7. Assessment supersession after Migration 019:
+   old assessment:
+   5c5931c4-001c-451a-a984-1864531ad80f
+
+   new assessment:
+   f8530287-2378-4964-8023-26e2217558aa
+
+   shared assessment_key:
+   d607846e-2f19-4ddd-af9e-eacfba19a848
+
+   old superseded_by points to new assessment
+   exactly 1 active assessment
+   new assessment automatically contains exactly 1 locked F16 response
+   PASS.
+
+============================================================
+IMPORTANT HOTFIX HISTORY
+============================================================
+
+Migration 018 originally contained a latent FK sequencing defect in
+both response and assessment supersession.
+
+Immediate self-referencing FK rejected:
+
+old.superseded_by = new UUID
+
+when the new row did not yet exist.
+
+Migration 019 fixed both paths with:
+
+1. identify old active row
+2. set old.superseded_at and leave superseded_by NULL
+3. insert new row
+4. back-fill old.superseded_by = new row ID
+
+Do NOT collapse this history or edit Migration 018 retrospectively.
+
+============================================================
+PRE-PRODUCTION CONFIRMATIONS STILL OPEN
+============================================================
+
+These are NOT Phase 3D-1 technical blockers, but remain production
+gate items:
+
+1. Q13 source anomaly:
+   TAML Compliance must confirm the intended HIGH-trigger direction.
+
+2. TRUST applicability:
+   TAML Compliance must confirm applicability of Sections C and D.
+
+3. Questionnaire currency:
+   TAML must confirm March 2023 Annex D remains the operative version.
+
+4. Real client data remains prohibited until the broader production
+   security/privacy/UAT gate passes.
+
+============================================================
+NEXT MIGRATION NUMBERING
+============================================================
+
+Because 019 is now the supersession hotfix:
+
+Migration 020:
+Phase 3D-2 — AML SOW/SOF, evidence and CDD follow-up foundation
+
+Migration 021:
+Phase 3D-3 — screening, human risk determination,
+management approval and compliance review
+
+Do NOT create either migration during this checkpoint task.
+
+============================================================
+DOCUMENTATION UPDATE
+============================================================
+
+Update as appropriate:
+
+docs/PROJECT_HANDOVER.md
+docs/MIGRATION_REGISTER.md
+docs/DEVELOPMENT_ROADMAP.md
+
+Record Phase 3D-1 as COMPLETE / ACCEPTED.
+
+Ensure the handover explicitly says:
+
+- live Supabase is the deployed source of truth
+- migrations 001–019 are immutable
+- next migration number is 020
+- current active synthetic AML assessment for TAML-2026-0002 is:
+  f8530287-2378-4964-8023-26e2217558aa
+- prior assessment is historical/superseded
+- do not recreate Phase 3D-1 architecture from older conversation state
+
+============================================================
+GIT CHECKPOINT
+============================================================
+
+After documentation updates:
+
+1. show git status
+2. verify no unintended files changed
+3. commit Migration 019 + relevant documentation updates
+4. create checkpoint tag:
+
+POST-PHASE-3D1-PASS
+
+Report the resulting commit hash.
+
+Do not include unrelated/untracked prompt artifacts unless already
+part of the repository policy.
+
+============================================================
+OUTPUT
+============================================================
+
+A. PHASE 3D-1 STATUS
+B. DOCUMENTS UPDATED
+C. MIGRATION REGISTER STATE
+D. NEXT MIGRATION NUMBER
+E. GIT FILES INCLUDED
+F. COMMIT HASH
+G. TAG CREATED
+H. UNTRACKED FILES LEFT UNCHANGED
+I. DATABASE/SUPABASE CHANGED: NO
+J. NEXT PHASE — DO NOT START
+K. ANY CHECKPOINT DEFECTS
+
+STOP after the checkpoint report.
