@@ -1,0 +1,313 @@
+PHASE 3D-2 — FINAL PRE-APPLY REPAIR OF MIGRATION 020
+
+STATUS
+
+Migration 020 exists and has NOT been applied:
+
+supabase/migrations/020_aml_sow_sof_evidence_cdd_foundation.sql
+
+Migrations 001–019 are immutable.
+
+The D1–D9 repair has been manually reviewed and is substantially
+correct.
+
+Two final defects remain.
+
+EDIT MIGRATION 020 IN PLACE.
+
+DO NOT:
+- create Migration 021
+- create a patch migration
+- apply anything to Supabase
+- change application/API/TypeScript files
+- change migrations 001–019
+
+============================================================
+D10 — EXPLICIT ALL-OR-NOTHING MIGRATION TRANSACTION
+SEVERITY: DEPLOYMENT BLOCKER
+============================================================
+
+CURRENT DEFECT
+
+Migration 020 has no explicit top-level:
+
+BEGIN;
+...
+COMMIT;
+
+The migration contains fail-closed prerequisite checks and final
+RAISE EXCEPTION count assertions, but the file itself does not
+guarantee that an error near the end rolls back ALL earlier DDL,
+functions, policies, triggers and seed work independent of SQL-runner
+behaviour.
+
+REQUIRED FIX
+
+Wrap the ENTIRE Migration 020 in a single explicit transaction.
+
+After the header/comments and before the first CREATE TABLE:
+
+BEGIN;
+
+At the very end, AFTER the CDD seed DO $$ block and all assertions:
+
+COMMIT;
+
+There must be:
+
+- exactly one top-level BEGIN;
+- exactly one top-level COMMIT;
+- no intermediate COMMIT;
+- no transaction boundary inside the migration.
+
+If any statement or final seed assertion raises an error, the entire
+Migration 020 must be left unapplied.
+
+Update comments to state:
+
+Migration 020 is atomic:
+any error rolls back all Migration 020 schema/configuration changes.
+
+Do NOT use exception swallowing.
+Do NOT add savepoints that permit partial success.
+
+============================================================
+D11 — COMPLETE DB-LEVEL CONSISTENCY ON UPDATE
+SEVERITY: DEFENCE IN DEPTH
+============================================================
+
+CURRENT DEFECT
+
+The D5 tenant/parent consistency trigger functions exist, but several
+only run BEFORE INSERT.
+
+Current state:
+
+aml_sow_entries:
+BEFORE INSERT only
+
+aml_sof_entries:
+BEFORE INSERT only
+
+aml_cdd_requirement_config:
+BEFORE INSERT only
+
+aml_cdd_requirement_options:
+BEFORE INSERT only
+
+aml_evidence_links:
+BEFORE INSERT OR UPDATE, but UPDATE validation currently focuses on
+removed_by rather than re-validating full row consistency.
+
+This means a future privileged UPDATE could create an internally
+cross-tenant/cross-parent row even though application DML is currently
+revoked.
+
+REQUIRED FIX
+
+Make DB-level tenant/parent consistency an invariant on both INSERT
+and UPDATE.
+
+------------------------------------------------------------
+A. aml_sow_entries
+------------------------------------------------------------
+
+Trigger:
+
+BEFORE INSERT OR UPDATE
+
+On both INSERT and UPDATE verify:
+
+- case_id belongs to firm_id
+- aml_assessment_id belongs to same firm_id + case_id
+- recorded_by belongs to firm_id
+
+When superseded_by IS NOT NULL also verify the referenced SOW row
+belongs to the SAME:
+
+- firm_id
+- case_id
+- aml_assessment_id
+- entry_key
+
+Do not require the referenced row itself to remain active, because a
+supersession chain may later continue.
+
+Reject self-reference:
+
+superseded_by <> id
+
+Do NOT block the legitimate Migration-019-safe temporary state:
+
+superseded_at IS NOT NULL
+superseded_by IS NULL
+
+because the SOW supersession RPC deliberately uses that intermediate
+state within the transaction before back-filling superseded_by.
+
+------------------------------------------------------------
+B. aml_sof_entries
+------------------------------------------------------------
+
+Same rules as SOW:
+
+BEFORE INSERT OR UPDATE
+
+Validate:
+- case → firm
+- assessment → firm + case
+- recorded_by → firm
+- superseded_by, when present, → same firm/case/assessment/entry_key
+- no self-reference
+
+Preserve the safe temporary superseded_by=NULL state.
+
+------------------------------------------------------------
+C. aml_evidence_links
+------------------------------------------------------------
+
+Keep:
+
+BEFORE INSERT OR UPDATE
+
+But on BOTH INSERT and UPDATE revalidate the complete row:
+
+- aml_assessment_id belongs to firm_id
+- selected AML anchor belongs to same firm + same assessment
+- selected evidence source belongs to same firm + assessment case
+- created_by belongs to firm_id
+- removed_by, when non-null, belongs to firm_id
+
+Do not make UPDATE validation only about removed_by.
+
+The exactly-one-anchor and exactly-one-source CHECK constraints remain
+unchanged.
+
+Do not re-run evidence CURRENTNESS in this trigger.
+Currentness remains a link-time RPC rule and later downstream readiness
+rule. This trigger is for relational/tenant integrity only.
+
+------------------------------------------------------------
+D. aml_cdd_requirement_config
+------------------------------------------------------------
+
+Trigger:
+
+BEFORE INSERT OR UPDATE
+
+On both operations validate:
+
+- questionnaire_version_id belongs to firm_id
+- risk_category_config_id belongs to same firm_id
+- risk_category_config_id belongs to same questionnaire_version_id
+
+Preserve the existing condition_code CHECK.
+
+------------------------------------------------------------
+E. aml_cdd_requirement_options
+------------------------------------------------------------
+
+Trigger:
+
+BEFORE INSERT OR UPDATE
+
+On both operations validate:
+
+- cdd_requirement_config_id belongs to same firm_id
+
+============================================================
+PRESERVE CURRENT CORRECT DESIGN
+============================================================
+
+Do not otherwise redesign Migration 020.
+
+Preserve:
+
+- exactly 5 new tables
+- exactly 4 HUMAN write RPCs
+- 5 trigger-only validation functions
+- SOW and SOF as separate versioned tables
+- Migration-019-safe supersession order
+- 9 evidence duplicate indexes
+- exactly-one-anchor/source constraints
+- positive document allowlist
+- KYC/PI fail-closed extraction currentness
+- 19 CDD requirements
+- HIGH 10 / MEDIUM 5 / LOW 4
+- LOW all OPTIONAL
+- 9 CDD options
+- fail-closed seed prerequisites
+- final 19/10/5/4/9 assertions
+- audit privacy
+- no link_purpose_code in audit
+- AAL2
+- ADMIN / COMPLIANCE_OFFICER human writes
+- RLS
+- SECURITY DEFINER
+- SET search_path=''
+- service_role EXECUTE revoked from human RPCs
+- trigger functions remain trigger-only with EXECUTE revoked
+- no Q13 changes
+- no F16 changes
+- no scoring
+- no screening
+- no AML risk determination
+- no CDD completion instance
+- no management/compliance approval
+- no application code changes
+
+============================================================
+FINAL STATIC AUDIT
+============================================================
+
+Re-run the prior 88 checks and add:
+
+89. exactly one TOP-LEVEL BEGIN transaction statement
+90. exactly one TOP-LEVEL COMMIT statement
+91. no intermediate COMMIT/ROLLBACK
+92. all Migration 020 DDL/functions/RLS/seeds/assertions occur inside
+    that transaction
+93. SOW tenant trigger fires BEFORE INSERT OR UPDATE
+94. SOF tenant trigger fires BEFORE INSERT OR UPDATE
+95. evidence-link trigger fully validates tenant/parent/source integrity
+    on UPDATE as well as INSERT
+96. CDD requirement trigger fires BEFORE INSERT OR UPDATE
+97. CDD option trigger fires BEFORE INSERT OR UPDATE
+98. SOW superseded_by target validated same
+    firm/case/assessment/entry_key
+99. SOF superseded_by target validated same
+    firm/case/assessment/entry_key
+100. SOW self-supersession rejected
+101. SOF self-supersession rejected
+102. legitimate temporary
+     superseded_at NOT NULL + superseded_by NULL
+     remains allowed
+103. exactly 4 HUMAN write RPCs still
+104. exactly 5 trigger-only validation functions still
+105. migrations 001–019 unchanged
+106. Migration 020 not applied
+107. Supabase unchanged
+108. Migration 021 not created
+109. no app/API/TypeScript files changed
+
+Do a manual function-body inspection in addition to grep checks.
+
+OUTPUT:
+
+A. D10 RESOLUTION
+B. D11 RESOLUTION
+C. TRANSACTION BOUNDARY
+D. UPDATE CONSISTENCY ENFORCEMENT
+E. SUPERSEDED_BY TENANT/LINEAGE VALIDATION
+F. PRESERVED ARCHITECTURE
+G. COMPLETE 1–109 STATIC AUDIT
+H. MIGRATIONS 001–019 UNCHANGED
+I. APP FILES CHANGED: NO
+J. MIGRATION 020 APPLIED: NO
+K. DATABASE/SUPABASE CHANGED: NO
+L. MIGRATION 021 CREATED: NO
+M. REMAINING DEFECTS
+
+STOP.
+
+DO NOT APPLY MIGRATION 020.

@@ -24,6 +24,16 @@
 -- D8  fn_remove_aml_evidence_link rejects superseded assessments.
 -- D9  DB CHECK enforces condition_code ↔ requirement_mode consistency.
 --
+-- REPAIR: D10–D11 defects fixed in-place (not yet applied).
+-- D10 Explicit top-level BEGIN/COMMIT wraps entire migration.
+--     Any error — including seed assertions — rolls back all DDL,
+--     functions, policies, triggers and seed work atomically.
+-- D11 All 5 validation trigger functions fire BEFORE INSERT OR UPDATE.
+--     SOW and SOF triggers also validate superseded_by lineage
+--     (same firm/case/assessment/entry_key) and reject self-reference.
+--     Evidence-link trigger fully re-validates tenant/parent/source
+--     integrity on UPDATE (not only removed_by).
+--
 -- TABLES CREATED (5)
 -- ──────────────────
 -- 1. public.aml_sow_entries             — human SOW records, append/supersede
@@ -92,7 +102,14 @@
 -- No UI, API routes, or TypeScript files.
 -- No changes to Migrations 001–019.
 -- ============================================================
+--
+-- D10: Migration 020 is atomic.
+-- Any error — including seed assertions — rolls back ALL
+-- Migration 020 schema, configuration, and seed changes.
+-- No savepoints. No intermediate COMMITs.
+-- ============================================================
 
+BEGIN;
 
 -- ============================================================
 -- SECTION 1 — public.aml_sow_entries
@@ -237,6 +254,8 @@ CREATE OR REPLACE FUNCTION public.fn_trg_validate_aml_sow_entry()
   SET search_path = ''
 AS $$
 BEGIN
+  -- D11: Runs on BOTH INSERT and UPDATE.
+
   -- case_id must belong to the row's firm
   IF NOT EXISTS (
     SELECT 1 FROM public.cases c
@@ -263,6 +282,33 @@ BEGIN
     RAISE EXCEPTION 'aml_sow_entries: recorded_by profile does not belong to the same firm';
   END IF;
 
+  -- D11: superseded_by lineage validation.
+  -- Allowed: superseded_at IS NOT NULL AND superseded_by IS NULL
+  --   (Migration-019-safe intermediate state — the RPC sets superseded_at
+  --    first and back-fills superseded_by after the new row is inserted).
+  -- Rejected: superseded_by = id  (self-supersession).
+  -- Rejected: superseded_by references a row with a different
+  --           firm_id / case_id / aml_assessment_id / entry_key.
+  --   The referenced row need not be active: a supersession chain may
+  --   continue further, so superseded_at on the prior row is not checked.
+  IF NEW.superseded_by IS NOT NULL THEN
+    IF NEW.superseded_by = NEW.id THEN
+      RAISE EXCEPTION 'aml_sow_entries: superseded_by must not reference the row itself';
+    END IF;
+
+    IF NOT EXISTS (
+      SELECT 1 FROM public.aml_sow_entries prev
+       WHERE prev.id                = NEW.superseded_by
+         AND prev.firm_id           = NEW.firm_id
+         AND prev.case_id           = NEW.case_id
+         AND prev.aml_assessment_id = NEW.aml_assessment_id
+         AND prev.entry_key         = NEW.entry_key
+    ) THEN
+      RAISE EXCEPTION
+        'aml_sow_entries: superseded_by references a row with a different firm, case, assessment, or entry_key';
+    END IF;
+  END IF;
+
   RETURN NEW;
 END;
 $$;
@@ -271,7 +317,7 @@ REVOKE EXECUTE ON FUNCTION public.fn_trg_validate_aml_sow_entry()
   FROM PUBLIC, anon, authenticated, service_role;
 
 CREATE TRIGGER trg_validate_aml_sow_entry
-  BEFORE INSERT ON public.aml_sow_entries
+  BEFORE INSERT OR UPDATE ON public.aml_sow_entries
   FOR EACH ROW EXECUTE FUNCTION public.fn_trg_validate_aml_sow_entry();
 
 
@@ -391,6 +437,8 @@ CREATE OR REPLACE FUNCTION public.fn_trg_validate_aml_sof_entry()
   SET search_path = ''
 AS $$
 BEGIN
+  -- D11: Runs on BOTH INSERT and UPDATE.
+
   -- case_id must belong to the row's firm
   IF NOT EXISTS (
     SELECT 1 FROM public.cases c
@@ -417,6 +465,33 @@ BEGIN
     RAISE EXCEPTION 'aml_sof_entries: recorded_by profile does not belong to the same firm';
   END IF;
 
+  -- D11: superseded_by lineage validation.
+  -- Allowed: superseded_at IS NOT NULL AND superseded_by IS NULL
+  --   (Migration-019-safe intermediate state — the RPC sets superseded_at
+  --    first and back-fills superseded_by after the new row is inserted).
+  -- Rejected: superseded_by = id  (self-supersession).
+  -- Rejected: superseded_by references a row with a different
+  --           firm_id / case_id / aml_assessment_id / entry_key.
+  --   The referenced row need not be active: a supersession chain may
+  --   continue further, so superseded_at on the prior row is not checked.
+  IF NEW.superseded_by IS NOT NULL THEN
+    IF NEW.superseded_by = NEW.id THEN
+      RAISE EXCEPTION 'aml_sof_entries: superseded_by must not reference the row itself';
+    END IF;
+
+    IF NOT EXISTS (
+      SELECT 1 FROM public.aml_sof_entries prev
+       WHERE prev.id                = NEW.superseded_by
+         AND prev.firm_id           = NEW.firm_id
+         AND prev.case_id           = NEW.case_id
+         AND prev.aml_assessment_id = NEW.aml_assessment_id
+         AND prev.entry_key         = NEW.entry_key
+    ) THEN
+      RAISE EXCEPTION
+        'aml_sof_entries: superseded_by references a row with a different firm, case, assessment, or entry_key';
+    END IF;
+  END IF;
+
   RETURN NEW;
 END;
 $$;
@@ -425,7 +500,7 @@ REVOKE EXECUTE ON FUNCTION public.fn_trg_validate_aml_sof_entry()
   FROM PUBLIC, anon, authenticated, service_role;
 
 CREATE TRIGGER trg_validate_aml_sof_entry
-  BEFORE INSERT ON public.aml_sof_entries
+  BEFORE INSERT OR UPDATE ON public.aml_sof_entries
   FOR EACH ROW EXECUTE FUNCTION public.fn_trg_validate_aml_sof_entry();
 
 
@@ -623,96 +698,97 @@ AS $$
 DECLARE
   v_case_id UUID;
 BEGIN
-  IF TG_OP = 'INSERT' THEN
+  -- D11: Full tenant/parent/source integrity re-validated on BOTH INSERT and UPDATE.
+  -- Currentness (Phase 3A / Phase 3C-1 extraction version checks) is NOT re-run
+  -- here — currentness is a link-time RPC rule (fn_link_aml_evidence).
+  -- This trigger is for relational/tenant integrity only.
 
-    -- Assessment must belong to the row's firm; capture case_id for source checks.
-    SELECT a.case_id INTO v_case_id
-      FROM public.aml_assessments a
-     WHERE a.id = NEW.aml_assessment_id AND a.firm_id = NEW.firm_id;
-    IF NOT FOUND THEN
-      RAISE EXCEPTION 'aml_evidence_links: aml_assessment_id does not belong to firm_id';
-    END IF;
+  -- Assessment must belong to the row's firm; capture case_id for source checks.
+  SELECT a.case_id INTO v_case_id
+    FROM public.aml_assessments a
+   WHERE a.id = NEW.aml_assessment_id AND a.firm_id = NEW.firm_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'aml_evidence_links: aml_assessment_id does not belong to firm_id';
+  END IF;
 
-    -- AML anchor: whichever is non-null must belong to same firm + assessment.
-    IF NEW.aml_response_id IS NOT NULL THEN
-      IF NOT EXISTS (
-        SELECT 1 FROM public.aml_responses r
-         WHERE r.id                = NEW.aml_response_id
-           AND r.firm_id           = NEW.firm_id
-           AND r.aml_assessment_id = NEW.aml_assessment_id
-      ) THEN
-        RAISE EXCEPTION 'aml_evidence_links: aml_response_id does not belong to the same firm and assessment';
-      END IF;
-    END IF;
-
-    IF NEW.aml_sow_entry_id IS NOT NULL THEN
-      IF NOT EXISTS (
-        SELECT 1 FROM public.aml_sow_entries sow
-         WHERE sow.id                = NEW.aml_sow_entry_id
-           AND sow.firm_id           = NEW.firm_id
-           AND sow.aml_assessment_id = NEW.aml_assessment_id
-      ) THEN
-        RAISE EXCEPTION 'aml_evidence_links: aml_sow_entry_id does not belong to the same firm and assessment';
-      END IF;
-    END IF;
-
-    IF NEW.aml_sof_entry_id IS NOT NULL THEN
-      IF NOT EXISTS (
-        SELECT 1 FROM public.aml_sof_entries sof
-         WHERE sof.id                = NEW.aml_sof_entry_id
-           AND sof.firm_id           = NEW.firm_id
-           AND sof.aml_assessment_id = NEW.aml_assessment_id
-      ) THEN
-        RAISE EXCEPTION 'aml_evidence_links: aml_sof_entry_id does not belong to the same firm and assessment';
-      END IF;
-    END IF;
-
-    -- Evidence source: whichever is non-null must belong to same firm + case.
-    IF NEW.source_document_id IS NOT NULL THEN
-      IF NOT EXISTS (
-        SELECT 1 FROM public.documents d
-         WHERE d.id      = NEW.source_document_id
-           AND d.firm_id = NEW.firm_id
-           AND d.case_id = v_case_id
-      ) THEN
-        RAISE EXCEPTION 'aml_evidence_links: source_document_id does not belong to the same firm and case';
-      END IF;
-    END IF;
-
-    IF NEW.source_kyc_evidence_fact_id IS NOT NULL THEN
-      IF NOT EXISTS (
-        SELECT 1 FROM public.kyc_evidence_facts kef
-         WHERE kef.id      = NEW.source_kyc_evidence_fact_id
-           AND kef.firm_id = NEW.firm_id
-           AND kef.case_id = v_case_id
-      ) THEN
-        RAISE EXCEPTION 'aml_evidence_links: source_kyc_evidence_fact_id does not belong to the same firm and case';
-      END IF;
-    END IF;
-
-    IF NEW.source_pi_financial_evidence_id IS NOT NULL THEN
-      IF NOT EXISTS (
-        SELECT 1 FROM public.pi_financial_evidence pfe
-         WHERE pfe.id      = NEW.source_pi_financial_evidence_id
-           AND pfe.firm_id = NEW.firm_id
-           AND pfe.case_id = v_case_id
-      ) THEN
-        RAISE EXCEPTION 'aml_evidence_links: source_pi_financial_evidence_id does not belong to the same firm and case';
-      END IF;
-    END IF;
-
-    -- created_by must belong to the same firm.
+  -- AML anchor: whichever is non-null must belong to same firm + assessment.
+  IF NEW.aml_response_id IS NOT NULL THEN
     IF NOT EXISTS (
-      SELECT 1 FROM public.profiles p
-       WHERE p.id = NEW.created_by AND p.firm_id = NEW.firm_id
+      SELECT 1 FROM public.aml_responses r
+       WHERE r.id                = NEW.aml_response_id
+         AND r.firm_id           = NEW.firm_id
+         AND r.aml_assessment_id = NEW.aml_assessment_id
     ) THEN
-      RAISE EXCEPTION 'aml_evidence_links: created_by profile does not belong to the same firm';
+      RAISE EXCEPTION 'aml_evidence_links: aml_response_id does not belong to the same firm and assessment';
     END IF;
+  END IF;
 
-  END IF; -- INSERT
+  IF NEW.aml_sow_entry_id IS NOT NULL THEN
+    IF NOT EXISTS (
+      SELECT 1 FROM public.aml_sow_entries sow
+       WHERE sow.id                = NEW.aml_sow_entry_id
+         AND sow.firm_id           = NEW.firm_id
+         AND sow.aml_assessment_id = NEW.aml_assessment_id
+    ) THEN
+      RAISE EXCEPTION 'aml_evidence_links: aml_sow_entry_id does not belong to the same firm and assessment';
+    END IF;
+  END IF;
 
-  -- On UPDATE: validate removed_by when it transitions to non-null.
-  IF TG_OP = 'UPDATE' AND NEW.removed_by IS NOT NULL THEN
+  IF NEW.aml_sof_entry_id IS NOT NULL THEN
+    IF NOT EXISTS (
+      SELECT 1 FROM public.aml_sof_entries sof
+       WHERE sof.id                = NEW.aml_sof_entry_id
+         AND sof.firm_id           = NEW.firm_id
+         AND sof.aml_assessment_id = NEW.aml_assessment_id
+    ) THEN
+      RAISE EXCEPTION 'aml_evidence_links: aml_sof_entry_id does not belong to the same firm and assessment';
+    END IF;
+  END IF;
+
+  -- Evidence source: whichever is non-null must belong to same firm + case.
+  IF NEW.source_document_id IS NOT NULL THEN
+    IF NOT EXISTS (
+      SELECT 1 FROM public.documents d
+       WHERE d.id      = NEW.source_document_id
+         AND d.firm_id = NEW.firm_id
+         AND d.case_id = v_case_id
+    ) THEN
+      RAISE EXCEPTION 'aml_evidence_links: source_document_id does not belong to the same firm and case';
+    END IF;
+  END IF;
+
+  IF NEW.source_kyc_evidence_fact_id IS NOT NULL THEN
+    IF NOT EXISTS (
+      SELECT 1 FROM public.kyc_evidence_facts kef
+       WHERE kef.id      = NEW.source_kyc_evidence_fact_id
+         AND kef.firm_id = NEW.firm_id
+         AND kef.case_id = v_case_id
+    ) THEN
+      RAISE EXCEPTION 'aml_evidence_links: source_kyc_evidence_fact_id does not belong to the same firm and case';
+    END IF;
+  END IF;
+
+  IF NEW.source_pi_financial_evidence_id IS NOT NULL THEN
+    IF NOT EXISTS (
+      SELECT 1 FROM public.pi_financial_evidence pfe
+       WHERE pfe.id      = NEW.source_pi_financial_evidence_id
+         AND pfe.firm_id = NEW.firm_id
+         AND pfe.case_id = v_case_id
+    ) THEN
+      RAISE EXCEPTION 'aml_evidence_links: source_pi_financial_evidence_id does not belong to the same firm and case';
+    END IF;
+  END IF;
+
+  -- created_by must belong to the same firm.
+  IF NOT EXISTS (
+    SELECT 1 FROM public.profiles p
+     WHERE p.id = NEW.created_by AND p.firm_id = NEW.firm_id
+  ) THEN
+    RAISE EXCEPTION 'aml_evidence_links: created_by profile does not belong to the same firm';
+  END IF;
+
+  -- removed_by, when non-null, must belong to the same firm.
+  IF NEW.removed_by IS NOT NULL THEN
     IF NOT EXISTS (
       SELECT 1 FROM public.profiles p
        WHERE p.id = NEW.removed_by AND p.firm_id = NEW.firm_id
@@ -866,7 +942,7 @@ REVOKE EXECUTE ON FUNCTION public.fn_trg_validate_aml_cdd_req_config()
   FROM PUBLIC, anon, authenticated, service_role;
 
 CREATE TRIGGER trg_validate_aml_cdd_req_config
-  BEFORE INSERT ON public.aml_cdd_requirement_config
+  BEFORE INSERT OR UPDATE ON public.aml_cdd_requirement_config
   FOR EACH ROW EXECUTE FUNCTION public.fn_trg_validate_aml_cdd_req_config();
 
 
@@ -956,7 +1032,7 @@ REVOKE EXECUTE ON FUNCTION public.fn_trg_validate_aml_cdd_req_option()
   FROM PUBLIC, anon, authenticated, service_role;
 
 CREATE TRIGGER trg_validate_aml_cdd_req_option
-  BEFORE INSERT ON public.aml_cdd_requirement_options
+  BEFORE INSERT OR UPDATE ON public.aml_cdd_requirement_options
   FOR EACH ROW EXECUTE FUNCTION public.fn_trg_validate_aml_cdd_req_option();
 
 
@@ -2337,8 +2413,14 @@ $$;
 --   aml_cdd_requirement_options:  9 (H1×3, H9×3, M1×3)
 --
 -- D1–D9 repairs applied.
+-- D10 explicit top-level BEGIN/COMMIT applied.
+-- D11 all 5 triggers extended to BEFORE INSERT OR UPDATE;
+--     SOW/SOF superseded_by lineage validation added;
+--     evidence-link UPDATE validates full row integrity.
 -- Tables unchanged: Migrations 001–019 — immutable.
 -- Not applied. Supabase not changed.
 --
 -- DO NOT APPLY without manual review.
 -- ============================================================
+
+COMMIT;
