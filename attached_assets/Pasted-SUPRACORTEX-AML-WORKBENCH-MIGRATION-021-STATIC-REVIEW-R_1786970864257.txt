@@ -1,0 +1,275 @@
+SUPRACORTEX AML WORKBENCH — MIGRATION 021 STATIC-REVIEW REPAIRS
+
+Migration 021 has FAILED manual/static review.
+
+Do not apply it to Supabase.
+Do not create Migration 022.
+Do not edit migrations 001–020.
+Do not commit or create a Git tag.
+Do not change application UI or documentation acceptance status.
+
+Modify only:
+
+supabase/migrations/021_aml_screening_risk_cdd_ro_approval_foundation.sql
+
+The migration remains an unapplied draft and is therefore still mutable.
+
+============================================================
+MANDATORY REPAIRS
+============================================================
+
+1. RO RETURNED DECISION NOT-NULL CONTRADICTION
+
+aml_ro_final_decisions.aml_risk_determination_id is NOT NULL, but
+fn_record_aml_ro_final_decision attempts to insert NULL for a returned
+decision without a determination.
+
+For the approved TAML Lite workflow, require a current human risk
+determination for BOTH APPROVED and RETURNED_FOR_REMEDIATION.
+
+Remove the NULL-determination path. Keep the FK NOT NULL.
+
+2. POTENTIAL-MATCH FAIL-OPEN
+
+Change the screening lifecycle to:
+
+- Save draft screening.
+- Record potential matches while the screening is active and still draft.
+- Finalize screening.
+- Resolve recorded matches through human resolution events.
+- RO review only after every match is resolved.
+
+Requirements:
+
+- fn_record_aml_screening_match must reject finalized or superseded
+  screening records.
+- fn_finalize_aml_screening_record must require:
+  - NO_HIT → zero match rows and all hit-category indicators false.
+  - POTENTIAL_MATCH → at least one match row and at least one of
+    SFC/UNSC/OFAC/EU/OFSI/OTHER marked true.
+- Readiness and RO approval must independently fail closed if a
+  POTENTIAL_MATCH screening has zero match rows.
+- Do not permit adding new matches after screening finalization.
+- Corrections after finalization require a superseding screening record.
+
+3. HUMAN MATCH-RESOLUTION RATIONALE
+
+Add sensitive human resolution rationale to the append-only match event
+history.
+
+Update fn_resolve_aml_screening_match to require a non-blank rationale
+for CLEARED_FALSE_POSITIVE and CONFIRMED_MATCH.
+
+The rationale must:
+
+- be stored in the substantive match event
+- never appear in audit_events
+- never appear in generic logs
+- remain visible only under the existing same-firm/AAL2 controls
+
+4. QUESTIONNAIRE COMPLETENESS GATE
+
+Before fn_finalize_aml_risk_determination computes presumptive HIGH:
+
+- use the repository’s canonical Phase 3D-1 assessment/questionnaire
+  readiness mechanism
+- require every applicable required questionnaire response to be present
+  and current
+- fail closed on missing, stale, ambiguous or incomplete responses
+- do not treat an unanswered question as NO
+- do not invent TRUST applicability
+- do not introduce Q13 logic
+
+If no canonical readiness mechanism exists, STOP and report the exact
+schema blocker instead of inventing a second questionnaire engine.
+
+Also fail closed if questionnaire_version_code cannot be resolved. Do
+not store an empty version code.
+
+5. COMPLETE CDD INSTANTIATION
+
+During risk-determination finalization:
+
+- count the applicable active Migration 020 requirement configuration
+  rows
+- require the expected count to be greater than zero
+- instantiate exactly that count
+- verify the inserted instance count equals the applicable config count
+- rollback the entire determination if the counts differ
+
+RO approval and readiness must independently require:
+
+- at least one applicable CDD instance
+- actual instance count equals the determination’s expected/snapshotted
+  applicable configuration count
+- all REQUIRED and applicable CONDITIONAL rules pass
+
+Do not hardcode labels or counts into workflow logic.
+
+6. CONSUME THE NINE CONFIGURED OPTIONS
+
+Migration 021 currently never references
+public.aml_cdd_requirement_options.
+
+Keep the approved nine-table architecture. Extend
+aml_cdd_requirement_events rather than creating a tenth table.
+
+Add an optional FK/reference to the accepted option configuration and
+support append-only option-selection events, for example:
+
+- OPTION_SELECTED
+- OPTION_DESELECTED
+
+Validate that:
+
+- the option belongs to the requirement configuration represented by the
+  CDD instance
+- the option belongs to the same firm/questionnaire version
+- no option label is duplicated or hardcoded
+- optional choices do not become readiness requirements merely because
+  they exist
+
+7. ANCHOR RO DECISION TO SCREENING
+
+Add aml_screening_record_id as a NOT NULL FK on
+aml_ro_final_decisions.
+
+The RO RPC must insert the exact current finalized screening record used
+for the decision.
+
+The validation trigger must confirm that the screening record belongs to
+the same firm, case and assessment.
+
+Add protection against duplicate APPROVED decisions for the same:
+
+- firm
+- assessment
+- screening record
+- risk determination
+
+A later approval is allowed only after a relevant successor screening or
+risk determination, or after a prior returned decision.
+
+After an APPROVED decision, no new match or resolution may modify that
+approved screening. New information requires a superseding screening
+record and a new RO decision.
+
+Use compatible row/advisory locks to prevent approval-versus-match races.
+
+8. AUDIT PRIVACY REPAIR
+
+Remove substantive AML outcomes from audit JSON:
+
+- remove p_resolution / CLEARED_FALSE_POSITIVE / CONFIRMED_MATCH
+- remove presumptive_high
+- do not add human category
+- do not add hit indicators
+- do not add CDD labels/options
+- do not add RO decision or attestation values
+- do not add any rationale or remarks
+
+Audit payloads should contain identifiers and generic action metadata
+only.
+
+The implementation report must accurately state that Migration 021
+inserts metadata into public.audit_events directly. Do not claim it uses
+fn_log_security_event unless the SQL actually does so and that change is
+consistent with accepted repository patterns.
+
+9. READINESS FAIL-CLOSED REPAIR
+
+fn_get_aml_phase3d3_readiness must require:
+
+- assessment is active
+- current finalized screening exists
+- POTENTIAL_MATCH has at least one match
+- no unresolved match
+- no confirmed-match hold
+- current human risk determination exists
+- questionnaire state supporting the determination remains current
+- applicable CDD instance count is non-zero and complete
+- configured/expected CDD count equals actual instance count
+
+A superseded assessment must always return
+overall_ready_for_ro_approval = false.
+
+10. IMMUTABLE SUBSTANTIVE HISTORY
+
+Do not overwrite substantive CDD notes without preserving them.
+
+Store action-specific notes and DOES_NOT_APPLY rationale in the
+append-only CDD event record, while keeping them excluded from audit
+payloads.
+
+Require a non-blank supersession reason whenever an existing risk
+determination is superseded.
+
+Add a screening supersession reason or otherwise preserve the reason in
+an immutable successor/audit-safe substantive record.
+
+11. RESPONSIBLE OFFICER ROLE
+
+Keep RESPONSIBLE_OFFICER as approval-only for this TAML Lite version.
+
+Do not silently grant RO approval authority to every ADMIN or
+COMPLIANCE_OFFICER.
+
+Confirm in the report that the current profiles.role model is a
+single-role model and that an RO user can read the same-firm assessment
+and execute the readiness and RO decision RPCs.
+
+If existing application authorization prevents that safely, STOP and
+report the blocker.
+
+============================================================
+PRESERVE EXISTING CONTROLS
+============================================================
+
+Preserve:
+
+- nine-table TAML Lite architecture
+- REFINITIV-only provider
+- AAL2
+- same-firm tenant isolation
+- RLS on all nine tables
+- browser SELECT only
+- no browser DML
+- SECURITY DEFINER with search_path=''
+- no service_role execution of human-write RPCs
+- human-only risk determination, CDD completion, match resolution and RO
+  approval
+- HIGH senior-management attestation
+- OPTIONAL CDD items never mandatory
+- Q13 hold
+- TRUST hold
+- real-data production security/privacy/UAT hold
+- migrations 001–020 unchanged
+
+============================================================
+RETURN
+============================================================
+
+Return:
+
+A. exact defects repaired
+B. exact lines/objects changed
+C. updated table/constraint summary
+D. updated RPC signatures
+E. questionnaire completeness gate used
+F. CDD requirement-count validation
+G. nine-option consumption implementation
+H. screening/match lifecycle validation
+I. RO screening-anchor and duplicate-approval protection
+J. audit privacy verification
+K. static tests
+L. full git diff for Migration 021
+M. confirmations:
+   - not applied to Supabase
+   - migrations 001–020 unchanged
+   - no Migration 022
+   - no UI changes
+   - no real data
+   - no commit
+   - no tag
+
+Stop after returning the repaired implementation report.
