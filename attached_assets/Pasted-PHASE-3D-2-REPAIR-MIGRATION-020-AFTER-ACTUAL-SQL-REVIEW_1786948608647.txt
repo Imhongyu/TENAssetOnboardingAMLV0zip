@@ -1,0 +1,565 @@
+PHASE 3D-2 — REPAIR MIGRATION 020 AFTER ACTUAL SQL REVIEW
+
+IMPORTANT STATUS
+
+Migration 020 exists:
+
+supabase/migrations/020_aml_sow_sof_evidence_cdd_foundation.sql
+
+It has NOT been applied to Supabase.
+
+Therefore:
+
+- EDIT Migration 020 IN PLACE.
+- DO NOT create Migration 021.
+- DO NOT create a patch migration.
+- DO NOT apply Migration 020.
+- DO NOT change Supabase.
+- DO NOT change migrations 001–019.
+- DO NOT change React / Next.js / API / TypeScript.
+- DO NOT update checkpoint documentation yet.
+
+The previous grep-based audit reported 53/53 PASS, but manual review of
+the actual SQL found defects that pattern matching did not detect.
+
+Fix the defects below and then perform a NEW static audit.
+
+============================================================
+D1 — FAIL-CLOSED CDD SEED PREREQUISITES
+SEVERITY: HIGH
+============================================================
+
+CURRENT DEFECT
+
+The CDD seed DO $$ block currently does:
+
+RAISE NOTICE ...;
+RETURN;
+
+when:
+
+- TAML firm is missing
+- questionnaire version is missing
+- HIGH/MEDIUM/LOW risk-category config is incomplete
+
+This allows Migration 020 to COMMIT successfully with all five tables
+created but zero CDD requirements/options.
+
+THIS IS NOT ACCEPTABLE.
+
+REQUIRED FIX
+
+Replace prerequisite skip behaviour with FAIL-CLOSED behaviour.
+
+If any required prerequisite is absent:
+
+RAISE EXCEPTION
+
+and abort the migration transaction.
+
+Required prerequisites:
+
+1. TAML firm
+   f1000000-0000-0000-0000-000000000001
+
+2. questionnaire version
+   TAML_AML_ANNEX_D_2023_03
+   belonging to that same firm.
+
+Inspect Migration 018 actual schema.
+If questionnaire version has active/current lifecycle fields, require
+the operative active row rather than silently selecting a deprecated
+version.
+
+3. exactly one appropriate HIGH risk config for this firm/version
+
+4. exactly one appropriate MEDIUM risk config for this firm/version
+
+5. exactly one appropriate LOW risk config for this firm/version
+
+Do NOT silently skip any prerequisite.
+
+AFTER SEEDING, add explicit assertions inside the same migration
+transaction proving:
+
+- active CDD requirements for this firm/version = exactly 19
+- HIGH = exactly 10
+- MEDIUM = exactly 5
+- LOW = exactly 4
+- active CDD options for those 19 requirements = exactly 9
+
+If any count is wrong:
+
+RAISE EXCEPTION
+
+Migration 020 must never return success with partial/empty CDD config.
+
+Preserve the existing exact 19 requirement seeds and 9 option seeds.
+
+============================================================
+D2 — AUDIT PRIVACY: link_purpose_code
+SEVERITY: HIGH
+============================================================
+
+CURRENT DEFECT
+
+fn_link_aml_evidence and fn_remove_aml_evidence_link copy the
+user-supplied link_purpose_code into audit_events.new_value.
+
+link_purpose_code is TEXT and is not a closed source-confirmed enum.
+A user could enter sensitive narrative/PII into it, causing that data
+to be copied permanently into audit_events.
+
+REQUIRED FIX
+
+REMOVE link_purpose_code from BOTH audit payloads:
+
+AML_EVIDENCE_LINKED
+AML_EVIDENCE_UNLINKED
+
+Safe evidence audit payload should contain only:
+
+- evidence_link_id
+- assessment_id
+- anchor_type
+- source_type
+
+Do NOT log:
+
+- link_purpose_code
+- notes
+- source values
+- document contents
+- KYC values
+- PI amounts
+- SOW/SOF narrative
+- any personal/client narrative
+
+The aml_evidence_links table may still store link_purpose_code.
+
+Optionally harden the DB field as a short machine-style code, but
+removing it from audit_events is mandatory.
+
+============================================================
+D3 — SOW / SOF entry_key LINEAGE MUST FAIL CLOSED
+SEVERITY: MEDIUM
+============================================================
+
+CURRENT DEFECT
+
+Both RPCs document:
+
+p_entry_key IS NULL
+  = create new logical source
+
+p_entry_key IS NOT NULL
+  = supersede existing logical source
+
+But the implementation accepts a non-null p_entry_key even when no
+active entry with that key exists.
+
+fn_save_aml_sow_entry currently explicitly comments that NOT FOUND is
+acceptable.
+
+This allows caller-supplied arbitrary lineage keys.
+
+REQUIRED FIX
+
+For BOTH:
+
+fn_save_aml_sow_entry
+fn_save_aml_sof_entry
+
+Semantics must be:
+
+A. p_entry_key IS NULL
+
+Generate a fresh server-side UUID.
+Create a new logical SOW/SOF source.
+
+B. p_entry_key IS NOT NULL
+
+It MUST identify exactly one active entry belonging to:
+
+- caller firm
+- same AML assessment
+- same entry_key
+
+If no active entry exists:
+
+RAISE EXCEPTION with a controlled non-sensitive error.
+
+Do NOT create a new logical source from caller-supplied non-null key.
+
+If the key refers only to a historical/superseded lineage row, reject.
+Do not resurrect a superseded lineage.
+
+Then preserve the Migration-019-safe supersession sequence:
+
+1. deactivate old:
+   superseded_at = now()
+   superseded_by = NULL
+
+2. insert new row
+
+3. back-fill old.superseded_by = new row ID
+
+============================================================
+D4 — CONCURRENCY / ACTIVE-PARENT ROW LOCKING
+SEVERITY: MEDIUM
+============================================================
+
+CURRENT DEFECT
+
+The new RPCs use advisory locks, but their namespaces are different
+from Migration 019 assessment/response supersession namespaces.
+
+Therefore an AML assessment or anchor could theoretically be
+superseded concurrently after an "active" check but before the new
+SOW/SOF/evidence row is inserted.
+
+REQUIRED FIX
+
+Use PostgreSQL row locking in addition to the existing approved
+advisory locks.
+
+For:
+
+fn_save_aml_sow_entry
+fn_save_aml_sof_entry
+fn_link_aml_evidence
+
+When validating the AML assessment:
+
+lock the exact assessment row before relying on its active state.
+
+Use an appropriate row-level lock such as SELECT ... FOR UPDATE so
+concurrent assessment supersession serializes correctly.
+
+For fn_link_aml_evidence:
+
+also lock the exact active AML anchor row being linked:
+
+- aml_responses row, OR
+- aml_sow_entries row, OR
+- aml_sof_entries row
+
+before relying on superseded_at IS NULL.
+
+Do not weaken the existing advisory-lock design.
+Keep the one-BIGINT hashtextextended advisory lock pattern.
+
+The objective is:
+
+a link/SOW/SOF write must not commit against a parent that became
+superseded between validation and INSERT.
+
+============================================================
+D5 — DB-ENFORCED TENANT / PARENT CONSISTENCY
+SEVERITY: MEDIUM
+============================================================
+
+CURRENT DEFECT
+
+Migration 020 contains redundant firm_id / case / parent references,
+but individual foreign keys do not prove those rows belong to the same
+tenant.
+
+The RPCs validate this, but the table model itself permits inconsistent
+cross-firm combinations if a privileged/bypassing write occurs.
+
+There are currently no CREATE TRIGGER statements in Migration 020.
+
+REQUIRED FIX
+
+Add DB-level tenant/parent consistency enforcement for all five new
+tables.
+
+Implementation may use SECURITY DEFINER validation trigger functions
+or another DB-enforced approach consistent with existing repository
+patterns.
+
+At minimum enforce:
+
+aml_sow_entries:
+- case_id belongs to firm_id
+- aml_assessment_id belongs to same firm_id + case_id
+- recorded_by belongs to same firm_id
+
+aml_sof_entries:
+- same requirements as SOW
+
+aml_evidence_links:
+- aml_assessment_id belongs to firm_id
+- selected AML anchor belongs to same firm_id + same assessment
+- selected evidence source belongs to same firm_id + assessment case
+- created_by belongs to firm_id
+- removed_by, when present, belongs to firm_id
+
+aml_cdd_requirement_config:
+- questionnaire_version_id belongs to firm_id
+- risk_category_config_id belongs to same firm_id
+- risk_category_config_id belongs to same questionnaire_version_id
+
+aml_cdd_requirement_options:
+- parent cdd_requirement_config row belongs to same firm_id
+
+Do NOT copy sensitive values into trigger error messages.
+
+If trigger functions are used:
+
+- SECURITY DEFINER
+- SET search_path = ''
+- trigger-only
+- no application EXECUTE grant
+- REVOKE EXECUTE FROM PUBLIC, anon, authenticated, service_role
+
+These validation trigger functions do NOT count as human-write RPCs.
+There must still be exactly four human-write RPCs in Migration 020.
+
+============================================================
+D6 — DOCUMENT STATUS MUST USE POSITIVE ALLOWLIST
+SEVERITY: HARDENING
+============================================================
+
+CURRENT CODE
+
+IF v_doc.status = 'Rejected' THEN reject
+
+This is future-fragile because any new status added later would
+automatically become acceptable.
+
+REQUIRED FIX
+
+The current accepted document status vocabulary is:
+
+Uploaded
+Processing
+Verified
+Rejected
+
+For a direct DOCUMENT evidence link, require:
+
+status IN ('Uploaded', 'Processing', 'Verified')
+
+Every other value must fail closed.
+
+Use a positive allowlist.
+
+Do NOT change current semantics by requiring only Verified.
+The existing project lifecycle treats Uploaded / Processing / Verified
+as the known usable live states.
+
+If a future Quarantined/Suspended/etc. state is added, Migration 020
+must not automatically treat it as usable.
+
+============================================================
+D7 — EXTRACTION ↔ DOCUMENT CURRENTNESS CONSISTENCY
+SEVERITY: HARDENING
+============================================================
+
+For BOTH KYC evidence and PI financial evidence currentness checks,
+add defence-in-depth validation that:
+
+document_extractions.id = source_extraction_id
+
+AND
+
+document_extractions.document_id = source_document_id
+
+before accepting the source as current.
+
+Then continue to require:
+
+de.version =
+MAX(version for the same source_document_id)
+
+Preserve the existing fail-closed rule:
+
+if a newer extraction exists, even if it has not yet generated a
+replacement fact, the older fact is not current.
+
+Do not create a stored current/superseded column.
+
+============================================================
+D8 — FREEZE HISTORICAL AML ASSESSMENT EVIDENCE LINKS
+SEVERITY: MEDIUM
+============================================================
+
+CURRENT DEFECT
+
+fn_remove_aml_evidence_link locks the link row but does not reject
+removal when its parent aml_assessment has already been superseded.
+
+This means a historical assessment can still have its evidence-link
+state modified.
+
+REQUIRED FIX
+
+fn_remove_aml_evidence_link must validate that the parent
+aml_assessment:
+
+- belongs to caller firm
+- superseded_at IS NULL
+
+before allowing soft removal.
+
+If assessment is historical/superseded:
+
+RAISE EXCEPTION
+
+Do not mutate historical assessment evidence state.
+
+The link row itself remains soft-delete only:
+removed_at + removed_by.
+Never DELETE the row.
+
+============================================================
+D9 — CDD CONDITION CONSISTENCY
+SEVERITY: HARDENING
+============================================================
+
+Add a DB CHECK constraint so configuration cannot drift:
+
+If requirement_mode = 'CONDITIONAL':
+- condition_code MUST be non-null and non-blank.
+
+If requirement_mode IN ('REQUIRED','OPTIONAL'):
+- condition_code MUST be NULL.
+
+Current H8/H9 seeds remain CONDITIONAL with:
+
+CUSTOMER_IS_FINANCIAL_INSTITUTION
+OVERSEAS_ASSET_MANAGER_APPOINTED
+
+No other conditions should be invented.
+
+============================================================
+PRESERVE ALL CORRECT MIGRATION 020 DESIGN
+============================================================
+
+Do NOT change:
+
+- exactly 5 tables:
+  aml_sow_entries
+  aml_sof_entries
+  aml_evidence_links
+  aml_cdd_requirement_config
+  aml_cdd_requirement_options
+
+- SOW and SOF separate tables
+- five corroboration-status values
+- exact/range mutual exclusion
+- 9 evidence duplicate-prevention index combinations
+- exactly-one-anchor DB CHECK
+- exactly-one-source DB CHECK
+- 19 CDD top-level requirements
+- HIGH 10
+- MEDIUM 5
+- LOW 4
+- LOW all OPTIONAL
+- H8 conditional CUSTOMER_IS_FINANCIAL_INSTITUTION
+- H9 conditional OVERSEAS_ASSET_MANAGER_APPOINTED
+- 9 CDD nested options
+- no case-level CDD completion state
+- exactly 4 HUMAN write RPCs:
+    fn_save_aml_sow_entry
+    fn_save_aml_sof_entry
+    fn_link_aml_evidence
+    fn_remove_aml_evidence_link
+- ADMIN / COMPLIANCE_OFFICER only
+- AAL2
+- RLS
+- same-firm RPC checks
+- SECURITY DEFINER
+- SET search_path=''
+- service_role cannot execute human-write RPCs
+- no AI compliance conclusion authority
+- no Q13 change
+- no F16 change
+- no numerical AML scoring
+- no screening
+- no risk determination
+- no management approval
+- no compliance review
+- no UI/API/TypeScript changes
+
+Migrations 001–019 remain immutable.
+
+============================================================
+FRESH PRE-APPLY AUDIT
+============================================================
+
+After repair, perform a new static audit.
+
+Report PASS/FAIL for the original 53 checks PLUS:
+
+54. seed prerequisites RAISE EXCEPTION, never NOTICE+RETURN
+55. exact post-seed total assertion = 19
+56. exact HIGH assertion = 10
+57. exact MEDIUM assertion = 5
+58. exact LOW assertion = 4
+59. exact option assertion = 9
+60. link_purpose_code absent from AML_EVIDENCE_LINKED audit payload
+61. link_purpose_code absent from AML_EVIDENCE_UNLINKED audit payload
+62. non-null SOW entry_key must resolve active existing lineage
+63. non-null SOF entry_key must resolve active existing lineage
+64. assessment row lock exists in SOW RPC
+65. assessment row lock exists in SOF RPC
+66. assessment row lock exists in evidence-link RPC
+67. selected evidence anchor is row-locked before relying on active state
+68. DB-level SOW tenant/parent consistency enforced
+69. DB-level SOF tenant/parent consistency enforced
+70. DB-level evidence-link tenant/parent/source consistency enforced
+71. DB-level CDD-config firm/version/risk consistency enforced
+72. DB-level CDD-option parent-firm consistency enforced
+73. direct document source uses POSITIVE allowlist:
+    Uploaded / Processing / Verified
+74. unexpected/future document status fails closed
+75. KYC currentness explicitly proves extraction.document_id =
+    source_document_id
+76. PI currentness explicitly proves extraction.document_id =
+    source_document_id
+77. evidence unlink rejects superseded AML assessment
+78. CONDITIONAL requires nonblank condition_code
+79. REQUIRED/OPTIONAL require condition_code NULL
+80. any new validation trigger function is SECURITY DEFINER
+81. any new validation trigger function SET search_path=''
+82. trigger-only validation functions have no PUBLIC/anon/
+    authenticated/service_role EXECUTE grant
+83. exactly 4 HUMAN write RPCs remains true
+84. migrations 001–019 unchanged
+85. Migration 020 NOT applied
+86. Supabase/database unchanged
+87. no Migration 021 created
+88. no application files changed
+
+Also manually inspect function bodies; do not certify PASS based only on
+grep counts.
+
+============================================================
+OUTPUT
+============================================================
+
+A. REPAIR COMPLETED: YES/NO
+B. FILE MODIFIED
+C. D1–D9 RESOLUTION TABLE
+D. TABLE COUNT
+E. HUMAN RPC COUNT
+F. TENANT-CONSISTENCY ENFORCEMENT
+G. CONCURRENCY / ROW-LOCK ENFORCEMENT
+H. ENTRY-KEY LINEAGE ENFORCEMENT
+I. EVIDENCE CURRENTNESS
+J. AUDIT PRIVACY
+K. CDD FAIL-CLOSED SEEDING
+L. COMPLETE 1–88 STATIC AUDIT TABLE
+M. MIGRATIONS 001–019 UNCHANGED: YES/NO
+N. APP FILES CHANGED: YES/NO
+O. MIGRATION 020 APPLIED: NO
+P. DATABASE / SUPABASE CHANGED: NO
+Q. MIGRATION 021 CREATED: NO
+R. REMAINING BLOCKERS / DEFECTS
+
+STOP after the report.
+
+Do not apply Migration 020.

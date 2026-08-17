@@ -7,6 +7,23 @@
 -- Migrations 001–019 are APPLIED and IMMUTABLE.
 -- DO NOT APPLY without manual review.
 --
+-- REPAIR: D1–D9 defects fixed in-place (not yet applied).
+-- D1  Fail-closed CDD seed prerequisites (RAISE EXCEPTION)
+--     + post-seed count assertions.
+-- D2  Remove link_purpose_code from AML evidence audit payloads.
+-- D3  Non-null p_entry_key must resolve active existing lineage
+--     (RAISE EXCEPTION if not found).
+-- D4  Assessment row lock (FOR UPDATE) in SOW, SOF, link RPCs;
+--     anchor row lock in fn_link_aml_evidence.
+-- D5  SECURITY DEFINER trigger functions enforce DB-level
+--     tenant/parent consistency on all 5 tables.
+-- D6  Document status uses positive allowlist
+--     (Uploaded / Processing / Verified).
+-- D7  KYC and PI currentness checks also verify
+--     extraction.document_id = source_document_id.
+-- D8  fn_remove_aml_evidence_link rejects superseded assessments.
+-- D9  DB CHECK enforces condition_code ↔ requirement_mode consistency.
+--
 -- TABLES CREATED (5)
 -- ──────────────────
 -- 1. public.aml_sow_entries             — human SOW records, append/supersede
@@ -22,6 +39,14 @@
 -- fn_link_aml_evidence           — create AML evidence link (with currentness check)
 -- fn_remove_aml_evidence_link    — soft-remove an active AML evidence link
 --
+-- VALIDATION TRIGGER FUNCTIONS (5, trigger-only, no app EXECUTE grant)
+-- ──────────────────────────────────────────────────────────────────────
+-- fn_trg_validate_aml_sow_entry
+-- fn_trg_validate_aml_sof_entry
+-- fn_trg_validate_aml_evidence_link
+-- fn_trg_validate_aml_cdd_req_config
+-- fn_trg_validate_aml_cdd_req_option
+--
 -- SEED DATA
 -- ─────────
 -- aml_cdd_requirement_config : 19 rows (H1–H10, M1–M5, L1–L4)
@@ -29,14 +54,19 @@
 --
 -- SECURITY MODEL (consistent with Migrations 018/019)
 -- ─────────────────────────────────────────────────────
---   • SECURITY DEFINER SET search_path = '' on all 4 RPCs
---   • REVOKE EXECUTE FROM PUBLIC, anon, service_role on all 4 RPCs
---   • GRANT EXECUTE TO authenticated (ADMIN/CO gate enforced inside RPCs)
+--   • SECURITY DEFINER SET search_path = '' on all 4 write RPCs
+--     and all 5 validation trigger functions
+--   • REVOKE EXECUTE FROM PUBLIC, anon, service_role on all 4 write RPCs
+--   • REVOKE EXECUTE FROM PUBLIC, anon, authenticated, service_role
+--     on all 5 validation trigger functions (trigger-only)
+--   • GRANT EXECUTE TO authenticated (ADMIN/CO gate enforced inside write RPCs)
 --   • AAL2 RESTRICTIVE RLS on all 5 tables
 --   • firm-membership PERMISSIVE SELECT on all 5 tables
 --   • REVOKE INSERT/UPDATE/DELETE/TRUNCATE FROM authenticated + service_role
 --   • Advisory locks: pg_catalog.pg_advisory_xact_lock with
 --     pg_catalog.hashtextextended(<namespace_string>, 0) — ONE BIGINT argument
+--   • Row-level locks: SELECT ... FOR UPDATE on assessment (SOW, SOF, link RPCs)
+--     and on active anchor row (link RPC)
 --
 -- ADVISORY LOCK NAMESPACES
 -- ────────────────────────
@@ -48,6 +78,7 @@
 -- ───────────
 -- user_id (NOT actor_id) — consistent with Migrations 018/019.
 -- No sensitive SOW/SOF/evidence content in audit payloads.
+-- link_purpose_code excluded (open text, potential PII).
 --
 -- NOT IMPLEMENTED IN THIS MIGRATION
 -- ──────────────────────────────────
@@ -194,6 +225,56 @@ CREATE POLICY aml_sow_entries_select
   );
 
 
+-- ── D5: Tenant/parent consistency trigger for aml_sow_entries ────────────────
+-- Validates that case_id, aml_assessment_id, and recorded_by all belong to
+-- the same firm_id as the row itself.
+-- Trigger-only: no application EXECUTE grant.
+
+CREATE OR REPLACE FUNCTION public.fn_trg_validate_aml_sow_entry()
+  RETURNS trigger
+  LANGUAGE plpgsql
+  SECURITY DEFINER
+  SET search_path = ''
+AS $$
+BEGIN
+  -- case_id must belong to the row's firm
+  IF NOT EXISTS (
+    SELECT 1 FROM public.cases c
+     WHERE c.id = NEW.case_id AND c.firm_id = NEW.firm_id
+  ) THEN
+    RAISE EXCEPTION 'aml_sow_entries: case_id does not belong to firm_id';
+  END IF;
+
+  -- aml_assessment_id must belong to the same firm and case
+  IF NOT EXISTS (
+    SELECT 1 FROM public.aml_assessments a
+     WHERE a.id      = NEW.aml_assessment_id
+       AND a.firm_id = NEW.firm_id
+       AND a.case_id = NEW.case_id
+  ) THEN
+    RAISE EXCEPTION 'aml_sow_entries: aml_assessment_id does not belong to the same firm and case';
+  END IF;
+
+  -- recorded_by must belong to the same firm
+  IF NOT EXISTS (
+    SELECT 1 FROM public.profiles p
+     WHERE p.id = NEW.recorded_by AND p.firm_id = NEW.firm_id
+  ) THEN
+    RAISE EXCEPTION 'aml_sow_entries: recorded_by profile does not belong to the same firm';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.fn_trg_validate_aml_sow_entry()
+  FROM PUBLIC, anon, authenticated, service_role;
+
+CREATE TRIGGER trg_validate_aml_sow_entry
+  BEFORE INSERT ON public.aml_sow_entries
+  FOR EACH ROW EXECUTE FUNCTION public.fn_trg_validate_aml_sow_entry();
+
+
 -- ============================================================
 -- SECTION 2 — public.aml_sof_entries
 -- ============================================================
@@ -299,6 +380,55 @@ CREATE POLICY aml_sof_entries_select
   );
 
 
+-- ── D5: Tenant/parent consistency trigger for aml_sof_entries ────────────────
+-- Same requirements as aml_sow_entries: case_id, aml_assessment_id,
+-- and recorded_by must all belong to the row's firm_id.
+
+CREATE OR REPLACE FUNCTION public.fn_trg_validate_aml_sof_entry()
+  RETURNS trigger
+  LANGUAGE plpgsql
+  SECURITY DEFINER
+  SET search_path = ''
+AS $$
+BEGIN
+  -- case_id must belong to the row's firm
+  IF NOT EXISTS (
+    SELECT 1 FROM public.cases c
+     WHERE c.id = NEW.case_id AND c.firm_id = NEW.firm_id
+  ) THEN
+    RAISE EXCEPTION 'aml_sof_entries: case_id does not belong to firm_id';
+  END IF;
+
+  -- aml_assessment_id must belong to the same firm and case
+  IF NOT EXISTS (
+    SELECT 1 FROM public.aml_assessments a
+     WHERE a.id      = NEW.aml_assessment_id
+       AND a.firm_id = NEW.firm_id
+       AND a.case_id = NEW.case_id
+  ) THEN
+    RAISE EXCEPTION 'aml_sof_entries: aml_assessment_id does not belong to the same firm and case';
+  END IF;
+
+  -- recorded_by must belong to the same firm
+  IF NOT EXISTS (
+    SELECT 1 FROM public.profiles p
+     WHERE p.id = NEW.recorded_by AND p.firm_id = NEW.firm_id
+  ) THEN
+    RAISE EXCEPTION 'aml_sof_entries: recorded_by profile does not belong to the same firm';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.fn_trg_validate_aml_sof_entry()
+  FROM PUBLIC, anon, authenticated, service_role;
+
+CREATE TRIGGER trg_validate_aml_sof_entry
+  BEFORE INSERT ON public.aml_sof_entries
+  FOR EACH ROW EXECUTE FUNCTION public.fn_trg_validate_aml_sof_entry();
+
+
 -- ============================================================
 -- SECTION 3 — public.aml_evidence_links
 -- ============================================================
@@ -326,6 +456,7 @@ CREATE POLICY aml_sof_entries_select
 --   • Historical links whose source later becomes superseded remain in the table
 --     but downstream readiness queries can detect the source is no longer current.
 --   • NEVER copy source values/content or notes to audit_events.
+--   • link_purpose_code is not logged in audit_events (open text, potential PII).
 
 CREATE TABLE public.aml_evidence_links (
   id                              UUID         PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -446,10 +577,13 @@ CREATE INDEX aml_evidence_links_assessment_active_idx
 COMMENT ON TABLE public.aml_evidence_links IS
   'Links one AML anchor (response/SOW/SOF) to one evidence source (document/KYC/PI). '
   'Exactly one anchor and one source must be non-null. Soft-deleted via removed_at. '
-  'notes field is SENSITIVE — never log to audit_events.';
+  'notes field is SENSITIVE — never log to audit_events. '
+  'link_purpose_code not logged — open text, potential PII.';
 
 COMMENT ON COLUMN public.aml_evidence_links.notes IS
   '⚠ SENSITIVE. Never copy to audit/security logs.';
+COMMENT ON COLUMN public.aml_evidence_links.link_purpose_code IS
+  'Machine-readable purpose code. Not logged in audit_events (open text, potential PII).';
 
 -- RLS
 ALTER TABLE public.aml_evidence_links ENABLE ROW LEVEL SECURITY;
@@ -473,6 +607,130 @@ CREATE POLICY aml_evidence_links_select
        WHERE p.id = auth.uid() AND p.is_active = true
     )
   );
+
+
+-- ── D5: Tenant/parent consistency trigger for aml_evidence_links ─────────────
+-- On INSERT: validates assessment/firm, each anchor/firm+assessment,
+--            each source/firm+case, created_by/firm.
+-- On UPDATE: validates removed_by/firm when present.
+
+CREATE OR REPLACE FUNCTION public.fn_trg_validate_aml_evidence_link()
+  RETURNS trigger
+  LANGUAGE plpgsql
+  SECURITY DEFINER
+  SET search_path = ''
+AS $$
+DECLARE
+  v_case_id UUID;
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+
+    -- Assessment must belong to the row's firm; capture case_id for source checks.
+    SELECT a.case_id INTO v_case_id
+      FROM public.aml_assessments a
+     WHERE a.id = NEW.aml_assessment_id AND a.firm_id = NEW.firm_id;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'aml_evidence_links: aml_assessment_id does not belong to firm_id';
+    END IF;
+
+    -- AML anchor: whichever is non-null must belong to same firm + assessment.
+    IF NEW.aml_response_id IS NOT NULL THEN
+      IF NOT EXISTS (
+        SELECT 1 FROM public.aml_responses r
+         WHERE r.id                = NEW.aml_response_id
+           AND r.firm_id           = NEW.firm_id
+           AND r.aml_assessment_id = NEW.aml_assessment_id
+      ) THEN
+        RAISE EXCEPTION 'aml_evidence_links: aml_response_id does not belong to the same firm and assessment';
+      END IF;
+    END IF;
+
+    IF NEW.aml_sow_entry_id IS NOT NULL THEN
+      IF NOT EXISTS (
+        SELECT 1 FROM public.aml_sow_entries sow
+         WHERE sow.id                = NEW.aml_sow_entry_id
+           AND sow.firm_id           = NEW.firm_id
+           AND sow.aml_assessment_id = NEW.aml_assessment_id
+      ) THEN
+        RAISE EXCEPTION 'aml_evidence_links: aml_sow_entry_id does not belong to the same firm and assessment';
+      END IF;
+    END IF;
+
+    IF NEW.aml_sof_entry_id IS NOT NULL THEN
+      IF NOT EXISTS (
+        SELECT 1 FROM public.aml_sof_entries sof
+         WHERE sof.id                = NEW.aml_sof_entry_id
+           AND sof.firm_id           = NEW.firm_id
+           AND sof.aml_assessment_id = NEW.aml_assessment_id
+      ) THEN
+        RAISE EXCEPTION 'aml_evidence_links: aml_sof_entry_id does not belong to the same firm and assessment';
+      END IF;
+    END IF;
+
+    -- Evidence source: whichever is non-null must belong to same firm + case.
+    IF NEW.source_document_id IS NOT NULL THEN
+      IF NOT EXISTS (
+        SELECT 1 FROM public.documents d
+         WHERE d.id      = NEW.source_document_id
+           AND d.firm_id = NEW.firm_id
+           AND d.case_id = v_case_id
+      ) THEN
+        RAISE EXCEPTION 'aml_evidence_links: source_document_id does not belong to the same firm and case';
+      END IF;
+    END IF;
+
+    IF NEW.source_kyc_evidence_fact_id IS NOT NULL THEN
+      IF NOT EXISTS (
+        SELECT 1 FROM public.kyc_evidence_facts kef
+         WHERE kef.id      = NEW.source_kyc_evidence_fact_id
+           AND kef.firm_id = NEW.firm_id
+           AND kef.case_id = v_case_id
+      ) THEN
+        RAISE EXCEPTION 'aml_evidence_links: source_kyc_evidence_fact_id does not belong to the same firm and case';
+      END IF;
+    END IF;
+
+    IF NEW.source_pi_financial_evidence_id IS NOT NULL THEN
+      IF NOT EXISTS (
+        SELECT 1 FROM public.pi_financial_evidence pfe
+         WHERE pfe.id      = NEW.source_pi_financial_evidence_id
+           AND pfe.firm_id = NEW.firm_id
+           AND pfe.case_id = v_case_id
+      ) THEN
+        RAISE EXCEPTION 'aml_evidence_links: source_pi_financial_evidence_id does not belong to the same firm and case';
+      END IF;
+    END IF;
+
+    -- created_by must belong to the same firm.
+    IF NOT EXISTS (
+      SELECT 1 FROM public.profiles p
+       WHERE p.id = NEW.created_by AND p.firm_id = NEW.firm_id
+    ) THEN
+      RAISE EXCEPTION 'aml_evidence_links: created_by profile does not belong to the same firm';
+    END IF;
+
+  END IF; -- INSERT
+
+  -- On UPDATE: validate removed_by when it transitions to non-null.
+  IF TG_OP = 'UPDATE' AND NEW.removed_by IS NOT NULL THEN
+    IF NOT EXISTS (
+      SELECT 1 FROM public.profiles p
+       WHERE p.id = NEW.removed_by AND p.firm_id = NEW.firm_id
+    ) THEN
+      RAISE EXCEPTION 'aml_evidence_links: removed_by profile does not belong to the same firm';
+    END IF;
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.fn_trg_validate_aml_evidence_link()
+  FROM PUBLIC, anon, authenticated, service_role;
+
+CREATE TRIGGER trg_validate_aml_evidence_link
+  BEFORE INSERT OR UPDATE ON public.aml_evidence_links
+  FOR EACH ROW EXECUTE FUNCTION public.fn_trg_validate_aml_evidence_link();
 
 
 -- ============================================================
@@ -522,7 +780,20 @@ CREATE TABLE public.aml_cdd_requirement_config (
   is_active                BOOLEAN      NOT NULL DEFAULT true,
   created_at               TIMESTAMPTZ  NOT NULL DEFAULT now(),
 
-  UNIQUE (firm_id, questionnaire_version_id, requirement_code)
+  UNIQUE (firm_id, questionnaire_version_id, requirement_code),
+
+  -- D9: condition_code consistency with requirement_mode.
+  -- CONDITIONAL → condition_code must be non-null and non-blank.
+  -- REQUIRED / OPTIONAL → condition_code must be NULL.
+  CONSTRAINT aml_cdd_req_config_condition_code_consistency
+    CHECK (
+      (requirement_mode = 'CONDITIONAL'
+       AND condition_code IS NOT NULL
+       AND length(trim(condition_code)) > 0)
+      OR
+      (requirement_mode IN ('REQUIRED', 'OPTIONAL')
+       AND condition_code IS NULL)
+    )
 );
 
 CREATE INDEX aml_cdd_requirement_config_firm_version_idx
@@ -556,6 +827,47 @@ CREATE POLICY aml_cdd_requirement_config_select
        WHERE p.id = auth.uid() AND p.is_active = true
     )
   );
+
+
+-- ── D5: Tenant/parent consistency trigger for aml_cdd_requirement_config ─────
+-- Validates that questionnaire_version_id and risk_category_config_id
+-- both belong to the same firm_id and same questionnaire version.
+
+CREATE OR REPLACE FUNCTION public.fn_trg_validate_aml_cdd_req_config()
+  RETURNS trigger
+  LANGUAGE plpgsql
+  SECURITY DEFINER
+  SET search_path = ''
+AS $$
+BEGIN
+  -- questionnaire_version_id must belong to the row's firm
+  IF NOT EXISTS (
+    SELECT 1 FROM public.aml_questionnaire_versions v
+     WHERE v.id = NEW.questionnaire_version_id AND v.firm_id = NEW.firm_id
+  ) THEN
+    RAISE EXCEPTION 'aml_cdd_requirement_config: questionnaire_version_id does not belong to firm_id';
+  END IF;
+
+  -- risk_category_config_id must belong to the same firm and questionnaire version
+  IF NOT EXISTS (
+    SELECT 1 FROM public.aml_risk_category_config rc
+     WHERE rc.id                       = NEW.risk_category_config_id
+       AND rc.firm_id                   = NEW.firm_id
+       AND rc.questionnaire_version_id  = NEW.questionnaire_version_id
+  ) THEN
+    RAISE EXCEPTION 'aml_cdd_requirement_config: risk_category_config_id does not belong to the same firm and questionnaire version';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.fn_trg_validate_aml_cdd_req_config()
+  FROM PUBLIC, anon, authenticated, service_role;
+
+CREATE TRIGGER trg_validate_aml_cdd_req_config
+  BEFORE INSERT ON public.aml_cdd_requirement_config
+  FOR EACH ROW EXECUTE FUNCTION public.fn_trg_validate_aml_cdd_req_config();
 
 
 -- ============================================================
@@ -618,6 +930,36 @@ CREATE POLICY aml_cdd_requirement_options_select
   );
 
 
+-- ── D5: Tenant/parent consistency trigger for aml_cdd_requirement_options ────
+-- Validates that cdd_requirement_config_id belongs to the same firm_id.
+
+CREATE OR REPLACE FUNCTION public.fn_trg_validate_aml_cdd_req_option()
+  RETURNS trigger
+  LANGUAGE plpgsql
+  SECURITY DEFINER
+  SET search_path = ''
+AS $$
+BEGIN
+  -- Parent CDD requirement config must belong to the row's firm
+  IF NOT EXISTS (
+    SELECT 1 FROM public.aml_cdd_requirement_config rc
+     WHERE rc.id = NEW.cdd_requirement_config_id AND rc.firm_id = NEW.firm_id
+  ) THEN
+    RAISE EXCEPTION 'aml_cdd_requirement_options: cdd_requirement_config_id does not belong to firm_id';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.fn_trg_validate_aml_cdd_req_option()
+  FROM PUBLIC, anon, authenticated, service_role;
+
+CREATE TRIGGER trg_validate_aml_cdd_req_option
+  BEFORE INSERT ON public.aml_cdd_requirement_options
+  FOR EACH ROW EXECUTE FUNCTION public.fn_trg_validate_aml_cdd_req_option();
+
+
 -- ============================================================
 -- SECTION 6 — fn_save_aml_sow_entry (SECURITY DEFINER)
 -- ============================================================
@@ -629,6 +971,11 @@ CREATE POLICY aml_cdd_requirement_options_select
 --   Step C: UPDATE old → superseded_at=now(), superseded_by=NULL
 --   Step D: INSERT new row with id=v_new_id
 --   Step E: UPDATE old → superseded_by=v_new_id
+--
+-- D3: Non-null p_entry_key MUST resolve an active existing entry.
+--     Caller-supplied keys that do not match an active row are rejected.
+-- D4: Assessment row is locked with SELECT ... FOR UPDATE before
+--     relying on its active state.
 --
 -- AUTHORITY: ADMIN and COMPLIANCE_OFFICER only.
 -- AI must not call this RPC for AI-generated conclusions.
@@ -711,12 +1058,15 @@ BEGIN
     )
   );
 
-  -- ── 8. Validate assessment (active, same firm, same case) ─────────────────
+  -- ── 8. Validate assessment (active, same firm, same case) — row lock ──────
+  -- D4: SELECT ... FOR UPDATE prevents concurrent assessment supersession from
+  -- changing the row between our active check and the INSERT below.
   SELECT id, firm_id, case_id, superseded_at
     INTO v_assessment
     FROM public.aml_assessments
    WHERE id      = p_aml_assessment_id
-     AND firm_id = v_profile.firm_id;
+     AND firm_id = v_profile.firm_id
+   FOR UPDATE;
 
   IF NOT FOUND THEN
     RAISE EXCEPTION 'fn_save_aml_sow_entry: assessment not found or belongs to different firm';
@@ -732,19 +1082,24 @@ BEGIN
   v_new_id := gen_random_uuid();
 
   IF p_entry_key IS NULL THEN
-    -- New logical SOW source: generate a fresh entry_key.
+    -- New logical SOW source: generate a fresh server-side entry_key.
     v_entry_key := gen_random_uuid();
     -- v_old_id remains NULL — no existing entry to supersede.
   ELSE
+    -- D3: Supersede mode. p_entry_key MUST resolve exactly one active entry
+    -- for this firm and assessment. Caller-supplied keys that do not match
+    -- an active row are rejected; arbitrary lineage keys are not accepted.
     v_entry_key := p_entry_key;
-    -- Find existing active entry with this entry_key (may not exist if key is new to this assessment).
     SELECT id INTO v_old_id
       FROM public.aml_sow_entries
      WHERE firm_id           = v_profile.firm_id
        AND aml_assessment_id = p_aml_assessment_id
        AND entry_key         = v_entry_key
        AND superseded_at     IS NULL;
-    -- NOT FOUND is acceptable: entry_key may be fresh for this assessment.
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'fn_save_aml_sow_entry: p_entry_key % does not identify an active SOW entry for this firm/assessment',
+        p_entry_key;
+    END IF;
   END IF;
 
   -- ── 10. Step C: Deactivate existing active entry; defer superseded_by ─────
@@ -823,6 +1178,9 @@ GRANT EXECUTE
 --
 -- Same authority, lifecycle, and supersession model as fn_save_aml_sow_entry.
 -- Operates on aml_sof_entries (separate table from aml_sow_entries).
+--
+-- D3: Non-null p_entry_key MUST resolve an active existing SOF entry.
+-- D4: Assessment row locked with SELECT ... FOR UPDATE.
 
 CREATE OR REPLACE FUNCTION public.fn_save_aml_sof_entry(
   p_case_id               UUID,
@@ -901,12 +1259,15 @@ BEGIN
     )
   );
 
-  -- ── 8. Validate assessment (active, same firm, same case) ─────────────────
+  -- ── 8. Validate assessment (active, same firm, same case) — row lock ──────
+  -- D4: SELECT ... FOR UPDATE prevents concurrent assessment supersession from
+  -- changing the row between our active check and the INSERT below.
   SELECT id, firm_id, case_id, superseded_at
     INTO v_assessment
     FROM public.aml_assessments
    WHERE id      = p_aml_assessment_id
-     AND firm_id = v_profile.firm_id;
+     AND firm_id = v_profile.firm_id
+   FOR UPDATE;
 
   IF NOT FOUND THEN
     RAISE EXCEPTION 'fn_save_aml_sof_entry: assessment not found or belongs to different firm';
@@ -922,8 +1283,13 @@ BEGIN
   v_new_id := gen_random_uuid();
 
   IF p_entry_key IS NULL THEN
+    -- New logical SOF source: generate a fresh server-side entry_key.
     v_entry_key := gen_random_uuid();
+    -- v_old_id remains NULL — no existing entry to supersede.
   ELSE
+    -- D3: Supersede mode. p_entry_key MUST resolve exactly one active entry
+    -- for this firm and assessment. Caller-supplied keys that do not match
+    -- an active row are rejected; arbitrary lineage keys are not accepted.
     v_entry_key := p_entry_key;
     SELECT id INTO v_old_id
       FROM public.aml_sof_entries
@@ -931,6 +1297,10 @@ BEGIN
        AND aml_assessment_id = p_aml_assessment_id
        AND entry_key         = v_entry_key
        AND superseded_at     IS NULL;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'fn_save_aml_sof_entry: p_entry_key % does not identify an active SOF entry for this firm/assessment',
+        p_entry_key;
+    END IF;
   END IF;
 
   -- ── 10. Step C: Deactivate existing active entry; defer superseded_by ─────
@@ -1009,17 +1379,20 @@ GRANT EXECUTE
 -- Links exactly one AML anchor to exactly one evidence source,
 -- after strict tenant, assessment, case, and currentness validation.
 --
+-- D2: link_purpose_code excluded from audit payload (open text, potential PII).
+-- D4: Assessment row locked with SELECT ... FOR UPDATE; selected anchor
+--     row locked with SELECT ... FOR UPDATE before relying on active state.
+-- D6: Document status validated with positive allowlist
+--     (Uploaded / Processing / Verified) — fails closed on unknown status.
+-- D7: KYC and PI currentness checks also verify
+--     extraction.document_id = source_document_id (defence-in-depth).
+--
 -- Currentness validation (fail-closed):
 --   KYC evidence: source_extraction_id must equal the max-version
 --     extraction for source_document_id (Phase 3A currentness model).
 --   PI evidence:  source_extraction_id must equal the max-version
 --     extraction for source_document_id (Phase 3C-1 currentness model).
---   Document: status must not be 'Rejected' (usable document).
---
--- A link records provenance at creation time. It does NOT freeze
--- the source as perpetually current. If a linked KYC/PI source is
--- later superseded by a new extraction, the historical link is retained
--- but downstream readiness queries can detect the source is no longer current.
+--   Document: status must be in the known usable set.
 --
 -- Notes field is NEVER included in audit_events — it is sensitive.
 
@@ -1042,16 +1415,17 @@ CREATE OR REPLACE FUNCTION public.fn_link_aml_evidence(
   SET search_path = ''
 AS $$
 DECLARE
-  v_profile      RECORD;
-  v_assessment   RECORD;
-  v_anchor_count INT;
-  v_source_count INT;
-  v_new_id       UUID;
-  v_anchor_type  TEXT;
-  v_source_type  TEXT;
-  v_doc          RECORD;
-  v_kyc_fact     RECORD;
-  v_pi_fact      RECORD;
+  v_profile              RECORD;
+  v_assessment           RECORD;
+  v_anchor_count         INT;
+  v_source_count         INT;
+  v_new_id               UUID;
+  v_anchor_type          TEXT;
+  v_source_type          TEXT;
+  v_doc                  RECORD;
+  v_kyc_fact             RECORD;
+  v_pi_fact              RECORD;
+  v_anchor_superseded_at TIMESTAMPTZ;  -- D4: for anchor row-lock active check
 BEGIN
   -- ── 1. Auth: profile must exist and be active ─────────────────────────────
   SELECT p.id, p.firm_id, p.role, p.is_active
@@ -1099,12 +1473,14 @@ BEGIN
       v_source_count;
   END IF;
 
-  -- ── 7. Validate assessment (active, same firm) ────────────────────────────
+  -- ── 7. Validate assessment (active, same firm) — row lock ─────────────────
+  -- D4: SELECT ... FOR UPDATE serializes against concurrent assessment supersession.
   SELECT id, firm_id, case_id, superseded_at
     INTO v_assessment
     FROM public.aml_assessments
    WHERE id      = p_aml_assessment_id
-     AND firm_id = v_profile.firm_id;
+     AND firm_id = v_profile.firm_id
+   FOR UPDATE;
 
   IF NOT FOUND THEN
     RAISE EXCEPTION 'fn_link_aml_evidence: assessment not found or belongs to different firm';
@@ -1121,49 +1497,66 @@ BEGIN
     )
   );
 
-  -- ── 9. Validate anchor: same firm + same assessment + active ─────────────
+  -- ── 9. Validate anchor: same firm + same assessment + active (with row lock)
+  -- D4: SELECT ... FOR UPDATE on the anchor row prevents concurrent supersession
+  -- from changing the row between our active check and the INSERT below.
 
   IF p_aml_response_id IS NOT NULL THEN
     v_anchor_type := 'AML_RESPONSE';
-    IF NOT EXISTS (
-      SELECT 1 FROM public.aml_responses r
-       WHERE r.id                = p_aml_response_id
-         AND r.firm_id           = v_profile.firm_id
-         AND r.aml_assessment_id = p_aml_assessment_id
-         AND r.superseded_at     IS NULL
-    ) THEN
+    SELECT r.superseded_at INTO v_anchor_superseded_at
+      FROM public.aml_responses r
+     WHERE r.id                = p_aml_response_id
+       AND r.firm_id           = v_profile.firm_id
+       AND r.aml_assessment_id = p_aml_assessment_id
+     FOR UPDATE;
+    IF NOT FOUND THEN
       RAISE EXCEPTION
-        'fn_link_aml_evidence: AML response % not found for this firm/assessment or is superseded',
+        'fn_link_aml_evidence: AML response % not found for this firm/assessment',
+        p_aml_response_id;
+    END IF;
+    IF v_anchor_superseded_at IS NOT NULL THEN
+      RAISE EXCEPTION
+        'fn_link_aml_evidence: AML response % is superseded',
         p_aml_response_id;
     END IF;
   END IF;
 
   IF p_aml_sow_entry_id IS NOT NULL THEN
     v_anchor_type := 'AML_SOW_ENTRY';
-    IF NOT EXISTS (
-      SELECT 1 FROM public.aml_sow_entries sow
-       WHERE sow.id                = p_aml_sow_entry_id
-         AND sow.firm_id           = v_profile.firm_id
-         AND sow.aml_assessment_id = p_aml_assessment_id
-         AND sow.superseded_at     IS NULL
-    ) THEN
+    SELECT sow.superseded_at INTO v_anchor_superseded_at
+      FROM public.aml_sow_entries sow
+     WHERE sow.id                = p_aml_sow_entry_id
+       AND sow.firm_id           = v_profile.firm_id
+       AND sow.aml_assessment_id = p_aml_assessment_id
+     FOR UPDATE;
+    IF NOT FOUND THEN
       RAISE EXCEPTION
-        'fn_link_aml_evidence: AML SOW entry % not found for this firm/assessment or is superseded',
+        'fn_link_aml_evidence: AML SOW entry % not found for this firm/assessment',
+        p_aml_sow_entry_id;
+    END IF;
+    IF v_anchor_superseded_at IS NOT NULL THEN
+      RAISE EXCEPTION
+        'fn_link_aml_evidence: AML SOW entry % is superseded',
         p_aml_sow_entry_id;
     END IF;
   END IF;
 
   IF p_aml_sof_entry_id IS NOT NULL THEN
     v_anchor_type := 'AML_SOF_ENTRY';
-    IF NOT EXISTS (
-      SELECT 1 FROM public.aml_sof_entries sof
-       WHERE sof.id                = p_aml_sof_entry_id
-         AND sof.firm_id           = v_profile.firm_id
-         AND sof.aml_assessment_id = p_aml_assessment_id
-         AND sof.superseded_at     IS NULL
-    ) THEN
+    SELECT sof.superseded_at INTO v_anchor_superseded_at
+      FROM public.aml_sof_entries sof
+     WHERE sof.id                = p_aml_sof_entry_id
+       AND sof.firm_id           = v_profile.firm_id
+       AND sof.aml_assessment_id = p_aml_assessment_id
+     FOR UPDATE;
+    IF NOT FOUND THEN
       RAISE EXCEPTION
-        'fn_link_aml_evidence: AML SOF entry % not found for this firm/assessment or is superseded',
+        'fn_link_aml_evidence: AML SOF entry % not found for this firm/assessment',
+        p_aml_sof_entry_id;
+    END IF;
+    IF v_anchor_superseded_at IS NOT NULL THEN
+      RAISE EXCEPTION
+        'fn_link_aml_evidence: AML SOF entry % is superseded',
         p_aml_sof_entry_id;
     END IF;
   END IF;
@@ -1190,12 +1583,13 @@ BEGIN
       RAISE EXCEPTION 'fn_link_aml_evidence: document % belongs to a different case',
         p_source_document_id;
     END IF;
-    -- Usability: Rejected documents cannot be used as evidence.
-    -- Uploaded, Processing, and Verified are accepted (not yet fully processed ≠ unusable).
-    IF v_doc.status = 'Rejected' THEN
+    -- D6: Positive allowlist — only known usable states are accepted.
+    -- Any unknown or future status (e.g. Quarantined, Suspended) fails closed.
+    IF v_doc.status NOT IN ('Uploaded', 'Processing', 'Verified') THEN
       RAISE EXCEPTION
-        'fn_link_aml_evidence: document % has status ''Rejected'' and cannot be used as evidence',
-        p_source_document_id;
+        'fn_link_aml_evidence: document % is not in a usable state '
+        '(status must be Uploaded, Processing, or Verified; got ''%'')',
+        p_source_document_id, v_doc.status;
     END IF;
   END IF;
 
@@ -1220,13 +1614,17 @@ BEGIN
       RAISE EXCEPTION 'fn_link_aml_evidence: KYC evidence fact % belongs to a different case',
         p_source_kyc_evidence_fact_id;
     END IF;
-    -- Fail-closed Phase 3A currentness: source_extraction_id must equal the
-    -- max-version extraction for the fact's source document. A newer extraction
-    -- that has not yet produced a replacement fact makes this fact non-current.
+    -- D7 + fail-closed Phase 3A currentness:
+    -- (a) extraction.id = source_extraction_id (the fact's recorded extraction)
+    -- (b) extraction.document_id = source_document_id (defence-in-depth: same doc)
+    -- (c) extraction.version = MAX(version for that document)
+    -- A newer extraction that has not yet produced a replacement fact makes
+    -- this fact non-current; a link to it is rejected.
     IF NOT EXISTS (
       SELECT 1
         FROM public.document_extractions de
-       WHERE de.id = v_kyc_fact.source_extraction_id
+       WHERE de.id          = v_kyc_fact.source_extraction_id
+         AND de.document_id = v_kyc_fact.source_document_id
          AND de.version = (
            SELECT MAX(de2.version)
              FROM public.document_extractions de2
@@ -1262,12 +1660,15 @@ BEGIN
       RAISE EXCEPTION 'fn_link_aml_evidence: PI financial evidence % belongs to a different case',
         p_source_pi_financial_evidence_id;
     END IF;
-    -- Fail-closed Phase 3C-1 currentness: same pattern as KYC above.
-    -- A newer extraction that has not yet produced a replacement fact makes this fact non-current.
+    -- D7 + fail-closed Phase 3C-1 currentness:
+    -- (a) extraction.id = source_extraction_id
+    -- (b) extraction.document_id = source_document_id (defence-in-depth)
+    -- (c) extraction.version = MAX(version for that document)
     IF NOT EXISTS (
       SELECT 1
         FROM public.document_extractions de
-       WHERE de.id = v_pi_fact.source_extraction_id
+       WHERE de.id          = v_pi_fact.source_extraction_id
+         AND de.document_id = v_pi_fact.source_document_id
          AND de.version = (
            SELECT MAX(de2.version)
              FROM public.document_extractions de2
@@ -1303,7 +1704,8 @@ BEGIN
     auth.uid()
   );
 
-  -- ── 12. Audit event — metadata only; notes NOT logged ─────────────────────
+  -- ── 12. Audit event — metadata only; notes and link_purpose_code NOT logged ─
+  -- D2: link_purpose_code excluded — open text field, potential PII if misused.
   INSERT INTO public.audit_events (
     firm_id, case_id, user_id, event_type,
     entity_type, entity_id,
@@ -1317,8 +1719,8 @@ BEGIN
       'evidence_link_id',  v_new_id,
       'assessment_id',     p_aml_assessment_id,
       'anchor_type',       v_anchor_type,
-      'source_type',       v_source_type,
-      'link_purpose_code', p_link_purpose_code
+      'source_type',       v_source_type
+      -- link_purpose_code NOT included — open text, potential PII
       -- notes NOT included — sensitive
       -- source values/amounts/content NOT included
     )
@@ -1343,6 +1745,10 @@ GRANT EXECUTE
 -- Soft-removes an active AML evidence link.
 -- Sets removed_at and removed_by. Historical link is preserved.
 -- Notes field NOT logged to audit_events.
+--
+-- D2: link_purpose_code excluded from audit payload.
+-- D8: Rejects removal when the parent AML assessment is already superseded.
+--     Historical assessment evidence state must not be mutated.
 
 CREATE OR REPLACE FUNCTION public.fn_remove_aml_evidence_link(
   p_aml_evidence_link_id UUID
@@ -1378,12 +1784,14 @@ BEGIN
     RAISE EXCEPTION 'fn_remove_aml_evidence_link: ADMIN or COMPLIANCE_OFFICER role required';
   END IF;
 
-  -- ── 4. Fetch link (with row lock) ─────────────────────────────────────────
+  -- ── 4. Fetch link (with row lock) + parent assessment fields ──────────────
+  -- D8: Also fetch assessment.superseded_at to detect historical assessments.
   SELECT l.id, l.firm_id, l.aml_assessment_id, l.removed_at,
          l.aml_response_id, l.aml_sow_entry_id, l.aml_sof_entry_id,
          l.source_document_id, l.source_kyc_evidence_fact_id, l.source_pi_financial_evidence_id,
          l.link_purpose_code,
-         a.case_id
+         a.case_id,
+         a.superseded_at AS assessment_superseded_at
     INTO v_link
     FROM public.aml_evidence_links l
     JOIN public.aml_assessments a ON a.id = l.aml_assessment_id
@@ -1396,6 +1804,11 @@ BEGIN
   END IF;
   IF v_link.removed_at IS NOT NULL THEN
     RAISE EXCEPTION 'fn_remove_aml_evidence_link: link is already removed';
+  END IF;
+
+  -- D8: Reject mutation of historical assessment evidence state.
+  IF v_link.assessment_superseded_at IS NOT NULL THEN
+    RAISE EXCEPTION 'fn_remove_aml_evidence_link: cannot modify evidence links of a superseded AML assessment';
   END IF;
 
   v_case_id := v_link.case_id;
@@ -1427,7 +1840,8 @@ BEGIN
          removed_by = auth.uid()
    WHERE id = p_aml_evidence_link_id;
 
-  -- ── 7. Audit event — notes NOT logged ─────────────────────────────────────
+  -- ── 7. Audit event — notes and link_purpose_code NOT logged ───────────────
+  -- D2: link_purpose_code excluded — open text, potential PII if misused.
   INSERT INTO public.audit_events (
     firm_id, case_id, user_id, event_type,
     entity_type, entity_id,
@@ -1441,8 +1855,8 @@ BEGIN
       'evidence_link_id',  p_aml_evidence_link_id,
       'assessment_id',     v_link.aml_assessment_id,
       'anchor_type',       v_anchor_type,
-      'source_type',       v_source_type,
-      'link_purpose_code', v_link.link_purpose_code
+      'source_type',       v_source_type
+      -- link_purpose_code NOT included — open text, potential PII
       -- notes NOT included — sensitive
     )
   );
@@ -1473,6 +1887,10 @@ GRANT EXECUTE
 -- Under H9 (ECDD_OVERSEAS_ASSET_MANAGER_INFORMATION): 3 options
 -- Under M1 (SCDD_IDENTIFY_VERIFY_CLIENT):              3 options
 --
+-- D1: All prerequisite lookups use RAISE EXCEPTION (fail-closed).
+--     Migration never commits with partial or empty CDD config.
+--     Post-seed count assertions enforce exact row counts.
+--
 -- TAML Compliance must validate all content before production use.
 -- Do NOT add requirements or options not present in this seed.
 
@@ -1486,50 +1904,73 @@ DECLARE
   v_h1_id         UUID;
   v_h9_id         UUID;
   v_m1_id         UUID;
+  v_count_total   INT;
+  v_count_high    INT;
+  v_count_medium  INT;
+  v_count_low     INT;
+  v_count_options INT;
 BEGIN
-  -- Resolve TAML firm
+  -- ── Prerequisite 1: TAML firm ─────────────────────────────────────────────
+  -- D1: RAISE EXCEPTION if not found — never silently skip.
   SELECT id INTO v_firm_id
     FROM public.firms
-    WHERE id = 'f1000000-0000-0000-0000-000000000001'::uuid;
+   WHERE id = 'f1000000-0000-0000-0000-000000000001'::uuid;
 
   IF v_firm_id IS NULL THEN
-    RAISE NOTICE 'aml_cdd_requirement_config seed: TAML firm not found; skipping';
-    RETURN;
+    RAISE EXCEPTION 'aml_cdd_requirement_config seed: TAML firm f1000000-0000-0000-0000-000000000001 not found — migration cannot proceed';
   END IF;
 
-  -- Resolve questionnaire version
+  -- ── Prerequisite 2: Active questionnaire version ───────────────────────────
+  -- D1: Require is_active = true (operative version, not deprecated).
+  --     RAISE EXCEPTION if not found.
   SELECT id INTO v_version_id
     FROM public.aml_questionnaire_versions
-    WHERE firm_id     = v_firm_id
-      AND version_code = 'TAML_AML_ANNEX_D_2023_03';
+   WHERE firm_id      = v_firm_id
+     AND version_code = 'TAML_AML_ANNEX_D_2023_03'
+     AND is_active    = true;
 
   IF v_version_id IS NULL THEN
-    RAISE NOTICE 'aml_cdd_requirement_config seed: questionnaire version not found; skipping';
-    RETURN;
+    RAISE EXCEPTION 'aml_cdd_requirement_config seed: active questionnaire version TAML_AML_ANNEX_D_2023_03 not found for firm % — migration cannot proceed',
+      v_firm_id;
   END IF;
 
-  -- Resolve risk category config IDs
+  -- ── Prerequisites 3–5: HIGH / MEDIUM / LOW risk category configs ───────────
+  -- D1: Each must exist and be active for this firm + version.
+  --     RAISE EXCEPTION individually so the cause is clear.
   SELECT id INTO v_cat_high
     FROM public.aml_risk_category_config
-    WHERE firm_id                = v_firm_id
-      AND questionnaire_version_id = v_version_id
-      AND risk_level             = 'HIGH';
+   WHERE firm_id                = v_firm_id
+     AND questionnaire_version_id = v_version_id
+     AND risk_level             = 'HIGH'
+     AND is_active              = true;
+
+  IF v_cat_high IS NULL THEN
+    RAISE EXCEPTION 'aml_cdd_requirement_config seed: active HIGH risk_category_config not found for firm % / version % — migration cannot proceed',
+      v_firm_id, v_version_id;
+  END IF;
 
   SELECT id INTO v_cat_medium
     FROM public.aml_risk_category_config
-    WHERE firm_id                = v_firm_id
-      AND questionnaire_version_id = v_version_id
-      AND risk_level             = 'MEDIUM';
+   WHERE firm_id                = v_firm_id
+     AND questionnaire_version_id = v_version_id
+     AND risk_level             = 'MEDIUM'
+     AND is_active              = true;
+
+  IF v_cat_medium IS NULL THEN
+    RAISE EXCEPTION 'aml_cdd_requirement_config seed: active MEDIUM risk_category_config not found for firm % / version % — migration cannot proceed',
+      v_firm_id, v_version_id;
+  END IF;
 
   SELECT id INTO v_cat_low
     FROM public.aml_risk_category_config
-    WHERE firm_id                = v_firm_id
-      AND questionnaire_version_id = v_version_id
-      AND risk_level             = 'LOW';
+   WHERE firm_id                = v_firm_id
+     AND questionnaire_version_id = v_version_id
+     AND risk_level             = 'LOW'
+     AND is_active              = true;
 
-  IF v_cat_high IS NULL OR v_cat_medium IS NULL OR v_cat_low IS NULL THEN
-    RAISE NOTICE 'aml_cdd_requirement_config seed: risk category config incomplete; skipping';
-    RETURN;
+  IF v_cat_low IS NULL THEN
+    RAISE EXCEPTION 'aml_cdd_requirement_config seed: active LOW risk_category_config not found for firm % / version % — migration cannot proceed',
+      v_firm_id, v_version_id;
   END IF;
 
   -- ──────────────────────────────────────────────────────────
@@ -1708,21 +2149,21 @@ BEGIN
   -- ──────────────────────────────────────────────────────────
   SELECT id INTO v_h1_id
     FROM public.aml_cdd_requirement_config
-    WHERE firm_id                = v_firm_id
-      AND questionnaire_version_id = v_version_id
-      AND requirement_code       = 'ECDD_ADDITIONAL_CUSTOMER_BO_INFORMATION';
+   WHERE firm_id                = v_firm_id
+     AND questionnaire_version_id = v_version_id
+     AND requirement_code       = 'ECDD_ADDITIONAL_CUSTOMER_BO_INFORMATION';
 
   SELECT id INTO v_h9_id
     FROM public.aml_cdd_requirement_config
-    WHERE firm_id                = v_firm_id
-      AND questionnaire_version_id = v_version_id
-      AND requirement_code       = 'ECDD_OVERSEAS_ASSET_MANAGER_INFORMATION';
+   WHERE firm_id                = v_firm_id
+     AND questionnaire_version_id = v_version_id
+     AND requirement_code       = 'ECDD_OVERSEAS_ASSET_MANAGER_INFORMATION';
 
   SELECT id INTO v_m1_id
     FROM public.aml_cdd_requirement_config
-    WHERE firm_id                = v_firm_id
-      AND questionnaire_version_id = v_version_id
-      AND requirement_code       = 'SCDD_IDENTIFY_VERIFY_CLIENT';
+   WHERE firm_id                = v_firm_id
+     AND questionnaire_version_id = v_version_id
+     AND requirement_code       = 'SCDD_IDENTIFY_VERIFY_CLIENT';
 
   -- ──────────────────────────────────────────────────────────
   -- Seed aml_cdd_requirement_options — 9 rows total
@@ -1780,12 +2221,93 @@ BEGIN
     ON CONFLICT (firm_id, cdd_requirement_config_id, option_code) DO NOTHING;
   END IF;
 
+  -- ──────────────────────────────────────────────────────────
+  -- D1: Post-seed count assertions — fail-closed
+  -- Migration must not commit if any count deviates from the expected values.
+  -- ──────────────────────────────────────────────────────────
+
+  -- Total active CDD requirements: must be exactly 19
+  SELECT COUNT(*) INTO v_count_total
+    FROM public.aml_cdd_requirement_config
+   WHERE firm_id                = v_firm_id
+     AND questionnaire_version_id = v_version_id
+     AND is_active              = true;
+
+  IF v_count_total <> 19 THEN
+    RAISE EXCEPTION
+      'aml_cdd_requirement_config seed assertion FAILED: expected 19 active requirements, found % — rolling back',
+      v_count_total;
+  END IF;
+
+  -- HIGH: must be exactly 10
+  SELECT COUNT(*) INTO v_count_high
+    FROM public.aml_cdd_requirement_config rc
+    JOIN public.aml_risk_category_config cat
+      ON cat.id = rc.risk_category_config_id
+   WHERE rc.firm_id                = v_firm_id
+     AND rc.questionnaire_version_id = v_version_id
+     AND rc.is_active              = true
+     AND cat.risk_level            = 'HIGH';
+
+  IF v_count_high <> 10 THEN
+    RAISE EXCEPTION
+      'aml_cdd_requirement_config seed assertion FAILED: expected 10 HIGH requirements, found % — rolling back',
+      v_count_high;
+  END IF;
+
+  -- MEDIUM: must be exactly 5
+  SELECT COUNT(*) INTO v_count_medium
+    FROM public.aml_cdd_requirement_config rc
+    JOIN public.aml_risk_category_config cat
+      ON cat.id = rc.risk_category_config_id
+   WHERE rc.firm_id                = v_firm_id
+     AND rc.questionnaire_version_id = v_version_id
+     AND rc.is_active              = true
+     AND cat.risk_level            = 'MEDIUM';
+
+  IF v_count_medium <> 5 THEN
+    RAISE EXCEPTION
+      'aml_cdd_requirement_config seed assertion FAILED: expected 5 MEDIUM requirements, found % — rolling back',
+      v_count_medium;
+  END IF;
+
+  -- LOW: must be exactly 4
+  SELECT COUNT(*) INTO v_count_low
+    FROM public.aml_cdd_requirement_config rc
+    JOIN public.aml_risk_category_config cat
+      ON cat.id = rc.risk_category_config_id
+   WHERE rc.firm_id                = v_firm_id
+     AND rc.questionnaire_version_id = v_version_id
+     AND rc.is_active              = true
+     AND cat.risk_level            = 'LOW';
+
+  IF v_count_low <> 4 THEN
+    RAISE EXCEPTION
+      'aml_cdd_requirement_config seed assertion FAILED: expected 4 LOW requirements, found % — rolling back',
+      v_count_low;
+  END IF;
+
+  -- Active CDD options: must be exactly 9
+  SELECT COUNT(*) INTO v_count_options
+    FROM public.aml_cdd_requirement_options opt
+    JOIN public.aml_cdd_requirement_config rc
+      ON rc.id = opt.cdd_requirement_config_id
+   WHERE rc.firm_id                = v_firm_id
+     AND rc.questionnaire_version_id = v_version_id
+     AND opt.is_active             = true;
+
+  IF v_count_options <> 9 THEN
+    RAISE EXCEPTION
+      'aml_cdd_requirement_options seed assertion FAILED: expected 9 active options, found % — rolling back',
+      v_count_options;
+  END IF;
+
 END;
 $$;
 
 
 -- ============================================================
--- END OF MIGRATION 020
+-- END OF MIGRATION 020 (REPAIRED)
 -- ============================================================
 --
 -- SUMMARY
@@ -1797,6 +2319,13 @@ $$;
 --   aml_cdd_requirement_config  — 19 rows seeded, FK to aml_risk_category_config
 --   aml_cdd_requirement_options — 9 rows seeded
 --
+-- Validation trigger functions (5, trigger-only):
+--   fn_trg_validate_aml_sow_entry          — case/assessment/recorder tenant check
+--   fn_trg_validate_aml_sof_entry          — case/assessment/recorder tenant check
+--   fn_trg_validate_aml_evidence_link      — assessment/anchor/source/creator tenant check
+--   fn_trg_validate_aml_cdd_req_config     — version/risk-category tenant check
+--   fn_trg_validate_aml_cdd_req_option     — parent-config tenant check
+--
 -- RPCs created (4):
 --   fn_save_aml_sow_entry(UUID,UUID,UUID,TEXT,TEXT,TEXT,NUMERIC,TEXT,TEXT)
 --   fn_save_aml_sof_entry(UUID,UUID,UUID,TEXT,TEXT,TEXT,NUMERIC,TEXT,TEXT)
@@ -1807,6 +2336,7 @@ $$;
 --   aml_cdd_requirement_config : 19 (HIGH×10, MEDIUM×5, LOW×4)
 --   aml_cdd_requirement_options:  9 (H1×3, H9×3, M1×3)
 --
+-- D1–D9 repairs applied.
 -- Tables unchanged: Migrations 001–019 — immutable.
 -- Not applied. Supabase not changed.
 --
