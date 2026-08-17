@@ -269,24 +269,76 @@ Not implemented. Planned future engine that will combine PI classification + mon
 
 ---
 
-## 🔜 PHASE 3D — AML / Risk Assessment Engine
+## ✅ PHASE 3D-1 — AML Questionnaire Foundation
+
+**Status: COMPLETE — Formally accepted August 2026**
+
+AML questionnaire data model and write RPCs based on TAML Annex D (March 2023). Lays the structured assessment layer that Phase 3D-2 and 3D-3 build on.
+
+**Delivered:**
+
+**Database (Migrations 018 + 019):**
+- 8 new AML tables: `aml_questionnaire_versions`, `aml_question_config`, `aml_question_sub_options`, `aml_risk_category_config`, `aml_presumptive_high_rules`, `aml_firm_rules`, `aml_assessments`, `aml_responses`; all firm-scoped; AAL2 RESTRICTIVE + firm-membership PERMISSIVE RLS; no browser DML; all writes through SECURITY DEFINER RPCs only
+- TAML Annex D questionnaire version `TAML_AML_ANNEX_D_2023_03`: 19 questions (Sections A–F), 13 sub-options (Q6: 9, Q10: 2, Q11: 2), 3 risk categories, 9 presumptive-HIGH rules (Q2, Q3, Q4, Q5, Q7, Q8, Q15, Q17, Q18 → YES), Q13 zero executable HIGH rules (source anomaly — TAML Compliance direction required)
+- F16 TAML firm rule `TAML-AML-F16-001`: forced response `{"yes_no": false}`, `response_origin = FIRM_RULE`, `override_allowed = false`, `ai_override_allowed = false`; auto-created at assessment creation; human write attempts raise `FIRM_RULE_VIOLATION`
+- Client applicability: `CORPORATE_ONLY` = CORPORATE_PARTNERSHIP only; `INDIVIDUAL_ONLY` = INDIVIDUAL only; TRUST satisfies neither pending TAML Compliance confirmation; no physical NOT_APPLICABLE rows stored
+- Response type vocabulary: `YES_NO`, `YES_NO_WITH_DETAILS`, `YES_NO_WITH_MULTI_SELECT`, `YES_NO_WITH_MULTI_SELECT_AND_OTHER`; full JSONB shape validation in RPC
+- Append-only supersession model (responses and assessments); assessment_key inherited across supersessions; partial unique indexes enforce exactly one active record
+- 2 SECURITY DEFINER write RPCs: `fn_create_aml_assessment`, `fn_save_aml_response`; both enforce auth.uid(), AAL2, active profile, same-firm, ADMIN/COMPLIANCE_OFFICER role, single-BIGINT advisory lock, audit privacy
+- Migration 019 hotfix: three-step supersession (mark inactive → insert new → back-fill superseded_by) fixes immediate self-referencing FK violation present in both RPCs in 018
+
+**Important hotfix history:**
+- Migration 018 contained a latent FK sequencing defect: `old.superseded_by = <new UUID>` was set before the new row existed, causing `ERROR: 23503`. Migration 019 corrected both RPCs with the safe three-step sequence. Do NOT collapse this history or edit Migration 018 retrospectively.
+
+**Acceptance results:**
+- Live structural verification: **11/11 PASS**
+- Initial assessment creation, F16 auto-response, F16 non-overridability, human response, response supersession, assessment supersession: all **PASS**
+
+**Synthetic acceptance state (PRESERVE — not disposable):**
+- Case TAML-2026-0002: active AML assessment `f8530287-2378-4964-8023-26e2217558aa`; prior superseded assessment `5c5931c4-001c-451a-a984-1864531ad80f`; shared `assessment_key` `d607846e-2f19-4ddd-af9e-eacfba19a848`
+- Do not recreate Phase 3D-1 architecture from older conversation state
+
+**Pre-production confirmations still required (not Phase 3D-1 technical blockers):**
+1. Q13 anomaly: TAML Compliance must confirm the intended HIGH-trigger direction
+2. TRUST applicability: TAML Compliance must confirm applicability of Sections C and D
+3. Questionnaire currency: TAML must confirm March 2023 Annex D remains the operative version
+4. Real client data prohibited until the broader production security/privacy/UAT gate passes
+
+**Migrations:** 018, 019
+
+---
+
+## 🔜 PHASE 3D-2 — AML SOW/SOF, Evidence and CDD Follow-up Foundation
 
 **Status: NEXT — Not yet started**
 
-Structured AML risk assessment for each client and subscription, reading from the canonical KYC evidence layer.
+Source of Wealth and Source of Funds evidence collection and CDD follow-up foundation. Migration number: **020**.
 
 **Planned scope (not yet designed):**
-- Source of Wealth (SOW) assessment
-- Source of Funds (SOF) assessment
+- Source of Wealth (SOW) assessment and evidence model
+- Source of Funds (SOF) assessment and evidence model
+- CDD follow-up and enhanced due diligence foundation
 - Geographic risk scoring (country of residence, nationality, fund domicile)
+
+---
+
+## 🔲 PHASE 3D-3 — Screening, Human Risk Determination, Management Approval and Compliance Review
+
+**Status: FUTURE**
+
+Completion of the AML assessment workflow. Migration number: **021**.
+
+**Planned scope (not yet designed):**
+- Sanctions and PEP screening
+- Human AML risk determination
+- Management approval workflow
+- Compliance review and sign-off
 - Occupation / business risk classification
-- Client risk rating (overall)
+- Client risk rating (overall): Low / Medium / High / Unacceptable
 - Product risk (fund type, subscription amount reasonableness)
-- Transaction reasonableness relative to declared SOW / SOF
-- Risk rating output: Low / Medium / High / Unacceptable
 - Rules engine is firm-configurable; different clients may have different risk matrices
 - Human reviewer sees structured risk factors, not an automatic pass/fail
-- AML Section F Q16 TAML firm-specific context to be incorporated when AML engine is designed (do not implement now)
+- AML Section F Q16 TAML firm-specific context already embedded in Phase 3D-1 foundation
 
 ---
 

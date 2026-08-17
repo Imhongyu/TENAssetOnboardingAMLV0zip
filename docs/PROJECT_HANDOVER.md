@@ -5,11 +5,11 @@
 
 | Field | Value |
 |---|---|
-| **Official checkpoint** | POST-PHASE-3C2 |
-| **Current phase** | Phase 3C-2 — COMPLETE / ACCEPTED |
-| **Next phase** | Phase 3D — AML / Risk Assessment Engine |
-| **Latest applied migration** | `017_prevent_duplicate_active_cpi_evidence_links.sql` |
-| **Next migration number** | 018 |
+| **Official checkpoint** | POST-PHASE-3D1-PASS |
+| **Current phase** | Phase 3D-1 — COMPLETE / ACCEPTED |
+| **Next phase** | Phase 3D-2 — AML SOW/SOF, evidence and CDD follow-up foundation |
+| **Latest applied migration** | `019_fix_aml_supersession_fk_order.sql` |
+| **Next migration number** | **020** |
 | **Environment** | DEMO / DEVELOPMENT |
 | **Real client PII** | **PROHIBITED** — synthetic / dummy data only |
 | **Document last updated** | August 2026 |
@@ -42,14 +42,25 @@ Account Opening / AML Assessment Workbench
 
 ## Current Official Checkpoint
 
-### Phase 3C-2 — COMPLETE / ACCEPTED
-**Corporate Professional Investor Assessment Readiness** accepted via live manual acceptance testing and pure evaluator smoke-test: 54 passed, 0 failed. Full end-to-end readiness workflow confirmed for TAML-2026-0002 (CORPORATE_STANDARD → CPI_APPLICABLE → INFORMATION_COMPLETE, all four areas). Migrations 014–017 applied.
+### Phase 3D-1 — COMPLETE / ACCEPTED
+**AML Questionnaire Foundation** (TAML Annex D 2023-03). Accepted via live structural and functional acceptance testing. Migrations 018 + 019 applied and immutable.
+
+- Live structural verification: 11/11 checks PASS
+- Initial AML assessment created for TAML-2026-0002 ✓
+- F16 auto-response auto-created (FIRM_RULE, `{"yes_no": false}`, TAML-AML-F16-001, recorded_by NULL) ✓
+- F16 non-overridability: human YES → FIRM_RULE_VIOLATION ✓; human NO → FIRM_RULE_VIOLATION ✓
+- Human AML response (Q2 YES → HUMAN) saved with HIGH presumptive linkage ✓
+- Response supersession (Q2 YES → NO): 2 rows total, 1 active, 1 historical, superseded_by back-filled ✓
+- Assessment supersession: old `5c5931c4-001c-451a-a984-1864531ad80f` superseded; new `f8530287-2378-4964-8023-26e2217558aa`; shared `assessment_key` `d607846e-2f19-4ddd-af9e-eacfba19a848` ✓
+- Migration 019 hotfix: three-step supersession (mark inactive → insert new → back-fill superseded_by) eliminates immediate self-referencing FK violation ✓
 
 ### Previous
-**Phase 3C-1 — COMPLETE.** PI Financial Evidence & Monetary Threshold Assessment Engine accepted via live acceptance test: 116 passed, 0 failed. Synthetic end-to-end classification action (TAML-2026-0002 → CORPORATE_STANDARD) confirmed working after Migration 013 advisory-lock bugfix.
+**Phase 3C-2 — COMPLETE.** Corporate Professional Investor Assessment Readiness accepted via live manual acceptance testing and pure evaluator smoke-test: 54/54 passed. Full end-to-end readiness workflow confirmed for TAML-2026-0002 (CORPORATE_STANDARD → CPI_APPLICABLE → INFORMATION_COMPLETE, all four areas). Migrations 014–017 applied.
+
+**Phase 3C-1 — COMPLETE.** PI Financial Evidence & Monetary Threshold Assessment Engine accepted via live acceptance test: 116 passed, 0 failed. Migrations 012–013 applied.
 
 ### Next
-**Phase 3D — AML / Risk Assessment Engine** (not yet started).
+**Phase 3D-2 — AML SOW/SOF, evidence and CDD follow-up foundation** (not yet started). Migration number: **020**.
 
 ---
 
@@ -240,6 +251,45 @@ Key components:
 **Synthetic acceptance state (PRESERVE):** TAML-2026-0002 holds a full CPI assessment (scope `SYNTHETIC_CPI_TEST_SCOPE_001`, readiness `INFORMATION_COMPLETE`, 1 active evidence link, 1 removed duplicate, 1 active decision maker `SYNTHETIC_DM_001`). Do not delete this state.
 
 **Migrations:** 014, 015, 016, 017
+
+---
+
+### Phase 3D-1 — AML Questionnaire Foundation
+
+**Status: FORMALLY COMPLETE / ACCEPTED — August 2026**
+
+AML questionnaire data model, configuration, and SECURITY DEFINER write RPCs based on the TAML Annex D (March 2023) questionnaire. Establishes the append-only assessment and response model with firm-rule enforcement, client-type applicability gating, and full JSONB shape validation. Does NOT implement SOW/SOF evidence, risk determination, screening, management approval, compliance review, or UI.
+
+Key components:
+- **8 new AML tables** — `aml_questionnaire_versions`, `aml_question_config`, `aml_question_sub_options`, `aml_risk_category_config`, `aml_presumptive_high_rules`, `aml_firm_rules`, `aml_assessments`, `aml_responses`; all firm-scoped; AAL2 RESTRICTIVE + firm-membership PERMISSIVE RLS; no browser DML; all writes through SECURITY DEFINER RPCs only
+- **19-question TAML Annex D questionnaire** — seeded as `TAML_AML_ANNEX_D_2023_03`; Sections A–F; 13 sub-options (Q6: 9, Q10: 2, Q11: 2); 3 risk categories; 9 presumptive-HIGH rules (Q2, Q3, Q4, Q5, Q7, Q8, Q15, Q17, Q18 → YES on YES answer); Q13 has zero executable HIGH rules pending TAML Compliance confirmation
+- **Response type vocabulary** — `YES_NO`, `YES_NO_WITH_DETAILS`, `YES_NO_WITH_MULTI_SELECT`, `YES_NO_WITH_MULTI_SELECT_AND_OTHER`; full JSONB shape validation enforced in `fn_save_aml_response`
+- **F16 TAML firm rule** — `TAML-AML-F16-001` forces Q16 response to `{"yes_no": false}` at assessment creation; `response_origin = FIRM_RULE`; `override_allowed = false`; `ai_override_allowed = false`; `recorded_by = NULL`; human write attempts raise `FIRM_RULE_VIOLATION`
+- **Client-type applicability** — `CORPORATE_ONLY` restricted to `CORPORATE_PARTNERSHIP`; `INDIVIDUAL_ONLY` restricted to `INDIVIDUAL`; TRUST satisfies neither gate pending TAML Compliance confirmation; no physical NOT_APPLICABLE rows stored
+- **Append-only supersession** — assessments and responses are never deleted or overwritten; `superseded_at` / `superseded_by` links maintain full history; `assessment_key` is inherited across assessment supersessions; partial unique indexes enforce exactly one active record per scope
+- **2 SECURITY DEFINER write RPCs** — `fn_create_aml_assessment(UUID, TEXT, DATE, DATE)`, `fn_save_aml_response(UUID, UUID, JSONB)`; both enforce auth.uid(), AAL2, active profile, same-firm, ADMIN/COMPLIANCE_OFFICER role, single-BIGINT advisory lock, metadata-only audit events
+- **Migration 019 hotfix** — three-step supersession sequence (C: mark inactive with `superseded_by = NULL`; D: insert new row; E: back-fill `superseded_by = v_new_id`) eliminates the immediate self-referencing FK violation (`ERROR: 23503`) present in both RPCs in Migration 018. FK is NOT weakened.
+
+**Important hotfix history:** Migration 018 contained a latent FK sequencing defect in both RPCs. Migration 019 corrected both prospectively. Do NOT collapse this history or edit Migration 018 retrospectively. Both are now immutable applied migrations.
+
+**Live acceptance results:**
+- Structural deployment: 11/11 PASS
+- Initial assessment creation: PASS
+- F16 auto-response: PASS
+- F16 non-overridability (YES → FIRM_RULE_VIOLATION; NO → FIRM_RULE_VIOLATION): PASS
+- Human response save (Q2 YES → HUMAN, HIGH linkage): PASS
+- Response supersession (Q2 YES → NO; 2 rows, 1 active, `superseded_by` back-filled): PASS
+- Assessment supersession (old `5c5931c4…` → new `f8530287…`; shared `assessment_key`; new assessment auto-creates F16 response): PASS
+
+**Pre-production confirmations still required (not Phase 3D-1 technical blockers):**
+1. Q13 anomaly — TAML Compliance must confirm the HIGH-trigger direction
+2. TRUST applicability — TAML Compliance must confirm Sections C and D applicability
+3. Questionnaire currency — TAML must confirm March 2023 Annex D remains the operative version
+4. Real client data prohibited until the broader production security/privacy/UAT gate passes
+
+**Synthetic acceptance state (PRESERVE):** TAML-2026-0002 holds an active AML assessment `f8530287-2378-4964-8023-26e2217558aa` (prior superseded: `5c5931c4-001c-451a-a984-1864531ad80f`; shared `assessment_key`: `d607846e-2f19-4ddd-af9e-eacfba19a848`). Do not recreate Phase 3D-1 architecture from older conversation state.
+
+**Migrations:** 018, 019
 
 ---
 
@@ -642,8 +692,8 @@ The case workspace (`/cases/[id]`) is a tabbed shell (`CasePageShell` → `CaseW
 | **KYC** | Live (Phase 3B) | Documentary completeness & consistency checks + canonical KYC evidence facts with CURRENT/SUPERSEDED state |
 | **PI Assessment** | Live (Phase 3C-1) | PI financial evidence, monetary threshold assessment, human classification control (ADMIN/CO only) |
 | **Case Audit Trail** | Live | Business audit events for the case |
-| **AML Assessment** | Placeholder | Future Phase 3D |
-| **Risk Profile** | Placeholder | Future Phase 3D |
+| **AML Assessment** | Placeholder (foundation DB layer live) | Phase 3D-1 DB/RPCs complete; UI not yet implemented |
+| **Risk Profile** | Placeholder | Future Phase 3D-3 |
 | **Exceptions** | Placeholder | Future Phase 3E |
 | **Forms** | Placeholder | Future Phase 3F |
 
@@ -735,7 +785,8 @@ The following are explicitly NOT production-ready and must not be used with real
 | **PI monetary assessment engine** | ✅ Implemented | Phase 3C-1 — COMPLETE (monetary evidence + threshold only; not final PI determination) |
 | **PI CPI assessment readiness** | ✅ Implemented | Phase 3C-2 — COMPLETE (readiness information collection only; final CPI determination is future human workflow) |
 | **PI exemption / regulatory consequences engine** | ❌ Not implemented | Future phase (post-3C-2) |
-| **AML risk assessment engine** | ❌ Not implemented | Phase 3D |
+| **AML questionnaire foundation (Phase 3D-1)** | ✅ Implemented | Phase 3D-1 — COMPLETE (8 tables, 19-question TAML Annex D config, 2 SECURITY DEFINER RPCs, F16 firm rule, response/assessment supersession; UI not yet implemented) |
+| **AML SOW/SOF and risk determination** | ❌ Not implemented | Phase 3D-2 / 3D-3 |
 | **Forms engine** | ❌ Not implemented | Phase 3F |
 | **Exception / missing information workflow** | ❌ Not implemented | Phase 3E |
 | **Approval workflow (maker-checker)** | ❌ Not implemented | Phase 4 |
@@ -752,7 +803,7 @@ The following are explicitly NOT production-ready and must not be used with real
 
 ## Current Synthetic Test Baseline
 
-These IDs reflect the live demo/development database state post-Phase-3C2:
+These IDs reflect the live demo/development database state post-Phase-3D1:
 
 | Entity | ID |
 |---|---|
@@ -781,6 +832,15 @@ These IDs reflect the live demo/development database state post-Phase-3C2:
 - Area C: complete (Risk awareness YES)
 - Area D: complete (ANSWERED human action + 1 active DOCUMENT evidence link for document `6eb05d6f-4547-41c5-9ef1-8292881f29e0`; 1 removed historical duplicate link retained)
 - This is the Phase 3C-2 synthetic acceptance record. Do not delete it.
+
+**AML assessment state (TAML-2026-0002) — PRESERVE:**
+- Questionnaire version: `TAML_AML_ANNEX_D_2023_03`
+- Active AML assessment ID: `f8530287-2378-4964-8023-26e2217558aa`
+- Prior (superseded) AML assessment ID: `5c5931c4-001c-451a-a984-1864531ad80f`
+- Shared `assessment_key`: `d607846e-2f19-4ddd-af9e-eacfba19a848`
+- F16 response auto-created: `ANSWERED`, `FIRM_RULE`, `{"yes_no": false}`, `TAML-AML-F16-001`, `recorded_by NULL`
+- Q2 response: 2 total rows (1 active NO, 1 historical superseded YES); `superseded_by` back-filled correctly
+- Do not recreate Phase 3D-1 architecture from older conversation state. Live Supabase is the source of truth.
 
 ---
 
@@ -816,7 +876,7 @@ The following architectural decisions are compliance-critical and must not be we
 6. **Evidence ≠ KYC approval** — a `kyc_evidence_fact` records what a document contains; it does NOT record that a KYC requirement is satisfied; no future code should interpret or display evidence as KYC approval
 7. **Do not overwrite historical extraction versions** — each reprocess creates a new version; prior versions are permanent historical records
 8. **Do not overwrite completed field-verification decisions** — terminal status fields (CONFIRMED/CORRECTED/REJECTED/NOT_APPLICABLE) are immutable; amendment requires a new extraction version
-9. **Do not modify already-applied migrations** — migrations 001–017 are historical once applied; new schema changes use migration 018+
+9. **Do not modify already-applied migrations** — migrations 001–019 are historical once applied; new schema changes use migration 020+
 10. **Preserve audit / security separation** — `audit_events` (business trail) and `security_events` (access / security log) must remain distinct append-only tables with different write paths
 11. **No real client personal data** until production security hardening, UAT, compliance signoff, and real-data readiness gate are formally complete
 
@@ -824,11 +884,13 @@ The following architectural decisions are compliance-critical and must not be we
 
 ## Next Development Step
 
-**Phase 3D — AML / Risk Assessment Engine**
+**Phase 3D-2 — AML SOW/SOF, Evidence and CDD Follow-up Foundation**
 
-Phase 3C-2 is complete and accepted. The next major development area is Phase 3D: structured AML risk assessment for each client and subscription, reading from the canonical KYC evidence layer (Phase 3A). Phase 3D has NOT been designed or implemented yet. Next migration number: **018**.
+Phase 3D-1 is complete and accepted. The next step is Phase 3D-2: Source of Wealth and Source of Funds evidence collection and CDD follow-up foundation. Next migration number: **020**.
 
-The future PI Exemption / Regulatory Consequences Engine (which combines PI classification, monetary result, CPI readiness status, product scope, 15.3B consent, SPI qualification, and Streamlining Threshold) is planned but NOT part of Phase 3C-2 and has NOT been implemented. Final human CPI determination / Area E workflow is also future.
+Phase 3D-3 (screening, human risk determination, management approval and compliance review) follows Phase 3D-2 and will use migration number **021**.
+
+The future PI Exemption / Regulatory Consequences Engine (which combines PI classification, monetary result, CPI readiness status, product scope, 15.3B consent, SPI qualification, and Streamlining Threshold) is planned but NOT part of Phase 3D-1 and has NOT been implemented. Final human CPI determination / Area E workflow is also future.
 
 ---
 

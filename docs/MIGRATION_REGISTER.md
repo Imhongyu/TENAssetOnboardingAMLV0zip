@@ -7,8 +7,8 @@
 
 | Field | Value |
 |---|---|
-| **Latest applied migration** | `017_prevent_duplicate_active_cpi_evidence_links.sql` |
-| **Next available number** | **018** |
+| **Latest applied migration** | `019_fix_aml_supersession_fk_order.sql` |
+| **Next available number** | **020** |
 | **Environment** | DEMO / DEVELOPMENT |
 | **Last updated** | August 2026 |
 
@@ -27,7 +27,7 @@
 
 ---
 
-## Applied Migrations (001–017)
+## Applied Migrations (001–019)
 
 ### 001 — `001_v1_phase1.sql`
 
@@ -500,12 +500,65 @@
 
 ---
 
+---
+
+### 018 — `018_aml_questionnaire_foundation.sql`
+
+| Field | Value |
+|---|---|
+| **Phase** | Phase 3D-1 |
+| **Status** | ✅ APPLIED |
+| **Applied to Supabase** | Yes |
+| **Immutable** | Yes |
+| **Prerequisite** | 001–017 applied |
+
+**Purpose:** Phase 3D-1 — AML Questionnaire Foundation. Creates 8 AML tables, seeds the TAML Annex D (March 2023) questionnaire configuration, and creates 2 SECURITY DEFINER write RPCs. Establishes the append-only assessment and response model with firm-rule enforcement, client-type applicability gating, and full JSONB shape validation.
+
+**Creates:**
+- Tables: `aml_questionnaire_versions`, `aml_question_config`, `aml_question_sub_options`, `aml_risk_category_config`, `aml_presumptive_high_rules`, `aml_firm_rules`, `aml_assessments`, `aml_responses`
+- RPCs: `fn_create_aml_assessment(UUID, TEXT, DATE, DATE) → UUID`, `fn_save_aml_response(UUID, UUID, JSONB) → UUID`
+- All 8 tables: AAL2 RESTRICTIVE + firm-membership PERMISSIVE RLS; REVOKE INSERT/UPDATE/DELETE/TRUNCATE from authenticated and service_role; all writes via SECURITY DEFINER RPCs only
+- Seed: questionnaire version `TAML_AML_ANNEX_D_2023_03`; 19 questions (Sections A–F); 13 sub-options (Q6: 9, Q10: 2, Q11: 2); 3 risk categories; 9 presumptive-HIGH rules (Q2, Q3, Q4, Q5, Q7, Q8, Q15, Q17, Q18 → YES); 1 firm rule `TAML-AML-F16-001` (Q16 forced `{"yes_no": false}`)
+
+**Important notes:**
+- Contained a latent FK sequencing defect in both `fn_create_aml_assessment` and `fn_save_aml_response`: `old.superseded_by = <new UUID>` was set before the new row existed, causing `ERROR: 23503`. Fixed prospectively in Migration 019. Migration 018 is immutable — do NOT edit it retrospectively.
+- Q13 has zero executable HIGH rule rows (source anomaly — TAML Compliance must confirm the HIGH-trigger direction before any rule can be seeded)
+- TRUST clients satisfy neither CORPORATE_ONLY nor INDIVIDUAL_ONLY applicability gates pending TAML Compliance confirmation
+- Questionnaire currency confirmation required: `SOURCE_REVISION_TO_BE_CONFIRMED_BEFORE_PRODUCTION` recorded in the `source_document` seed row
+
+---
+
+### 019 — `019_fix_aml_supersession_fk_order.sql`
+
+| Field | Value |
+|---|---|
+| **Phase** | Phase 3D-1 (hotfix) |
+| **Status** | ✅ APPLIED |
+| **Applied to Supabase** | Yes |
+| **Immutable** | Yes |
+| **Prerequisite** | 018 applied |
+
+**Purpose:** Targeted hotfix for the immediate self-referencing FK violation in both AML write RPCs. Migration 018's supersession logic set `superseded_by = <new UUID>` before the new row existed. PostgreSQL enforces the FK on the UPDATE immediately, before the INSERT completes, causing `ERROR: 23503 — insert or update on table "aml_responses" violates foreign key constraint "aml_responses_superseded_by_fkey"`. This migration corrects both RPCs prospectively.
+
+**Changes (CREATE OR REPLACE only — no tables, indexes, policies, or seeds touched):**
+- `fn_create_aml_assessment`: assessment supersession changed from 2-step to 3-step: (C) UPDATE old `superseded_at = now(), superseded_by = NULL`; (D) INSERT new assessment; (E) UPDATE old `superseded_by = v_new_id`. All within the existing transaction.
+- `fn_save_aml_response`: response supersession changed from 2-step to 3-step: (C) UPDATE old `superseded_at = now(), superseded_by = NULL`; (D) INSERT new response; (E) UPDATE old `superseded_by = v_new_id`. Added `v_old_id UUID` variable to capture the active response ID before the UPDATE.
+- Self-referencing FK preserved. Not weakened or removed. All security gates, validation, applicability, audit events, advisory locks, grants, and business logic from Migration 018 preserved verbatim.
+
+**Important notes:**
+- Do not collapse the 018/019 hotfix history. These are now immutable applied migrations.
+- FK sequencing was the only defect. All other 018 business logic was correct and is fully preserved in 019.
+- Accepted live acceptance results: response supersession PASS; assessment supersession PASS; F16 behavior PASS.
+
+---
+
 ## Future Migration Slots
 
 | Number | Status | Notes |
 |---|---|---|
-| 018 | Available | Next migration for Phase 3D or any schema change |
-| 019+ | Available | |
+| 020 | Available | Phase 3D-2 — AML SOW/SOF, evidence and CDD follow-up foundation |
+| 021 | Available | Phase 3D-3 — screening, human risk determination, management approval and compliance review |
+| 022+ | Available | |
 
 ---
 
