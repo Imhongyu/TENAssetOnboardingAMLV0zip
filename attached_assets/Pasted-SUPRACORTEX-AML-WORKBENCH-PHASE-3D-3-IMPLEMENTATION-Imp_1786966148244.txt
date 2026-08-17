@@ -1,0 +1,576 @@
+SUPRACORTEX AML WORKBENCH — PHASE 3D-3 IMPLEMENTATION
+
+Implement the approved TAML Lite Phase 3D-3 database foundation as
+Migration 021.
+
+This is an IMPLEMENTATION-ONLY stage.
+
+Do not deploy or apply Migration 021 to live Supabase.
+Do not commit or create a Git tag.
+Do not update the project documentation as though Phase 3D-3 has been
+accepted.
+Do not build or change the application UI in this task.
+
+============================================================
+ACCEPTED BASELINE
+============================================================
+
+Accepted checkpoint:
+POST-PHASE-3D2-PASS
+
+Checkpoint commit:
+bc6b20cfe9f6bbbfc4915e8ab6a43af2252b5d0d
+
+Migration 020 final code commit:
+60dc44a
+
+Migrations 001–020:
+APPLIED / ACCEPTED / IMMUTABLE
+
+Phase 3D-2 static acceptance:
+109 / 109 PASS
+
+Phase 3D-2 live acceptance:
+23 / 23 PASS
+
+Next migration:
+021
+
+Approved design-freeze label:
+PHASE-3D3-TAML-LITE-DESIGN-FROZEN
+
+============================================================
+AUTHORITY HIERARCHY
+============================================================
+
+Use this order:
+
+1. Live Supabase schema/security truth
+2. Current Replit repository
+3. docs/PROJECT_HANDOVER.md
+4. docs/MIGRATION_REGISTER.md
+5. docs/DEVELOPMENT_ROADMAP.md
+6. This prompt
+
+If this prompt conflicts with an accepted database/repository structure,
+preserve the accepted structure and report the conflict.
+
+============================================================
+MANDATORY PREFLIGHT
+============================================================
+
+Before changing anything:
+
+1. Report the current Git HEAD and branch.
+2. Confirm the accepted checkpoint commit is present.
+3. Check Git status.
+4. If there are unrelated or unexplained changes, stop and report them.
+5. Confirm migrations 001–020 are present and unchanged.
+6. Confirm Migration 021 does not already exist.
+7. Read migrations 001–020 completely enough to identify:
+   - firm/case/assessment foreign keys
+   - current questionnaire-answer and presumptive-HIGH implementation
+   - user/firm membership and role model
+   - AAL2 helpers
+   - tenant authorization helpers
+   - audit-event patterns
+   - document/evidence tables
+   - stale/current evidence rules
+   - append/supersede patterns
+   - RPC ownership and privilege-hardening patterns
+8. Read:
+   - docs/PROJECT_HANDOVER.md
+   - docs/MIGRATION_REGISTER.md
+   - docs/DEVELOPMENT_ROADMAP.md
+
+Do not guess existing object names.
+
+============================================================
+APPROVED TAML LITE WORKFLOW
+============================================================
+
+TAML has approximately ten staff.
+
+Name screening provider:
+REFINITIV only.
+
+No Refinitiv API or external integration is included.
+
+Staff perform the Refinitiv search outside the Workbench and record the
+result manually.
+
+Final approver:
+RESPONSIBLE OFFICER.
+
+The RO final decision serves as:
+
+1. Management approval
+2. Senior-management approval for HIGH-risk cases
+3. Compliance review/sign-off
+
+These must remain separate explicit attestations within the RO decision
+record even though they are completed through one consolidated workflow.
+
+Workflow:
+
+1. Staff complete the AML questionnaire.
+2. Staff record the Refinitiv screening.
+3. Humans resolve any potential match.
+4. A human records HIGH, MEDIUM or LOW.
+5. The system instantiates the applicable Migration 020 CDD configuration.
+6. Staff complete applicable CDD follow-up.
+7. The RO records APPROVED or RETURNED_FOR_REMEDIATION.
+
+If the RO disagrees with the risk category, the RO returns the case.
+The RO must not overwrite the assessor’s determination.
+
+============================================================
+MIGRATION FILE
+============================================================
+
+Create only:
+
+supabase/migrations/021_aml_screening_risk_cdd_ro_approval_foundation.sql
+
+Do not edit migrations 001–020.
+
+============================================================
+PROPOSED TABLES
+============================================================
+
+Implement these nine logical tables, adapting foreign-key names only to
+the repository’s canonical schema:
+
+1. public.aml_screening_records
+2. public.aml_screening_potential_matches
+3. public.aml_screening_match_events
+4. public.aml_screening_evidence_links
+5. public.aml_risk_determinations
+6. public.aml_cdd_requirement_instances
+7. public.aml_cdd_requirement_events
+8. public.aml_cdd_evidence_links
+9. public.aml_ro_final_decisions
+
+Use existing accepted types/helpers where appropriate. Do not create
+duplicate firm, case, assessment, user, document or audit structures.
+
+============================================================
+SCREENING REQUIREMENTS
+============================================================
+
+Each screening record must support:
+
+- firm/case/AML-assessment anchors
+- provider code fixed to REFINITIV
+- screening date
+- overall result:
+  NO_HIT
+  POTENTIAL_MATCH
+- SFC/UNSC/OFAC/EU/OFSI/OTHER category indicators where relevant
+- human remarks
+- handling staff
+- created/finalized timestamps
+- append/supersede history
+- evidence links
+
+Do not duplicate the screened person’s KYC data unnecessarily. Reference
+the accepted customer/assessment identity structure.
+
+Potential-match workflow:
+
+- PENDING_HUMAN_REVIEW
+- CLEARED_FALSE_POSITIVE
+- CONFIRMED_MATCH
+
+Rules:
+
+- A hit never automatically becomes a confirmed match.
+- Only an authorized human may record the resolution.
+- Unresolved matches block RO approval.
+- Confirmed matches create a compliance hold.
+- Confirmed matches must not automatically:
+  - assign HIGH risk
+  - reject the customer
+  - freeze assets
+  - submit an STR/SAR
+  - perform any regulatory reporting
+
+Potential-match events must be append-only.
+
+============================================================
+HUMAN RISK DETERMINATION
+============================================================
+
+Final categories:
+
+- HIGH
+- MEDIUM
+- LOW
+
+No numerical AML score.
+
+The determination record must preserve separately:
+
+- deterministic presumptive-HIGH result
+- triggered deterministic question codes
+- human final category
+- human rationale
+- assessor
+- determination timestamp
+- questionnaire/evaluation revision or equivalent authoritative anchor
+- superseded determination reference
+- supersession reason
+
+The accepted deterministic rules remain:
+
+Q2,Q3,Q4,Q5,Q7,Q8,Q15,Q17,Q18 YES → presumptive HIGH.
+
+Do not add Q13.
+
+F16 remains governed by TAML-AML-F16-001 and locked to NO.
+
+The final category must never be automatically populated as a human
+decision.
+
+If presumptive HIGH is true and the human chooses MEDIUM or LOW, require
+a non-empty deviation rationale.
+
+============================================================
+CDD INSTANTIATION
+============================================================
+
+CDD instances may be created only after the human risk determination is
+recorded.
+
+Consume the accepted Migration 020 configuration:
+
+- public.aml_cdd_requirement_config
+- public.aml_cdd_requirement_options
+
+Do not duplicate or hardcode the 19 labels or 9 option labels.
+
+Map:
+
+HIGH → Enhanced CDD
+MEDIUM → Standard CDD
+LOW → Simplified CDD
+
+Behavior:
+
+REQUIRED:
+- Must receive human completion.
+
+CONDITIONAL:
+- Human must record APPLIES or DOES_NOT_APPLY.
+- If APPLIES, completion is required.
+- If DOES_NOT_APPLY, actor, timestamp and rationale are required.
+- Undetermined applicability blocks readiness.
+
+OPTIONAL:
+- May be recorded as OPTIONAL_NOT_USED or COMPLETED.
+- Must never block readiness merely because it was not selected.
+
+The two accepted conditional codes are:
+
+- CUSTOMER_IS_FINANCIAL_INSTITUTION
+- OVERSEAS_ASSET_MANAGER_APPOINTED
+
+The risk-determination RPC must instantiate the applicable CDD
+requirements atomically.
+
+If a determination is superseded, preserve its CDD history and create a
+new CDD set through the successor determination. Never carry completion
+or approval forward automatically.
+
+============================================================
+RO FINAL DECISION
+============================================================
+
+Decision values:
+
+- APPROVED
+- RETURNED_FOR_REMEDIATION
+
+An APPROVED decision requires:
+
+- current finalized Refinitiv screening
+- no unresolved potential match
+- no confirmed-match hold
+- current human risk determination
+- complete REQUIRED CDD
+- resolved CONDITIONAL applicability
+- completion of all applicable CONDITIONAL CDD
+- explicit management-approval attestation
+- explicit compliance-review/sign-off attestation
+- authenticated RO actor
+- AAL2
+- same-firm authorization
+
+For HIGH risk, the management attestation also represents
+senior-management approval.
+
+A returned decision remains in immutable history. A later approval is a
+new decision record.
+
+Do not implement automatic client rejection or case closure.
+
+============================================================
+RESPONSIBLE OFFICER AUTHORIZATION
+============================================================
+
+Inspect the canonical firm-membership and role model.
+
+Do not hardcode a particular user ID.
+
+Use the existing role/capability architecture if it can safely represent
+RESPONSIBLE_OFFICER.
+
+If an additive RESPONSIBLE_OFFICER value can be introduced safely in
+Migration 021 without breaking existing ADMIN or COMPLIANCE_OFFICER
+access, use the canonical existing mechanism.
+
+Do not create a parallel authorization system.
+
+If the existing single-role structure cannot represent an RO safely
+without an architecture change, STOP before implementing RO grants and
+report:
+
+- existing role structure
+- exact conflict
+- smallest safe proposed solution
+
+Do not silently authorize every ADMIN or COMPLIANCE_OFFICER as an RO.
+
+============================================================
+PROPOSED RPCS
+============================================================
+
+Implement the following logical RPCs, adapting names only if a canonical
+repository naming pattern requires it:
+
+- fn_save_aml_screening_record
+- fn_finalize_aml_screening_record
+- fn_record_aml_screening_match
+- fn_resolve_aml_screening_match
+- fn_link_aml_screening_evidence
+- fn_remove_aml_screening_evidence_link
+- fn_finalize_aml_risk_determination
+- fn_record_aml_cdd_requirement_action
+- fn_link_aml_cdd_evidence
+- fn_remove_aml_cdd_evidence_link
+- fn_record_aml_ro_final_decision
+- fn_get_aml_phase3d3_readiness
+
+Human-write RPCs must:
+
+- use SECURITY DEFINER
+- use SET search_path = ''
+- fully schema-qualify objects
+- validate auth.uid()
+- require AAL2
+- validate same-firm membership
+- validate authorized role/capability
+- validate current assessment and parent anchors
+- reject stale or historical anchors
+- reject invalid state transitions
+- create audit metadata only
+- fail closed
+
+============================================================
+EVIDENCE CONTROLS
+============================================================
+
+Mirror the accepted Migration 020 controls:
+
+- same-firm validation
+- same-case validation
+- current evidence only for new links
+- stale KYC evidence fails closed
+- no duplicate active links
+- soft unlink preserves history
+- relinking after removal is allowed
+- no browser DML
+- evidence content cannot automatically complete CDD
+- AI extraction cannot complete CDD
+
+============================================================
+AUDIT PRIVACY
+============================================================
+
+Audit metadata may include:
+
+- generic event type
+- firm/case/assessment/row IDs
+- actor ID
+- timestamp
+- technical status
+
+Audit payloads must exclude:
+
+- screened names/search terms
+- identity data
+- Refinitiv search output
+- potential-match details
+- resolution rationale
+- human risk category
+- triggered answer values
+- deviation rationale
+- CDD labels and option text
+- CDD notes
+- management/compliance decision content
+- RO remarks
+- document names, paths or content
+- evidence purpose, notes or content
+
+Use generic event names such as:
+
+AML_SCREENING_RECORDED
+AML_SCREENING_MATCH_EVENT_RECORDED
+AML_RISK_DETERMINATION_RECORDED
+AML_CDD_ACTION_RECORDED
+AML_RO_DECISION_RECORDED
+
+Do not expose the substantive result in the audit event name.
+
+============================================================
+RLS AND PRIVILEGES
+============================================================
+
+All nine tables require RLS.
+
+Authenticated browser access:
+
+- AAL2
+- same-firm SELECT only
+- no direct INSERT
+- no direct UPDATE
+- no direct DELETE
+
+Human writes occur only through approved RPCs.
+
+Revoke human-write RPC execution from:
+
+- PUBLIC
+- anon
+- service_role
+
+Grant only to authenticated users, with authorization rechecked inside
+each RPC.
+
+AI/service processes must not:
+
+- resolve screening matches
+- determine final AML risk
+- mark CDD complete
+- approve
+- sign off
+
+Use synthetic/dummy data only.
+
+============================================================
+IMMUTABLE HISTORY
+============================================================
+
+Preserve:
+
+- screening versions
+- potential-match events
+- risk determinations
+- CDD actions
+- evidence-link history
+- returned decisions
+- approved decisions
+
+Do not overwrite substantive finalized records.
+
+Corrections must create a successor/version/event.
+
+A superseded risk determination makes its downstream CDD and approval
+historical but does not delete them.
+
+============================================================
+EXCLUDED
+============================================================
+
+Do not implement:
+
+- Refinitiv API integration
+- additional screening vendors
+- continuous monitoring
+- PEP/adverse-media workflows
+- Q13 logic
+- TRUST Section C/D assumptions
+- review-frequency enums
+- automated sanctions resolution
+- automated AML decisions
+- automatic rejection/closure
+- STR/SAR workflows
+- real personal data
+- application UI
+- live Supabase deployment
+- documentation acceptance updates
+- Git commit or tag
+
+============================================================
+STATIC VALIDATION
+============================================================
+
+Run safe repository/static checks only.
+
+Do not apply Migration 021 to live Supabase.
+
+Check at minimum:
+
+- SQL parses as far as available local tooling allows
+- no changes to migrations 001–020
+- all tables have RLS
+- no authenticated browser DML policies
+- all human-write functions are SECURITY DEFINER
+- all use search_path=''
+- service_role cannot execute human-write RPCs
+- tenant and AAL2 checks are present
+- audit payloads exclude sensitive content
+- CDD configuration is referenced, not duplicated
+- no Q13 executable rule
+- Refinitiv is the only provider
+- no real data is included
+
+============================================================
+RETURN FORMAT
+============================================================
+
+Return:
+
+A. PREFLIGHT RESULT
+
+B. CURRENT HEAD / GIT STATUS
+
+C. FILES CREATED OR CHANGED
+
+D. MIGRATION 021 TABLES
+
+E. MIGRATION 021 RPCS
+
+F. RESPONSIBLE OFFICER AUTHORIZATION IMPLEMENTATION
+
+G. RLS / AAL2 / TENANT CONTROLS
+
+H. AUDIT PRIVACY CONTROLS
+
+I. CDD CONFIGURATION CONSUMPTION
+
+J. APPEND/SUPERSEDE HISTORY CONTROLS
+
+K. STATIC CHECK RESULTS
+
+L. BLOCKERS OR ARCHITECTURE DEVIATIONS
+
+M. CONFIRMATIONS:
+- Migration 021 not applied to Supabase
+- migrations 001–020 unchanged
+- no application UI changed
+- no real data used
+- no commit created
+- no tag created
+
+Stop after returning the implementation report.
