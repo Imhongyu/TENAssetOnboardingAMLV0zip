@@ -14,3 +14,24 @@ uri = "file://021_aml_screening_risk_cdd_ro_approval_foundation.sql.txt"
 type = "text"
 title = "021_aml_screening_risk_cdd_ro_approval_foundation.sql.txt"
 description = "Byte-for-byte copy of Migration 021. SHA-256: 3dc168a9bc39fc3894f583d493c98e735fc1dd8816936b1d8fa3bc81dd32399f — 4,315 lines."
+
+[[outputs]]
+id = "OvBJE7dfKr4bx6yKBGRHH"
+uri = "file://supabase/migrations/023_phase3e2_case_mutation_hardening.sql"
+type = "unspecified"
+title = "Migration 023 — Phase 3E-2 Case Mutation Hardening (R3)"
+description = "755 lines · 34531 bytes · SHA-256: a7abb358…  DRAFT / UNACCEPTED / NOT APPLIED"
+
+[[outputs]]
+id = "UgF2cqdtVvBp9QWKa_Zhj"
+uri = "file://scripts/static-check-023.ts"
+type = "unspecified"
+title = "static-check-023.ts (R3 — 167 checks)"
+description = "945 lines · 59621 bytes · SHA-256: 4db37873…"
+
+[[outputs]]
+id = "_qKB98s2O7miiQSzfgMuS"
+uri = "file://phase3e2_R3_full_review.diff.txt"
+type = "text"
+title = "phase3e2_R3_full_review.diff.txt — full tag-relative source diff"
+description = "6910 lines · 326350 bytes · SHA-256: b15ce163… · generated from POST-PHASE-3E1-PASS..HEAD"

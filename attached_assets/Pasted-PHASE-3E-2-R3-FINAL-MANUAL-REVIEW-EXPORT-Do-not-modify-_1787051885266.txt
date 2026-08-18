@@ -1,0 +1,65 @@
+PHASE 3E-2 R3 — FINAL MANUAL-REVIEW EXPORT
+
+Do not modify any code.
+Do not apply Migration 023.
+Do not commit, amend, reset, rebase or tag.
+Do not perform repository cleanup yet.
+
+Provide these actual files for download:
+
+1. supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+2. scripts/static-check-023.ts
+3. A complete current tag-relative source diff:
+   phase3e2_R3_full_review.diff.txt
+
+The diff must be generated from the current HEAD, not copied from the old
+committed phase3e2_review.diff.txt.
+
+Generate it from:
+
+git diff POST-PHASE-3E1-PASS HEAD -- \
+  supabase/migrations/023_phase3e2_case_mutation_hardening.sql \
+  scripts/static-check-023.ts \
+  app \
+  components \
+  lib \
+  types
+
+Provide exact outputs:
+
+git rev-parse HEAD
+git rev-parse POST-PHASE-3E1-PASS^{commit}
+git tag -l
+git tag -l 'POST-PHASE-3E1-PASS'
+git show-ref --tags
+git status --short --untracked-files=all
+git diff --check POST-PHASE-3E1-PASS HEAD
+
+Provide full hashes:
+
+sha256sum supabase/migrations/021_aml_screening_risk_cdd_ro_approval_foundation.sql
+sha256sum supabase/migrations/022_phase3e_exceptions_holds_multi_role_foundation.sql
+sha256sum supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+sha256sum scripts/static-check-023.ts
+sha256sum phase3e2_R3_full_review.diff.txt
+
+Provide exact line and byte counts for all three exported files.
+
+Explain why the previous report stated “git tag -l → empty” even though
+POST-PHASE-3E1-PASS exists. Do not silently correct or omit this discrepancy.
+
+Confirm:
+- Migration 023 remains unapplied.
+- No Supabase connection was made.
+- No new commit or tag was created during this export.
+- The exported Migration 023 is exactly the file at HEAD 9c59f35.
+- COMMIT is the final executable SQL statement.
+- No executable SQL follows COMMIT.
+
+Do not delete tracked artifacts yet. Separately list the proposed forward
+cleanup, including:
+- all committed attached_assets files
+- root 023_phase3e2_case_mutation_hardening.sql.txt
+- phase3e2_review.diff.txt
+
+STOP after producing the files and evidence.
