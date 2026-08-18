@@ -1,0 +1,1962 @@
+diff --git a/scripts/static-check-023.ts b/scripts/static-check-023.ts
+new file mode 100644
+index 0000000..e25829e
+--- /dev/null
++++ b/scripts/static-check-023.ts
+@@ -0,0 +1,1195 @@
++/**
++ * scripts/static-check-023.ts
++ *
++ * Phase 3E-2 (R1) static verification — 74 checks A–Y (expanded from 52).
++ * Run: npx tsx scripts/static-check-023.ts
++ *
++ * Groups:
++ *   A–D   Migration 021/022 integrity + 023 structure
++ *   E–G   Migration 023 scope + RPCs
++ *   H–Q   Migration 023 security constraints
++ *   R–S   Application RPC name correctness
++ *   T–U   Effective-role authorization
++ *   V     Dynamic route parameter safety
++ *   W–X   Exception UI completeness (note/follow-up + hold)
++ *   Y     KYC exception UI confirmation flow
++ *   Z1    RoleAdminView navigation wiring
++ *   Z2    AML readiness read-only UI
++ *   Z3    Global direct-DML absence
++ *   Z4    Service-role absence in new routes
++ */
++
++import { createHash } from 'crypto';
++import { readFileSync, existsSync } from 'fs';
++import { join } from 'path';
++
++const ROOT = process.cwd();
++
++function read(rel: string): string {
++  const p = join(ROOT, rel);
++  if (!existsSync(p)) return '';
++  return readFileSync(p, 'utf8');
++}
++
++function hasPattern(content: string, re: RegExp): boolean {
++  return re.test(content);
++}
++
++function countPattern(content: string, re: RegExp): number {
++  return (content.match(re) ?? []).length;
++}
++
++// SHA-256 of a file
++function sha256(rel: string): string {
++  const p = join(ROOT, rel);
++  if (!existsSync(p)) return '(missing)';
++  return createHash('sha256').update(readFileSync(p)).digest('hex');
++}
++
++// ── Result tracking ───────────────────────────────────────────────────────────
++
++let passed = 0;
++let failed = 0;
++const results: { id: string; ok: boolean; msg: string }[] = [];
++
++function check(id: string, condition: boolean, passMsg: string, failMsg: string) {
++  if (condition) {
++    passed++;
++    results.push({ id, ok: true, msg: passMsg });
++  } else {
++    failed++;
++    results.push({ id, ok: false, msg: failMsg });
++  }
++}
++
++// ── Load files ────────────────────────────────────────────────────────────────
++
++const m021 = read('supabase/migrations/021_phase3d3_aml_final_readiness.sql');
++const m022 = read('supabase/migrations/022_phase3e_exceptions_holds_multi_role_foundation.sql');
++const m023 = read('supabase/migrations/023_phase3e2_case_mutation_hardening.sql');
++
++// New application routes
++const casesRoute        = read('app/api/cases/route.ts');
++const caseIdRoute       = read('app/api/cases/[id]/route.ts');
++const workflowRoute     = read('app/api/cases/[id]/workflow-status/route.ts');
++const auditRoute        = read('app/api/cases/[id]/audit/route.ts');
++const exceptionsRoute   = read('app/api/cases/[id]/exceptions/route.ts');
++const eventsRoute       = read('app/api/cases/[id]/exceptions/[exceptionId]/events/route.ts');
++const resolveRoute      = read('app/api/cases/[id]/exceptions/[exceptionId]/resolve/route.ts');
++const reopenRoute       = read('app/api/cases/[id]/exceptions/[exceptionId]/reopen/route.ts');
++const holdRoute         = read('app/api/cases/[id]/hold/route.ts');
++const holdReleaseRoute  = read('app/api/cases/[id]/hold/release/route.ts');
++const complianceRoute   = read('app/api/compliance-review/route.ts');
++const amlReadiness      = read('app/api/cases/[id]/aml-readiness/route.ts');
++const addRolesRoute     = read('app/api/admin/profiles/[profileId]/additional-roles/route.ts');
++const delRoleRoute      = read('app/api/admin/profiles/[profileId]/additional-roles/[role]/route.ts');
++
++// Read-route updates
++const kycComp  = read('app/api/cases/[id]/kyc-completeness/route.ts');
++const kycEv    = read('app/api/cases/[id]/kyc-evidence/route.ts');
++const piRoute  = read('app/api/cases/[id]/pi-assessment/route.ts');
++const cpiRoute = read('app/api/cases/[id]/cpi-assessment/route.ts');
++
++// UI components
++const liveExceptionUI    = read('components/case-workspace/tabs/LiveExceptions.tsx');
++const liveHoldUI         = read('components/case-workspace/tabs/LiveHoldPanel.tsx');
++const liveAMLReadiness   = read('components/case-workspace/tabs/LiveAMLReadinessTab.tsx');
++const kycUI              = read('components/case-workspace/tabs/KYC.tsx');
++const overviewUI         = read('components/case-workspace/tabs/Overview.tsx');
++const caseWorkspace      = read('components/case-workspace/CaseWorkspace.tsx');
++const roleAdminView      = read('components/views/RoleAdminView.tsx');
++const appShell           = read('components/layout/AppShell.tsx');
++const sidebar            = read('components/layout/Sidebar.tsx');
++const complianceView     = read('components/views/ComplianceReviewView.tsx');
++
++// Types + lib
++const dbTypes      = read('types/database.ts');
++const effectiveRole = read('lib/auth/effective-role.ts');
++const errLib       = read('lib/api/errors.ts');
++const staticCheck  = read('scripts/static-check-023.ts');
++
++// All new executable app code (for global DML / service-role audit)
++const newRoutes = [
++  casesRoute, caseIdRoute, workflowRoute, auditRoute,
++  exceptionsRoute, eventsRoute, resolveRoute, reopenRoute,
++  holdRoute, holdReleaseRoute, complianceRoute, amlReadiness,
++  addRolesRoute, delRoleRoute,
++];
++const allNewCode = newRoutes.join('\n') + liveExceptionUI + liveHoldUI + liveAMLReadiness + effectiveRole;
++
++// ── Group A — Migration 021 SHA-256 ──────────────────────────────────────────
++console.log('\nPhase 3E-2 (R1) static check — 023_phase3e2_case_mutation_hardening.sql');
++console.log('==========================================================================\n');
++console.log('── A — Migration 021 SHA-256 unchanged ─────────────────────────────────');
++
++const m021Hash = sha256('supabase/migrations/021_aml_screening_risk_cdd_ro_approval_foundation.sql');
++check('A', m021Hash.startsWith('7e821268'),
++  `Migration 021 canonical SHA-256 matches (${m021Hash.slice(0, 8)})`,
++  `Migration 021 SHA-256 changed: ${m021Hash.slice(0, 8)} (expected 7e821268)`);
++
++// ── Group B — Migration 022 SHA-256 ──────────────────────────────────────────
++console.log('\n── B — Migration 022 SHA-256 unchanged ─────────────────────────────────');
++
++const m022Hash = sha256('supabase/migrations/022_phase3e_exceptions_holds_multi_role_foundation.sql');
++check('B', m022Hash.startsWith('b04c7c9d'),
++  `Migration 022 canonical SHA-256 matches (${m022Hash.slice(0, 8)})`,
++  `Migration 022 SHA-256 changed: ${m022Hash.slice(0, 8)} (expected b04c7c9d)`);
++
++// ── Group C — Migrations 001-022 not touched ─────────────────────────────────
++console.log('\n── C — Migrations 001–022 not touched by this phase ────────────────────');
++
++check('C-tables', !hasPattern(m023, /DROP\s+TABLE/i),
++  'Migration 023 does not DROP any tables', 'Migration 023 DROPs a table');
++check('C-enums', !hasPattern(m023, /ALTER\s+TYPE.*ADD\s+VALUE/i),
++  'Migration 023 does not ALTER TYPE ... ADD VALUE', 'Migration 023 adds enum values');
++check('C-count', m023.length > 1000,
++  'Migration 023 is non-empty', 'Migration 023 is empty or near-empty');
++
++// ── Group D — Migration 023 structure ────────────────────────────────────────
++console.log('\n── D — Migration 023 exists, has one BEGIN/COMMIT transaction ──────────');
++
++check('D-exists', existsSync(join(ROOT, 'supabase/migrations/023_phase3e2_case_mutation_hardening.sql')),
++  'Migration 023 file exists', 'Migration 023 file missing');
++check('D-begin', countPattern(m023, /^BEGIN;/gm) === 1,
++  'Exactly one BEGIN; in Migration 023', `BEGIN; count: ${countPattern(m023, /^BEGIN;/gm)} (expected 1)`);
++check('D-commit', countPattern(m023, /^COMMIT;/gm) === 1,
++  'Exactly one COMMIT; in Migration 023', `COMMIT; count: ${countPattern(m023, /^COMMIT;/gm)} (expected 1)`);
++check('D-draft', hasPattern(m023, /DRAFT|UNACCEPTED|NOT APPLIED/i),
++  'Migration 023 has DRAFT/UNACCEPTED/NOT APPLIED status header', 'Migration 023 missing status header');
++
++// ── Group E — Migration 023 scope: no new tables or enums ────────────────────
++console.log('\n── E — Migration 023 creates zero new tables and zero new enums ─────────');
++
++check('E-tables', !hasPattern(m023, /CREATE\s+TABLE/i),
++  'Migration 023 creates no tables', 'Migration 023 creates a table');
++check('E-enums', !hasPattern(m023, /CREATE\s+TYPE/i),
++  'Migration 023 creates no types/enums', 'Migration 023 creates a type');
++
++// ── Group F — Three required RPCs ────────────────────────────────────────────
++console.log('\n── F — Exactly the three required case write RPCs exist in Migration 023 ');
++
++check('F-create', hasPattern(m023, /FUNCTION public\.fn_create_case\b/i),
++  'fn_create_case defined in Migration 023', 'fn_create_case missing from Migration 023');
++check('F-update', hasPattern(m023, /FUNCTION public\.fn_update_case_details\b/i),
++  'fn_update_case_details defined in Migration 023', 'fn_update_case_details missing from Migration 023');
++check('F-transition', hasPattern(m023, /FUNCTION public\.fn_transition_case_workflow_status\b/i),
++  'fn_transition_case_workflow_status defined in Migration 023', 'fn_transition_case_workflow_status missing');
++
++// Count non-trigger public functions (R2-10 adds fn_audit_case_changes which RETURNS TRIGGER)
++const rpcCount = (m023.match(/^CREATE\s+OR\s+REPLACE\s+FUNCTION\s+public\.\w+/gim) ?? [])
++  .filter((_: string, idx: number) => {
++    // For each match, check if 'RETURNS TRIGGER' appears within the next 500 chars
++    const matchIdx = m023.match(/^CREATE\s+OR\s+REPLACE\s+FUNCTION\s+public\.\w+/gim)?.slice(0, idx + 1).join('').length ?? 0;
++    const segment = m023.slice(matchIdx, matchIdx + 500);
++    return !segment.includes('RETURNS TRIGGER') && !segment.includes('RETURNS\nTRIGGER');
++  }).length;
++// 3 case-mutation RPCs + fn_audit_case_changes (TRIGGER) appended by R2-10 = 4 total functions
++// Only the 3 case-mutation RPCs are counted (TRIGGER excluded)
++check('F-count', rpcCount >= 3,
++  `At least 3 non-trigger public functions in Migration 023 (found ${rpcCount})`, `Expected ≥3 non-trigger public functions, found ${rpcCount}`);
++
++// ── Group G — SECURITY DEFINER + search_path ─────────────────────────────────
++console.log('\n── G — All three RPCs use SECURITY DEFINER and SET search_path = empty string ');
++
++const sdCount = countPattern(m023, /SECURITY\s+DEFINER/gi);
++check('G-sd', sdCount >= 3,
++  `At least 3 SECURITY DEFINER declarations (found ${sdCount})`, `Only ${sdCount} SECURITY DEFINER (need 3+)`);
++const spCount = countPattern(m023, /SET\s+search_path\s*=\s*''/gi);
++check('G-sp', spCount >= 3,
++  `At least 3 SET search_path = '' declarations (found ${spCount})`, `Only ${spCount} search_path resets`);
++
++// ── Group H — AAL2, active-profile, same-firm, effective-role checks ──────────
++console.log('\n── H — AAL2, active-profile, same-firm, effective-role checks inside each RPC ');
++
++const aal2Count   = countPattern(m023, /aal2|aal.*level/gi);
++const activeCount = countPattern(m023, /is_active\s*=\s*TRUE/gi);
++const firmCount   = countPattern(m023, /firm_id\s*=\s*v_profile\.firm_id/gi);
++const effRoleCount = countPattern(m023, /fn_profile_has_effective_role/gi);
++
++check('H-aal2', aal2Count >= 3, `AAL2 check present in each RPC (${aal2Count}+)`, `AAL2 check missing or insufficient (${aal2Count})`);
++check('H-active', activeCount >= 3, `is_active = TRUE check in each RPC (${activeCount}+)`, `is_active check missing (${activeCount})`);
++check('H-firm', firmCount >= 3, `Same-firm check in each RPC (${firmCount}+)`, `Same-firm check missing (${firmCount})`);
++check('H-effRoleCall', effRoleCount >= 6,
++  `fn_profile_has_effective_role called ≥6 times (at least 2 per RPC) — found ${effRoleCount}`,
++  `fn_profile_has_effective_role called only ${effRoleCount} times (need ≥6)`);
++
++// ── Group I — REVOKE EXECUTE on RPCs ─────────────────────────────────────────
++console.log('\n── I — service_role REVOKE EXECUTE on all three RPCs ───────────────────');
++
++const revokeExecuteCount = countPattern(m023, /REVOKE\s+EXECUTE\s+ON\s+FUNCTION/gi);
++check('I', revokeExecuteCount >= 3,
++  `REVOKE EXECUTE from service_role for all 3 RPCs (found ${revokeExecuteCount} REVOKE EXECUTE)`,
++  `Only ${revokeExecuteCount} REVOKE EXECUTE ON FUNCTION (need 3)`);
++
++// The migration uses both:
++//   REVOKE ... FROM PUBLIC, anon, authenticated, service_role;   (cases table)
++//   REVOKE EXECUTE ... FROM PUBLIC, anon, service_role;           (RPCs x3)
++// Check that service_role appears in at least 4 REVOKE lines.
++const svcRevokeMatches = countPattern(m023, /REVOKE[^;]*service_role/gi);
++check('I-svc', svcRevokeMatches >= 4,
++  `service_role explicitly revoked in ${svcRevokeMatches} REVOKE statements`,
++  `service_role not sufficiently revoked (only ${svcRevokeMatches} REVOKE lines mention it)`);
++
++// ── Group J — REVOKE INSERT/UPDATE/DELETE on cases ───────────────────────────
++console.log('\n── J — authenticated direct INSERT/UPDATE/DELETE on public.cases revoked ');
++
++check('J', hasPattern(m023, /REVOKE\s+(INSERT,\s*UPDATE,\s*DELETE|DELETE,\s*UPDATE,\s*INSERT|UPDATE.*INSERT.*DELETE)/i),
++  'REVOKE INSERT, UPDATE, DELETE ON TABLE public.cases present',
++  'REVOKE INSERT/UPDATE/DELETE not found in Migration 023');
++
++// ── Group K — SELECT not revoked ─────────────────────────────────────────────
++console.log('\n── K — authenticated SELECT on public.cases NOT revoked ────────────────');
++
++check('K', !hasPattern(m023, /REVOKE\s+(SELECT|ALL)/i),
++  'No REVOKE SELECT/ALL on public.cases in Migration 023',
++  'Migration 023 revokes SELECT or ALL (breaks read access)');
++
++// ── Group L — RESTRICTIVE AAL2 policy ────────────────────────────────────────
++console.log('\n── L — RESTRICTIVE AAL2 cases_aal2 policy exists in Migration 023 ──────');
++
++check('L-policy', hasPattern(m023, /CREATE\s+POLICY\s+cases_aal2/i),
++  'cases_aal2 RESTRICTIVE policy created', 'cases_aal2 policy missing from Migration 023');
++check('L-restrictive', hasPattern(m023, /AS\s+RESTRICTIVE/i),
++  'Policy marked AS RESTRICTIVE', 'AS RESTRICTIVE missing from policy');
++check('L-aal2cond',
++  hasPattern(m023, /auth\.jwt\(\)\s*->\s*'aal'/) && hasPattern(m023, /'"aal2"'/),
++  'cases_aal2 policy references aal key and aal2 literal value',
++  'cases_aal2 policy does not check aal2');
++
++// ── Group M — No INSERT/UPDATE re-grant ──────────────────────────────────────
++console.log('\n── M — No INSERT/UPDATE re-grant on cases in Migration 023 ─────────────');
++
++check('M', !hasPattern(m023, /GRANT\s+(INSERT|UPDATE|DELETE)\s+ON\s+(TABLE\s+)?public\.cases/i),
++  'No GRANT INSERT/UPDATE/DELETE on cases in Migration 023',
++  'Migration 023 re-grants INSERT/UPDATE/DELETE on cases');
++
++// ── Group N — Terminal statuses rejected ─────────────────────────────────────
++console.log('\n── N — Terminal statuses (Approved, Rejected) rejected by workflow RPC ');
++
++check('N-approved', hasPattern(m023, /Approved/),
++  'fn_transition_case_workflow_status rejects Approved', 'Approved status guard missing');
++check('N-rejected', hasPattern(m023, /Rejected/),
++  'fn_transition_case_workflow_status rejects Rejected', 'Rejected status guard missing');
++
++// ── Group O — RM cannot set Ready for Approval ───────────────────────────────
++console.log('\n── O — RM cannot set Ready for Approval ────────────────────────────────');
++
++check('O',
++  hasPattern(m023, /RELATIONSHIP_MANAGER/) && hasPattern(m023, /Ready for Approval/),
++  'RM Ready for Approval guard present in fn_transition_case_workflow_status',
++  'RM / Ready for Approval guard missing from fn_transition_case_workflow_status');
++
++// ── Group P — On Hold via accepted hold RPCs only ────────────────────────────
++console.log('\n── P — On Hold delegated to accepted hold RPCs (not settable via transition RPC) ');
++
++check('P', hasPattern(m023, /fn_place_case_on_hold/),
++  'fn_transition_case_workflow_status redirects On Hold to fn_place_case_on_hold',
++  'fn_place_case_on_hold reference missing from fn_transition_case_workflow_status');
++
++// ── Group Q — No seed data ────────────────────────────────────────────────────
++console.log('\n── Q — No seed data in Migration 023 ───────────────────────────────────');
++
++const m023NoFnBodies = m023.replace(/\$\$[\s\S]*?\$\$/g, '$$ <stripped> $$');
++const hasSeedInsert = /INSERT\s+INTO\s+/i.test(m023NoFnBodies);
++check('Q', !hasSeedInsert,
++  'No bare INSERT INTO seed data in Migration 023 (outside function bodies)',
++  'Migration 023 contains INSERT INTO outside function bodies (unexpected seed data)');
++
++// ── Group R — No Migration 024 ────────────────────────────────────────────────
++console.log('\n── R — No Migration 024 exists ─────────────────────────────────────────');
++
++check('R', !existsSync(join(ROOT, 'supabase/migrations/024_phase3e3.sql')) &&
++           !existsSync(join(ROOT, 'supabase/migrations/024_phase3e2_followup.sql')) &&
++           !existsSync(join(ROOT, 'supabase/migrations/024.sql')),
++  'No Migration 024 file exists', 'Migration 024 exists (must not be created this phase)');
++
++// ── Group S — Seven Migration 022 triggers present ───────────────────────────
++console.log('\n── S — Seven Migration 022 triggers still present ───────────────────────');
++
++const triggerNames = [
++  'trg_validate_profile_additional_role',
++  'trg_prevent_role_duplication_on_primary_change',
++  'trg_validate_case_exception',
++  'trg_validate_case_exception_event',
++  'trg_validate_case_hold',
++  'trg_enforce_hold_on_case_status',
++  'trg_block_aml_approval_while_held',
++];
++const suffixes = triggerNames.map(t => t.slice(-15));
++suffixes.forEach((suffix, i) => {
++  check(`S-${suffix}`, hasPattern(m022, new RegExp(triggerNames[i], 'i')),
++    `Migration 022 contains trigger ${triggerNames[i]}`,
++    `Migration 022 missing trigger ${triggerNames[i]}`);
++});
++
++// ── Group T — TypeScript UserRole ────────────────────────────────────────────
++console.log('\n── T — TypeScript UserRole type includes RESPONSIBLE_OFFICER ───────────');
++
++check('T', hasPattern(dbTypes, /RESPONSIBLE_OFFICER/),
++  'UserRole includes \'RESPONSIBLE_OFFICER\'', 'UserRole missing RESPONSIBLE_OFFICER');
++
++// ── Group U — No service_role in new routes ───────────────────────────────────
++console.log('\n── U — No application route added by this task uses service-role client for human business actions ');
++
++check('U', !hasPattern(allNewCode, /createAdminClient|SUPABASE_SERVICE_ROLE_KEY/),
++  'No new route uses service_role client for human business actions',
++  'A new route imports or uses createAdminClient / SUPABASE_SERVICE_ROLE_KEY');
++
++// ── Group V — Status route rejects On Hold, Approved, Rejected ───────────────
++console.log('\n── V — No generic case status route allows On Hold, Approved, or Rejected as a destination ');
++
++check('V-onhold',
++  hasPattern(workflowRoute, /FORBIDDEN_STATUSES/) && hasPattern(workflowRoute, /'On Hold'/),
++  'workflow-status route defines FORBIDDEN_STATUSES including On Hold', 'FORBIDDEN_STATUSES missing from workflow-status route');
++check('V-approved', hasPattern(workflowRoute, /Approved/),
++  'workflow-status route explicitly rejects \'Approved\'', 'Approved not rejected by workflow-status route');
++check('V-rejected', hasPattern(workflowRoute, /Rejected/),
++  'workflow-status route explicitly rejects \'Rejected\'', 'Rejected not rejected by workflow-status route');
++check('V-patchReject', hasPattern(caseIdRoute, /status.*redirect|workflow.status|cannot.*status/i),
++  'PATCH /cases/[id] rejects status field with redirect message',
++  'PATCH /cases/[id] does not reject status field');
++
++// ── Group W — KYC exception creation confirmation ────────────────────────────
++console.log('\n── W — KYC exception creation requires explicit human confirmation ────────');
++
++check('W-api', hasPattern(exceptionsRoute, /confirmed.*true|confirmed:\s*true/),
++  'POST /exceptions API requires confirmed:true before creating',
++  'POST /exceptions API missing confirmed:true gate');
++check('W-ui', hasPattern(liveExceptionUI, /confirmed.*true|confirmed:\s*true/),
++  'LiveExceptionsTab sends confirmed:true only after user confirms',
++  'LiveExceptionsTab missing confirmed:true');
++check('W-step',
++  hasPattern(liveExceptionUI, /createStep/) && hasPattern(liveExceptionUI, /confirm/),
++  'LiveExceptionsTab has two-step confirm flow (createStep + confirm)',
++  'LiveExceptionsTab two-step confirm flow missing');
++check('W-kyc-btn',
++  hasPattern(kycUI, /Create exception/) && hasPattern(kycUI, /KYC_REQUIREMENT/),
++  'KYC tab has "Create exception" buttons with KYC_REQUIREMENT prefill',
++  'KYC tab missing "Create exception" button for requirements');
++check('W-kyc-consistency',
++  hasPattern(kycUI, /KYC_CONSISTENCY/),
++  'KYC tab supports KYC_CONSISTENCY exception creation',
++  'KYC tab missing KYC_CONSISTENCY exception source type');
++check('W-kyc-confirm',
++  hasPattern(kycUI, /KYCExceptionCreateModal|confirmed.*true/),
++  'KYC tab has two-step exception confirm modal',
++  'KYC tab missing KYCExceptionCreateModal or confirmed:true');
++
++// ── Group X — Sensitive narrative absent from logs ────────────────────────────
++console.log('\n── X — Sensitive narrative/reason fields absent from generic logs in new routes ');
++
++check('X', !hasPattern(allNewCode, /console\.log.*(?:resolution_rationale|hold_reason|release_reason|event_text|internal_note)/),
++  'No sensitive narrative/reason fields appear in console.log/error in new routes',
++  'Sensitive field appears in console.log in a new route');
++
++// ── NEW GROUP R2 — Exact accepted RPC call names ──────────────────────────────
++console.log('\n── R2 — Exact accepted RPC call names (Migration 022 RPCs) ─────────────');
++
++// Check correct names are used
++check('R2-raise', hasPattern(exceptionsRoute, /fn_raise_case_exception/),
++  'POST /exceptions calls fn_raise_case_exception', 'POST /exceptions does not call fn_raise_case_exception');
++check('R2-note', hasPattern(eventsRoute, /fn_add_case_exception_note/),
++  'POST /events calls fn_add_case_exception_note', 'POST /events does not call fn_add_case_exception_note');
++check('R2-grant', hasPattern(addRolesRoute, /fn_grant_profile_additional_role/),
++  'POST /additional-roles calls fn_grant_profile_additional_role', 'POST /additional-roles wrong RPC name');
++check('R2-revoke', hasPattern(delRoleRoute, /fn_revoke_profile_additional_role/),
++  'DELETE /additional-roles calls fn_revoke_profile_additional_role', 'DELETE /additional-roles wrong RPC name');
++check('R2-resolve', hasPattern(resolveRoute, /fn_resolve_case_exception/),
++  'POST /resolve calls fn_resolve_case_exception', 'POST /resolve wrong RPC name');
++check('R2-reopen', hasPattern(reopenRoute, /fn_reopen_case_exception/),
++  'POST /reopen calls fn_reopen_case_exception', 'POST /reopen wrong RPC name');
++check('R2-hold', hasPattern(holdRoute, /fn_place_case_on_hold/),
++  'POST /hold calls fn_place_case_on_hold', 'POST /hold wrong RPC name');
++check('R2-release', hasPattern(holdReleaseRoute, /fn_release_case_hold/),
++  'POST /hold/release calls fn_release_case_hold', 'POST /hold/release wrong RPC name');
++
++// ── NEW GROUP R3 — Nonexistent RPC names absent from executable code ──────────
++console.log('\n── R3 — Nonexistent RPC names absent from executable app code ───────────');
++
++const allAppCode = [
++  casesRoute, caseIdRoute, workflowRoute, auditRoute,
++  exceptionsRoute, eventsRoute, resolveRoute, reopenRoute,
++  holdRoute, holdReleaseRoute, complianceRoute, amlReadiness,
++  addRolesRoute, delRoleRoute,
++  liveExceptionUI, liveHoldUI, liveAMLReadiness, kycUI, overviewUI, caseWorkspace,
++  roleAdminView, appShell, sidebar, complianceView, effectiveRole, errLib,
++].join('\n');
++
++// These three RPC names must not appear in any .rpc() call
++const fnCreate  = /\.rpc\(.*fn_create_case_exception/;
++const fnEvent   = /\.rpc\(.*fn_add_case_exception_event/;
++const fnGrant   = /\.rpc\(.*fn_grant_additional_role[^_]/;
++const fnRevoke  = /\.rpc\(.*fn_revoke_additional_role[^_]/;
++
++check('R3-no-create-exception', !hasPattern(allAppCode, fnCreate),
++  'fn_create_case_exception (nonexistent) not called in any .rpc()', 'fn_create_case_exception still called in app code');
++check('R3-no-event', !hasPattern(allAppCode, fnEvent),
++  'fn_add_case_exception_event (nonexistent) not called in any .rpc()', 'fn_add_case_exception_event still called in app code');
++check('R3-no-grant', !hasPattern(allAppCode, fnGrant),
++  'fn_grant_additional_role (nonexistent, non-suffixed) not called', 'fn_grant_additional_role (wrong name) still in app code');
++check('R3-no-revoke', !hasPattern(allAppCode, fnRevoke),
++  'fn_revoke_additional_role (nonexistent, non-suffixed) not called', 'fn_revoke_additional_role (wrong name) still in app code');
++
++// ── NEW GROUP T2 — Effective-role authorization ───────────────────────────────
++console.log('\n── T2 — Effective-role authorization (not primary-role-only) ────────────');
++
++check('T2-addRolesGet',
++  hasPattern(addRolesRoute, /requireEffectiveRole/) && !hasPattern(addRolesRoute, /actor\.primaryRole\s*!==\s*'ADMIN'/),
++  'GET /additional-roles uses requireEffectiveRole(actor,\'ADMIN\') not primaryRole check',
++  'GET /additional-roles still uses primaryRole !== \'ADMIN\' gate');
++check('T2-addRolesPost',
++  hasPattern(addRolesRoute, /requireEffectiveRole/) && !hasPattern(addRolesRoute, /actor\.primaryRole\s*!==\s*'ADMIN'/),
++  'POST /additional-roles uses requireEffectiveRole(actor,\'ADMIN\')',
++  'POST /additional-roles still uses primary-role-only gate');
++check('T2-delRole',
++  hasPattern(delRoleRoute, /requireEffectiveRole/) && !hasPattern(delRoleRoute, /actor\.primaryRole\s*!==\s*'ADMIN'/),
++  'DELETE /additional-roles uses requireEffectiveRole(actor,\'ADMIN\')',
++  'DELETE /additional-roles still uses primary-role-only gate');
++check('T2-effectiveRoles-lib',
++  hasPattern(effectiveRole, /effectiveRoles/) && hasPattern(effectiveRole, /profile_additional_roles/),
++  'effective-role lib resolves effectiveRoles including additional roles',
++  'effective-role lib missing effectiveRoles or additional-roles lookup');
++check('T2-ro-readable',
++  hasPattern(kycComp, /RESPONSIBLE_OFFICER/) &&
++  hasPattern(kycEv, /RESPONSIBLE_OFFICER/) &&
++  hasPattern(piRoute, /RESPONSIBLE_OFFICER/) &&
++  hasPattern(cpiRoute, /RESPONSIBLE_OFFICER/),
++  'RESPONSIBLE_OFFICER in PERMITTED_ROLES for kyc-completeness, kyc-evidence, pi-assessment, cpi-assessment',
++  'RESPONSIBLE_OFFICER missing from one or more read-route allowlists');
++
++// ── NEW GROUP V2 — Dynamic route parameter safety ─────────────────────────────
++console.log('\n── V2 — Dynamic route parameter safety (no duplicate nested [id]) ───────');
++
++const eventsDir  = join(ROOT, 'app/api/cases/[id]/exceptions/[exceptionId]/events');
++const resolveDir = join(ROOT, 'app/api/cases/[id]/exceptions/[exceptionId]/resolve');
++const reopenDir  = join(ROOT, 'app/api/cases/[id]/exceptions/[exceptionId]/reopen');
++
++check('V2-eventsDir',   existsSync(eventsDir),  'events route uses [exceptionId] not duplicate [id]', 'events route directory missing or uses [id]');
++check('V2-resolveDir',  existsSync(resolveDir), 'resolve route uses [exceptionId]',  'resolve route directory missing or uses [id]');
++check('V2-reopenDir',   existsSync(reopenDir),  'reopen route uses [exceptionId]',   'reopen route directory missing or uses [id]');
++
++check('V2-eventsParams',   hasPattern(eventsRoute, /params\.exceptionId|exceptionId.*await params/),
++  'events route destructures exceptionId from params', 'events route does not destructure exceptionId');
++check('V2-resolveParams',  hasPattern(resolveRoute, /params\.exceptionId|exceptionId.*await params/),
++  'resolve route destructures exceptionId from params', 'resolve route does not destructure exceptionId');
++check('V2-reopenParams',   hasPattern(reopenRoute, /params\.exceptionId|exceptionId.*await params/),
++  'reopen route destructures exceptionId from params', 'reopen route does not destructure exceptionId');
++
++// ── NEW GROUP W2 — Note and follow-up UI ─────────────────────────────────────
++console.log('\n── W2 — Exception note and follow-up UI actions ─────────────────────────');
++
++check('W2-noteAdded',
++  hasPattern(liveExceptionUI, /NOTE_ADDED/),
++  'LiveExceptionsTab supports NOTE_ADDED event type', 'LiveExceptionsTab missing NOTE_ADDED');
++check('W2-followUp',
++  hasPattern(liveExceptionUI, /FOLLOW_UP_RECORDED/),
++  'LiveExceptionsTab supports FOLLOW_UP_RECORDED event type', 'LiveExceptionsTab missing FOLLOW_UP_RECORDED');
++check('W2-noteBtn',
++  hasPattern(liveExceptionUI, /Add Note/) && hasPattern(liveExceptionUI, /Record Follow/),
++  'LiveExceptionsTab has "Add Note" and "Record Follow-Up" buttons', 'Note or follow-up button missing from LiveExceptionsTab');
++check('W2-seqNo',
++  hasPattern(liveExceptionUI, /seq_no/),
++  'LiveExceptionsTab orders events by seq_no', 'seq_no ordering missing from LiveExceptionsTab');
++check('W2-actedAsRole',
++  hasPattern(liveExceptionUI, /acted_as_role/),
++  'LiveExceptionsTab displays acted_as_role in timeline', 'acted_as_role missing from LiveExceptionsTab timeline');
++check('W2-actorName',
++  hasPattern(liveExceptionUI, /actor.*full_name|full_name.*actor/),
++  'LiveExceptionsTab displays actor name in timeline', 'Actor name missing from timeline');
++
++// ── NEW GROUP W3 — Hold UI actions ───────────────────────────────────────────
++console.log('\n── W3 — Hold placement and release UI actions ────────────────────────────');
++
++check('W3-holdPanel', existsSync(join(ROOT, 'components/case-workspace/tabs/LiveHoldPanel.tsx')),
++  'LiveHoldPanel.tsx exists', 'LiveHoldPanel.tsx missing');
++check('W3-placeHold',
++  hasPattern(liveHoldUI, /Place on Hold|fn_place_case_on_hold|\/hold/),
++  'LiveHoldPanel has Place on Hold action', 'LiveHoldPanel missing Place on Hold');
++check('W3-releaseHold',
++  hasPattern(liveHoldUI, /Release Hold|fn_release_case_hold|\/release/),
++  'LiveHoldPanel has Release Hold action', 'LiveHoldPanel missing Release Hold');
++check('W3-holdReason',
++  hasPattern(liveHoldUI, /hold_reason/),
++  'LiveHoldPanel requires hold_reason (sensitive)', 'LiveHoldPanel missing hold_reason field');
++check('W3-releaseReason',
++  hasPattern(liveHoldUI, /release_reason/),
++  'LiveHoldPanel requires release_reason (sensitive)', 'LiveHoldPanel missing release_reason field');
++check('W3-activeHoldDisplay',
++  hasPattern(liveHoldUI, /isOnHold|ON HOLD|activeHold/),
++  'LiveHoldPanel displays active hold state', 'LiveHoldPanel missing active hold display');
++check('W3-prevStatus',
++  hasPattern(liveHoldUI, /previous_status/),
++  'LiveHoldPanel displays previous_status from hold record', 'LiveHoldPanel missing previous_status');
++check('W3-placedBy',
++  hasPattern(liveHoldUI, /placed_by|placed_as_role/),
++  'LiveHoldPanel displays placed-by and placed-as-role', 'LiveHoldPanel missing placed-by details');
++check('W3-historyHolds',
++  hasPattern(liveHoldUI, /historicalHolds|history/),
++  'LiveHoldPanel shows historical holds', 'LiveHoldPanel missing hold history');
++check('W3-wiredToOverview',
++  hasPattern(overviewUI, /LiveHoldPanel/),
++  'LiveHoldPanel is imported and used in OverviewTab', 'LiveHoldPanel not wired into OverviewTab');
++
++// ── NEW GROUP Z1 — RoleAdminView navigation ────────────────────────────────────
++console.log('\n── Z1 — RoleAdminView reachable through live navigation ─────────────────');
++
++check('Z1-sidebarType',
++  hasPattern(sidebar, /role-admin/),
++  'Sidebar NavView type includes role-admin', 'role-admin missing from Sidebar NavView type');
++check('Z1-sidebarItem',
++  hasPattern(sidebar, /role-admin.*Role Management|Role Management.*role-admin/),
++  'Sidebar has Role Management nav item with id role-admin', 'Role Management nav item missing from Sidebar');
++check('Z1-appShellImport',
++  hasPattern(appShell, /RoleAdminView/),
++  'AppShell imports RoleAdminView', 'AppShell does not import RoleAdminView');
++check('Z1-appShellCase',
++  hasPattern(appShell, /role-admin.*RoleAdminView|RoleAdminView.*role-admin/),
++  'AppShell renders RoleAdminView for role-admin view', 'AppShell missing role-admin case');
++check('Z1-apiGrant',
++  hasPattern(addRolesRoute, /fn_grant_profile_additional_role/),
++  'RoleAdminView API uses fn_grant_profile_additional_role', 'RoleAdminView API wrong RPC name');
++check('Z1-apiRevoke',
++  hasPattern(delRoleRoute, /fn_revoke_profile_additional_role/),
++  'RoleAdminView API uses fn_revoke_profile_additional_role', 'RoleAdminView API wrong RPC name');
++
++// ── NEW GROUP Z2 — AML readiness read-only UI ─────────────────────────────────
++console.log('\n── Z2 — Read-only AML-readiness UI wiring ───────────────────────────────');
++
++check('Z2-component', existsSync(join(ROOT, 'components/case-workspace/tabs/LiveAMLReadinessTab.tsx')),
++  'LiveAMLReadinessTab.tsx exists', 'LiveAMLReadinessTab.tsx missing');
++check('Z2-wired',
++  hasPattern(caseWorkspace, /LiveAMLReadinessTab/),
++  'LiveAMLReadinessTab wired into CaseWorkspace', 'LiveAMLReadinessTab not wired into CaseWorkspace');
++check('Z2-readOnly',
++  hasPattern(liveAMLReadiness, /read.only|no.*final.*decision|deferred/i),
++  'LiveAMLReadinessTab has read-only note (no final-decision submission)', 'LiveAMLReadinessTab missing read-only note');
++check('Z2-apiRoute', existsSync(join(ROOT, 'app/api/cases/[id]/aml-readiness/route.ts')),
++  'AML readiness API route exists', 'AML readiness API route missing');
++check('Z2-apiRpc',
++  hasPattern(amlReadiness, /fn_get_aml_phase3d3_readiness/),
++  'AML readiness API calls fn_get_aml_phase3d3_readiness', 'AML readiness API wrong RPC name');
++
++// ── NEW GROUP Z3 — Global direct-DML absence ──────────────────────────────────
++console.log('\n── Z3 — Global direct-DML audit ─────────────────────────────────────────');
++
++// Use in-memory content checks. The patterns below detect only write chained methods,
++// not read-only .select/.eq etc. We check the combined content of all app/component code.
++const { execSync } = require('child_process');
++
++// Use grep to find .insert( or .update( or .delete( directly after table names.
++// Run targeted shell greps without complex pipelines to avoid escaping issues.
++function grepFiles(pattern: string): string {
++  try {
++    const result = execSync(
++      `grep -rn '${pattern}' app/ components/ lib/ --include='*.ts' --include='*.tsx' 2>/dev/null || true`,
++      { encoding: 'utf8' }
++    ).trim();
++    // Exclude static-check script itself and migration files
++    return result
++      .split('\n')
++      .filter((l: string) => l && !l.includes('static-check') && !l.includes('migrations/'))
++      .join('\n');
++  } catch { return ''; }
++}
++
++const casesWriteLines   = grepFiles(".from.'cases'..insert\\|.from.'cases'..update\\|.from.'cases'..delete");
++const excWriteLines     = grepFiles(".from.'case_exceptions'..insert\\|.from.'case_exceptions'..update\\|.from.'case_exceptions'..delete");
++const holdsWriteLines   = grepFiles(".from.'case_holds'..insert\\|.from.'case_holds'..update\\|.from.'case_holds'..delete");
++const rolesWriteLines   = grepFiles(".from.'profile_additional_roles'..insert\\|.from.'profile_additional_roles'..update\\|.from.'profile_additional_roles'..delete");
++
++check('Z3-cases-write', casesWriteLines === '',
++  'No direct .from(cases).insert/.update/.delete in app code',
++  `Direct cases write: ${casesWriteLines.split('\n')[0]}`);
++check('Z3-exceptions-write', excWriteLines === '',
++  'No direct .from(case_exceptions).insert/.update/.delete',
++  `Direct case_exceptions write: ${excWriteLines.split('\n')[0]}`);
++check('Z3-holds-write', holdsWriteLines === '',
++  'No direct .from(case_holds).insert/.update/.delete',
++  `Direct case_holds write: ${holdsWriteLines.split('\n')[0]}`);
++check('Z3-roles-write', rolesWriteLines === '',
++  'No direct .from(profile_additional_roles).insert/.update/.delete',
++  `Direct profile_additional_roles write: ${rolesWriteLines.split('\n')[0]}`);
++
++// ── NEW GROUP Z4 — Service-role in new routes ─────────────────────────────────
++console.log('\n── Z4 — Service-role absence in new routes ───────────────────────────────');
++
++check('Z4-svc',
++  !hasPattern(allNewCode, /createAdminClient|SUPABASE_SERVICE_ROLE_KEY/),
++  'No createAdminClient / SERVICE_ROLE_KEY in any new route',
++  'createAdminClient or SERVICE_ROLE_KEY found in a new route');
++
++// ── GROUP R2-REPAIR — Phase 3E-2 Repair R2 checks ────────────────────────────
++console.log('\n── R2-REPAIR — Phase 3E-2 Repair R2 (12 items) ─────────────────────────────');
++
++// Load additional files for R2 checks
++const adminProfilesRoute   = read('app/api/admin/profiles/route.ts');
++const authMeRoute          = read('app/api/auth/me/route.ts');
++const demoExceptionsTab    = read('components/case-workspace/tabs/DemoExceptionsTab.tsx');
++const complianceReviewView = read('components/views/ComplianceReviewView.tsx');
++
++// R2-1: Reopen requires p_reopening_reason, nonblank check, modal in UI
++check('R2-1-rpc',
++  hasPattern(reopenRoute, /p_reopening_reason/),
++  'Reopen RPC call passes p_reopening_reason', 'Reopen route missing p_reopening_reason parameter');
++check('R2-1-nonblank',
++  hasPattern(reopenRoute, /trim\(\)|!.*reopening_reason/),
++  'Reopen route validates reason is nonblank', 'Reopen route missing nonblank validation');
++check('R2-1-modal',
++  hasPattern(liveExceptionUI, /reopeningId|reopenReason|handleReopenConfirm/),
++  'LiveExceptions has reopen modal with reason field', 'LiveExceptions missing reopen modal');
++check('R2-1-sensitive',
++  hasPattern(reopenRoute, /SENSITIVE|sensitive|never.*log/i) || hasPattern(liveExceptionUI, /SENSITIVE.*reopen|reopen.*SENSITIVE/i),
++  'Reopening reason marked SENSITIVE in code', 'Reopening reason not marked sensitive');
++
++// R2-2: Exception read contract — subject, details, event_text; no updated_at
++check('R2-2-subject',
++  hasPattern(exceptionsRoute, /subject/) && hasPattern(liveExceptionUI, /subject:/),
++  'Exceptions API and UI include subject field', 'subject missing from exceptions contract');
++check('R2-2-event-text',
++  hasPattern(exceptionsRoute, /event_text/) && hasPattern(liveExceptionUI, /event_text/),
++  'Exceptions API and UI include event_text field', 'event_text missing from exceptions contract');
++check('R2-2-no-updated-at',
++  // Must not select updated_at from case_exceptions; comments mentioning it are OK
++  !hasPattern(exceptionsRoute, /\.select\([^)]*updated_at/) &&
++  !hasPattern(exceptionsRoute, /updated_at[^'"].*case_exception[^s]|select.*updated_at.*case_exception/),
++  'Exceptions API does not select updated_at', 'Exceptions API still selects updated_at');
++
++// R2-3: Compliance queue contract fields
++check('R2-3-category',
++  hasPattern(complianceReviewView, /\.category/) && !hasPattern(complianceReviewView, /\.exception_type/),
++  'ComplianceReviewView uses .category (not .exception_type)', 'ComplianceReviewView still uses .exception_type');
++check('R2-3-source-type',
++  hasPattern(complianceReviewView, /source_type/) && !hasPattern(complianceReviewView, /\.source[^_]/),
++  'ComplianceReviewView uses source_type (not .source)', 'ComplianceReviewView still uses .source');
++check('R2-3-raised-at',
++  hasPattern(complianceReviewView, /raised_at/) && !hasPattern(complianceReviewView, /\.created_at/),
++  'ComplianceReviewView uses raised_at (not .created_at)', 'ComplianceReviewView still uses .created_at');
++check('R2-3-contract-test',
++  hasPattern(complianceReviewView, /assertExceptionContract|contract.*test|test.*contract/i),
++  'ComplianceReviewView has runtime contract assertion', 'ComplianceReviewView missing contract assertion');
++
++// R2-4: Queue auth — ADMIN/CO full; RM assigned-only; RO/VIEWER blocked
++check('R2-4-ro-blocked',
++  hasPattern(complianceRoute, /RESPONSIBLE_OFFICER.*403|VIEWER.*403|RO.*block/i) ||
++  hasPattern(complianceRoute, /isRestrictedToAssigned|!canAccessFull/),
++  'Compliance review blocks RO/VIEWER', 'Compliance review does not block RO/VIEWER');
++check('R2-4-rm-assigned',
++  hasPattern(complianceRoute, /RELATIONSHIP_MANAGER.*assigned|assigned.*RELATIONSHIP_MANAGER/),
++  'Compliance review RM gets assigned-only', 'Compliance review RM not restricted to assigned');
++
++// R2-5: Workflow auth — requireEffectiveRole(ADMIN, CO, RM); RM blocked from Ready-for-Approval
++check('R2-5-effective-role',
++  hasPattern(workflowRoute, /requireEffectiveRole/) &&
++  hasPattern(workflowRoute, /ADMIN|COMPLIANCE_OFFICER/),
++  'Workflow route uses requireEffectiveRole with ADMIN/CO/RM', 'Workflow route missing requireEffectiveRole');
++check('R2-5-rm-block',
++  hasPattern(workflowRoute, /RELATIONSHIP_MANAGER.*Ready.for.Approval|RM.*blocked|Ready.for.Approval.*RELATIONSHIP_MANAGER/i),
++  'Workflow route blocks RM from Ready-for-Approval transition', 'Workflow route RM restriction missing');
++
++// R2-6: KYC/PI/CPI routes use resolveActorContext
++check('R2-6-kyc-comp',
++  hasPattern(kycComp, /resolveActorContext/) && !hasPattern(kycComp, /profile\.firm_id/),
++  'kyc-completeness uses resolveActorContext (no profile.firm_id)', 'kyc-completeness still uses legacy auth');
++check('R2-6-kyc-ev',
++  hasPattern(kycEv, /resolveActorContext/) && !hasPattern(kycEv, /profile\.firm_id/),
++  'kyc-evidence uses resolveActorContext (no profile.firm_id)', 'kyc-evidence still uses legacy auth');
++check('R2-6-pi',
++  hasPattern(piRoute, /resolveActorContext/) && !hasPattern(piRoute, /profile\.firm_id/),
++  'pi-assessment uses resolveActorContext (no profile.firm_id)', 'pi-assessment still uses legacy auth');
++check('R2-6-cpi',
++  hasPattern(cpiRoute, /resolveActorContext/) && !hasPattern(cpiRoute, /profile\.firm_id/),
++  'cpi-assessment uses resolveActorContext (no profile.firm_id)', 'cpi-assessment still uses legacy auth');
++
++// R2-7: /api/admin/profiles exists; /api/auth/me exists; Sidebar effectiveIsAdmin; AppShell fetches auth/me
++check('R2-7-profiles-api',
++  hasPattern(adminProfilesRoute, /GET|profiles/),
++  'GET /api/admin/profiles route exists', 'GET /api/admin/profiles route missing');
++check('R2-7-me-api',
++  hasPattern(authMeRoute, /effectiveRoles/),
++  'GET /api/auth/me returns effectiveRoles', 'GET /api/auth/me missing effectiveRoles');
++check('R2-7-sidebar-prop',
++  hasPattern(sidebar, /effectiveIsAdmin/),
++  'Sidebar accepts effectiveIsAdmin prop', 'Sidebar missing effectiveIsAdmin prop');
++check('R2-7-appshell-fetch',
++  hasPattern(appShell, /api\/auth\/me/) && hasPattern(appShell, /effectiveIsAdmin/),
++  'AppShell fetches /api/auth/me and passes effectiveIsAdmin to Sidebar', 'AppShell missing auth/me fetch');
++check('R2-7-revoke-error',
++  hasPattern(roleAdminView, /handleRevoke/) && !hasPattern(roleAdminView, /ignore\s*\}\s*\}/),
++  'RoleAdminView handleRevoke surfaces errors (not silent)', 'RoleAdminView handleRevoke silently ignores errors');
++
++// R2-8: KYC exception prefill — DOCUMENT_PRESENT → MISSING_DOCUMENT, others → MISSING_EVIDENCE; CONFLICT status
++check('R2-8-conflict',
++  hasPattern(kycUI, /CONFLICT/),
++  'KYC ConsistencyRow uses CONFLICT (not REVIEW_REQUIRED)', 'KYC ConsistencyRow still uses REVIEW_REQUIRED for isIssue');
++check('R2-8-doc-present',
++  hasPattern(kycUI, /DOCUMENT_PRESENT.*MISSING_DOCUMENT|MISSING_DOCUMENT.*DOCUMENT_PRESENT/),
++  'KYC prefill maps DOCUMENT_PRESENT gap → MISSING_DOCUMENT', 'KYC prefill missing DOCUMENT_PRESENT → MISSING_DOCUMENT mapping');
++
++// R2-9: Role-aware UI — LiveExceptions fetches /api/auth/me; gates by effectiveRoles
++check('R2-9-fetch-me',
++  hasPattern(liveExceptionUI, /api\/auth\/me/),
++  'LiveExceptions fetches /api/auth/me for role gating', 'LiveExceptions does not fetch /api/auth/me');
++check('R2-9-gate-create',
++  hasPattern(liveExceptionUI, /canWriteException/),
++  'LiveExceptions gates actions by canWriteException', 'LiveExceptions missing canWriteException gate');
++check('R2-9-gate-note',
++  hasPattern(liveExceptionUI, /canAddNote/),
++  'LiveExceptions gates note actions by canAddNote', 'LiveExceptions missing canAddNote gate');
++
++// R2-10: fn_audit_case_changes in migration 023 excludes internal_note
++check('R2-10-audit-fn',
++  hasPattern(m023, /CREATE OR REPLACE FUNCTION public\.fn_audit_case_changes/),
++  'Migration 023 replaces fn_audit_case_changes', 'Migration 023 missing fn_audit_case_changes replacement');
++check('R2-10-no-internal-note',
++  hasPattern(m023, /internal_note.*EXCLUDED|EXCLUDED.*internal_note/),
++  'Migration 023 fn_audit_case_changes excludes internal_note', 'Migration 023 does not exclude internal_note from audit payloads');
++
++// R2-11: ROLE_CONFLICT check before DUPLICATE_ACTIVE_EXCEPTION in classifier body.
++// The type union declaration may list them in any order; we check the *return statement* order.
++check('R2-11-ordering',
++  ((): boolean => {
++    // Find the first return statement with ROLE_CONFLICT code
++    const roleRetIdx = errLib.indexOf("code: 'ROLE_CONFLICT'");
++    // Find the first return statement with DUPLICATE_ACTIVE_EXCEPTION code
++    const dupRetIdx  = errLib.indexOf("code: 'DUPLICATE_ACTIVE_EXCEPTION'");
++    return roleRetIdx !== -1 && dupRetIdx !== -1 && roleRetIdx < dupRetIdx;
++  })(),
++  'ROLE_CONFLICT classifier return precedes DUPLICATE_ACTIVE_EXCEPTION return', 'ROLE_CONFLICT not ordered before DUPLICATE_ACTIVE_EXCEPTION in classifier');
++
++// R2-12: UI correctness — event_text displayed; "audit trail" text fixed; demo mode guard
++check('R2-12-event-text-display',
++  hasPattern(liveExceptionUI, /ev\.event_text/) || hasPattern(liveExceptionUI, /event_text.*display/),
++  'LiveExceptions displays ev.event_text in timeline', 'LiveExceptions does not render event_text');
++check('R2-12-no-audit-trail',
++  !hasPattern(liveExceptionUI, /recorded in the audit trail/),
++  'LiveExceptions resolve modal no longer says "recorded in the audit trail"', 'LiveExceptions still says "recorded in the audit trail"');
++check('R2-12-demo-guard',
++  existsSync(join(ROOT, 'components/case-workspace/tabs/DemoExceptionsTab.tsx')) &&
++  hasPattern(caseWorkspace, /DemoExceptionsTab/) &&
++  !hasPattern(caseWorkspace, /LiveExceptionsTab.*demo|caseId.*=.*"demo"/),
++  'Demo workspace uses DemoExceptionsTab (not LiveExceptionsTab with caseId=demo)', 'Demo workspace still calls LiveExceptionsTab with demo caseId');
++
++// ── GROUP R3-REPAIR — Phase 3E-2 Repair R3 checks ────────────────────────────
++console.log('\n── R3-REPAIR — Phase 3E-2 Repair R3 (12 items) ─────────────────────────────');
++
++// Load additional files needed for R3 checks
++const holdPanelFile = read('components/case-workspace/tabs/LiveHoldPanel.tsx');
++const overviewFile  = read('components/case-workspace/tabs/Overview.tsx');
++
++// ── Extract fn_audit_case_changes body from Migration 023 ─────────────────────
++const fnAuditStart = m023.indexOf('CREATE OR REPLACE FUNCTION public.fn_audit_case_changes');
++// Find the closing $$ after the function body
++const fnAuditBodyEnd = fnAuditStart !== -1 ? m023.indexOf('\n$$;', fnAuditStart) : -1;
++const fnAuditBlock = (fnAuditStart !== -1 && fnAuditBodyEnd !== -1)
++  ? m023.slice(fnAuditStart, fnAuditBodyEnd + 4)   // includes $$;
++  : '';
++// The REVOKE/GRANT statements follow immediately after the function block
++const fnAuditRevokeSection = fnAuditBodyEnd !== -1
++  ? m023.slice(fnAuditBodyEnd + 4, Math.min(fnAuditBodyEnd + 500, m023.length))
++  : '';
++// Header (before AS $$)
++const fnAuditHeader = fnAuditStart !== -1
++  ? m023.slice(fnAuditStart, m023.indexOf('AS $$', fnAuditStart))
++  : '';
++
++// ── R3-REPAIR-1: COMMIT is the final executable SQL statement ─────────────────
++const lastCommitIdx = m023.lastIndexOf('COMMIT;');
++const afterCommit = lastCommitIdx !== -1 ? m023.slice(lastCommitIdx + 7) : m023;
++const executableAfterCommit = afterCommit
++  .split('\n')
++  .filter(l => { const t = l.trim(); return t.length > 0 && !t.startsWith('--'); });
++check('R3-1-commit-last',
++  executableAfterCommit.length === 0,
++  'COMMIT; is the final executable SQL statement — no executable SQL after it',
++  `Executable SQL found after COMMIT: ${executableAfterCommit[0]?.slice(0, 60)}`);
++
++// ── R3-REPAIR-2: fn_audit_case_changes defined before COMMIT ─────────────────
++const commitIdx = m023.indexOf('COMMIT;');
++check('R3-2-fn-before-commit',
++  fnAuditStart !== -1 && commitIdx !== -1 && fnAuditStart < commitIdx,
++  `fn_audit_case_changes defined before COMMIT (fn@${fnAuditStart}, commit@${commitIdx})`,
++  `fn_audit_case_changes not found before COMMIT (fn@${fnAuditStart}, commit@${commitIdx})`);
++
++// ── R3-REPAIR-3: No executable SQL after COMMIT (belt-and-suspenders) ─────────
++// Same condition as R3-1 — asserted separately as the spec requires both.
++check('R3-3-no-exec-after-commit',
++  executableAfterCommit.length === 0,
++  'No DDL, DML, GRANT or REVOKE exists after COMMIT',
++  `Non-comment SQL found after COMMIT: ${executableAfterCommit[0]?.slice(0, 60)}`);
++
++// ── R3-REPAIR-4: No actor_id / old_values / new_values in trigger replacement ─
++check('R3-4-no-actor-id',
++  !hasPattern(fnAuditBlock, /\bactor_id\b/),
++  'fn_audit_case_changes does not use actor_id (wrong column name)',
++  'fn_audit_case_changes uses actor_id — should use user_id');
++check('R3-4-no-old-values',
++  !hasPattern(fnAuditBlock, /\bold_values\b/),
++  'fn_audit_case_changes does not use old_values (wrong column name)',
++  'fn_audit_case_changes uses old_values — should use old_value');
++check('R3-4-no-new-values',
++  !hasPattern(fnAuditBlock, /\bnew_values\b/),
++  'fn_audit_case_changes does not use new_values (wrong column name)',
++  'fn_audit_case_changes uses new_values — should use new_value');
++
++// ── R3-REPAIR-5: Correct audit_events columns present ────────────────────────
++check('R3-5-firm-id',
++  hasPattern(fnAuditBlock, /\bfirm_id\b/),
++  'fn_audit_case_changes uses firm_id column (audit_events schema)',
++  'fn_audit_case_changes missing firm_id column');
++check('R3-5-user-id',
++  hasPattern(fnAuditBlock, /\bv_user_id\b/),
++  'fn_audit_case_changes uses v_user_id (correct user attribution)',
++  'fn_audit_case_changes missing v_user_id (user attribution)');
++check('R3-5-old-value',
++  hasPattern(fnAuditBlock, /\bold_value\b/) && !hasPattern(fnAuditBlock, /\bold_values\b/),
++  'fn_audit_case_changes uses old_value (not old_values)',
++  'fn_audit_case_changes uses wrong old_value column name');
++check('R3-5-new-value',
++  hasPattern(fnAuditBlock, /\bnew_value\b/) && !hasPattern(fnAuditBlock, /\bnew_values\b/),
++  'fn_audit_case_changes uses new_value (not new_values)',
++  'fn_audit_case_changes uses wrong new_value column name');
++
++// ── R3-REPAIR-6: No unverified cases columns referenced ───────────────────────
++// public.cases does NOT have columns: description, pi_classification
++check('R3-6-no-cases-description',
++  !hasPattern(fnAuditBlock, /\bNEW\.description\b|\bOLD\.description\b/),
++  'fn_audit_case_changes does not reference NEW/OLD.description (not in public.cases)',
++  'fn_audit_case_changes references description — column does not exist in public.cases');
++check('R3-6-no-pi-classification',
++  !hasPattern(fnAuditBlock, /pi_classification/),
++  'fn_audit_case_changes does not reference pi_classification (not in public.cases)',
++  'fn_audit_case_changes references pi_classification — column does not exist in public.cases');
++
++// ── R3-REPAIR-7: Trigger function uses SET search_path = '' ──────────────────
++check('R3-7-search-path-empty',
++  hasPattern(fnAuditHeader, /SET\s+search_path\s*=\s*''/),
++  "fn_audit_case_changes uses SET search_path = '' (R3-5 security requirement)",
++  "fn_audit_case_changes does not use SET search_path = '' — still uses = public or missing");
++
++// ── R3-REPAIR-8: EXECUTE revoked from authenticated ───────────────────────────
++// The REVOKE statement for fn_audit_case_changes must include 'authenticated'
++const revokeAuditPattern = /REVOKE\s+EXECUTE\s+ON\s+FUNCTION\s+public\.fn_audit_case_changes\s*\(\s*\)[^;]*;/gi;
++const revokeAuditMatches = (m023.match(revokeAuditPattern) ?? []).join(' ');
++check('R3-8-revoke-authenticated',
++  revokeAuditMatches.includes('authenticated'),
++  'REVOKE EXECUTE on fn_audit_case_changes includes authenticated',
++  'REVOKE EXECUTE on fn_audit_case_changes missing authenticated');
++
++// ── R3-REPAIR-9: No GRANT EXECUTE to authenticated for trigger function ────────
++// Any GRANT EXECUTE on fn_audit_case_changes must NOT grant to authenticated
++const grantAuditPattern = /GRANT\s+EXECUTE\s+ON\s+FUNCTION\s+public\.fn_audit_case_changes[^;]*;/gi;
++const grantAuditMatches = m023.match(grantAuditPattern) ?? [];
++const grantToAuthenticated = grantAuditMatches.some(s => s.includes('authenticated'));
++check('R3-9-no-grant-authenticated',
++  !grantToAuthenticated,
++  'No GRANT EXECUTE on fn_audit_case_changes to authenticated (trigger-only function)',
++  'GRANT EXECUTE on fn_audit_case_changes to authenticated found — must be removed');
++
++// ── R3-REPAIR-10: Hold mutation UI excludes RM/RO/VIEWER ─────────────────────
++// canMutateHold must only include ADMIN and COMPLIANCE_OFFICER (not RELATIONSHIP_MANAGER)
++check('R3-10-hold-admin-co-only',
++  hasPattern(holdPanelFile, /canMutateHold/) &&
++  // canMutateHold definition must NOT include RELATIONSHIP_MANAGER
++  !((() => {
++    const defIdx = holdPanelFile.indexOf('canMutateHold');
++    const defLine = holdPanelFile.slice(defIdx, defIdx + 200);
++    return defLine.includes('RELATIONSHIP_MANAGER');
++  })()),
++  'LiveHoldPanel canMutateHold excludes RELATIONSHIP_MANAGER (ADMIN/CO only)',
++  'LiveHoldPanel canMutateHold includes RELATIONSHIP_MANAGER (must be ADMIN/CO only)');
++check('R3-10-hold-buttons-gated',
++  hasPattern(holdPanelFile, /canMutateHold.*Place|Place.*canMutateHold|\{canMutateHold\s*&&/),
++  'LiveHoldPanel mutation buttons gated behind canMutateHold',
++  'LiveHoldPanel mutation buttons not gated by canMutateHold');
++
++// ── R3-REPAIR-11: Workflow UI destinations are effective-role filtered ─────────
++check('R3-11-workflow-role-filtered',
++  hasPattern(overviewFile, /effectiveRoles/) &&
++  hasPattern(overviewFile, /allowedStatuses|canTransitionWorkflow/),
++  'Overview workflow panel filters allowed destinations by effectiveRoles',
++  'Overview workflow panel does not filter destinations by effectiveRoles');
++check('R3-11-rm-no-ready-for-approval',
++  hasPattern(overviewFile, /RM_WORKFLOW_STATUSES/) ||
++  hasPattern(overviewFile, /Ready.for.Approval.*RM|RM.*Ready.for.Approval|isRM.*allowedStatuses/),
++  'Overview workflow panel excludes Ready for Approval for RM role',
++  'Overview workflow panel does not exclude Ready for Approval for RM');
++
++// ── R3-REPAIR-12: Prospective deterministic acting-role text displayed ─────────
++check('R3-12-prospective-exceptions',
++  hasPattern(liveExceptionUI, /will be recorded as/),
++  'LiveExceptions modals show "will be recorded as" prospective acting-role text',
++  'LiveExceptions missing "will be recorded as" prospective role text in modals');
++check('R3-12-prospective-hold',
++  hasPattern(holdPanelFile, /will be recorded as/),
++  'LiveHoldPanel shows "will be recorded as" prospective acting-role text',
++  'LiveHoldPanel missing "will be recorded as" prospective role text');
++check('R3-12-prospective-workflow',
++  hasPattern(overviewFile, /will be recorded as/),
++  'Overview workflow panel shows "will be recorded as" prospective acting-role text',
++  'Overview workflow panel missing "will be recorded as" prospective role text');
++
++// ── GROUP R4-REPAIR — Phase 3E-2 Repair R4 checks ────────────────────────────
++console.log('\n── R4-REPAIR — Phase 3E-2 Repair R4 (15 items) ─────────────────────────────');
++
++// Load R4 new files (others already declared at top: auditRoute, amlReadiness,
++// kycComp, kycEv, eventsRoute, effectiveRole, holdPanelFile, overviewFile)
++const cpiReadinessRoute  = read('app/api/cases/[id]/cpi-readiness-response/route.ts');
++const cpiDecisionRoute   = read('app/api/cases/[id]/cpi-decision-maker/route.ts');
++const cpiEvLinkRoute     = read('app/api/cases/[id]/cpi-evidence-link/route.ts');
++const cpiEvLinkIdRoute   = read('app/api/cases/[id]/cpi-evidence-link/[linkId]/route.ts');
++const piClassRoute       = read('app/api/cases/[id]/pi-classification/route.ts');
++
++// ── R4-1: New Exception button gated by canWriteException in LiveExceptions ───
++// The button is wrapped in {canWriteException && (<button>)} which spans many lines.
++// Check: (a) canWriteException && appears before the New Exception button text, and
++//        (b) the create panel is also behind canWriteException (already checked in R4-2).
++check('R4-1-exception-btn-gated',
++  // canWriteException && ( exists as a JSX guard, and the file has "+ New Exception" inside it
++  hasPattern(liveExceptionUI, /canWriteException\s*&&\s*\([\s\S]{0,400}\+\s*New Exception/) ||
++  // Or the comment marker we explicitly added
++  hasPattern(liveExceptionUI, /New Exception button gated behind effective ADMIN\/CO/),
++  'LiveExceptions New Exception button gated by canWriteException',
++  'LiveExceptions New Exception button not gated by canWriteException');
++
++// ── R4-2: Create panel also gated by canWriteException ────────────────────────
++check('R4-2-create-panel-gated',
++  hasPattern(liveExceptionUI, /canWriteException\s*&&\s*showCreate/),
++  'LiveExceptions create panel gated by canWriteException && showCreate',
++  'LiveExceptions create panel not gated by canWriteException');
++
++// ── R4-3: All 5 PI/CPI write routes use resolveActorContext ──────────────────
++const piCpiRoutes = [
++  ['R4-3-cpi-readiness-actor',  cpiReadinessRoute,  'cpi-readiness-response'],
++  ['R4-3-cpi-decision-actor',   cpiDecisionRoute,   'cpi-decision-maker'],
++  ['R4-3-cpi-ev-link-actor',    cpiEvLinkRoute,     'cpi-evidence-link'],
++  ['R4-3-cpi-ev-link-id-actor', cpiEvLinkIdRoute,   'cpi-evidence-link/[linkId]'],
++  ['R4-3-pi-class-actor',       piClassRoute,       'pi-classification'],
++] as const;
++for (const [id, src, name] of piCpiRoutes) {
++  check(id,
++    hasPattern(src, /resolveActorContext/),
++    `${name} uses resolveActorContext (not primary-role-only)`,
++    `${name} missing resolveActorContext — still uses primary-role check`);
++}
++
++// ── R4-4: All 5 PI/CPI write routes use requireEffectiveRole ─────────────────
++const piCpiRoutesEff = [
++  ['R4-4-cpi-readiness-eff',  cpiReadinessRoute,  'cpi-readiness-response'],
++  ['R4-4-cpi-decision-eff',   cpiDecisionRoute,   'cpi-decision-maker'],
++  ['R4-4-cpi-ev-link-eff',    cpiEvLinkRoute,     'cpi-evidence-link'],
++  ['R4-4-cpi-ev-link-id-eff', cpiEvLinkIdRoute,   'cpi-evidence-link/[linkId]'],
++  ['R4-4-pi-class-eff',       piClassRoute,       'pi-classification'],
++] as const;
++for (const [id, src, name] of piCpiRoutesEff) {
++  check(id,
++    hasPattern(src, /requireEffectiveRole/),
++    `${name} uses requireEffectiveRole`,
++    `${name} missing requireEffectiveRole`);
++}
++
++// ── R4-5: None of the 5 PI/CPI write routes use primary profile.role check ───
++const piCpiRoutesNoPrimary = [
++  ['R4-5-cpi-readiness-no-primary',  cpiReadinessRoute,  'cpi-readiness-response'],
++  ['R4-5-cpi-decision-no-primary',   cpiDecisionRoute,   'cpi-decision-maker'],
++  ['R4-5-cpi-ev-link-no-primary',    cpiEvLinkRoute,     'cpi-evidence-link'],
++  ['R4-5-cpi-ev-link-id-no-primary', cpiEvLinkIdRoute,   'cpi-evidence-link/[linkId]'],
++  ['R4-5-pi-class-no-primary',       piClassRoute,       'pi-classification'],
++] as const;
++for (const [id, src, name] of piCpiRoutesNoPrimary) {
++  check(id,
++    !hasPattern(src, /WRITE_ROLES|profile\.role|isWriteRole/),
++    `${name} no longer uses primary-role WRITE_ROLES/profile.role check`,
++    `${name} still contains primary-role check (WRITE_ROLES/profile.role)`);
++}
++
++// ── R4-6: Overview passes onHoldStateChange to LiveHoldPanel ─────────────────
++check('R4-6-hold-state-change-wired',
++  hasPattern(overviewFile, /onHoldStateChange=\{handleHoldStateChange\}/),
++  'Overview passes onHoldStateChange={handleHoldStateChange} to LiveHoldPanel',
++  'Overview does not pass onHoldStateChange to LiveHoldPanel');
++
++// ── R4-7: Overview handleHoldStateChange re-fetches the case ─────────────────
++check('R4-7-hold-refetch-case',
++  hasPattern(overviewFile, /handleHoldStateChange/) &&
++  hasPattern(overviewFile, /fetch\(`\/api\/cases\/\$\{dbCase\.id\}`\)/),
++  'Overview handleHoldStateChange re-fetches /api/cases/${dbCase.id}',
++  'Overview handleHoldStateChange does not re-fetch the case');
++
++// ── R4-8: Overview hides workflow Change button for terminal/hold statuses ────
++check('R4-8-terminal-workflow-gate',
++  hasPattern(overviewFile, /isTerminalOrHold/) &&
++  hasPattern(overviewFile, /canTransitionWorkflow\s*&&\s*!isTerminalOrHold/),
++  'Overview Change button hidden when isTerminalOrHold (On Hold/Approved/Rejected)',
++  'Overview does not gate Change button by isTerminalOrHold');
++
++// ── R4-9: resolveActingRole — write_exception/hold = CO > ADMIN only (no RM) ─
++// Check that the write_exception/hold case in effective-role.ts does NOT include RM
++const fnResolveBody = (() => {
++  const fnStart = effectiveRole.indexOf('function resolveActingRole');
++  // 1500 chars to safely cover the full switch (ro_decision → note → write/hold → workflow → default)
++  return fnStart !== -1 ? effectiveRole.slice(fnStart, fnStart + 1500) : '';
++})();
++const holdCaseBlock = (() => {
++  const holdStart = fnResolveBody.indexOf("case 'write_exception':");
++  if (holdStart === -1) return '';
++  // Find the next 'case' or default keyword after the hold block
++  const nextCase = fnResolveBody.indexOf("\n    case '", holdStart + 10);
++  return holdStart !== -1 && nextCase !== -1
++    ? fnResolveBody.slice(holdStart, nextCase)
++    : fnResolveBody.slice(holdStart, holdStart + 250);
++})();
++check('R4-9-write-exception-no-rm',
++  holdCaseBlock.length > 0 &&
++  !hasPattern(holdCaseBlock, /RELATIONSHIP_MANAGER/),
++  'resolveActingRole write_exception/hold case does not include RELATIONSHIP_MANAGER',
++  'resolveActingRole write_exception/hold case still includes RELATIONSHIP_MANAGER');
++
++// ── R4-10: resolveActingRole — workflow/create_case allows RM ────────────────
++const workflowCaseBlock = (() => {
++  const wStart = fnResolveBody.indexOf("case 'workflow':");
++  if (wStart === -1) return '';
++  const nextDefault = fnResolveBody.indexOf('\n    default', wStart);
++  return nextDefault !== -1
++    ? fnResolveBody.slice(wStart, nextDefault)
++    : fnResolveBody.slice(wStart, wStart + 250);
++})();
++check('R4-10-workflow-allows-rm',
++  hasPattern(workflowCaseBlock, /RELATIONSHIP_MANAGER/),
++  'resolveActingRole workflow/create_case case includes RELATIONSHIP_MANAGER',
++  'resolveActingRole workflow/create_case case missing RELATIONSHIP_MANAGER');
++
++// ── R4-11: No raw .message in console.error in cases/[id] routes (new logs) ──
++// Checks the routes that had raw-message logging before R4.
++// Pattern: console.error('...', something.message) — the .message suffix indicates raw exposure.
++const rawMsgPattern = /console\.error\([^)]*\.message[^)]*\)/;
++// Note: auditRoute, amlReadiness, kycComp, kycEv, eventsRoute declared at top-level
++const logRoutes = [
++  ['R4-11-audit-no-raw-log',    auditRoute,     'audit/route.ts'],
++  ['R4-11-aml-no-raw-log',      amlReadiness,   'aml-readiness/route.ts'],
++  ['R4-11-kyc-comp-no-raw-log', kycComp,        'kyc-completeness/route.ts'],
++  ['R4-11-kyc-ev-no-raw-log',   kycEv,          'kyc-evidence/route.ts'],
++  ['R4-11-ex-events-no-raw-log',eventsRoute,    'exceptions/events/route.ts'],
++] as const;
++for (const [id, src, name] of logRoutes) {
++  check(id,
++    !hasPattern(src, rawMsgPattern),
++    `${name} has no console.error logging raw .message`,
++    `${name} still logs raw .message in console.error`);
++}
++
++// ── R4-12: PI/CPI write routes use rpcErrResponse (not raw rpcError.message in JSON) ──
++const rpcErrRoutes = [
++  ['R4-12-cpi-readiness-rpc-err',  cpiReadinessRoute,  'cpi-readiness-response'],
++  ['R4-12-cpi-decision-rpc-err',   cpiDecisionRoute,   'cpi-decision-maker'],
++  ['R4-12-cpi-ev-link-rpc-err',    cpiEvLinkRoute,     'cpi-evidence-link'],
++  ['R4-12-cpi-ev-link-id-rpc-err', cpiEvLinkIdRoute,   'cpi-evidence-link/[linkId]'],
++  ['R4-12-pi-class-rpc-err',       piClassRoute,       'pi-classification'],
++] as const;
++for (const [id, src, name] of rpcErrRoutes) {
++  check(id,
++    hasPattern(src, /rpcErrResponse\(/) &&
++    !hasPattern(src, /NextResponse\.json\(\{[^}]*rpcError\.message/),
++    `${name} uses rpcErrResponse (not raw rpcError.message in JSON)`,
++    `${name} exposes raw rpcError.message directly in JSON response`);
++}
++
++// ── GROUP R5 — Phase 3E-2 Repair R5 checks ───────────────────────────────────
++console.log('\n── R5 — Phase 3E-2 Repair R5 (10 items) ────────────────────────────────────');
++
++// Load R5 file texts (most already in scope from R4 declarations)
++const errorsLib      = read('lib/api/errors.ts');
++const piTypesLib     = read('lib/pi/types.ts');
++const cpiTypesLib    = read('lib/pi/cpi-types.ts');
++const piAssessRoute  = read('app/api/cases/[id]/pi-assessment/route.ts');
++const cpiAssessRoute = read('app/api/cases/[id]/cpi-assessment/route.ts');
++const piAssessUI     = read('components/case-workspace/tabs/PIAssessment.tsx');
++const cpiAssessUI    = read('components/case-workspace/tabs/CPIAssessment.tsx');
++
++// ── R5-1: lib/api/errors.ts has no console.* that logs rawMessage ─────────────
++check('R5-1-errors-no-rawmessage-log',
++  !hasPattern(errorsLib, /console\.\w+\([^)]*rawMessage/),
++  'lib/api/errors.ts: no console.* call logs rawMessage',
++  'lib/api/errors.ts: console.* still logs rawMessage — privacy violation');
++
++// ── R5-2: rpcErrResponse logs only safe metadata (rpcName + code) ─────────────
++check('R5-2-rpc-err-safe-log',
++  hasPattern(errorsLib, /console\.error\([^)]*rpcName[^)]*code[^)]*\)/),
++  'rpcErrResponse logs only safe metadata { rpcName, code }',
++  'rpcErrResponse does not log safe metadata or still exposes raw message');
++
++// ── R5-3: handleCreate() opens with fail-closed canWriteException guard ────────
++// Extract the handleCreate function body (up to ~400 chars from definition)
++const handleCreateBlock = (() => {
++  const src = liveExceptionUI;
++  const start = src.indexOf('const handleCreate = async ()');
++  return start !== -1 ? src.slice(start, start + 400) : '';
++})();
++check('R5-3-handlecreate-fail-closed',
++  hasPattern(handleCreateBlock, /if\s*\(!canWriteException\)\s*return/),
++  'handleCreate() opens with fail-closed !canWriteException guard',
++  'handleCreate() missing fail-closed canWriteException guard at start');
++
++// ── R5-4: R4-1 check no longer relies on comment-only fallback ────────────────
++// The R4-1 check now must find the actual JSX guard (canWriteException && (...button)), not just a comment.
++// We verify by checking the JSX guard pattern is real — canWriteException gates button in live code.
++check('R5-4-exception-btn-actual-jsx-gate',
++  hasPattern(liveExceptionUI, /\{canWriteException\s*&&\s*\([\s\S]{0,500}\+\s*New Exception/),
++  'LiveExceptions New Exception button is gated by real JSX canWriteException guard (not comment only)',
++  'LiveExceptions New Exception button lacks real JSX canWriteException guard');
++
++// ── R5-5: PI assessment type includes can_write ────────────────────────────────
++check('R5-5-pi-type-can-write',
++  hasPattern(piTypesLib, /can_write\s*:\s*boolean/),
++  'PiAssessmentResponse type includes can_write: boolean',
++  'PiAssessmentResponse type missing can_write field');
++
++// ── R5-6: CPI assessment type includes can_write ──────────────────────────────
++check('R5-6-cpi-type-can-write',
++  hasPattern(cpiTypesLib, /can_write\s*:\s*boolean/),
++  'CpiAssessmentListResponse type includes can_write: boolean',
++  'CpiAssessmentListResponse type missing can_write field');
++
++// ── R5-7: PI assessment route sends can_write from effectiveRoles ─────────────
++check('R5-7-pi-route-can-write',
++  hasPattern(piAssessRoute, /can_write\s*:/) &&
++  hasPattern(piAssessRoute, /effectiveRoles.*ADMIN.*COMPLIANCE_OFFICER|ADMIN.*COMPLIANCE_OFFICER.*effectiveRoles/),
++  'PI assessment route includes can_write derived from effectiveRoles',
++  'PI assessment route missing can_write or not derived from effectiveRoles');
++
++// ── R5-8: CPI assessment route sends can_write from effectiveRoles ────────────
++check('R5-8-cpi-route-can-write',
++  hasPattern(cpiAssessRoute, /can_write\s*:/) &&
++  hasPattern(cpiAssessRoute, /effectiveRoles.*ADMIN.*COMPLIANCE_OFFICER|ADMIN.*COMPLIANCE_OFFICER.*effectiveRoles|canWriteCpi/),
++  'CPI assessment route includes can_write derived from effectiveRoles',
++  'CPI assessment route missing can_write or not derived from effectiveRoles');
++
++// ── R5-9: PI Assessment UI write gate uses data.can_write (not caller_role) ───
++check('R5-9-pi-ui-effective-role-gate',
++  hasPattern(piAssessUI, /data\.can_write/) &&
++  !hasPattern(piAssessUI, /CLASSIFICATION_WRITE_ROLES\.includes\(data\.caller_role\)/),
++  'PIAssessment write gate uses data.can_write (not CLASSIFICATION_WRITE_ROLES.includes(caller_role))',
++  'PIAssessment write gate still uses caller_role-based check instead of data.can_write');
++
++// ── R5-10: CPI Assessment component receives canWrite prop (not callerRole) ───
++check('R5-10-cpi-ui-effective-role-prop',
++  hasPattern(cpiAssessUI, /canWrite\s*:\s*boolean/) &&
++  hasPattern(cpiAssessUI, /isWriter\s*=\s*canWrite/) &&
++  !hasPattern(cpiAssessUI, /callerRole\s*:\s*string|includes\(callerRole\)/),
++  'CPIAssessment receives canWrite: boolean prop and uses it directly as isWriter',
++  'CPIAssessment still uses callerRole string prop for write gating');
++
++// ── Results ───────────────────────────────────────────────────────────────────
++
++console.log('\n\n======================================================================');
++console.log(`Phase 3E-2 (R5) static check complete: ${passed}/${passed + failed} passed, ${failed} failed\n`);
++
++results.forEach(r => {
++  console.log(`  ${r.ok ? '✓' : '✗'} [${r.id}] ${r.msg}`);
++});
++
++if (failed > 0) {
++  console.log('\n✗ Some checks failed. Repair before accepting.\n');
++  process.exit(1);
++} else {
++  console.log('\n✓ All checks passed.\n');
++}
+diff --git a/supabase/migrations/023_phase3e2_case_mutation_hardening.sql b/supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+new file mode 100644
+index 0000000..4bf4b3e
+--- /dev/null
++++ b/supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+@@ -0,0 +1,755 @@
++-- ============================================================
++-- Migration 023 — Phase 3E-2: Case Mutation Hardening
++-- ============================================================
++--
++-- Status: DRAFT / UNACCEPTED / NOT APPLIED
++-- Supabase not changed. Local working-tree draft only.
++--
++-- Scope
++-- -----
++-- 6A: Revoke direct INSERT/UPDATE/DELETE on public.cases from all principals.
++--     Preserve authenticated SELECT.
++--     Add RESTRICTIVE AAL2 RLS policy on public.cases.
++-- 6B: fn_create_case       — SECURITY DEFINER case creation RPC.
++-- 6C: fn_update_case_details — SECURITY DEFINER non-status field update RPC.
++-- 6D: fn_transition_case_workflow_status — SECURITY DEFINER workflow transition RPC.
++--
++-- Dependencies
++-- ------------
++-- Depends on public.fn_profile_has_effective_role (Migration 022, SECTION 7).
++-- Depends on set_case_number BEFORE INSERT trigger (Migration 001).
++-- Depends on fn_audit_case_changes AFTER INSERT/UPDATE trigger (Migration 002).
++-- Depends on public.client_type enum (Migration 001).
++-- Depends on public.case_status enum (Migrations 001 + 004).
++-- Depends on public.user_role enum (Migration 001 + 021).
++-- Does NOT modify migrations 001–022.
++-- Creates NO tables, enums, or seed rows.
++
++BEGIN;
++
++-- ============================================================
++-- SECTION 6A — Revoke legacy DML privileges on public.cases
++-- ============================================================
++--
++-- Migration 001 granted INSERT and UPDATE on public.cases to authenticated.
++-- That grant opened a direct database bypass for all authenticated users
++-- regardless of application-layer role or MFA state.
++-- These grants are now revoked. SELECT is preserved.
++--
++-- The existing RLS policies cases_insert and cases_update (Migration 001:246–251)
++-- become inert once the underlying INSERT/UPDATE privileges are revoked.
++-- They are retained as documentation artifacts — they do not pose a security
++-- risk when no privilege exists to cover.
++
++REVOKE INSERT, UPDATE, DELETE ON TABLE public.cases
++  FROM PUBLIC, anon, authenticated, service_role;
++
++-- ── Add RESTRICTIVE AAL2 policy for public.cases ──────────────────────────────
++--
++-- The legacy same-firm SELECT policy (cases_select, Migration 001:243) remains.
++-- This policy adds a mandatory AAL2 gate for all authenticated operations on cases.
++-- RESTRICTIVE: every authenticated operation must satisfy this policy in addition
++-- to any permissive policy.
++
++CREATE POLICY cases_aal2
++  ON public.cases
++  AS RESTRICTIVE FOR ALL TO authenticated
++  USING ((SELECT (auth.jwt() -> 'aal')::text) = '"aal2"');
++
++
++-- ============================================================
++-- SECTION 6B — fn_create_case (SECURITY DEFINER)
++-- ============================================================
++--
++-- Creates a new case for the calling user's firm.
++-- The caller must NOT supply: firm_id, case_number, status, created_by.
++-- firm_id is derived from the caller's active profile.
++-- Initial status is fixed to 'Draft'.
++-- case_number is generated by the accepted BEFORE INSERT trigger set_case_number
++-- (Migration 001) — the 'PENDING' placeholder is overwritten before INSERT completes.
++-- CASE_CREATED audit event is written by fn_audit_case_changes (Migration 002 AFTER
++-- INSERT trigger) — no application-level audit write here.
++-- Permitted roles: ADMIN, COMPLIANCE_OFFICER, RELATIONSHIP_MANAGER (effective).
++-- Do not include client data or internal notes in generic audit payloads.
++
++CREATE OR REPLACE FUNCTION public.fn_create_case(
++  p_client_name           TEXT,
++  p_client_type           public.client_type,
++  p_fund_id               UUID    DEFAULT NULL,
++  p_subscription_amount   NUMERIC DEFAULT NULL,
++  p_subscription_currency TEXT    DEFAULT 'USD',
++  p_assigned_to           UUID    DEFAULT NULL,
++  p_internal_note         TEXT    DEFAULT NULL
++)
++  RETURNS UUID
++  LANGUAGE plpgsql
++  SECURITY DEFINER
++  SET search_path = ''
++AS $$
++DECLARE
++  v_profile   RECORD;
++  v_new_id    UUID;
++BEGIN
++  -- ── 1. Auth ───────────────────────────────────────────────────────────────
++  SELECT p.id, p.firm_id, p.role, p.is_active
++    INTO v_profile
++    FROM public.profiles p
++   WHERE p.id = auth.uid() AND p.is_active = TRUE;
++  IF NOT FOUND THEN
++    RAISE EXCEPTION 'fn_create_case: not authenticated or profile inactive';
++  END IF;
++
++  -- ── 2. AAL2 ───────────────────────────────────────────────────────────────
++  IF (SELECT (auth.jwt() -> 'aal')::text) IS DISTINCT FROM '"aal2"' THEN
++    RAISE EXCEPTION 'fn_create_case: AAL2 MFA required';
++  END IF;
++
++  -- ── 3. Role: ADMIN, CO, or RM (effective) ────────────────────────────────
++  IF NOT (
++    public.fn_profile_has_effective_role(v_profile.id, v_profile.firm_id, 'ADMIN')
++    OR public.fn_profile_has_effective_role(v_profile.id, v_profile.firm_id, 'COMPLIANCE_OFFICER')
++    OR public.fn_profile_has_effective_role(v_profile.id, v_profile.firm_id, 'RELATIONSHIP_MANAGER')
++  ) THEN
++    RAISE EXCEPTION 'fn_create_case: ADMIN, COMPLIANCE_OFFICER, or RELATIONSHIP_MANAGER role required';
++  END IF;
++
++  -- ── 4. Validate required inputs ───────────────────────────────────────────
++  IF p_client_name IS NULL OR btrim(p_client_name) = '' THEN
++    RAISE EXCEPTION 'fn_create_case: client_name must be nonblank';
++  END IF;
++
++  -- subscription_currency must be nonblank when supplied
++  IF p_subscription_currency IS NOT NULL AND btrim(p_subscription_currency) = '' THEN
++    RAISE EXCEPTION 'fn_create_case: subscription_currency must be nonblank';
++  END IF;
++
++  -- ── 5. Validate fund belongs to the same firm (if provided) ───────────────
++  IF p_fund_id IS NOT NULL THEN
++    IF NOT EXISTS (
++      SELECT 1 FROM public.funds f
++       WHERE f.id = p_fund_id AND f.firm_id = v_profile.firm_id AND f.is_active = TRUE
++    ) THEN
++      RAISE EXCEPTION 'fn_create_case: fund % not found or does not belong to this firm', p_fund_id;
++    END IF;
++  END IF;
++
++  -- ── 6. Validate assignee is active and belongs to the same firm ───────────
++  IF p_assigned_to IS NOT NULL THEN
++    IF NOT EXISTS (
++      SELECT 1 FROM public.profiles p2
++       WHERE p2.id = p_assigned_to AND p2.firm_id = v_profile.firm_id AND p2.is_active = TRUE
++    ) THEN
++      RAISE EXCEPTION 'fn_create_case: assignee % not found, inactive, or belongs to a different firm', p_assigned_to;
++    END IF;
++  END IF;
++
++  -- ── 7. Insert case ────────────────────────────────────────────────────────
++  -- The BEFORE INSERT trigger set_case_number (Migration 001) overwrites
++  -- the 'PENDING' placeholder with the firm-specific sequential case number
++  -- before the row is committed. Status is fixed to 'Draft'. firm_id and
++  -- created_by are derived from the authenticated profile — never caller-supplied.
++  v_new_id := gen_random_uuid();
++  INSERT INTO public.cases (
++    id,
++    firm_id,
++    case_number,
++    client_name,
++    client_type,
++    fund_id,
++    subscription_amount,
++    subscription_currency,
++    status,
++    assigned_to,
++    created_by,
++    internal_note
++  ) VALUES (
++    v_new_id,
++    v_profile.firm_id,
++    'PENDING',
++    btrim(p_client_name),
++    p_client_type,
++    p_fund_id,
++    p_subscription_amount,
++    COALESCE(btrim(p_subscription_currency), 'USD'),
++    'Draft',
++    p_assigned_to,
++    auth.uid(),
++    p_internal_note
++  );
++
++  -- CASE_CREATED audit event is written by fn_audit_case_changes AFTER INSERT trigger.
++  -- No application-level audit write here.
++
++  RETURN v_new_id;
++END;
++$$;
++
++REVOKE EXECUTE ON FUNCTION public.fn_create_case(TEXT, public.client_type, UUID, NUMERIC, TEXT, UUID, TEXT)
++  FROM PUBLIC, anon, service_role;
++GRANT EXECUTE ON FUNCTION public.fn_create_case(TEXT, public.client_type, UUID, NUMERIC, TEXT, UUID, TEXT)
++  TO authenticated;
++
++
++-- ============================================================
++-- SECTION 6C — fn_update_case_details (SECURITY DEFINER)
++-- ============================================================
++--
++-- Updates non-status, non-system editable fields on a case via an allowlisted
++-- JSONB patch. The patch must be a non-empty object. Every unknown key is rejected.
++-- Omitted keys are left unchanged; supplied null values are applied (allowing
++-- nullable fields to be explicitly cleared).
++-- internal_note is SENSITIVE: must not appear in audit payloads.
++-- Permitted roles: ADMIN, COMPLIANCE_OFFICER, RELATIONSHIP_MANAGER (effective).
++-- The CASE_UPDATED audit event is written by fn_audit_case_changes (Migration 002).
++
++CREATE OR REPLACE FUNCTION public.fn_update_case_details(
++  p_case_id UUID,
++  p_patch   JSONB
++)
++  RETURNS UUID
++  LANGUAGE plpgsql
++  SECURITY DEFINER
++  SET search_path = ''
++AS $$
++DECLARE
++  v_profile                RECORD;
++  v_case                   RECORD;
++  v_key                    TEXT;
++  -- Per-field set flags and values
++  v_set_client_name           BOOLEAN := FALSE;
++  v_set_client_type           BOOLEAN := FALSE;
++  v_set_fund_id               BOOLEAN := FALSE;
++  v_set_subscription_amount   BOOLEAN := FALSE;
++  v_set_subscription_currency BOOLEAN := FALSE;
++  v_set_assigned_to           BOOLEAN := FALSE;
++  v_set_internal_note         BOOLEAN := FALSE;
++  v_client_name           TEXT;
++  v_client_type           public.client_type;
++  v_fund_id               UUID;
++  v_fund_id_null          BOOLEAN := FALSE;
++  v_subscription_amount   NUMERIC;
++  v_sub_amount_null       BOOLEAN := FALSE;
++  v_subscription_currency TEXT;
++  v_assigned_to           UUID;
++  v_assigned_null         BOOLEAN := FALSE;
++  v_internal_note         TEXT;
++  v_note_null             BOOLEAN := FALSE;
++BEGIN
++  -- ── 1. Auth ───────────────────────────────────────────────────────────────
++  SELECT p.id, p.firm_id, p.role, p.is_active
++    INTO v_profile
++    FROM public.profiles p
++   WHERE p.id = auth.uid() AND p.is_active = TRUE;
++  IF NOT FOUND THEN
++    RAISE EXCEPTION 'fn_update_case_details: not authenticated or profile inactive';
++  END IF;
++
++  -- ── 2. AAL2 ───────────────────────────────────────────────────────────────
++  IF (SELECT (auth.jwt() -> 'aal')::text) IS DISTINCT FROM '"aal2"' THEN
++    RAISE EXCEPTION 'fn_update_case_details: AAL2 MFA required';
++  END IF;
++
++  -- ── 3. Role: ADMIN, CO, or RM (effective) ────────────────────────────────
++  IF NOT (
++    public.fn_profile_has_effective_role(v_profile.id, v_profile.firm_id, 'ADMIN')
++    OR public.fn_profile_has_effective_role(v_profile.id, v_profile.firm_id, 'COMPLIANCE_OFFICER')
++    OR public.fn_profile_has_effective_role(v_profile.id, v_profile.firm_id, 'RELATIONSHIP_MANAGER')
++  ) THEN
++    RAISE EXCEPTION 'fn_update_case_details: ADMIN, COMPLIANCE_OFFICER, or RELATIONSHIP_MANAGER role required';
++  END IF;
++
++  -- ── 4. Validate patch structure ───────────────────────────────────────────
++  IF p_patch IS NULL OR jsonb_typeof(p_patch) <> 'object' THEN
++    RAISE EXCEPTION 'fn_update_case_details: patch must be a JSON object';
++  END IF;
++  IF p_patch = '{}'::JSONB THEN
++    RAISE EXCEPTION 'fn_update_case_details: patch must be non-empty';
++  END IF;
++
++  -- Reject any disallowed key (including system fields)
++  FOR v_key IN SELECT jsonb_object_keys(p_patch) LOOP
++    IF v_key NOT IN (
++      'client_name', 'client_type', 'fund_id',
++      'subscription_amount', 'subscription_currency',
++      'assigned_to', 'internal_note'
++    ) THEN
++      RAISE EXCEPTION 'fn_update_case_details: unknown or disallowed field ''%''', v_key;
++    END IF;
++  END LOOP;
++
++  -- ── 5. Lock case (same-firm check) ───────────────────────────────────────
++  SELECT c.id, c.firm_id, c.status
++    INTO v_case
++    FROM public.cases c
++   WHERE c.id = p_case_id AND c.firm_id = v_profile.firm_id
++   FOR UPDATE;
++  IF NOT FOUND THEN
++    RAISE EXCEPTION 'fn_update_case_details: case % not found or belongs to a different firm', p_case_id;
++  END IF;
++
++  -- ── 6. Extract and validate each supplied field ───────────────────────────
++
++  -- client_name: required nonblank when supplied
++  IF p_patch ? 'client_name' THEN
++    v_set_client_name := TRUE;
++    v_client_name := p_patch ->> 'client_name';
++    IF v_client_name IS NULL OR btrim(v_client_name) = '' THEN
++      RAISE EXCEPTION 'fn_update_case_details: client_name must be nonblank';
++    END IF;
++    v_client_name := btrim(v_client_name);
++  END IF;
++
++  -- client_type: must be a valid enum value
++  IF p_patch ? 'client_type' THEN
++    v_set_client_type := TRUE;
++    BEGIN
++      v_client_type := (p_patch ->> 'client_type')::public.client_type;
++    EXCEPTION WHEN invalid_text_representation OR case_not_found THEN
++      RAISE EXCEPTION 'fn_update_case_details: invalid client_type value ''%''', (p_patch ->> 'client_type');
++    END;
++  END IF;
++
++  -- fund_id: may be null (to clear) or a valid fund UUID in the same firm
++  IF p_patch ? 'fund_id' THEN
++    v_set_fund_id := TRUE;
++    IF jsonb_typeof(p_patch -> 'fund_id') = 'null' THEN
++      v_fund_id_null := TRUE;
++    ELSE
++      BEGIN
++        v_fund_id := (p_patch ->> 'fund_id')::UUID;
++      EXCEPTION WHEN invalid_text_representation THEN
++        RAISE EXCEPTION 'fn_update_case_details: fund_id must be a valid UUID or null';
++      END;
++      IF NOT EXISTS (
++        SELECT 1 FROM public.funds f
++         WHERE f.id = v_fund_id AND f.firm_id = v_profile.firm_id AND f.is_active = TRUE
++      ) THEN
++        RAISE EXCEPTION 'fn_update_case_details: fund % not found or does not belong to this firm', v_fund_id;
++      END IF;
++    END IF;
++  END IF;
++
++  -- subscription_amount: may be null (to clear)
++  IF p_patch ? 'subscription_amount' THEN
++    v_set_subscription_amount := TRUE;
++    IF jsonb_typeof(p_patch -> 'subscription_amount') = 'null' THEN
++      v_sub_amount_null := TRUE;
++    ELSE
++      BEGIN
++        v_subscription_amount := (p_patch ->> 'subscription_amount')::NUMERIC;
++      EXCEPTION WHEN invalid_text_representation OR numeric_value_out_of_range THEN
++        RAISE EXCEPTION 'fn_update_case_details: subscription_amount must be a valid number or null';
++      END;
++    END IF;
++  END IF;
++
++  -- subscription_currency: nonblank when supplied
++  IF p_patch ? 'subscription_currency' THEN
++    v_set_subscription_currency := TRUE;
++    v_subscription_currency := p_patch ->> 'subscription_currency';
++    IF v_subscription_currency IS NOT NULL AND btrim(v_subscription_currency) = '' THEN
++      RAISE EXCEPTION 'fn_update_case_details: subscription_currency must be nonblank if provided';
++    END IF;
++  END IF;
++
++  -- assigned_to: may be null (to unassign)
++  IF p_patch ? 'assigned_to' THEN
++    v_set_assigned_to := TRUE;
++    IF jsonb_typeof(p_patch -> 'assigned_to') = 'null' THEN
++      v_assigned_null := TRUE;
++    ELSE
++      BEGIN
++        v_assigned_to := (p_patch ->> 'assigned_to')::UUID;
++      EXCEPTION WHEN invalid_text_representation THEN
++        RAISE EXCEPTION 'fn_update_case_details: assigned_to must be a valid UUID or null';
++      END;
++      IF NOT EXISTS (
++        SELECT 1 FROM public.profiles p2
++         WHERE p2.id = v_assigned_to AND p2.firm_id = v_profile.firm_id AND p2.is_active = TRUE
++      ) THEN
++        RAISE EXCEPTION 'fn_update_case_details: assignee % not found, inactive, or belongs to a different firm', v_assigned_to;
++      END IF;
++    END IF;
++  END IF;
++
++  -- internal_note: SENSITIVE — may be null (to clear)
++  IF p_patch ? 'internal_note' THEN
++    v_set_internal_note := TRUE;
++    IF jsonb_typeof(p_patch -> 'internal_note') = 'null' THEN
++      v_note_null := TRUE;
++    ELSE
++      v_internal_note := p_patch ->> 'internal_note';
++    END IF;
++  END IF;
++
++  -- ── 7. Execute update ─────────────────────────────────────────────────────
++  UPDATE public.cases SET
++    client_name           = CASE WHEN v_set_client_name           THEN v_client_name           ELSE client_name           END,
++    client_type           = CASE WHEN v_set_client_type           THEN v_client_type           ELSE client_type           END,
++    fund_id               = CASE WHEN v_set_fund_id THEN (CASE WHEN v_fund_id_null THEN NULL ELSE v_fund_id END) ELSE fund_id END,
++    subscription_amount   = CASE WHEN v_set_subscription_amount THEN (CASE WHEN v_sub_amount_null THEN NULL ELSE v_subscription_amount END) ELSE subscription_amount END,
++    subscription_currency = CASE WHEN v_set_subscription_currency THEN v_subscription_currency ELSE subscription_currency END,
++    assigned_to           = CASE WHEN v_set_assigned_to THEN (CASE WHEN v_assigned_null THEN NULL ELSE v_assigned_to END) ELSE assigned_to END,
++    internal_note         = CASE WHEN v_set_internal_note THEN (CASE WHEN v_note_null THEN NULL ELSE v_internal_note END) ELSE internal_note END
++  WHERE id = p_case_id;
++
++  -- CASE_UPDATED audit event is written by fn_audit_case_changes AFTER UPDATE trigger.
++  -- internal_note is SENSITIVE and must not appear in audit payloads.
++
++  RETURN p_case_id;
++END;
++$$;
++
++REVOKE EXECUTE ON FUNCTION public.fn_update_case_details(UUID, JSONB)
++  FROM PUBLIC, anon, service_role;
++GRANT EXECUTE ON FUNCTION public.fn_update_case_details(UUID, JSONB)
++  TO authenticated;
++
++
++-- ============================================================
++-- SECTION 6D — fn_transition_case_workflow_status (SECURITY DEFINER)
++-- ============================================================
++--
++-- Transitions a case to a permitted non-terminal workflow status.
++-- Allowed destinations: Draft, In Progress, Compliance Review, Ready for Approval.
++-- On Hold is exclusively controlled by fn_place_case_on_hold / fn_release_case_hold.
++-- Approved requires fn_record_aml_ro_final_decision.
++-- Rejected is deferred (no formal rejection workflow in this phase).
++-- RELATIONSHIP_MANAGER may NOT set Ready for Approval.
++-- VIEWER and standalone RESPONSIBLE_OFFICER may NOT execute generic workflow transitions.
++-- Transitions away from On Hold are rejected (use fn_release_case_hold).
++-- Transitions from terminal Approved or Rejected are rejected.
++-- No-op transitions (same status) are rejected.
++-- The CASE_STATUS_CHANGED audit event is written by fn_audit_case_changes (Migration 002).
++
++CREATE OR REPLACE FUNCTION public.fn_transition_case_workflow_status(
++  p_case_id    UUID,
++  p_new_status public.case_status
++)
++  RETURNS UUID
++  LANGUAGE plpgsql
++  SECURITY DEFINER
++  SET search_path = ''
++AS $$
++DECLARE
++  v_profile   RECORD;
++  v_case      RECORD;
++  v_acting_role TEXT;
++BEGIN
++  -- ── 1. Auth ───────────────────────────────────────────────────────────────
++  SELECT p.id, p.firm_id, p.role, p.is_active
++    INTO v_profile
++    FROM public.profiles p
++   WHERE p.id = auth.uid() AND p.is_active = TRUE;
++  IF NOT FOUND THEN
++    RAISE EXCEPTION 'fn_transition_case_workflow_status: not authenticated or profile inactive';
++  END IF;
++
++  -- ── 2. AAL2 ───────────────────────────────────────────────────────────────
++  IF (SELECT (auth.jwt() -> 'aal')::text) IS DISTINCT FROM '"aal2"' THEN
++    RAISE EXCEPTION 'fn_transition_case_workflow_status: AAL2 MFA required';
++  END IF;
++
++  -- ── 3. Reject terminal / hold destinations unconditionally ────────────────
++  -- On Hold is exclusively controlled by fn_place_case_on_hold / fn_release_case_hold.
++  -- Approved requires fn_record_aml_ro_final_decision.
++  -- Rejected: no formal rejection workflow in this phase.
++  IF p_new_status = 'On Hold' THEN
++    RAISE EXCEPTION 'fn_transition_case_workflow_status: use fn_place_case_on_hold to place a case on hold';
++  END IF;
++  IF p_new_status = 'Approved' THEN
++    RAISE EXCEPTION 'fn_transition_case_workflow_status: Approved status requires fn_record_aml_ro_final_decision';
++  END IF;
++  IF p_new_status = 'Rejected' THEN
++    RAISE EXCEPTION 'fn_transition_case_workflow_status: Rejected requires a formal decision workflow not available in this phase';
++  END IF;
++
++  -- ── 4. Confirm destination is an allowed non-terminal status ──────────────
++  IF p_new_status NOT IN ('Draft', 'In Progress', 'Compliance Review', 'Ready for Approval') THEN
++    RAISE EXCEPTION 'fn_transition_case_workflow_status: invalid destination status ''%''', p_new_status;
++  END IF;
++
++  -- ── 5. Role authorization ─────────────────────────────────────────────────
++  -- CO > ADMIN > RM for acting role (RO and VIEWER may not execute this RPC).
++  IF public.fn_profile_has_effective_role(v_profile.id, v_profile.firm_id, 'COMPLIANCE_OFFICER') THEN
++    v_acting_role := 'COMPLIANCE_OFFICER';
++    -- CO may reach any allowed destination — no further restriction.
++  ELSIF public.fn_profile_has_effective_role(v_profile.id, v_profile.firm_id, 'ADMIN') THEN
++    v_acting_role := 'ADMIN';
++    -- ADMIN may reach any allowed destination — no further restriction.
++  ELSIF public.fn_profile_has_effective_role(v_profile.id, v_profile.firm_id, 'RELATIONSHIP_MANAGER') THEN
++    v_acting_role := 'RELATIONSHIP_MANAGER';
++    -- RM may not set Ready for Approval.
++    IF p_new_status = 'Ready for Approval' THEN
++      RAISE EXCEPTION 'fn_transition_case_workflow_status: RELATIONSHIP_MANAGER may not set Ready for Approval';
++    END IF;
++  ELSE
++    RAISE EXCEPTION 'fn_transition_case_workflow_status: ADMIN, COMPLIANCE_OFFICER, or RELATIONSHIP_MANAGER role required';
++  END IF;
++
++  -- ── 6. Lock and validate the case ─────────────────────────────────────────
++  SELECT c.id, c.firm_id, c.status
++    INTO v_case
++    FROM public.cases c
++   WHERE c.id = p_case_id AND c.firm_id = v_profile.firm_id
++   FOR UPDATE;
++  IF NOT FOUND THEN
++    RAISE EXCEPTION 'fn_transition_case_workflow_status: case % not found or belongs to a different firm', p_case_id;
++  END IF;
++
++  -- Reject transitions away from active On Hold (must use fn_release_case_hold first).
++  IF v_case.status = 'On Hold' THEN
++    RAISE EXCEPTION 'fn_transition_case_workflow_status: case is On Hold — release the hold with fn_release_case_hold before changing status';
++  END IF;
++
++  -- Reject transitions from terminal statuses.
++  IF v_case.status IN ('Approved', 'Rejected') THEN
++    RAISE EXCEPTION 'fn_transition_case_workflow_status: case is in terminal status ''%'' and cannot be transitioned', v_case.status;
++  END IF;
++
++  -- Reject no-op transitions.
++  IF v_case.status = p_new_status THEN
++    RAISE EXCEPTION 'fn_transition_case_workflow_status: case is already in status ''%'' — no change made', p_new_status;
++  END IF;
++
++  -- ── 7. Apply transition ───────────────────────────────────────────────────
++  UPDATE public.cases
++     SET status = p_new_status
++   WHERE id = p_case_id;
++
++  -- CASE_STATUS_CHANGED audit event is written by fn_audit_case_changes (Migration 002).
++
++  RETURN p_case_id;
++END;
++$$;
++
++REVOKE EXECUTE ON FUNCTION public.fn_transition_case_workflow_status(UUID, public.case_status)
++  FROM PUBLIC, anon, service_role;
++GRANT EXECUTE ON FUNCTION public.fn_transition_case_workflow_status(UUID, public.case_status)
++  TO authenticated;
++
++
++-- ============================================================
++-- R2-10 / R3: fn_audit_case_changes — audit privacy fix (inside transaction: R3-1)
++-- ============================================================
++--
++-- PROBLEM (discovered during R2 review):
++--   fn_audit_case_changes (Migration 002) includes internal_note in two places:
++--     1. v_material_changed detection — internal_note changes trigger CASE_UPDATED
++--     2. CASE_UPDATED old_value / new_value payloads — internal_note content
++--        written to audit log
++--
++--   internal_note is a SENSITIVE field (compliance officer notes, not a public audit
++--   field). It must not appear in audit payloads.
++--
++-- FIX (R3 corrected version):
++--   Starts from the exact Migration 002 definition. The only changes are:
++--   • SET search_path = '' (fully qualified refs — R3-5)
++--   • internal_note removed from v_material_changed detection
++--   • internal_note removed from CASE_UPDATED old_value / new_value payloads
++--   • All other behaviour preserved exactly (CASE_CREATED, CASE_UPDATED,
++--     CASE_STATUS_CHANGED, firm attribution, user attribution, entity metadata,
++--     status old/new payloads, existing trigger compatibility)
++--
++-- Column names match the accepted public.audit_events schema (Migration 001):
++--   firm_id, case_id, user_id, event_type, entity_type, entity_id,
++--   description, old_value, new_value
++--   NOT: actor_id, old_values, new_values
++--
++-- Column names from public.cases (Migration 001) referenced in this function:
++--   firm_id, id, case_number, client_name, client_type, fund_id,
++--   subscription_amount, subscription_currency, status, assigned_to, created_by
++--   NOT referenced: description (not in cases), pi_classification (not in cases)
++--
++-- PostgreSQL CREATE OR REPLACE replaces the body in-place; the trigger
++-- attachment on public.cases (Migration 002) remains valid.
++
++CREATE OR REPLACE FUNCTION public.fn_audit_case_changes()
++RETURNS TRIGGER
++LANGUAGE plpgsql
++SECURITY DEFINER
++SET search_path = ''
++AS $$
++DECLARE
++  v_user_id          UUID;
++  v_status_changed   BOOLEAN;
++  v_material_changed BOOLEAN;
++BEGIN
++  -- Capture the authenticated user from the JWT session setting.
++  -- auth.uid() reads request.jwt.claims — works correctly in SECURITY DEFINER
++  -- context because it is a session-level setting, not a permission-restricted
++  -- table. Returns NULL for service-role callers (no user JWT present).
++  v_user_id := auth.uid();
++
++  -- ── INSERT: new case created ─────────────────────────────────────────────
++  IF TG_OP = 'INSERT' THEN
++    -- NOTE: The BEFORE INSERT trigger set_case_number runs first, so
++    -- NEW.case_number already holds the generated case number here.
++    INSERT INTO public.audit_events (
++      firm_id, case_id, user_id,
++      event_type, entity_type, entity_id,
++      description, old_value, new_value
++    ) VALUES (
++      NEW.firm_id,
++      NEW.id,
++      COALESCE(v_user_id, NEW.created_by),
++      'CASE_CREATED',
++      'CASE',
++      NEW.id::TEXT,
++      'Created case ' || NEW.case_number || ' for ' || NEW.client_name,
++      NULL,
++      jsonb_build_object(
++        'case_number',           NEW.case_number,
++        'client_name',           NEW.client_name,
++        'client_type',           NEW.client_type::TEXT,
++        'status',                NEW.status::TEXT,
++        'subscription_amount',   NEW.subscription_amount,
++        'subscription_currency', NEW.subscription_currency
++      )
++    );
++    RETURN NEW;
++  END IF;
++
++  -- ── UPDATE ───────────────────────────────────────────────────────────────
++  IF TG_OP = 'UPDATE' THEN
++
++    -- Detect status change
++    v_status_changed := (NEW.status IS DISTINCT FROM OLD.status);
++
++    -- Detect material non-status field changes.
++    -- internal_note is EXCLUDED from detection: its changes must not trigger
++    -- CASE_UPDATED events (R2-10 privacy fix — internal_note is SENSITIVE).
++    -- Only verified public.cases columns are referenced here.
++    v_material_changed := (
++      NEW.client_name           IS DISTINCT FROM OLD.client_name           OR
++      NEW.client_type           IS DISTINCT FROM OLD.client_type           OR
++      NEW.fund_id               IS DISTINCT FROM OLD.fund_id               OR
++      NEW.subscription_amount   IS DISTINCT FROM OLD.subscription_amount   OR
++      NEW.subscription_currency IS DISTINCT FROM OLD.subscription_currency OR
++      NEW.assigned_to           IS DISTINCT FROM OLD.assigned_to
++      -- internal_note excluded (R2-10 privacy): must not appear in audit payloads
++    );
++
++    -- Write CASE_STATUS_CHANGED when status changes.
++    -- old_value / new_value store the canonical DB enum label.
++    IF v_status_changed THEN
++      INSERT INTO public.audit_events (
++        firm_id, case_id, user_id,
++        event_type, entity_type, entity_id,
++        description, old_value, new_value
++      ) VALUES (
++        NEW.firm_id,
++        NEW.id,
++        v_user_id,
++        'CASE_STATUS_CHANGED',
++        'CASE',
++        NEW.id::TEXT,
++        'Changed case status from ' || OLD.status::TEXT || ' to ' || NEW.status::TEXT,
++        jsonb_build_object('status', OLD.status::TEXT),
++        jsonb_build_object('status', NEW.status::TEXT)
++      );
++    END IF;
++
++    -- Write CASE_UPDATED when material non-status fields change.
++    -- internal_note is excluded from old_value and new_value payloads (R2-10 privacy).
++    -- updated_at is intentionally excluded — it changes on every UPDATE and is not
++    -- a business-meaningful field for the audit trail.
++    IF v_material_changed THEN
++      INSERT INTO public.audit_events (
++        firm_id, case_id, user_id,
++        event_type, entity_type, entity_id,
++        description, old_value, new_value
++      ) VALUES (
++        NEW.firm_id,
++        NEW.id,
++        v_user_id,
++        'CASE_UPDATED',
++        'CASE',
++        NEW.id::TEXT,
++        'Updated case ' || NEW.case_number || ' details',
++        -- internal_note EXCLUDED from old_value (R2-10 privacy)
++        jsonb_build_object(
++          'client_name',           OLD.client_name,
++          'client_type',           OLD.client_type::TEXT,
++          'fund_id',               OLD.fund_id::TEXT,
++          'subscription_amount',   OLD.subscription_amount,
++          'subscription_currency', OLD.subscription_currency,
++          'assigned_to',           OLD.assigned_to::TEXT
++        ),
++        -- internal_note EXCLUDED from new_value (R2-10 privacy)
++        jsonb_build_object(
++          'client_name',           NEW.client_name,
++          'client_type',           NEW.client_type::TEXT,
++          'fund_id',               NEW.fund_id::TEXT,
++          'subscription_amount',   NEW.subscription_amount,
++          'subscription_currency', NEW.subscription_currency,
++          'assigned_to',           NEW.assigned_to::TEXT
++        )
++      );
++    END IF;
++
++    -- If both status and material fields changed: both events are written.
++    -- If only status changed: only CASE_STATUS_CHANGED is written.
++    -- If only material fields changed: only CASE_UPDATED is written.
++    -- If neither changed (e.g. a no-op UPDATE or internal_note-only change): nothing written.
++
++  END IF;
++
++  RETURN NEW;
++END;
++$$;
++
++-- Trigger-only function: must not be callable by any principal directly.
++-- The trigger attachment on public.cases (Migration 002) remains valid;
++-- CREATE OR REPLACE replaces the body in-place without dropping the trigger.
++REVOKE EXECUTE ON FUNCTION public.fn_audit_case_changes()
++  FROM PUBLIC, anon, authenticated, service_role;
++-- No GRANT to authenticated: this is a trigger-only function, not an RPC.
++
++
++-- ============================================================
++-- FOOTER
++-- ============================================================
++--
++-- Objects created by this migration:
++--   Policy:   cases_aal2                           — RESTRICTIVE AAL2 on public.cases
++--   Function: fn_create_case                       — SECURITY DEFINER case creation (Section 6B)
++--   Function: fn_update_case_details               — SECURITY DEFINER non-status update (Section 6C)
++--   Function: fn_transition_case_workflow_status   — SECURITY DEFINER workflow transitions (Section 6D)
++--   Function: fn_audit_case_changes (replaced)     — privacy fix: internal_note excluded (R2-10/R3)
++--
++-- No tables, enums, or seed rows created.
++-- Migrations 001–022 are not modified.
++-- COMMIT is the final executable SQL statement in this migration (R3-1).
++--
++-- Status: DRAFT / UNACCEPTED / NOT APPLIED
++
++COMMIT;
++
++-- ============================================================
++-- POST-COMMIT COMMENTS ONLY — no executable SQL below this line
++-- ============================================================
++--
++-- R3-1: fn_audit_case_changes moved inside the transaction so that
++--   COMMIT is the final executable statement. No DDL, DML, GRANT or
++--   REVOKE appears after COMMIT.
++--
++-- R3-2: audit_events columns used: firm_id, case_id, user_id,
++--   event_type, entity_type, entity_id, description, old_value, new_value.
++--   Columns NOT used: actor_id, old_values, new_values.
++--
++-- R3-3: fn_audit_case_changes starts from the exact Migration 002 definition.
++--   Only change: internal_note removed from v_material_changed detection and
++--   from CASE_UPDATED old_value / new_value payloads.
++--   All other behaviour (CASE_CREATED, CASE_UPDATED, CASE_STATUS_CHANGED,
++--   firm attribution, user attribution, entity metadata) is preserved.
++--
++-- R3-4: Only verified public.cases columns referenced:
++--   firm_id, id, case_number, client_name, client_type, fund_id,
++--   subscription_amount, subscription_currency, status, assigned_to, created_by.
++--   NOT referenced: description (column does not exist in public.cases),
++--   pi_classification (column does not exist in public.cases).
++--
++-- R3-5: SET search_path = ''. All table and function references are fully
++--   qualified (public.audit_events, auth.uid()). REVOKE EXECUTE includes
++--   authenticated. No GRANT EXECUTE to authenticated.

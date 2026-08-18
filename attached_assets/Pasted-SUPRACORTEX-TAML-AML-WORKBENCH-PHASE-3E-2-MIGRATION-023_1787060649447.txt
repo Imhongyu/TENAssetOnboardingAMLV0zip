@@ -1,0 +1,229 @@
+SUPRACORTEX / TAML AML WORKBENCH
+PHASE 3E-2 — MIGRATION 023 REPAIR R6
+
+OFFICIAL ACCEPTED CHECKPOINT:
+POST-PHASE-3E1-PASS
+d3932601c95d29a79abbe6fd7fd34d43ab2ce404
+
+Migrations 001–022 are APPLIED / ACCEPTED / IMMUTABLE.
+Do not edit them.
+
+Migration 023 remains:
+DRAFT / UNACCEPTED / NOT APPLIED
+
+PURPOSE
+
+Repair the effective-role authorization mismatch identified in R5.
+
+The application correctly recognizes active additional roles, but five
+accepted PI/CPI database RPCs still authorize using only the caller’s
+primary profile role.
+
+For TAML’s small team, one person may hold multiple effective roles.
+An active additional ADMIN or COMPLIANCE_OFFICER role must therefore
+be recognized by these five RPCs.
+
+SCOPE
+
+Amend the existing Migration 023:
+
+supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+
+Do not create Migration 024.
+
+Add exact CREATE OR REPLACE FUNCTION definitions for these five RPCs
+inside Migration 023 and before COMMIT:
+
+1. public.fn_set_pi_case_classification
+2. public.fn_record_cpi_readiness_response
+3. public.fn_manage_cpi_decision_maker
+4. public.fn_link_cpi_evidence
+5. public.fn_remove_cpi_evidence_link
+
+AUTHORITATIVE FUNCTION SOURCES
+
+Copy each complete function from its latest accepted definition:
+
+- fn_set_pi_case_classification:
+  latest accepted definition in Migration 012
+
+- fn_record_cpi_readiness_response:
+  latest accepted definition in Migration 014
+
+- fn_manage_cpi_decision_maker:
+  latest accepted definition in Migration 016
+
+- fn_link_cpi_evidence:
+  latest accepted definition in Migration 017
+
+- fn_remove_cpi_evidence_link:
+  latest accepted definition in Migration 014
+
+Do not reconstruct, shorten, simplify, or partially reproduce any
+function body.
+
+AUTHORIZED CHANGE ONLY
+
+In each copied function, replace only the primary-role authorization
+test with an effective-role authorization test using the accepted
+Migration 022 helper:
+
+public.fn_profile_has_effective_role(
+  v_profile.id,
+  v_profile.firm_id,
+  'ADMIN'::public.user_role
+)
+
+OR:
+
+public.fn_profile_has_effective_role(
+  v_profile.id,
+  v_profile.firm_id,
+  'COMPLIANCE_OFFICER'::public.user_role
+)
+
+The authorization condition must be equivalent to:
+
+IF NOT (
+  public.fn_profile_has_effective_role(
+    v_profile.id,
+    v_profile.firm_id,
+    'ADMIN'::public.user_role
+  )
+  OR
+  public.fn_profile_has_effective_role(
+    v_profile.id,
+    v_profile.firm_id,
+    'COMPLIANCE_OFFICER'::public.user_role
+  )
+) THEN
+  RAISE EXCEPTION
+    '<function name>: ADMIN or COMPLIANCE_OFFICER effective role required'
+    USING ERRCODE = 'insufficient_privilege';
+END IF;
+
+Confirm that v_profile.id and v_profile.firm_id are populated before
+this authorization block. Do not invent caller-supplied firm or profile
+identifiers.
+
+MANDATORY PRESERVATION
+
+For all five functions preserve exactly:
+
+- function name and signature
+- parameter names and parameter order
+- return type
+- SECURITY DEFINER
+- SET search_path = ''
+- AAL2 enforcement
+- authenticated-user validation
+- active-profile validation
+- same-firm tenant controls
+- case and assessment validation
+- state-machine behavior
+- concurrency and advisory locks
+- append/supersede/history behavior
+- evidence validation
+- audit behavior and audit payload privacy
+- sensitive-field exclusions
+- error semantics other than the narrow role message
+- all existing business rules
+
+Do not introduce:
+
+- an acting-role parameter
+- a role or capacity picker
+- a caller-selected firm_id
+- service_role execution
+- new tables, enums, policies, seed rows, or configuration
+- direct browser DML
+- changes to application/API/UI code during R6
+- edits to Migrations 001–022
+- Migration 024
+
+PRIVILEGES
+
+After each replacement definition, explicitly preserve the accepted
+privilege model:
+
+REVOKE EXECUTE ON FUNCTION <exact signature>
+  FROM PUBLIC, anon, service_role;
+
+GRANT EXECUTE ON FUNCTION <exact signature>
+  TO authenticated;
+
+Do not grant service_role execution.
+
+TRANSACTION REQUIREMENTS
+
+Migration 023 must retain:
+
+- exactly one BEGIN
+- exactly one COMMIT
+- all five replacement definitions before COMMIT
+- COMMIT as the final executable SQL statement
+- comments only after COMMIT
+
+STATIC CHECKER
+
+Extend scripts/static-check-023.ts with R6-specific checks proving:
+
+1. Exactly five targeted replacement definitions exist in Migration 023.
+2. Every replacement occurs before COMMIT.
+3. Each complete function body contains both effective-role helper calls:
+   ADMIN and COMPLIANCE_OFFICER.
+4. None of the five replacement bodies retains a primary-role-only
+   authorization condition such as:
+   v_profile.role NOT IN ('ADMIN', 'COMPLIANCE_OFFICER')
+5. Each replacement remains SECURITY DEFINER.
+6. Each replacement retains SET search_path = ''.
+7. Each exact signature revokes EXECUTE from PUBLIC, anon and service_role.
+8. Each exact signature grants EXECUTE only to authenticated.
+9. Migrations 001–022 remain unchanged.
+10. All R1–R5 checks remain passing.
+11. No executable SQL follows COMMIT.
+12. No Migration 024 exists.
+
+The checker must isolate and inspect each complete function body.
+Do not satisfy these checks through comments or whole-file keyword
+counts.
+
+VERIFICATION
+
+Run:
+
+npx tsx scripts/static-check-023.ts
+npx tsc --noEmit
+npm run build
+git diff --check
+
+Also report:
+
+- Migration 023 exact line count
+- byte count
+- full SHA-256
+- static-check result
+- TypeScript result
+- build result
+- git diff --check result
+- git diff --stat
+- git diff --name-only
+- git status --short --untracked-files=all
+- exact list of the five replacement signatures
+- confirmation that Migrations 001–022 are unchanged
+- Migration 021 and 022 SHA-256 values
+- confirmation Migration 023 was not applied
+- confirmation no Supabase connection was made
+- confirmation no documentation, commit, or tag was created
+- confirmation Migration 024 was not created
+
+Create a full manual-review diff from POST-PHASE-3E1-PASS through the
+final R6 working tree covering Migration 023 and the static checker.
+
+STOP after implementation, local verification, and the R6 evidence
+report.
+
+Do not deploy Migration 023.
+Do not run Supabase commands.
+Do not document acceptance.
+Do not commit or tag.

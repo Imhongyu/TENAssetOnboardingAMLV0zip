@@ -1178,10 +1178,122 @@ check('R5-10-cpi-ui-effective-role-prop',
   'CPIAssessment receives canWrite: boolean prop and uses it directly as isWriter',
   'CPIAssessment still uses callerRole string prop for write gating');
 
+// ── GROUP R6 — Effective-role authorization for PI/CPI write RPCs ─────────────
+console.log('\n── R6 — Effective-role PI/CPI write RPCs in Migration 023 (37 checks) ─────');
+
+// Helper: extract a complete SECURITY DEFINER function block from SQL source.
+// Extracts from "CREATE OR REPLACE FUNCTION public.<name>(" to the first "\n$$;"
+// that follows, giving the full body as a self-contained string.
+function extractSqlFnBlock(src: string, fnName: string): string {
+  const marker = `CREATE OR REPLACE FUNCTION public.${fnName}(`;
+  const start = src.indexOf(marker);
+  if (start === -1) return '';
+  const endToken = '\n$$;';
+  const end = src.indexOf(endToken, start);
+  return end !== -1 ? src.slice(start, end + endToken.length) : src.slice(start);
+}
+
+// The five target functions; sig is the exact string used in REVOKE/GRANT lines.
+const R6_FUNCTIONS: ReadonlyArray<{ name: string; sig: string }> = [
+  {
+    name: 'fn_set_pi_case_classification',
+    sig:  'fn_set_pi_case_classification(UUID, TEXT, TEXT)',
+  },
+  {
+    name: 'fn_record_cpi_readiness_response',
+    sig:  'fn_record_cpi_readiness_response(UUID, UUID, TEXT, TEXT)',
+  },
+  {
+    name: 'fn_manage_cpi_decision_maker',
+    sig:  'fn_manage_cpi_decision_maker(TEXT,UUID,UUID,TEXT,TEXT,TEXT,TEXT,TEXT,NUMERIC,TEXT,TEXT,TEXT)',
+  },
+  {
+    name: 'fn_link_cpi_evidence',
+    sig:  'fn_link_cpi_evidence(UUID, UUID, TEXT, UUID, TEXT)',
+  },
+  {
+    name: 'fn_remove_cpi_evidence_link',
+    sig:  'fn_remove_cpi_evidence_link(UUID)',
+  },
+];
+
+// R6-1: Exactly five replacement definitions exist in Migration 023.
+const r6DefCount = R6_FUNCTIONS.filter(
+  f => m023.includes(`CREATE OR REPLACE FUNCTION public.${f.name}(`)
+).length;
+check('R6-1-five-defs',
+  r6DefCount === 5,
+  `Migration 023 contains exactly 5 R6 replacement function definitions (found ${r6DefCount})`,
+  `Migration 023 does not contain exactly 5 R6 replacement definitions (found ${r6DefCount})`);
+
+// R6-2: All five replacements appear before COMMIT.
+const r6CommitPos = m023.lastIndexOf('COMMIT;');
+check('R6-2-all-before-commit',
+  R6_FUNCTIONS.every(f => {
+    const pos = m023.indexOf(`CREATE OR REPLACE FUNCTION public.${f.name}(`);
+    return pos !== -1 && pos < r6CommitPos;
+  }),
+  'All five R6 function definitions appear before COMMIT',
+  'At least one R6 function definition is missing or appears after COMMIT');
+
+// R6-3 to R6-9: Per-function checks — effective-role helper calls, no primary-role
+// guard, SECURITY DEFINER, SET search_path, REVOKE, GRANT.
+for (const { name, sig } of R6_FUNCTIONS) {
+  const body = extractSqlFnBlock(m023, name);
+  const short = name.replace(/_/g, '-');
+
+  // R6-3: fn_profile_has_effective_role called for ADMIN
+  check(`R6-3-admin-helper-${short}`,
+    hasPattern(body, /fn_profile_has_effective_role[\s\S]{0,200}'ADMIN'::public\.user_role/),
+    `${name}: fn_profile_has_effective_role called for ADMIN`,
+    `${name}: fn_profile_has_effective_role NOT called for ADMIN`);
+
+  // R6-4: fn_profile_has_effective_role called for COMPLIANCE_OFFICER
+  check(`R6-4-co-helper-${short}`,
+    hasPattern(body, /fn_profile_has_effective_role[\s\S]{0,200}'COMPLIANCE_OFFICER'::public\.user_role/),
+    `${name}: fn_profile_has_effective_role called for COMPLIANCE_OFFICER`,
+    `${name}: fn_profile_has_effective_role NOT called for COMPLIANCE_OFFICER`);
+
+  // R6-5: Primary-role-only NOT IN guard removed
+  check(`R6-5-no-primary-role-${short}`,
+    !hasPattern(body, /v_profile\.role\s+NOT\s+IN/),
+    `${name}: no primary-role-only NOT IN authorization guard`,
+    `${name}: still contains primary-role-only NOT IN guard`);
+
+  // R6-6: SECURITY DEFINER retained
+  check(`R6-6-sec-definer-${short}`,
+    hasPattern(body, /SECURITY\s+DEFINER/),
+    `${name}: SECURITY DEFINER retained`,
+    `${name}: SECURITY DEFINER missing from replacement`);
+
+  // R6-7: SET search_path = '' retained
+  check(`R6-7-search-path-${short}`,
+    hasPattern(body, /SET search_path\s*=\s*''/),
+    `${name}: SET search_path = '' retained`,
+    `${name}: SET search_path = '' missing from replacement`);
+
+  // R6-8: REVOKE EXECUTE from PUBLIC, anon, service_role present in Migration 023
+  // Strategy: find the REVOKE line for this exact function name and check the FROM clause.
+  const revokeIdx = m023.indexOf(`REVOKE EXECUTE ON FUNCTION public.${sig.split('(')[0]}(`);
+  const revokeSlice = revokeIdx !== -1
+    ? m023.slice(revokeIdx, revokeIdx + 600)
+    : '';
+  check(`R6-8-revoke-${short}`,
+    hasPattern(revokeSlice, /FROM PUBLIC, anon, service_role/),
+    `${name}: REVOKE EXECUTE from PUBLIC, anon, service_role present`,
+    `${name}: REVOKE EXECUTE from PUBLIC, anon, service_role missing or incorrect`);
+
+  // R6-9: GRANT EXECUTE to authenticated (only) present after the REVOKE
+  check(`R6-9-grant-${short}`,
+    hasPattern(revokeSlice, /GRANT\s+EXECUTE ON FUNCTION[\s\S]{0,150}TO authenticated/),
+    `${name}: GRANT EXECUTE to authenticated present`,
+    `${name}: GRANT EXECUTE to authenticated missing or incorrect`);
+}
+
 // ── Results ───────────────────────────────────────────────────────────────────
 
 console.log('\n\n======================================================================');
-console.log(`Phase 3E-2 (R5) static check complete: ${passed}/${passed + failed} passed, ${failed} failed\n`);
+console.log(`Phase 3E-2 (R6) static check complete: ${passed}/${passed + failed} passed, ${failed} failed\n`);
 
 results.forEach(r => {
   console.log(`  ${r.ok ? '✓' : '✗'} [${r.id}] ${r.msg}`);
