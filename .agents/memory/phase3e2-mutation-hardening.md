@@ -48,3 +48,10 @@ audit/route.ts and cases/[id]/route.ts also accept RO (all authenticated AAL2 us
 **Why:** The legacy GRANT INSERT, UPDATE on cases TO authenticated (Migration 001) allowed any
 authenticated user to bypass all application-layer controls. Migration 023 closes this bypass
 permanently. The RESTRICTIVE AAL2 RLS policy adds a DB-level AAL2 gate independent of application code.
+
+## R4 repair summary (static check now 199/199)
+- 7 route console.error calls sanitized: no raw `.message` (structured `{ code }` / `{ name }` only).
+- 5 PI/CPI write routes converted from primary-role `WRITE_ROLES` to `resolveActorContext` + `requireEffectiveRole(ADMIN, CO)`.
+- `Overview.tsx`: `handleHoldStateChange` useCallback re-fetches case; `isTerminalOrHold` derived; Change button hidden when On Hold/Approved/Rejected; useEffect closes workflow panel on terminal transition; `onHoldStateChange` passed to LiveHoldPanel.
+- `LiveExceptions.tsx`: `+ New Exception` button and create panel both gated behind `canWriteException`.
+- Diff artifact: `phase3e2_R4_full_review.diff.txt` (8109 lines, SHA-256 `be388ee4…`). R4 commit: `550fd8e`.
