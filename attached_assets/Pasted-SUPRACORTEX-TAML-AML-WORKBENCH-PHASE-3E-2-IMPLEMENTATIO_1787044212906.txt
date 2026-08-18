@@ -1,0 +1,905 @@
+SUPRACORTEX / TAML AML WORKBENCH
+PHASE 3E-2 IMPLEMENTATION — MIGRATION 023 + APPLICATION/API/UI INTEGRATION
+
+IMPLEMENTATION AND STATIC VERIFICATION ONLY.
+
+Do not deploy or apply Migration 023 to Supabase.
+Do not connect to live Supabase.
+Do not create synthetic database fixtures yet.
+Do not edit documentation.
+Do not commit or tag anything.
+Do not modify accepted migrations 001–022.
+Do not begin any later phase.
+
+============================================================
+
+1. OFFICIAL ACCEPTED BASELINE
+   ============================================================
+
+Official checkpoint tag:
+
+POST-PHASE-3E1-PASS
+
+Accepted checkpoint commit:
+
+d3932601c95d29a79abbe6fd7fd34d43ab2ce404
+
+Migration 021 canonical SHA-256:
+
+7e821268c66066ee812b1daaa08c02e9453eb59077e5a4daeda2e92aedbcfda3
+
+Migration 022 canonical values:
+
+* Lines: 2,552
+* Bytes: 109,613
+* SHA-256:
+  b04c7c9dc116c13b9400a2ed984f30de7a7f7d28e9b3933c58b829e91ec3e119
+
+Migrations 001–022 are:
+
+APPLIED / ACCEPTED / IMMUTABLE
+
+Next migration:
+
+023
+
+Migration 023 must not already exist at the start of this task.
+
+The current repository HEAD may contain commits adding only uploaded files under `attached_assets/`. Do not reset, revert, delete, amend or otherwise rewrite those commits. Treat `POST-PHASE-3E1-PASS` as the official accepted project checkpoint and report any asset-only difference separately.
+
+============================================================
+2. AUTHORITY AND DEVELOPMENT DISCIPLINE
+=======================================
+
+Authority order:
+
+1. Live Supabase
+2. Repository migrations/application
+3. docs/PROJECT_HANDOVER.md
+4. docs/MIGRATION_REGISTER.md
+5. docs/DEVELOPMENT_ROADMAP.md
+6. Work-session history
+
+This task is:
+
+IMPLEMENTATION
+→ STATIC REVIEW
+→ LOCAL CODE REVIEW PREPARATION
+→ STOP BEFORE DEPLOYMENT
+
+Do not perform:
+
+* Supabase deployment
+* live SQL execution
+* documentation acceptance
+* Git checkpoint
+* Git tag
+* Migration 024
+* full AML application implementation
+
+Synthetic/dummy data only.
+
+AI and deterministic KYC evaluation remain advisory. Human action authority must remain explicit.
+
+============================================================
+3. PRE-IMPLEMENTATION CHECKS
+============================
+
+Before editing:
+
+1. Run and record:
+
+   * `git rev-parse HEAD`
+   * `git rev-parse POST-PHASE-3E1-PASS^{commit}`
+   * `git status --short --untracked-files=all`
+   * `git diff --name-status POST-PHASE-3E1-PASS..HEAD`
+   * Migration 021 SHA-256
+   * Migration 022 line count, byte count and SHA-256
+   * confirmation that no Migration 023 exists
+
+2. If Migration 021 or 022 does not match the canonical fingerprint, STOP.
+
+3. Do not edit or stage uploaded specification assets.
+
+============================================================
+4. SOURCE-LOCKED BUSINESS DECISIONS
+===================================
+
+The following are frozen:
+
+1. TAML is a small firm. One person may hold multiple roles.
+
+2. Effective roles are:
+
+   * the primary `profiles.role`; plus
+   * every active `profile_additional_roles.role`.
+
+3. The same person may be both COMPLIANCE_OFFICER and RESPONSIBLE_OFFICER.
+
+4. Separate actions remain separately attributed. The same person does not bypass:
+
+   * compliance review;
+   * RO decision;
+   * attestations;
+   * holds;
+   * readiness gates;
+   * audit history.
+
+5. No acting-capacity picker is required.
+
+6. Acting capacity is derived deterministically by accepted database RPC logic and displayed to the user.
+
+7. KYC completeness or consistency results must never automatically create an exception.
+
+8. KYC gaps may prefill a proposed exception, but an ADMIN or COMPLIANCE_OFFICER must review and confirm creation.
+
+9. `On Hold` is controlled only through the accepted hold RPCs.
+
+10. `Approved` and `Rejected` must not be reachable through generic case editing.
+
+11. Formal rejection workflow is deferred.
+
+12. General profile editing is deferred.
+
+13. Refinitiv remains the only screening provider, but screening integration is out of scope for this implementation.
+
+14. AML questionnaire, SOW/SOF, screening, human risk determination, CDD and RO final-decision write UI remain deferred to the dedicated AML application-integration phase.
+
+15. Phase 3E-2 may add minimum read-only AML readiness support for RO users but must not add an RO decision write UI.
+
+============================================================
+5. MIGRATION 022 SOURCE CORRECTION
+==================================
+
+Migration 022 contains exactly seven triggers.
+
+Do not omit:
+
+`trg_prevent_role_duplication_on_primary_change`
+
+It fires:
+
+`BEFORE UPDATE ON public.profiles`
+
+It acquires:
+
+`PROFILE_EFFECTIVE_ROLE:<firm_id>:<profile_id>`
+
+It prevents a new primary role from duplicating an active additional-role grant.
+
+Do not alter Migration 022.
+
+============================================================
+6. CREATE MIGRATION 023
+=======================
+
+Create exactly:
+
+`supabase/migrations/023_phase3e2_case_mutation_hardening.sql`
+
+Migration status in its header and footer:
+
+DRAFT / UNACCEPTED / NOT APPLIED
+
+Use one explicit transaction:
+
+`BEGIN; ... COMMIT;`
+
+Migration 023 must create no tables, enums or seed rows.
+
+---
+
+## 6A. CASE TABLE PRIVILEGE HARDENING
+
+The legacy model grants direct INSERT and UPDATE on `public.cases` to `authenticated`.
+
+Close that path.
+
+Migration 023 must:
+
+* preserve authenticated SELECT;
+* revoke INSERT, UPDATE and DELETE on `public.cases` from:
+
+  * PUBLIC
+  * anon
+  * authenticated
+  * service_role
+* add a clearly named RESTRICTIVE AAL2 RLS policy for `public.cases`;
+* preserve same-firm read isolation;
+* leave existing accepted case-number, updated-at and audit triggers operational.
+
+Do not drop legacy RLS policies unless strictly required. If an old mutation policy becomes inert because the underlying privilege is revoked, document that accurately in the migration comments.
+
+No browser or direct PostgREST case mutation may remain possible.
+
+---
+
+## 6B. CASE CREATION RPC
+
+Create:
+
+`public.fn_create_case(...) RETURNS UUID`
+
+Derive the exact PostgreSQL parameter types from the accepted `public.cases` schema.
+
+The caller must not supply:
+
+* firm_id;
+* case_number;
+* status;
+* created_by;
+* audit attribution.
+
+Required behavior:
+
+* authenticated human user;
+* active profile;
+* AAL2;
+* effective ADMIN, COMPLIANCE_OFFICER or RELATIONSHIP_MANAGER role;
+* firm_id derived from the active profile;
+* initial status fixed to `Draft`;
+* validate any fund belongs to the same firm;
+* validate any assigned profile is active and belongs to the same firm;
+* insert through SECURITY DEFINER;
+* preserve the accepted case-number trigger;
+* preserve the accepted case audit trigger;
+* return the new case UUID;
+* fail closed on every invalid condition.
+
+Do not include client data or internal notes in newly added generic audit payloads.
+
+---
+
+## 6C. CASE DETAILS UPDATE RPC
+
+Create:
+
+`public.fn_update_case_details(p_case_id UUID, p_patch JSONB) RETURNS UUID`
+
+The JSONB patch must be strictly allowlisted to the existing editable non-status fields:
+
+* `client_name`
+* `client_type`
+* `fund_id`
+* `subscription_amount`
+* `subscription_currency`
+* `assigned_to`
+* `internal_note`
+
+Requirements:
+
+* reject NULL, non-object or empty patch;
+* reject every unknown key;
+* reject any attempt to mutate:
+
+  * id
+  * firm_id
+  * case_number
+  * status
+  * created_by
+  * created_at
+  * updated_at
+* active authenticated human profile;
+* AAL2;
+* effective ADMIN, COMPLIANCE_OFFICER or RELATIONSHIP_MANAGER role;
+* same-firm case;
+* lock the case row before mutation;
+* validate fund and assignee tenancy/activity where applicable;
+* distinguish omitted keys from explicitly supplied nullable values;
+* preserve existing field validation and PostgreSQL enum/type constraints;
+* do not silently ignore invalid values;
+* return the case UUID.
+
+Do not log the complete JSONB patch.
+
+---
+
+## 6D. NON-TERMINAL WORKFLOW TRANSITION RPC
+
+Create:
+
+`public.fn_transition_case_workflow_status(
+  p_case_id UUID,
+  p_new_status public.case_status
+) RETURNS UUID`
+
+Allowed destination statuses:
+
+* `Draft`
+* `In Progress`
+* `Compliance Review`
+* `Ready for Approval`
+
+Authorization:
+
+* ADMIN and COMPLIANCE_OFFICER effective roles may select any allowed non-terminal destination.
+* RELATIONSHIP_MANAGER may select:
+
+  * `Draft`
+  * `In Progress`
+  * `Compliance Review`
+* RELATIONSHIP_MANAGER must not set `Ready for Approval`.
+* VIEWER and a standalone RESPONSIBLE_OFFICER must not execute generic workflow transitions.
+* A person holding another permitted additional role is authorized through that effective role.
+
+The RPC must reject:
+
+* `On Hold`
+* `Approved`
+* `Rejected`
+* transitions away from an active `On Hold` state;
+* transitions from an already terminal Approved or Rejected case;
+* no-op transitions;
+* cross-firm access;
+* inactive profile;
+* AAL1;
+* unauthorized roles.
+
+Lock the case row `FOR UPDATE` before validating and updating.
+
+`On Hold` remains exclusively controlled by:
+
+* `fn_place_case_on_hold`
+* `fn_release_case_hold`
+
+Do not create an approval or rejection workflow in Migration 023.
+
+---
+
+## 6E. FUNCTION SECURITY
+
+All three human-write RPCs must:
+
+* be `SECURITY DEFINER`;
+* use `SET search_path = ''`;
+* fully qualify all objects and functions;
+* use `auth.uid()` and the authenticated user JWT;
+* require AAL2;
+* use the accepted `fn_profile_has_effective_role` helper;
+* enforce active-profile and same-firm checks;
+* revoke EXECUTE from PUBLIC, anon and service_role;
+* grant EXECUTE only to authenticated;
+* raise deterministic exceptions;
+* return UUID only.
+
+Do not grant direct table DML back to any application principal.
+
+============================================================
+7. CENTRAL EFFECTIVE-ROLE APPLICATION HELPER
+============================================
+
+Create a centralized server-only helper using the user-JWT Supabase client.
+
+It must:
+
+1. authenticate with `auth.getUser()`;
+2. verify current AAL2;
+3. fetch an active same-user profile;
+4. read active `profile_additional_roles` only after AAL2 is established;
+5. produce:
+
+   * primaryRole
+   * additionalRoles
+   * effectiveRoles
+6. never trust a client-supplied firm ID or role;
+7. never use `service_role`;
+8. never change the EXECUTE privileges of internal DB helper `fn_profile_has_effective_role`.
+
+Use this helper for all application role checks touched by this task.
+
+Update:
+
+`types/database.ts`
+
+so `UserRole` includes:
+
+`RESPONSIBLE_OFFICER`
+
+Refactor existing role-gated routes so effective additional roles work consistently. Preserve their existing business allowlists except for the RO read additions below.
+
+Examples:
+
+* effective ADMIN must pass ADMIN-only application gates;
+* effective CO must pass ADMIN/CO gates;
+* effective RO must pass newly approved RO read gates;
+* an additional role must not replace or remove the primary role.
+
+============================================================
+8. EXISTING CASE API HARDENING
+==============================
+
+Refactor existing case APIs.
+
+---
+
+## 8A. POST /api/cases
+
+Replace direct table INSERT with `fn_create_case`.
+
+Use:
+
+* centralized actor/AAL2/effective-role helper;
+* user-JWT Supabase client;
+* validated input;
+* sanitized error mapping.
+
+---
+
+## 8B. PATCH /api/cases/[id]
+
+This route must become non-status case-details editing only.
+
+Requirements:
+
+* reject a request containing `status`;
+* call `fn_update_case_details`;
+* do not perform direct table UPDATE;
+* require effective ADMIN, CO or RM;
+* require AAL2 and active profile;
+* return safe structured errors.
+
+---
+
+## 8C. WORKFLOW STATUS ROUTE
+
+Create:
+
+`POST /api/cases/[id]/workflow-status`
+
+It must call `fn_transition_case_workflow_status`.
+
+Do not accept:
+
+* On Hold
+* Approved
+* Rejected
+
+---
+
+## 8D. READ ROUTES
+
+Harden existing case list, case detail, audit and profiles reads touched by this phase:
+
+* authenticated user;
+* active profile;
+* AAL2;
+* same-firm access through RLS;
+* safe errors;
+* no service-role reads for ordinary case activity.
+
+Do not unnecessarily remove legitimate read access from existing roles.
+
+============================================================
+9. ADDITIONAL-ROLE ADMINISTRATION
+=================================
+
+Create ADMIN-only, AAL2-protected application APIs for:
+
+* listing a profile’s primary and active/historical additional roles;
+* granting an additional role through `fn_grant_profile_additional_role`;
+* revoking an additional role through `fn_revoke_profile_additional_role`.
+
+Suggested routes may follow the existing App Router conventions, for example:
+
+* `GET /api/admin/profiles/[profileId]/additional-roles`
+* `POST /api/admin/profiles/[profileId]/additional-roles`
+* `DELETE /api/admin/profiles/[profileId]/additional-roles/[role]`
+
+Requirements:
+
+* effective ADMIN authorization;
+* user-JWT Supabase client;
+* never direct table DML;
+* do not expose internal helper RPCs;
+* do not permit a duplicate of the primary role;
+* do not physically delete role history;
+* show grant/revocation attribution and timestamps;
+* do not create general profile-edit functionality.
+
+Create a minimal ADMIN-only role-administration UI using existing design patterns.
+
+It must display:
+
+* profile name;
+* primary role;
+* active additional roles;
+* historical revoked roles;
+* grant/revoke actions;
+* clear explanation that one person may hold multiple roles.
+
+No capacity picker.
+
+============================================================
+10. EXCEPTION API
+=================
+
+Create live case exception APIs using accepted Migration 022 RPCs.
+
+Required operations:
+
+1. List case exceptions.
+2. Read immutable exception events ordered by `seq_no`.
+3. Raise exception through `fn_raise_case_exception`.
+4. Add note through:
+   `fn_add_case_exception_note(exception_id, 'NOTE_ADDED', event_text)`
+5. Record follow-up through:
+   `fn_add_case_exception_note(exception_id, 'FOLLOW_UP_RECORDED', event_text)`
+6. Resolve through `fn_resolve_case_exception`.
+7. Reopen through `fn_reopen_case_exception`.
+
+Suggested route structure:
+
+* `GET/POST /api/cases/[id]/exceptions`
+* `POST /api/cases/[id]/exceptions/[exceptionId]/events`
+* `POST /api/cases/[id]/exceptions/[exceptionId]/resolve`
+* `POST /api/cases/[id]/exceptions/[exceptionId]/reopen`
+
+Application role checks must mirror the DB:
+
+* raise: ADMIN or CO;
+* resolve: ADMIN or CO;
+* reopen: ADMIN or CO;
+* note/follow-up: ADMIN, CO or RM;
+* read: legitimate existing read roles, including RO where required for case review.
+
+All roles are effective roles.
+
+Never include the following in logs, analytics or generic audit payloads:
+
+* exception subject;
+* exception details;
+* note text;
+* follow-up text;
+* resolution rationale;
+* reopening reason.
+
+============================================================
+11. HUMAN-CONFIRMED KYC EXCEPTION CREATION
+==========================================
+
+Integrate the existing KYC completeness UI with exception creation.
+
+For unsatisfied requirements or consistency issues, an authorized ADMIN/CO may select:
+
+“Create exception”
+
+The UI may prefill:
+
+For a KYC requirement:
+
+* `source_type = 'KYC_REQUIREMENT'`
+* `source_reference_code = requirementCode`
+
+For a KYC consistency result:
+
+* `source_type = 'KYC_CONSISTENCY'`
+* `source_reference_code = ruleCode`
+
+Suggested category mapping:
+
+* missing required document → `MISSING_DOCUMENT`
+* missing/stale/future-dated evidence → `MISSING_EVIDENCE`
+* consistency conflict → `COMPLIANCE_CONCERN`
+
+The category, subject and details must remain visible and editable before submission.
+
+A human must press a final confirmation button.
+
+Never:
+
+* automatically call the RPC;
+* automatically resolve or reopen an exception;
+* create an exception from background processing;
+* attribute an exception to AI or service_role.
+
+============================================================
+12. HOLD API
+============
+
+Create live hold APIs using accepted Migration 022 RPCs.
+
+Required operations:
+
+* read current/historical holds for a case;
+* place hold through `fn_place_case_on_hold`;
+* release hold through `fn_release_case_hold`.
+
+Suggested routes:
+
+* `GET/POST /api/cases/[id]/hold`
+* `POST /api/cases/[id]/hold/release`
+
+Requirements:
+
+* effective ADMIN or CO;
+* AAL2;
+* active profile;
+* same firm;
+* user-JWT client;
+* optional exception link when placing hold;
+* nonblank hold/release reason;
+* no direct case status UPDATE;
+* no raw database error exposure.
+
+Never include hold or release reasons in generic logs or audit JSON.
+
+============================================================
+13. LIVE EXCEPTIONS AND HOLD UI
+===============================
+
+Replace the live Exceptions placeholder with a live implementation.
+
+The UI must support:
+
+* current OPEN/RESOLVED exceptions;
+* raise;
+* note;
+* follow-up;
+* resolve;
+* reopen;
+* immutable event timeline ordered by `seq_no`;
+* actor name;
+* separately displayed acting-role code;
+* source type/reference;
+* optional link from hold to exception;
+* active and historical hold display;
+* Place on Hold;
+* Release Hold.
+
+Use accepted database vocabulary. Do not reuse incompatible mock-only status or severity values.
+
+Acting-capacity display:
+
+* raise/resolve/reopen/hold:
+  COMPLIANCE_OFFICER → ADMIN
+* note/follow-up:
+  COMPLIANCE_OFFICER → ADMIN → RELATIONSHIP_MANAGER
+* RO actions remain separately attributed as RO.
+
+This display is informational. The database remains authoritative.
+
+============================================================
+14. OVERVIEW STATUS UI
+======================
+
+Remove these statuses from the generic editable dropdown:
+
+* On Hold
+* Approved
+* Rejected
+
+The generic workflow control may show only destinations permitted for the current effective roles.
+
+Use:
+
+* workflow-status RPC route for ordinary states;
+* hold actions for On Hold.
+
+When a case is actively held:
+
+* show a prominent read-only On Hold badge;
+* show the active hold record;
+* direct users to Release Hold;
+* do not offer generic status mutation.
+
+Do not implement approval or rejection controls.
+
+============================================================
+15. LIVE COMPLIANCE-REVIEW QUEUE
+================================
+
+Replace the hardcoded compliance-review view with a live queue.
+
+Create an AAL2-protected API, for example:
+
+`GET /api/compliance-review`
+
+Derive the queue from existing data:
+
+* OPEN `case_exceptions`;
+* active `case_holds`;
+* related case information;
+* permitted assignment information.
+
+No queue table or migration table is allowed.
+
+Queue UI should display:
+
+* case number/name;
+* open exception count;
+* active hold indicator;
+* source/category;
+* responsible/assigned staff where available;
+* oldest outstanding timestamp;
+* link to the live case Exceptions tab.
+
+Authorization:
+
+* effective ADMIN and CO: full same-firm compliance queue;
+* RM: only permitted assigned-case follow-up work, if the existing assignment model can enforce it safely;
+* VIEWER and standalone RO: no compliance-management queue.
+
+If RM assignment filtering cannot be proven safely from the repository schema, omit RM queue access and document the deferral. Do not invent assignment semantics.
+
+============================================================
+16. RESPONSIBLE OFFICER READ COMPATIBILITY
+==========================================
+
+Add `RESPONSIBLE_OFFICER` to read-only route allowlists necessary for an informed future RO decision:
+
+* case overview;
+* case audit;
+* KYC completeness;
+* KYC evidence metadata;
+* PI assessment read;
+* CPI assessment read;
+* document metadata and existing authorized document reads.
+
+Do not add RO to PI/CPI/KYC write allowlists unless the same person also holds an effective ADMIN or CO role.
+
+Add a minimum read-only AML readiness API using:
+
+`fn_get_aml_phase3d3_readiness`
+
+Requirements:
+
+* find the current applicable AML assessment for the case using accepted schema relationships;
+* call the accepted read RPC;
+* allow effective ADMIN, CO and RO;
+* return only the minimum readiness fields necessary for display;
+* do not return sensitive narratives, remarks, raw screening content, document content or SOW/SOF values;
+* do not add AML mutation routes;
+* do not add RO final-decision submission.
+
+A compact read-only readiness summary may be shown in the live case workspace. Do not build the full AML tab.
+
+============================================================
+17. ERROR HANDLING
+==================
+
+Do not forward raw PostgreSQL errors to the browser.
+
+Create or reuse a safe error-mapping pattern for expected failures, such as:
+
+* `AUTH_REQUIRED`
+* `AAL2_REQUIRED`
+* `PROFILE_INACTIVE`
+* `FORBIDDEN`
+* `NOT_FOUND`
+* `INVALID_INPUT`
+* `INVALID_TRANSITION`
+* `ACTIVE_HOLD`
+* `DUPLICATE_ACTIVE_EXCEPTION`
+* `ROLE_CONFLICT`
+
+Use appropriate 4xx status codes.
+
+Unexpected errors must return a generic message and may be logged only without sensitive request bodies or narratives.
+
+============================================================
+18. PRIVACY AND LOGGING
+=======================
+
+Never place these values in:
+
+* browser console logging;
+* server logs;
+* analytics;
+* security-event metadata;
+* generic audit JSON;
+* error responses.
+
+Protected values include:
+
+* exception subject/details;
+* note/follow-up text;
+* resolution/reopening rationale;
+* hold/release reason;
+* AML remarks;
+* questionnaire narrative;
+* screening potential-match content;
+* SOW/SOF narrative or amounts;
+* document content;
+* KYC evidence values;
+* internal notes.
+
+No third-party analytics integration is authorized.
+
+============================================================
+19. STATIC CHECKS
+=================
+
+Create:
+
+`scripts/static-check-023.ts`
+
+It must verify at minimum:
+
+A. Migration 021 canonical SHA-256 unchanged
+B. Migration 022 canonical SHA-256 unchanged
+C. Migrations 001–022 unchanged
+D. Migration 023 exists and has one BEGIN/COMMIT transaction
+E. Migration 023 creates zero tables and zero enums
+F. Exactly the three required case RPCs exist
+G. All three use SECURITY DEFINER and `search_path=''`
+H. AAL2, active-profile, same-firm and effective-role checks exist
+I. service_role cannot execute the three RPCs
+J. authenticated direct INSERT/UPDATE/DELETE on cases is revoked
+K. authenticated SELECT on cases is not revoked
+L. a RESTRICTIVE AAL2 cases policy exists
+M. no direct DML is re-granted
+N. terminal statuses are rejected by the workflow RPC
+O. RM cannot set Ready for Approval
+P. On Hold remains delegated to accepted hold RPCs
+Q. no seed data exists
+R. no Migration 024 exists
+S. the seven Migration 022 triggers remain present, including `trg_prevent_role_duplication_on_primary_change`
+T. TypeScript `UserRole` includes RESPONSIBLE_OFFICER
+U. no application route added by this task uses the service-role client for human business actions
+V. no generic case status route allows On Hold, Approved or Rejected
+W. KYC exception creation requires an explicit human UI confirmation path
+X. sensitive narrative/reason fields are absent from generic logging/audit code added by this task
+
+Use exact structural checks where possible. Do not inflate counts through comments.
+
+============================================================
+20. LOCAL VERIFICATION
+======================
+
+Run all available non-live checks:
+
+1. `npx tsx scripts/static-check-023.ts`
+2. Existing applicable static/smoke checks that do not require Supabase
+3. `npx tsc --noEmit`
+4. Existing build command if it does not require unavailable live secrets
+5. `git diff --check`
+6. Search for:
+
+   * direct `.from('cases').insert`
+   * direct `.from('cases').update`
+   * status dropdown references to On Hold/Approved/Rejected
+   * primary-role-only authorization patterns
+   * service-role use in new human-action routes
+   * sensitive logging
+
+Do not install new dependencies merely to obtain a SQL parser or test framework.
+
+If no PostgreSQL parser is locally available, state that accurately. Do not claim SQL parser success from grep/static checks.
+
+============================================================
+21. REQUIRED FINAL REPORT
+=========================
+
+Return:
+
+A. Exact created and modified file paths
+B. Migration 023 line count, byte count and SHA-256
+C. Migration 023 exact policy, privilege and RPC inventory
+D. Exact RPC signatures
+E. Application helper and effective-role design implemented
+F. Exact API routes created/modified
+G. Exact UI components created/modified
+H. Human-confirmed KYC exception behavior
+I. Same-person multi-role behavior
+J. RO read-only behavior
+K. Compliance queue behavior
+L. Static-check totals and full result
+M. TypeScript result
+N. Build result
+O. `git diff --check` result
+P. `git diff --stat`
+Q. `git diff --name-only`
+R. `git status --short --untracked-files=all`
+S. Confirmation that Migrations 001–022 are unchanged
+T. Confirmation Migration 023 was not applied
+U. Confirmation no Supabase command or connection was used
+V. Confirmation no documentation was changed
+W. Confirmation no commit or tag was created
+X. Confirmation Migration 024 was not created
+Y. Explicit status:
+
+`Migration 023 and Phase 3E-2 application work remain DRAFT / UNACCEPTED / UNAPPLIED working-tree changes.`
+
+Do not describe static pattern checks as live security acceptance.
+
+STOP after the implementation and report.

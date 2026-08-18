@@ -1,5 +1,27 @@
+/**
+ * GET   /api/cases/[id]  — retrieve a single case
+ * PATCH /api/cases/[id]  — update non-status case details via fn_update_case_details
+ *
+ * TRUST MODEL
+ * ───────────
+ * • auth.getUser() → active profile → firm_id → AAL2.
+ * • Effective roles (primary ∪ additional) checked via resolveActorContext.
+ * • PATCH uses fn_update_case_details SECURITY DEFINER RPC — no direct UPDATE.
+ * • PATCH rejects any attempt to include 'status' — use /workflow-status instead.
+ * • RO (RESPONSIBLE_OFFICER) may GET but not PATCH.
+ *
+ * PERMITTED ROLES
+ * ───────────────
+ * GET:  ADMIN, COMPLIANCE_OFFICER, RELATIONSHIP_MANAGER, RESPONSIBLE_OFFICER, VIEWER
+ * PATCH: ADMIN, COMPLIANCE_OFFICER, RELATIONSHIP_MANAGER
+ */
+
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { resolveActorContext, requireEffectiveRole, AuthError } from '@/lib/auth/effective-role';
+import {
+  handleAuthError, rpcErrResponse, INVALID_INPUT, NOT_FOUND, INTERNAL_ERROR,
+} from '@/lib/api/errors';
 
 // GET /api/cases/[id]
 export async function GET(
@@ -9,12 +31,16 @@ export async function GET(
   try {
     const { id } = await params;
     const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
 
-    if (!user) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 });
+    let actor;
+    try {
+      actor = await resolveActorContext(supabase);
+    } catch (e) {
+      if (e instanceof AuthError) return handleAuthError(e);
+      throw e;
+    }
 
+    // All authenticated active AAL2 users may read case data (RLS enforces firm isolation)
     const { data: dbCase, error } = await supabase
       .from('cases')
       .select(`
@@ -29,17 +55,17 @@ export async function GET(
       .single();
 
     if (error || !dbCase) {
-      return NextResponse.json({ error: 'Case not found or access denied' }, { status: 404 });
+      return NOT_FOUND('Case not found or access denied');
     }
 
     return NextResponse.json({ case: dbCase });
   } catch (err) {
     console.error('[api/cases/:id GET]', err);
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+    return INTERNAL_ERROR();
   }
 }
 
-// PATCH /api/cases/[id]
+// PATCH /api/cases/[id] — non-status detail editing only
 export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -47,88 +73,87 @@ export async function PATCH(
   try {
     const { id } = await params;
     const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
 
-    if (!user) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 });
+    let actor;
+    try {
+      actor = await resolveActorContext(supabase);
+    } catch (e) {
+      if (e instanceof AuthError) return handleAuthError(e);
+      throw e;
+    }
 
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('id, firm_id, full_name')
-      .eq('id', user.id)
-      .single();
-
-    if (!profile) return NextResponse.json({ error: 'Profile not found' }, { status: 403 });
-
-    // Fetch existing case (RLS enforces firm isolation)
-    const { data: existingCase, error: fetchError } = await supabase
-      .from('cases')
-      .select('id, case_number, client_name, status, assigned_to, firm_id')
-      .eq('id', id)
-      .single();
-
-    if (fetchError || !existingCase) {
-      return NextResponse.json({ error: 'Case not found or access denied' }, { status: 404 });
+    // PATCH requires ADMIN, CO, or RM effective role
+    try {
+      requireEffectiveRole(actor, 'ADMIN', 'COMPLIANCE_OFFICER', 'RELATIONSHIP_MANAGER');
+    } catch (e) {
+      if (e instanceof AuthError) return handleAuthError(e);
+      throw e;
     }
 
     let body: Record<string, unknown>;
     try {
       body = await request.json();
     } catch {
-      return NextResponse.json({ error: 'Invalid request body' }, { status: 400 });
+      return INVALID_INPUT('Invalid request body');
     }
 
-    // Build update payload (only allow editable fields)
-    const allowedFields = [
-      'client_name', 'client_type', 'fund_id', 'subscription_amount',
-      'subscription_currency', 'assigned_to', 'status', 'internal_note',
-    ];
-    const updates: Record<string, unknown> = {};
-    for (const field of allowedFields) {
-      if (field in body) updates[field] = body[field];
+    // Reject any attempt to include 'status' — status transitions use /workflow-status
+    if ('status' in body) {
+      return INVALID_INPUT(
+        'Status cannot be changed through this endpoint. ' +
+        'Use POST /api/cases/[id]/workflow-status for workflow transitions, ' +
+        'POST /api/cases/[id]/hold to place a hold, or ' +
+        'POST /api/cases/[id]/hold/release to release a hold.'
+      );
     }
 
-    if (Object.keys(updates).length === 0) {
-      return NextResponse.json({ error: 'No valid fields to update' }, { status: 400 });
+    // Reject empty body
+    if (Object.keys(body).length === 0) {
+      return INVALID_INPUT('No fields to update');
     }
 
-    // Validate status value against the enum — prevents arbitrary strings
-    // reaching the database. Must be kept in sync with public.case_status.
-    if ('status' in updates) {
-      const validStatuses = [
-        'Draft', 'In Progress', 'Compliance Review', 'Ready for Approval',
-        'Approved', 'Rejected', 'On Hold',
-      ];
-      if (!validStatuses.includes(updates.status as string)) {
-        return NextResponse.json({ error: 'Invalid status value' }, { status: 400 });
-      }
+    // Build allowlisted JSONB patch — only pass recognised fields
+    const ALLOWED = ['client_name', 'client_type', 'fund_id', 'subscription_amount',
+                     'subscription_currency', 'assigned_to', 'internal_note'];
+    const patch: Record<string, unknown> = {};
+    for (const key of ALLOWED) {
+      if (key in body) patch[key] = body[key];
     }
 
-    const { data: updatedCase, error: updateError } = await supabase
+    if (Object.keys(patch).length === 0) {
+      return INVALID_INPUT('No valid editable fields provided');
+    }
+
+    // Call fn_update_case_details — SECURITY DEFINER
+    const { data: rpcResult, error: rpcError } = await (supabase as any).rpc('fn_update_case_details', {
+      p_case_id: id,
+      p_patch:   patch,
+    });
+
+    if (rpcError) {
+      return rpcErrResponse('fn_update_case_details', rpcError?.message);
+    }
+
+    // Fetch updated case for response
+    const { data: updatedCase, error: fetchError } = await supabase
       .from('cases')
-      .update(updates)
-      .eq('id', id)
       .select(`
         id, case_number, client_name, client_type, status, internal_note,
         subscription_amount, subscription_currency, created_at, updated_at,
         funds(id, name, short_name),
         assignee:profiles!cases_assigned_to_fkey(id, full_name, role)
       `)
+      .eq('id', id)
       .single();
 
-    if (updateError || !updatedCase) {
-      console.error('[api/cases/:id PATCH]', updateError?.message);
-      return NextResponse.json({ error: 'Unable to update case' }, { status: 500 });
+    if (fetchError || !updatedCase) {
+      console.error('[api/cases/:id PATCH] fetch after update', fetchError?.message);
+      return NextResponse.json({ case: { id } });
     }
-
-    // CASE_UPDATED and CASE_STATUS_CHANGED audit events are now written automatically
-    // by the DB trigger fn_audit_case_changes (AFTER UPDATE on cases) in the same
-    // transaction as the UPDATE — no application-level audit write needed.
 
     return NextResponse.json({ case: updatedCase });
   } catch (err) {
     console.error('[api/cases/:id PATCH] unexpected', err);
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+    return INTERNAL_ERROR();
   }
 }

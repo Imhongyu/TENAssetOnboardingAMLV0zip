@@ -1,84 +1,291 @@
-import React from 'react';
+'use client';
+/**
+ * ComplianceReviewView — Phase 3E-2
+ *
+ * Live compliance queue from /api/compliance-review.
+ * Shows cases with OPEN exceptions and active holds.
+ *
+ * SECURITY
+ * ────────
+ * No sensitive narrative content (exception subjects, hold reasons,
+ * resolution rationale) is written to any log or displayed in error messages.
+ */
 
-const REVIEW_ITEMS = [
-  {
-    id: 'EX-001',
-    client: 'ABC Holdings Limited',
-    case: 'TAML-2026-0087',
-    issue: 'Source of Wealth Explanation Insufficient',
-    severity: 'Medium' as const,
-    owner: 'Loretta Cheung',
-    raised: '10 Aug 2026',
-    description: 'Client stated business income and dividends as source of wealth. Additional documentary support required before approval.',
-  },
-  {
-    id: 'EX-002',
-    client: 'ABC Holdings Limited',
-    case: 'TAML-2026-0087',
-    issue: 'AML Ownership Structure Clarification',
-    severity: 'Medium' as const,
-    owner: 'Loretta Cheung',
-    raised: '10 Aug 2026',
-    description: 'Two corporate holding layers above UBOs. Ownership chain confirmation required for intermediate holding companies.',
-  },
-  {
-    id: 'EX-003',
-    client: 'Peter Wong',
-    case: 'TAML-2026-0085',
-    issue: 'Risk Profile Mismatch — Fund Suitability',
-    severity: 'Critical' as const,
-    owner: 'Loretta Cheung',
-    raised: '08 Aug 2026',
-    description: 'Fund requires Aggressive 4; client assessed as Growth 3. Case suspended pending client re-assessment or fund change.',
-  },
-];
+import React, { useState, useEffect } from 'react';
 
-const sev: Record<'Critical' | 'Medium' | 'Low', { bg: string; color: string; border: string }> = {
-  Critical: { bg: '#fff0f0', color: '#a12222', border: '#f2c1c1' },
-  Medium: { bg: '#fff9ef', color: '#996000', border: '#f1d8a5' },
-  Low: { bg: '#f5f7fb', color: '#657086', border: '#d8dfeb' },
+interface CaseStub {
+  id: string;
+  case_number: string;
+  client_name: string;
+  client_type: string;
+  status: string;
+  assignee?: { id: string; full_name: string } | null;
+}
+
+interface OpenException {
+  id: string;
+  exception_type: string;
+  source: string;
+  status: string;
+  created_at: string;
+  case_id: string;
+  cases: CaseStub;
+}
+
+interface ActiveHold {
+  id: string;
+  status: string;
+  placed_at: string;
+  case_id: string;
+  placed_by?: { id: string; full_name: string; role: string } | null;
+  cases: CaseStub;
+}
+
+interface ComplianceData {
+  openExceptions: OpenException[];
+  activeHolds: ActiveHold[];
+  summary: {
+    casesRequiringAttention: number;
+    openExceptionCount: number;
+    activeHoldCount: number;
+  };
+  actorRole: {
+    primaryRole: string;
+    effectiveRoles: string[];
+    isRestrictedToAssigned: boolean;
+  };
+}
+
+const caseStatusStyle: Record<string, { bg: string; color: string }> = {
+  'Draft':              { bg: '#eef2f7',  color: '#4c5870' },
+  'In Progress':        { bg: '#daeeff',  color: '#0a4da6' },
+  'Compliance Review':  { bg: '#fff0d5',  color: '#a76300' },
+  'Ready for Approval': { bg: '#e0f4fa',  color: '#0e6f8e' },
+  'On Hold':            { bg: '#ffe8d5',  color: '#a05000' },
+  'Approved':           { bg: '#dff4e8',  color: '#167641' },
+  'Rejected':           { bg: '#fde2e2',  color: '#b32626' },
 };
 
+function StatusBadge({ status }: { status: string }) {
+  const s = caseStatusStyle[status] ?? { bg: '#eef2f7', color: '#4c5870' };
+  return (
+    <span style={{ background: s.bg, color: s.color, borderRadius: 4, padding: '2px 7px', fontSize: 9, fontWeight: 700, whiteSpace: 'nowrap' }}>
+      {status}
+    </span>
+  );
+}
+
 export function ComplianceReviewView() {
+  const [data, setData]       = useState<ComplianceData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError]     = useState('');
+  const [tab, setTab]         = useState<'exceptions' | 'holds'>('exceptions');
+
+  const load = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const res = await fetch('/api/compliance-review');
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        setError(d.error ?? 'Unable to load compliance queue');
+        return;
+      }
+      setData(await res.json());
+    } catch {
+      setError('Network error. Please refresh.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { load(); }, []);
+
+  const card: React.CSSProperties = {
+    border: '1px solid #e1e6ef', borderRadius: 10, padding: 14, marginBottom: 10, background: '#fff',
+  };
+
+  if (loading) {
+    return <div style={{ padding: 20, color: '#657086', fontSize: 12 }}>Loading compliance queue…</div>;
+  }
+  if (error) {
+    return (
+      <div style={{ padding: 20 }}>
+        <div style={{ background: '#fdf2f2', border: '1px solid #f5c6c6', borderRadius: 8, padding: '12px 14px', fontSize: 12, color: '#b32626', marginBottom: 12 }}>
+          {error}
+        </div>
+        <button onClick={load} style={{ border: 'none', background: '#eef2f7', borderRadius: 6, padding: '7px 14px', fontSize: 11, cursor: 'pointer' }}>
+          Retry
+        </button>
+      </div>
+    );
+  }
+  if (!data) return null;
+
+  const { openExceptions, activeHolds, summary, actorRole } = data;
+
   return (
     <div style={{ padding: 20 }}>
+      {/* Header */}
       <div style={{ marginBottom: 16 }}>
-        <div style={{ fontSize: 16, fontWeight: 700 }}>Compliance Review Queue</div>
-        <div style={{ fontSize: 11, color: '#657086', marginTop: 2 }}>Exceptions requiring human judgment · {REVIEW_ITEMS.length} open items</div>
-      </div>
-
-      {REVIEW_ITEMS.map((item) => {
-        const s = sev[item.severity];
-        return (
-          <div
-            key={item.id}
-            style={{ background: s.bg, border: `1px solid ${s.border}`, borderRadius: 10, padding: 16, marginBottom: 12 }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
-              <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-                <span style={{ background: item.severity === 'Critical' ? '#fde2e2' : '#fff0d5', color: item.severity === 'Critical' ? '#b32626' : '#a76300', borderRadius: 4, padding: '2px 7px', fontSize: 9, fontWeight: 700 }}>
-                  {item.severity.toUpperCase()}
-                </span>
-                <span style={{ fontSize: 10, color: '#657086', fontFamily: 'monospace' }}>{item.id} · {item.case}</span>
-              </div>
-              <span style={{ fontSize: 10, color: '#657086' }}>Raised: {item.raised} · {item.owner}</span>
-            </div>
-            <div style={{ fontSize: 14, fontWeight: 700, color: s.color, marginBottom: 4 }}>{item.client} — {item.issue}</div>
-            <p style={{ fontSize: 12, color: '#2d3f56', lineHeight: 1.6, marginBottom: 12 }}>{item.description}</p>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button style={{ border: 'none', background: '#1268e6', color: '#fff', borderRadius: 7, padding: '8px 14px', fontWeight: 600, fontSize: 11, cursor: 'pointer' }}>
-                Open Review
-              </button>
-              <button style={{ border: 'none', background: 'rgba(0,0,0,0.06)', color: 'inherit', borderRadius: 7, padding: '8px 14px', fontWeight: 600, fontSize: 11, cursor: 'pointer' }}>
-                Request More Info
-              </button>
-              <button style={{ border: 'none', background: 'rgba(0,0,0,0.06)', color: 'inherit', borderRadius: 7, padding: '8px 14px', fontWeight: 600, fontSize: 11, cursor: 'pointer' }}>
-                Escalate to MLRO
-              </button>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          <div>
+            <div style={{ fontSize: 16, fontWeight: 700, color: '#162238' }}>Compliance Review Queue</div>
+            <div style={{ fontSize: 11, color: '#657086', marginTop: 2 }}>
+              {summary.casesRequiringAttention} case{summary.casesRequiringAttention !== 1 ? 's' : ''} requiring attention
+              {actorRole.isRestrictedToAssigned && ' · your assigned cases only'}
             </div>
           </div>
-        );
-      })}
+          <button onClick={load} style={{ border: '1px solid #d8dfeb', background: '#fff', borderRadius: 6, padding: '5px 10px', fontSize: 10, cursor: 'pointer', color: '#657086' }}>
+            ↺ Refresh
+          </button>
+        </div>
+
+        {/* Summary chips */}
+        <div style={{ display: 'flex', gap: 10, marginTop: 12 }}>
+          <div style={{ background: '#fff0d5', borderRadius: 8, padding: '8px 14px' }}>
+            <div style={{ fontSize: 20, fontWeight: 700, color: '#a76300' }}>{summary.openExceptionCount}</div>
+            <div style={{ fontSize: 10, color: '#a76300', fontWeight: 600 }}>Open Exceptions</div>
+          </div>
+          <div style={{ background: '#ffe8d5', borderRadius: 8, padding: '8px 14px' }}>
+            <div style={{ fontSize: 20, fontWeight: 700, color: '#a05000' }}>{summary.activeHoldCount}</div>
+            <div style={{ fontSize: 10, color: '#a05000', fontWeight: 600 }}>Active Holds</div>
+          </div>
+        </div>
+      </div>
+
+      {/* Tab bar */}
+      <div style={{ display: 'flex', borderBottom: '1px solid #e1e6ef', marginBottom: 14, gap: 0 }}>
+        {([
+          { id: 'exceptions', label: `Exceptions (${summary.openExceptionCount})` },
+          { id: 'holds',      label: `Holds (${summary.activeHoldCount})` },
+        ] as const).map(t => (
+          <button
+            key={t.id}
+            onClick={() => setTab(t.id)}
+            style={{
+              border: 'none', background: 'none', padding: '8px 14px', fontSize: 11, cursor: 'pointer',
+              fontWeight: tab === t.id ? 700 : 400,
+              color: tab === t.id ? '#1268e6' : '#657086',
+              borderBottom: tab === t.id ? '2px solid #1268e6' : '2px solid transparent',
+            }}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Exceptions tab */}
+      {tab === 'exceptions' && (
+        <>
+          {openExceptions.length === 0 ? (
+            <div style={{ ...card, textAlign: 'center', color: '#9aabb8', fontSize: 12, padding: 24 }}>
+              No open exceptions.
+            </div>
+          ) : (
+            openExceptions.map(ex => {
+              const caseData = ex.cases;
+              return (
+                <div key={ex.id} style={{ ...card, borderLeft: '4px solid #e6a800' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                      <span style={{ background: '#fff0d5', color: '#a76300', borderRadius: 4, padding: '2px 7px', fontSize: 9, fontWeight: 700 }}>
+                        EXCEPTION
+                      </span>
+                      <span style={{ fontSize: 10, color: '#657086', fontFamily: 'monospace' }}>
+                        {ex.exception_type.replace(/_/g, ' ')}
+                      </span>
+                    </div>
+                    <span style={{ fontSize: 10, color: '#9aabb8' }}>
+                      {new Date(ex.created_at).toLocaleDateString('en-HK')}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: '#162238', marginBottom: 4 }}>
+                    {caseData?.client_name ?? 'Unknown client'}
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8 }}>
+                    <span style={{ fontSize: 10, color: '#657086', fontFamily: 'monospace' }}>
+                      {caseData?.case_number}
+                    </span>
+                    <StatusBadge status={caseData?.status ?? ''} />
+                    {caseData?.assignee && (
+                      <span style={{ fontSize: 10, color: '#657086' }}>
+                        · {caseData.assignee.full_name}
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ fontSize: 11, color: '#657086', marginBottom: 10 }}>
+                    Source: {ex.source}
+                  </div>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <a
+                      href={`/cases/${ex.case_id}`}
+                      style={{ textDecoration: 'none', border: 'none', background: '#1268e6', color: '#fff', borderRadius: 7, padding: '7px 14px', fontWeight: 600, fontSize: 11, cursor: 'pointer', display: 'inline-block' }}
+                    >
+                      Open Case
+                    </a>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </>
+      )}
+
+      {/* Holds tab */}
+      {tab === 'holds' && (
+        <>
+          {activeHolds.length === 0 ? (
+            <div style={{ ...card, textAlign: 'center', color: '#9aabb8', fontSize: 12, padding: 24 }}>
+              No active holds.
+            </div>
+          ) : (
+            activeHolds.map(hold => {
+              const caseData = hold.cases;
+              return (
+                <div key={hold.id} style={{ ...card, borderLeft: '4px solid #e67a00' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                      <span style={{ background: '#ffe8d5', color: '#a05000', borderRadius: 4, padding: '2px 7px', fontSize: 9, fontWeight: 700 }}>
+                        ON HOLD
+                      </span>
+                    </div>
+                    <span style={{ fontSize: 10, color: '#9aabb8' }}>
+                      Placed {new Date(hold.placed_at).toLocaleDateString('en-HK')}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: '#162238', marginBottom: 4 }}>
+                    {caseData?.client_name ?? 'Unknown client'}
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8 }}>
+                    <span style={{ fontSize: 10, color: '#657086', fontFamily: 'monospace' }}>
+                      {caseData?.case_number}
+                    </span>
+                    {caseData?.assignee && (
+                      <span style={{ fontSize: 10, color: '#657086' }}>
+                        · {caseData.assignee.full_name}
+                      </span>
+                    )}
+                    {hold.placed_by && (
+                      <span style={{ fontSize: 10, color: '#657086' }}>
+                        · hold by {hold.placed_by.full_name}
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <a
+                      href={`/cases/${hold.case_id}`}
+                      style={{ textDecoration: 'none', border: 'none', background: '#1268e6', color: '#fff', borderRadius: 7, padding: '7px 14px', fontWeight: 600, fontSize: 11, cursor: 'pointer', display: 'inline-block' }}
+                    >
+                      Open Case
+                    </a>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </>
+      )}
     </div>
   );
 }

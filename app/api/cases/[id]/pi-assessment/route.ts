@@ -48,7 +48,7 @@ import {
 }                                    from '@/lib/pi/types';
 
 const PERMITTED_ROLES = [
-  'ADMIN', 'COMPLIANCE_OFFICER', 'RELATIONSHIP_MANAGER', 'VIEWER',
+  'ADMIN', 'COMPLIANCE_OFFICER', 'RELATIONSHIP_MANAGER', 'RESPONSIBLE_OFFICER', 'VIEWER',
 ] as const;
 
 export async function GET(

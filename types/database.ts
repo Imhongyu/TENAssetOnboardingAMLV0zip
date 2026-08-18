@@ -1,6 +1,11 @@
 // Database types for TEN Asset AML Workbench V1
 
-export type UserRole = 'ADMIN' | 'COMPLIANCE_OFFICER' | 'RELATIONSHIP_MANAGER' | 'VIEWER';
+export type UserRole =
+  | 'ADMIN'
+  | 'COMPLIANCE_OFFICER'
+  | 'RELATIONSHIP_MANAGER'
+  | 'RESPONSIBLE_OFFICER'
+  | 'VIEWER';
 
 export type DocumentType =
   | 'Identity Document'

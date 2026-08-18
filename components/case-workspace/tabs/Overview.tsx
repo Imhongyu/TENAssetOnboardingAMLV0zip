@@ -37,16 +37,30 @@ interface LiveOverviewProps {
   onCaseUpdated: (updated: Case) => void;
 }
 
+/**
+ * Allowed workflow-status transitions for non-admin roles.
+ * On Hold → use the hold workflow (separate API).
+ * Approved / Rejected → protected RPCs (not via this UI).
+ */
+const WORKFLOW_STATUSES = ['Draft', 'In Progress', 'Compliance Review', 'Ready for Approval'] as const;
+
 function LiveOverview({ dbCase, onCaseUpdated }: LiveOverviewProps) {
   const [editOpen, setEditOpen] = useState(false);
+  // editForm only handles detail fields (no status)
   const [editForm, setEditForm] = useState({
     client_name: dbCase.client_name,
-    status: dbCase.status,
     internal_note: dbCase.internal_note ?? '',
   });
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [saved, setSaved] = useState(false);
+
+  // Workflow-status section (separate from detail edit)
+  const [showWorkflow, setShowWorkflow] = useState(false);
+  const [newStatus, setNewStatus] = useState<string>(dbCase.status);
+  const [transitioning, setTransitioning] = useState(false);
+  const [transitionError, setTransitionError] = useState('');
+  const [transitioned, setTransitioned] = useState(false);
 
   const fund = (dbCase.funds as any);
   const assignee = (dbCase.assignee as any);
@@ -56,6 +70,7 @@ function LiveOverview({ dbCase, onCaseUpdated }: LiveOverviewProps) {
     ? new Intl.NumberFormat('en-US').format(dbCase.subscription_amount) + ' ' + dbCase.subscription_currency
     : '—';
 
+  // Detail edit (no status field — status is via workflow-status API only)
   const handleSave = async () => {
     setSaving(true);
     setSaveError('');
@@ -63,22 +78,20 @@ function LiveOverview({ dbCase, onCaseUpdated }: LiveOverviewProps) {
       const res = await fetch(`/api/cases/${dbCase.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(editForm),
+        body: JSON.stringify({
+          client_name:  editForm.client_name,
+          internal_note: editForm.internal_note || null,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
-        // Stay in edit mode and surface the error — do NOT close the form
         setSaveError(data.error ?? 'Unable to save changes. Please try again.');
         return;
       }
-      // Update the parent CaseWorkspace state with the authoritative DB response.
-      // Merge preserves fields (e.g. creator) not returned by the PATCH select.
       const updatedCase: Case = { ...dbCase, ...data.case };
       onCaseUpdated(updatedCase);
-      // Reset edit form to the authoritative saved values
       setEditForm({
-        client_name: updatedCase.client_name,
-        status: updatedCase.status,
+        client_name:  updatedCase.client_name,
         internal_note: updatedCase.internal_note ?? '',
       });
       setSaved(true);
@@ -88,6 +101,39 @@ function LiveOverview({ dbCase, onCaseUpdated }: LiveOverviewProps) {
       setSaveError('Network error. Please try again.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  // Workflow status transition — delegates to /workflow-status endpoint
+  // On Hold is NOT available here — use the hold workflow.
+  // Approved and Rejected are NOT available here — use the RO decision workflow.
+  const handleTransition = async () => {
+    if (!newStatus || newStatus === dbCase.status) {
+      setTransitionError('Please select a different status');
+      return;
+    }
+    setTransitioning(true);
+    setTransitionError('');
+    try {
+      const res = await fetch(`/api/cases/${dbCase.id}/workflow-status`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: newStatus }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setTransitionError(data.error ?? 'Unable to update status. Please try again.');
+        return;
+      }
+      const updatedCase: Case = { ...dbCase, ...data.case };
+      onCaseUpdated(updatedCase);
+      setTransitioned(true);
+      setTimeout(() => setTransitioned(false), 3000);
+      setShowWorkflow(false);
+    } catch {
+      setTransitionError('Network error. Please try again.');
+    } finally {
+      setTransitioning(false);
     }
   };
 
@@ -153,17 +199,12 @@ function LiveOverview({ dbCase, onCaseUpdated }: LiveOverviewProps) {
                 <input value={editForm.client_name} onChange={e => setEditForm(f => ({ ...f, client_name: e.target.value }))} style={inputStyle} />
               </label>
               <label style={{ display: 'block', fontSize: 10, fontWeight: 600, color: '#4c5870', marginBottom: 10 }}>
-                Status
-                <select value={editForm.status} onChange={e => setEditForm(f => ({ ...f, status: e.target.value as any }))} style={inputStyle}>
-                  {['Draft', 'In Progress', 'Compliance Review', 'Ready for Approval', 'Approved', 'Rejected', 'On Hold'].map(s => (
-                    <option key={s} value={s}>{s}</option>
-                  ))}
-                </select>
-              </label>
-              <label style={{ display: 'block', fontSize: 10, fontWeight: 600, color: '#4c5870', marginBottom: 10 }}>
                 Internal Note
                 <textarea value={editForm.internal_note} onChange={e => setEditForm(f => ({ ...f, internal_note: e.target.value }))} rows={3} style={{ ...inputStyle, resize: 'vertical' }} />
               </label>
+              <div style={{ fontSize: 10, color: '#9aabb8', marginBottom: 10, fontStyle: 'italic' }}>
+                Status changes use the Workflow Status panel below.
+              </div>
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
                 <button onClick={handleSave} disabled={saving} style={{ border: 'none', background: saving ? '#b3cff7' : '#1268e6', color: '#fff', borderRadius: 6, padding: '7px 14px', fontSize: 11, fontWeight: 600, cursor: saving ? 'default' : 'pointer' }}>
                   {saving ? 'Saving…' : 'Save Changes'}
@@ -201,6 +242,59 @@ function LiveOverview({ dbCase, onCaseUpdated }: LiveOverviewProps) {
           <div style={{ fontSize: 12, color: '#162238', lineHeight: 1.5 }}>{dbCase.internal_note}</div>
         </div>
       )}
+
+      {/* Workflow Status panel (separate from detail edit) */}
+      {transitioned && (
+        <div style={{ background: '#dff4e8', border: '1px solid #9de2be', borderRadius: 7, padding: '8px 12px', marginBottom: 12, fontSize: 12, color: '#167641' }}>
+          ✓ Status updated successfully
+        </div>
+      )}
+      <div style={{ border: '1px solid #e1e6ef', borderRadius: 8, padding: 14, marginBottom: 14 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: showWorkflow ? 12 : 0 }}>
+          <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#657086', fontWeight: 600 }}>
+            Workflow Status
+          </div>
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            <span style={{ fontSize: 11, color: '#162238', fontWeight: 600 }}>{dbCase.status}</span>
+            <button
+              onClick={() => { setShowWorkflow(v => !v); setNewStatus(dbCase.status); setTransitionError(''); }}
+              style={{ border: 'none', background: showWorkflow ? '#eef2f7' : 'transparent', color: '#1268e6', borderRadius: 5, padding: '3px 8px', fontSize: 10, cursor: 'pointer', fontWeight: 600 }}
+            >
+              {showWorkflow ? 'Cancel' : '⇄ Change'}
+            </button>
+          </div>
+        </div>
+        {showWorkflow && (
+          <div>
+            <div style={{ fontSize: 10, color: '#9aabb8', marginBottom: 8, lineHeight: 1.5 }}>
+              Select a new workflow status. On Hold is managed by the hold workflow. Approved and Rejected require the RO decision workflow.
+            </div>
+            <select
+              value={newStatus}
+              onChange={e => setNewStatus(e.target.value)}
+              style={{ display: 'block', width: '100%', marginBottom: 8, border: '1px solid #d8dfeb', borderRadius: 6, padding: '8px 10px', fontSize: 12, color: '#162238' }}
+            >
+              {WORKFLOW_STATUSES.map(s => (
+                <option key={s} value={s}>{s}</option>
+              ))}
+            </select>
+            {transitionError && (
+              <div style={{ background: '#fdf2f2', border: '1px solid #f5c6c6', borderRadius: 6, padding: '6px 10px', marginBottom: 8, fontSize: 11, color: '#b32626' }}>
+                ⚠ {transitionError}
+              </div>
+            )}
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <button
+                onClick={handleTransition}
+                disabled={transitioning || newStatus === dbCase.status}
+                style={{ border: 'none', background: transitioning ? '#b3cff7' : '#1268e6', color: '#fff', borderRadius: 6, padding: '7px 14px', fontSize: 11, fontWeight: 600, cursor: transitioning ? 'default' : 'pointer', opacity: newStatus === dbCase.status ? 0.5 : 1 }}
+              >
+                {transitioning ? 'Updating…' : 'Apply Status Change'}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
 
       {/* Assessment placeholder */}
       <div style={{ border: '1px dashed #d8dfeb', borderRadius: 8, padding: 16, textAlign: 'center', background: '#f9fbff' }}>

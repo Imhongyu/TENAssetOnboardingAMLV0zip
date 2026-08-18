@@ -48,7 +48,7 @@ import {
   type CreateCpiAssessmentBody,
 } from '@/lib/pi/cpi-types';
 
-const ALL_ROLES    = ['ADMIN', 'COMPLIANCE_OFFICER', 'RELATIONSHIP_MANAGER', 'VIEWER'] as const;
+const ALL_ROLES    = ['ADMIN', 'COMPLIANCE_OFFICER', 'RELATIONSHIP_MANAGER', 'RESPONSIBLE_OFFICER', 'VIEWER'] as const;
 const WRITE_ROLES  = ['ADMIN', 'COMPLIANCE_OFFICER'] as const;
 
 /** Document statuses that count as ACTIVE_CURRENT for CPI evidence linking. */

@@ -1,5 +1,20 @@
+/**
+ * GET /api/cases/[id]/audit
+ *
+ * Returns the audit event trail for a case.
+ *
+ * PERMITTED ROLES
+ * ───────────────
+ * ADMIN, COMPLIANCE_OFFICER, RELATIONSHIP_MANAGER, RESPONSIBLE_OFFICER, VIEWER
+ * (all active same-firm AAL2 users may read the audit trail)
+ *
+ * All effective roles (primary ∪ additional) are recognized.
+ */
+
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { resolveActorContext, AuthError } from '@/lib/auth/effective-role';
+import { handleAuthError, NOT_FOUND, INTERNAL_ERROR } from '@/lib/api/errors';
 
 export async function GET(
   _request: NextRequest,
@@ -9,11 +24,25 @@ export async function GET(
     const { id } = await params;
     const supabase = await createClient();
 
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    let actor;
+    try {
+      actor = await resolveActorContext(supabase);
+    } catch (e) {
+      if (e instanceof AuthError) return handleAuthError(e);
+      throw e;
+    }
 
-    if (!user) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 });
+    // Verify the case belongs to the actor's firm (defence-in-depth alongside RLS)
+    const { data: caseRow } = await supabase
+      .from('cases')
+      .select('id, firm_id')
+      .eq('id', id)
+      .eq('firm_id', actor.firmId)
+      .single();
+
+    if (!caseRow) {
+      return NOT_FOUND('Case not found or access denied');
+    }
 
     const { data: events, error } = await supabase
       .from('audit_events')
@@ -33,6 +62,6 @@ export async function GET(
     return NextResponse.json({ events: events ?? [] });
   } catch (err) {
     console.error('[api/cases/:id/audit] unexpected', err);
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+    return INTERNAL_ERROR();
   }
 }
