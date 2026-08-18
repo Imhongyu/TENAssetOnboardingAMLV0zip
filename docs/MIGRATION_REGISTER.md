@@ -7,8 +7,8 @@
 
 | Field | Value |
 |---|---|
-| **Latest applied migration** | `021_aml_screening_risk_cdd_ro_approval_foundation.sql` |
-| **Next available number** | **022** |
+| **Latest applied migration** | `022_phase3e_exceptions_holds_multi_role_foundation.sql` |
+| **Next available number** | **023** |
 | **Environment** | DEMO / DEVELOPMENT |
 | **Last updated** | August 2026 |
 
@@ -27,7 +27,7 @@
 
 ---
 
-## Applied Migrations (001–021)
+## Applied Migrations (001–022)
 
 ### 001 — `001_v1_phase1.sql`
 
@@ -676,12 +676,102 @@
 
 ---
 
+### 022 — `022_phase3e_exceptions_holds_multi_role_foundation.sql`
+
+| Field | Value |
+|---|---|
+| **Phase** | Phase 3E-1 |
+| **Status** | ✅ APPLIED |
+| **Applied to Supabase** | Yes |
+| **Applied date** | 2026-08-18 |
+| **Static acceptance** | 115 / 115 PASS |
+| **Live structural/security acceptance** | 28 / 28 PASS |
+| **Live functional acceptance** | 27 / 27 PASS (rollback-only; no residual synthetic data) |
+| **SHA-256** | `b04c7c9dc116c13b9400a2ed984f30de7a7f7d28e9b3933c58b829e91ec3e119` |
+| **Immutable** | Yes |
+| **Prerequisite** | 001–021 applied |
+
+**Purpose:** Phase 3E-1 — Exceptions, Holds, and Multi-Role Foundation. Introduces four new tables for tracking additional effective roles, case exceptions with an append-only event log, and case holds. Establishes an effective multi-role model (primary role + active additional roles) and a case hold gating mechanism on the AML Responsible Officer approval gate. Replaces `fn_record_aml_ro_final_decision` to honour effective roles. Revokes direct UPDATE privilege on `public.profiles` from all non-owner principals. Entire transactional block wrapped in `BEGIN; … COMMIT;`.
+
+**Creates:**
+
+Tables (4):
+- `profile_additional_roles` — append-only history of role grants; partial unique index on active grants (`WHERE revoked_at IS NULL`); immutable core fields enforced by trigger
+- `case_exceptions` — one active exception per non-MANUAL source per case; partial unique index on OPEN non-MANUAL exceptions; OPEN/RESOLVED lifecycle; append-only event log
+- `case_exception_events` — append-only event log (BIGSERIAL `seq_no`); UPDATE and DELETE rejected by trigger
+- `case_holds` — one active hold per case per firm; partial unique index on active holds (`WHERE released_at IS NULL`); released rows are immutable by trigger
+
+Internal helper function (1):
+- `fn_profile_has_effective_role(p_firm_id UUID, p_user_id UUID, p_role user_role) → BOOLEAN` — SECURITY DEFINER; returns TRUE if the user's primary role OR any active additional role matches `p_role`; `REVOKE EXECUTE FROM PUBLIC, anon, authenticated, service_role` (trigger/RPC-internal only)
+
+Authenticated human-write SECURITY DEFINER RPCs (8):
+- `fn_grant_profile_additional_role` — ADMIN only; advisory lock; profile re-read (no FOR UPDATE) after lock; appends grant row
+- `fn_revoke_profile_additional_role` — ADMIN only; advisory lock; FOR UPDATE on grant row; sets `revoked_at`
+- `fn_raise_case_exception` — ADMIN/COMPLIANCE_OFFICER; raises a new OPEN exception with RAISED event
+- `fn_add_case_exception_note` — ADMIN/COMPLIANCE_OFFICER; appends a NOTE event to an OPEN exception
+- `fn_resolve_case_exception` — ADMIN/COMPLIANCE_OFFICER; sets RESOLVED status; appends RESOLVED event
+- `fn_reopen_case_exception` — ADMIN/COMPLIANCE_OFFICER; case-level advisory lock; duplicate-source guard; re-opens RESOLVED exception to OPEN; appends REOPENED event
+- `fn_place_case_on_hold` — ADMIN/COMPLIANCE_OFFICER; places a new active hold on the case
+- `fn_release_case_hold` — ADMIN/COMPLIANCE_OFFICER; releases the active hold
+
+CREATE OR REPLACE replacement (1):
+- `fn_record_aml_ro_final_decision` — role authorization amended to call `fn_profile_has_effective_role` so RESPONSIBLE_OFFICER via additional-role path is honoured; strict RETURNED_FOR_REMEDIATION behaviour preserved
+
+Trigger-only SECURITY DEFINER validation functions (7, no EXECUTE grant to any application role):
+- `fn_trg_validate_profile_additional_role` — INSERT/UPDATE/DELETE; advisory lock before target-profile read on INSERT; immutable core fields on UPDATE; unconditionally rejects UPDATE/DELETE when `revoked_at IS NOT NULL`
+- `fn_trg_prevent_role_duplication_on_primary_change` — BEFORE UPDATE on `profiles`; advisory lock; rejects primary-role change if it would duplicate an active additional role
+- `fn_trg_validate_case_exception` — INSERT/UPDATE/DELETE; enforces `case_id` / `firm_id` parent consistency; `details` field immutable after insert; rejects DELETE
+- `fn_trg_validate_case_exception_event` — INSERT validation + UPDATE/DELETE rejection (append-only)
+- `fn_trg_validate_case_hold` — INSERT/UPDATE/DELETE; parent consistency; unconditionally rejects UPDATE/DELETE when `released_at IS NOT NULL`
+- `fn_trg_enforce_hold_on_case_status` — BEFORE UPDATE on `cases`; rejects case status changes while an active hold exists
+- `fn_trg_block_aml_approval_while_held` — BEFORE INSERT on `aml_ro_final_decisions`; RETURNED_FOR_REMEDIATION early return; acquires `CASE_HOLD` advisory lock; rejects APPROVED when active hold exists
+
+**RLS:**
+- 8 policies total (4 tables × 2): AAL2 RESTRICTIVE `FOR SELECT` + same-firm PERMISSIVE `FOR SELECT`
+- All four tables: `REVOKE INSERT/UPDATE/DELETE/TRUNCATE` from `authenticated` and `service_role`; all writes through SECURITY DEFINER RPCs only
+- All 8 write RPCs: `REVOKE EXECUTE FROM service_role`; `GRANT EXECUTE TO authenticated`
+
+**Privilege hardening:**
+- `REVOKE UPDATE ON TABLE public.profiles FROM PUBLIC, anon, authenticated, service_role` — closes direct profile UPDATE for all non-owner principals; legacy Migration 001 own-profile UPDATE RLS policy remains but is inert; `service_role` bypassing RLS does not override the revoked table privilege
+
+**Advisory-lock keys:**
+- `CASE_HOLD:<firm_id>:<case_id>` — in `fn_place_case_on_hold`, `fn_release_case_hold`, and `fn_trg_block_aml_approval_while_held`
+- `PROFILE_EFFECTIVE_ROLE:<firm_id>:<profile_id>` — in `fn_grant_profile_additional_role`, `fn_revoke_profile_additional_role`, and trigger INSERT/UPDATE/primary-change paths
+- `CASE_EXCEPTION:<firm_id>:<case_id>` — case-level lock in `fn_reopen_case_exception`
+
+**Audit privacy:**
+- Exception notes, hold reasons, screening narratives, risk narratives, and RO remarks excluded from all audit payloads; identifiers and generic metadata only
+
+**No seed data.** Migration contains no INSERT for business records.
+
+**Repairs included (R1–R7):**
+- R1: `CASE_HOLD` advisory lock in `fn_trg_block_aml_approval_while_held` before EXISTS check; after RETURNED_FOR_REMEDIATION early return
+- R2: `fn_trg_validate_profile_additional_role` UPDATE unconditionally rejects when `OLD.revoked_at IS NOT NULL`; trigger extended to fire on DELETE
+- R3: `fn_trg_validate_case_hold` UPDATE unconditionally rejects when `OLD.released_at IS NOT NULL`; trigger extended to fire on DELETE
+- R4: `PROFILE_EFFECTIVE_ROLE` advisory lock in 5 locations; INSERT lock acquired before target-profile read (no FOR UPDATE)
+- R5A: `details` immutable in `fn_trg_validate_case_exception`; trigger extended to DELETE
+- R5B: `fn_reopen_case_exception` acquires case-level advisory lock; rejects reopen when duplicate OPEN non-MANUAL source exists
+- R6A: `REVOKE UPDATE ON TABLE public.profiles` from all non-owner principals; explanatory comment accurate
+- R6B: `fn_trg_validate_profile_additional_role` INSERT lock-before-read order
+- R6C: static checker accuracy (Q7b, Section R)
+- R7: Section 17 comment accuracy — inaccurate "service-role continues to operate normally" removed; replacement accurately states `service_role` no longer holds direct UPDATE privilege
+
+**Important notes:**
+- Functional acceptance testing used synthetic data and rolled back completely — zero persistent synthetic test data
+- Q13 HIGH-trigger direction: open compliance hold (inherited from Phase 3D-1); unchanged
+- TRUST Section C/D applicability: open compliance hold (inherited from Phase 3D-1); unchanged
+- March 2023 Annex D currency: open compliance hold; unchanged
+- All 19 CDD requirement labels and 9 option labels: regulatory review pending; unchanged
+- Production security gate (external penetration test): required before go-live; unchanged
+
+---
+
 ## Future Migration Slots
 
 | Number | Status | Notes |
 |---|---|---|
-| 022 | Available | Phase 3E — Exceptions / Missing Information / Compliance Review |
-| 023+ | Available | |
+| 023 | Available | Phase 3E-2 or subsequent — no implementation authorized until source review and design complete |
+| 024+ | Available | |
 
 ---
 

@@ -404,18 +404,77 @@ Complete AML assessment workflow: Refinitiv name-search screening, human risk de
 
 ---
 
-## 🔜 PHASE 3E — Exceptions / Missing Information / Compliance Review
+## ✅ PHASE 3E-1 — Exceptions, Holds, and Multi-Role Foundation
 
-**Status: NEXT — Not yet started**
+**Status: COMPLETE / ACCEPTED — 2026-08-18**
 
-Workflow for tracking outstanding items, requesting additional documents or information, and managing the compliance review queue.
+Database foundation for the exception workflow, case hold management, and multi-effective-role model. Does not include application code, API routes, or UI — those are Phase 3E-2 onwards.
 
-**Planned scope (not yet designed):**
-- Missing document / missing evidence tracking
-- Exception raising and resolution log
-- Reviewer notes and follow-up actions
-- Case hold management
-- Integration with completeness engine (Phase 3B) output
+**Delivered:**
+
+**Database (Migration 022):**
+- 4 new tables: `profile_additional_roles`, `case_exceptions`, `case_exception_events`, `case_holds`; all firm-scoped; AAL2 RESTRICTIVE + firm-membership PERMISSIVE RLS; no browser DML; all writes through SECURITY DEFINER RPCs only
+- 8 authenticated human-write SECURITY DEFINER RPCs: `fn_grant_profile_additional_role`, `fn_revoke_profile_additional_role`, `fn_raise_case_exception`, `fn_add_case_exception_note`, `fn_resolve_case_exception`, `fn_reopen_case_exception`, `fn_place_case_on_hold`, `fn_release_case_hold`; all enforce auth.uid(), AAL2, active profile, same-firm, ADMIN-only or ADMIN/COMPLIANCE_OFFICER role gate, advisory lock, audit privacy
+- 1 internal effective-role helper: `fn_profile_has_effective_role(UUID, UUID, user_role) → BOOLEAN`; SECURITY DEFINER; REVOKE EXECUTE from all application principals; callable only from within other SECURITY DEFINER functions
+- 7 SECURITY DEFINER trigger-only validation functions (no EXECUTE grant to any application role): `fn_trg_validate_profile_additional_role`, `fn_trg_prevent_role_duplication_on_primary_change`, `fn_trg_validate_case_exception`, `fn_trg_validate_case_exception_event`, `fn_trg_validate_case_hold`, `fn_trg_enforce_hold_on_case_status`, `fn_trg_block_aml_approval_while_held`
+- `fn_record_aml_ro_final_decision` replaced via CREATE OR REPLACE to use `fn_profile_has_effective_role` for role authorization, extending it to honour additional effective roles
+- All tables: 8 RLS policies (4 tables × 2: AAL2 RESTRICTIVE + same-firm PERMISSIVE), 14 indexes (7 composite, 3 partial unique covering active-grant, active-exception, and active-hold uniqueness)
+
+**Effective multi-role model:**
+- TAML supports multiple effective roles for one person: a primary role plus active additional roles granted by an ADMIN
+- A small-firm user may act as both COMPLIANCE_OFFICER and RESPONSIBLE_OFFICER simultaneously
+- Each workflow action remains separately attributed to the role/capacity in which it was performed
+- The Responsible Officer retains exclusive final-decision authority
+- Role grant and revoke histories are append-only and immutable
+
+**Exception lifecycle:**
+- Exceptions are raised (OPEN), may accumulate notes (append-only), resolved (RESOLVED), and reopened (OPEN); each transition is a SECURITY DEFINER RPC with full audit trail
+- Duplicate-source prevention: only one OPEN non-MANUAL exception per source per case; `fn_reopen_case_exception` explicitly rejects reopen when a conflicting OPEN non-MANUAL source exists
+
+**Case hold mechanics:**
+- `fn_place_case_on_hold` blocks APPROVED on the AML RO final-decision gate while any hold is active
+- `fn_release_case_hold` lifts the hold and restores the approval path
+- `RETURNED_FOR_REMEDIATION` remains available while held and causes no automatic downstream action
+
+**Privilege hardening:**
+- Direct authenticated/service-role UPDATE access to `public.profiles` is revoked (`REVOKE UPDATE ON TABLE public.profiles FROM PUBLIC, anon, authenticated, service_role`); the legacy Migration 001 own-profile UPDATE RLS policy remains present but is inert; future profile-edit operations must use a dedicated narrow RPC
+- `service_role` bypassing RLS does not override the missing table-level UPDATE privilege
+
+**Audit privacy:**
+- Sensitive exception notes, hold reasons, screening and risk narratives, and RO remarks remain excluded from all audit payloads; only identifiers and generic metadata are recorded
+
+**Advisory-lock and concurrency protections:**
+- `CASE_HOLD:<firm_id>:<case_id>` advisory lock in the AML approval gate prevents hold-placement/approval races
+- `PROFILE_EFFECTIVE_ROLE:<firm_id>:<profile_id>` advisory lock in all role grant/revoke paths (RPC and trigger); lock acquired before target-profile read (no FOR UPDATE row lock) in all INSERT paths
+- `CASE_EXCEPTION:<firm_id>:<case_id>` case-level advisory lock in `fn_reopen_case_exception`
+- All trigger functions that fire on UPDATE and DELETE unconditionally reject mutations to released or revoked records
+
+**No seed data.** Migration 022 creates no test data and contains no `INSERT` for business records.
+
+**Acceptance results:**
+- Static acceptance: **115 / 115 PASS** (Sections A–R including all R1–R7 repairs)
+- Live structural/security acceptance: **28 / 28 PASS**
+- Live rollback-only functional acceptance: **27 / 27 PASS** (checks 1–27; check 999 absent; all fixture data rolled back; no residual synthetic data)
+- Source-locked SHA-256: `b04c7c9dc116c13b9400a2ed984f30de7a7f7d28e9b3933c58b829e91ec3e119`
+- Migrations 001–022 are now accepted and immutable
+- TypeScript: EXIT 0
+
+**Open compliance holds (unchanged from Phase 3D-3):**
+1. Q13 HIGH-trigger direction — awaiting TAML Compliance direction
+2. TRUST Section C/D questionnaire applicability — awaiting TAML Compliance direction
+3. March 2023 Annex D version currency — pending TAML confirmation
+4. All 19 CDD requirement labels and 9 option labels — regulatory review pending
+5. Production security gate — external penetration test required before go-live
+
+**Migration:** 022
+
+---
+
+## 🔜 PHASE 3E-2 — Application/API/UI Integration
+
+**Status: NEXT — Source review and architecture/design only**
+
+Phase 3E-2 — application/API/UI integration source review and architecture design. Not yet source-locked. No implementation or Migration 023 authorized.
 
 ---
 

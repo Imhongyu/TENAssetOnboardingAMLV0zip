@@ -5,11 +5,11 @@
 
 | Field | Value |
 |---|---|
-| **Official checkpoint** | POST-PHASE-3D3-PASS |
-| **Current phase** | Phase 3D-3 — COMPLETE / ACCEPTED |
-| **Next phase** | Phase 3E — Exceptions / Missing Information / Compliance Review |
-| **Latest applied migration** | `021_aml_screening_risk_cdd_ro_approval_foundation.sql` |
-| **Next migration number** | **022** |
+| **Official checkpoint** | POST-PHASE-3E1-PASS |
+| **Current phase** | Phase 3E-1 — COMPLETE / ACCEPTED |
+| **Next phase** | Phase 3E-2 — Application/API/UI Integration source review and architecture design |
+| **Latest applied migration** | `022_phase3e_exceptions_holds_multi_role_foundation.sql` |
+| **Next migration number** | **023** |
 | **Environment** | DEMO / DEVELOPMENT |
 | **Real client PII** | **PROHIBITED** — synthetic / dummy data only |
 | **Document last updated** | August 2026 |
@@ -42,31 +42,34 @@ Account Opening / AML Assessment Workbench
 
 ## Current Official Checkpoint
 
-### Phase 3D-3 — COMPLETE / ACCEPTED
-**AML Screening, Human Risk Determination, CDD Follow-up, and Responsible Officer Approval Foundation.** Accepted via live structural and functional acceptance testing. Migration 021 applied and immutable.
+### Phase 3E-1 — COMPLETE / ACCEPTED
+**Exceptions, Holds, and Multi-Role Foundation.** Migration 022 applied and immutable. Static acceptance 115/115 PASS. Live structural/security acceptance 28/28 PASS. Live rollback-only functional acceptance 27/27 PASS (checks 1–27; check 999 absent; all fixture data rolled back; no residual synthetic test data).
 
-- Live combined acceptance: **33 / 33 PASS** (17 structural/security + 16 functional)
-- Functional testing used synthetic data and rolled back completely — no persistent synthetic test data
-- RESPONSIBLE_OFFICER role added to platform (`user_role` ENUM additive, non-transactional)
-- Refinitiv-only screening; human-only AML risk determination; Responsible Officer-only final decision authority ✓
-- Strict RETURNED_FOR_REMEDIATION behaviour; questionnaire snapshot currency; append/supersede risk history ✓
-- Potential-match human-resolution lifecycle; confirmed-match approval hold ✓
-- CDD option state machine with monotonic event ordering; REQUIRED and CONDITIONAL CDD completion ✓
-- Management, compliance, and senior-management attestations; duplicate approval prevention ✓
-- Post-approval mutation prevention; audit-payload privacy ✓
-- Complete self-rollback with no persistent synthetic test data ✓
+- 4 new tables: `profile_additional_roles`, `case_exceptions`, `case_exception_events`, `case_holds` ✓
+- 8 authenticated human-write SECURITY DEFINER RPCs; 1 internal effective-role helper; 7 trigger-only validation functions ✓
+- `fn_record_aml_ro_final_decision` replaced (CREATE OR REPLACE) to honour effective roles ✓
+- TAML supports multiple effective roles per person (primary role + active additional roles) ✓
+- Small-firm user may act as both COMPLIANCE_OFFICER and RESPONSIBLE_OFFICER; each action attributed to the capacity in which performed ✓
+- Responsible Officer retains exclusive final-decision authority ✓
+- Active case hold blocks `APPROVED`; `RETURNED_FOR_REMEDIATION` available while held; no automatic downstream action ✓
+- Direct authenticated/service-role UPDATE on `public.profiles` revoked ✓
+- Sensitive exception notes, hold reasons, and RO narratives excluded from audit payloads ✓
+- Full advisory-lock and concurrency protections: `CASE_HOLD`, `PROFILE_EFFECTIVE_ROLE`, `CASE_EXCEPTION` lock keys ✓
+- Source-locked SHA-256: `b04c7c9dc116c13b9400a2ed984f30de7a7f7d28e9b3933c58b829e91ec3e119` ✓
 
 ### Previous
-**Phase 3D-2 — COMPLETE.** AML SOW/SOF evidence and CDD follow-up configuration foundation accepted via live consolidated acceptance. Static audit 109/109 PASS; live 23/23 PASS. Migration 020 applied.
+**Phase 3D-3 — COMPLETE.** AML Screening, Human Risk Determination, CDD Follow-up, and Responsible Officer Approval Foundation. Live combined acceptance 33/33 PASS. Migration 021 applied.
 
-**Phase 3D-1 — COMPLETE.** AML Questionnaire Foundation accepted via live structural and functional acceptance testing: 11/11 PASS. Migrations 018 + 019 applied.
+**Phase 3D-2 — COMPLETE.** AML SOW/SOF evidence and CDD follow-up configuration foundation. Static audit 109/109 PASS; live 23/23 PASS. Migration 020 applied.
 
-**Phase 3C-2 — COMPLETE.** Corporate Professional Investor Assessment Readiness accepted via live manual acceptance testing and pure evaluator smoke-test: 54/54 passed. Migrations 014–017 applied.
+**Phase 3D-1 — COMPLETE.** AML Questionnaire Foundation. Live structural acceptance 11/11 PASS. Migrations 018 + 019 applied.
 
-**Phase 3C-1 — COMPLETE.** PI Financial Evidence & Monetary Threshold Assessment Engine accepted via live acceptance test: 116 passed, 0 failed. Migrations 012–013 applied.
+**Phase 3C-2 — COMPLETE.** Corporate Professional Investor Assessment Readiness. Pure evaluator smoke-test 54/54 PASS. Migrations 014–017 applied.
+
+**Phase 3C-1 — COMPLETE.** PI Financial Evidence & Monetary Threshold Assessment Engine. Live acceptance 116/116 PASS. Migrations 012–013 applied.
 
 ### Next
-**Phase 3E — Exceptions / Missing Information / Compliance Review** (not yet started). Migration number: **022**.
+**Phase 3E-2 — Application/API/UI Integration** (source review and architecture design only). No implementation or Migration 023 authorized. Migration number when ready: **023**.
 
 ---
 
@@ -860,7 +863,7 @@ The following are explicitly NOT production-ready and must not be used with real
 | **AML SOW/SOF evidence and CDD foundation (Phase 3D-2)** | ✅ Implemented | Phase 3D-2 — COMPLETE (5 tables, 4 human-write RPCs, 5 trigger-only validation functions, 19 CDD requirements seeded, 9 options seeded; static 109/109 PASS; live 23/23 PASS) |
 | **AML screening, risk determination, CDD follow-up, RO approval (Phase 3D-3)** | ✅ Implemented | Phase 3D-3 — COMPLETE (9 tables, 12 write RPCs, 1 readiness RPC, 9 trigger functions, Migration 021; live 33/33 PASS; functional testing self-rolled back) |
 | **Forms engine** | ❌ Not implemented | Phase 3F |
-| **Exception / missing information workflow** | ❌ Not implemented | Phase 3E |
+| **Exception / missing information DB foundation (Phase 3E-1)** | ✅ DB foundation implemented | Migration 022 — COMPLETE / ACCEPTED; application/API/UI integration is Phase 3E-2 |
 | **Approval workflow (maker-checker)** | ❌ Not implemented | Phase 4 |
 | **AI reasoning / assistance layer** | ❌ Not implemented | Phase 5 |
 | **OCR for scanned documents** | ❌ Not implemented | Image PDFs, JPEG, PNG produce OCR_REQUIRED status only |
@@ -955,7 +958,7 @@ The following architectural decisions are compliance-critical and must not be we
 6. **Evidence ≠ KYC approval** — a `kyc_evidence_fact` records what a document contains; it does NOT record that a KYC requirement is satisfied; no future code should interpret or display evidence as KYC approval
 7. **Do not overwrite historical extraction versions** — each reprocess creates a new version; prior versions are permanent historical records
 8. **Do not overwrite completed field-verification decisions** — terminal status fields (CONFIRMED/CORRECTED/REJECTED/NOT_APPLICABLE) are immutable; amendment requires a new extraction version
-9. **Do not modify already-applied migrations** — migrations 001–021 are historical once applied; new schema changes use migration 022+
+9. **Do not modify already-applied migrations** — migrations 001–022 are historical once applied; new schema changes use migration 023+
 10. **Preserve audit / security separation** — `audit_events` (business trail) and `security_events` (access / security log) must remain distinct append-only tables with different write paths
 11. **No real client personal data** until production security hardening, UAT, compliance signoff, and real-data readiness gate are formally complete
 
@@ -963,13 +966,13 @@ The following architectural decisions are compliance-critical and must not be we
 
 ## Next Development Step
 
-**Phase 3E — Exceptions / Missing Information / Compliance Review**
+**Phase 3E-2 — Application/API/UI Integration (source review and architecture design only)**
 
-Phase 3D-3 is complete and accepted (Migration 021; live 33/33 PASS; August 2026). Migrations 001–021 are frozen and immutable.
+Phase 3E-1 is complete and accepted (Migration 022; static 115/115 PASS; live structural 28/28 PASS; live functional 27/27 PASS; 2026-08-18). Migrations 001–022 are frozen and immutable.
 
-The next step is Phase 3E: workflow for tracking outstanding items, requesting additional documents or information, and managing the compliance review queue. Next migration number: **022**.
+The next step is Phase 3E-2: source review of the Phase 3E-1 database foundation and architecture/design for the application, API, and UI integration layer. No implementation and no Migration 023 are authorized until a source review and design are completed and approved. Next migration number when ready: **023**.
 
-Five unresolved production-governance holds remain open across Phase 3D-1 through 3D-3 (see Phase 3D-3 compliance holds above). None are Phase 3E technical blockers, but all must be resolved before production go-live.
+Five unresolved production-governance holds remain open across Phase 3D-1 through 3E-1 (see compliance holds in the Phase 3D-3 and Phase 3E-1 sections above). None are Phase 3E-2 technical blockers, but all must be resolved before production go-live.
 
 The future PI Exemption / Regulatory Consequences Engine (which combines PI classification, monetary result, CPI readiness status, product scope, 15.3B consent, SPI qualification, and Streamlining Threshold) is planned but NOT implemented. Final human CPI determination / Area E workflow is also future.
 
