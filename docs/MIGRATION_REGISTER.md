@@ -7,8 +7,8 @@
 
 | Field | Value |
 |---|---|
-| **Latest applied migration** | `019_fix_aml_supersession_fk_order.sql` |
-| **Next available number** | **020** |
+| **Latest applied migration** | `021_aml_screening_risk_cdd_ro_approval_foundation.sql` |
+| **Next available number** | **022** |
 | **Environment** | DEMO / DEVELOPMENT |
 | **Last updated** | August 2026 |
 
@@ -27,7 +27,7 @@
 
 ---
 
-## Applied Migrations (001–019)
+## Applied Migrations (001–021)
 
 ### 001 — `001_v1_phase1.sql`
 
@@ -617,12 +617,71 @@
 
 ---
 
+### 021 — `021_aml_screening_risk_cdd_ro_approval_foundation.sql`
+
+| Field | Value |
+|---|---|
+| **Phase** | Phase 3D-3 |
+| **Status** | ✅ APPLIED |
+| **Applied to Supabase** | Yes |
+| **Acceptance date** | August 2026 |
+| **Static review** | PASS — source-locked SHA-256 `7e821268c66066ee812b1daaa08c02e9453eb59077e5a4daeda2e92aedbcfda3` |
+| **Live structural/security acceptance** | 17 / 17 PASS |
+| **Live functional acceptance** | 16 / 16 PASS |
+| **Combined live acceptance** | 33 / 33 PASS |
+| **Immutable** | Yes |
+| **Prerequisite** | 001–020 applied |
+
+**Purpose:** Phase 3D-3 — AML Screening, Human Risk Determination, CDD Follow-up, and Responsible Officer Approval Foundation. Extends the platform with Refinitiv-only name-search screening, human AML risk determination with DB-computed presumptive HIGH, per-assessment CDD instantiation from Phase 3D-2 configuration, CDD follow-up actions and option state machine, screening and CDD evidence links, and a Responsible Officer final-decision gate with 13 sequential approval checks. Adds `RESPONSIBLE_OFFICER` to the `user_role` ENUM (non-transactional, outside `BEGIN/COMMIT`).
+
+**Creates:**
+- `user_role` ENUM value: `RESPONSIBLE_OFFICER` (additive; `ALTER TYPE ADD VALUE IF NOT EXISTS`; non-transactional)
+- Tables (9): `aml_screening_records`, `aml_screening_potential_matches`, `aml_screening_match_events`, `aml_screening_evidence_links`, `aml_risk_determinations`, `aml_cdd_requirement_instances`, `aml_cdd_requirement_events`, `aml_cdd_evidence_links`, `aml_ro_final_decisions`
+- Human-write RPCs (12): `fn_save_aml_screening_record`, `fn_finalize_aml_screening_record`, `fn_record_aml_screening_match`, `fn_resolve_aml_screening_match`, `fn_link_aml_screening_evidence`, `fn_remove_aml_screening_evidence_link`, `fn_finalize_aml_risk_determination`, `fn_record_aml_cdd_requirement_action`, `fn_record_aml_cdd_option_selection`, `fn_link_aml_cdd_evidence`, `fn_remove_aml_cdd_evidence_link`, `fn_record_aml_ro_final_decision`
+- Read-only RPC (1): `fn_get_aml_phase3d3_readiness(UUID) → JSONB`
+- Trigger-only validation functions (9): `fn_trg_validate_aml_screening_record`, `fn_trg_validate_aml_screening_match`, `fn_trg_validate_aml_screening_match_event`, `fn_trg_validate_aml_screening_evidence_link`, `fn_trg_validate_aml_risk_determination`, `fn_trg_validate_aml_cdd_req_instance`, `fn_trg_validate_aml_cdd_req_event`, `fn_trg_validate_aml_cdd_evidence_link`, `fn_trg_validate_aml_ro_final_decision`
+- All 9 tables: AAL2 RESTRICTIVE + firm-membership PERMISSIVE RLS; `REVOKE INSERT/UPDATE/DELETE/TRUNCATE` from authenticated and service_role; all writes exclusively via SECURITY DEFINER RPCs or triggers
+- All 12 write RPCs + readiness RPC: `SECURITY DEFINER SET search_path = ''`; `REVOKE EXECUTE FROM PUBLIC, anon, service_role`; `GRANT EXECUTE TO authenticated`
+- All 9 trigger functions: `REVOKE EXECUTE FROM PUBLIC, anon, authenticated, service_role` (trigger-only)
+
+**Security model:**
+- All RPCs: AAL2 required; role gate inside function body; same-firm validation; assessment-first `SELECT … FOR SHARE` lock on parent assessment before any advisory or row lock (all 9 child mutation RPCs); `fn_record_aml_ro_final_decision` acquires assessment `FOR UPDATE`
+- RESPONSIBLE_OFFICER exclusive to `fn_record_aml_ro_final_decision`; ADMIN/COMPLIANCE_OFFICER explicitly rejected
+- Audit payloads: identifiers and generic metadata only; 9 sensitive content categories excluded (screened names, Refinitiv output, match details, resolution rationale, human risk category, triggered answer values, presumptive_high, deviation rationale, CDD labels/notes/options, RO remarks, attestation values)
+- `fn_log_security_event` NOT used by this migration; audit events INSERT directly into `public.audit_events`
+
+**Key architecture decisions:**
+- Refinitiv-only screening enforced by DB CHECK constraint (`provider = 'REFINITIV'`)
+- Human-only AML risk determination; DB-computed `presumptive_high` is advisory only
+- Append/supersede model for screening records and risk determinations; no deletion
+- RETURNED_FOR_REMEDIATION requires only: active assessment + current finalized screening + current determination + RO actor; no match-clearance, no CDD, no attestation required; no automatic downstream action
+- CONFIRMED_MATCH blocks RO APPROVED; no automatic risk assignment or regulatory filing
+- OPTIONAL CDD requirements do not block approval
+- Questionnaire response snapshot (`JSONB NOT NULL`) stored at determination time; exact match required at RO gate
+- CDD option state machine: `seq_no BIGSERIAL NOT NULL` + `clock_timestamp()` under advisory lock guarantees monotonic event ordering independent of transaction-start time
+- Assessment-first lock ordering prevents all TOCTOU approval/mutation concurrency races
+
+**Repairs included in final accepted SQL (R1–R27):**
+- R1–R11: First static review repair (determination requirement, screening lifecycle, match recording, evidence link governance, questionnaire snapshot, CDD count verification, advisory lock race, audit privacy, readiness gate, supersession reason, RESPONSIBLE_OFFICER-only gate)
+- R12–R20: Second static review repair (TRUST fail-closed, real CDD count equality, screening match lifecycle, CDD option state machine, evidence and match approval freeze, questionnaire snapshot currency gate, duplicate approval prevention, audit event accuracy, assessment active verification)
+- R21–R25: Third static review repair (assessment-first FOR SHARE lock on all 9 child RPCs, active-assessment coverage for finalize/match-record, snapshot NOT NULL, RETURNED_FOR_REMEDIATION comment accuracy, header/footer accuracy)
+- R26–R27: Fourth static review repair (monotonic option event ordering with clock_timestamp + seq_no BIGSERIAL, footer accuracy)
+
+**Important notes:**
+- Functional acceptance testing used synthetic data and rolled back completely — zero persistent synthetic test data
+- TRUST clients: fail-closed compliance hold `TRUST_QUESTIONNAIRE_APPLICABILITY_UNCONFIRMED` in both `fn_finalize_aml_risk_determination` and `fn_record_aml_ro_final_decision`; no invented applicability rule
+- Q13: zero executable HIGH rules (source anomaly inherited from Phase 3D-1); no Q13 logic in this migration; awaiting TAML Compliance direction
+- All 19 CDD requirement labels and 9 option labels must be validated by TAML Compliance before production use
+- Production security gate (external penetration test) required before go-live
+
+---
+
 ## Future Migration Slots
 
 | Number | Status | Notes |
 |---|---|---|
-| 021 | Available | Phase 3D-3 — screening, human AML risk determination, management approval and compliance review |
-| 022+ | Available | |
+| 022 | Available | Phase 3E — Exceptions / Missing Information / Compliance Review |
+| 023+ | Available | |
 
 ---
 

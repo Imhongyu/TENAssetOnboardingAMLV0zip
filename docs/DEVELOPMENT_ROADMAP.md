@@ -352,29 +352,61 @@ Source of Wealth and Source of Funds evidence collection and CDD follow-up confi
 
 ---
 
-## 🔜 PHASE 3D-3 — Screening, Human Risk Determination, Management Approval and Compliance Review
+## ✅ PHASE 3D-3 — AML Screening, Human Risk Determination, CDD Follow-up, and Responsible Officer Approval
 
-**Status: NEXT — Not yet started**
+**Status: COMPLETE — Formally accepted August 2026**
 
-Completion of the AML assessment workflow. Migration number: **021**.
+Complete AML assessment workflow: Refinitiv name-search screening, human risk determination, per-assessment CDD instantiation and follow-up, and Responsible Officer final-decision authority. Builds on the Phase 3D-1 questionnaire model and Phase 3D-2 SOW/SOF evidence and CDD configuration foundation.
 
-**Planned scope (not yet designed):**
-- Sanctions and PEP screening
-- Human AML risk determination
-- Management approval workflow
-- Compliance review and sign-off
-- Occupation / business risk classification
-- Client risk rating (overall): Low / Medium / High / Unacceptable
-- Product risk (fund type, subscription amount reasonableness)
-- Rules engine is firm-configurable; different clients may have different risk matrices
-- Human reviewer sees structured risk factors, not an automatic pass/fail
-- AML Section F Q16 TAML firm-specific context already embedded in Phase 3D-1 foundation
+**Delivered:**
+
+**Database (Migration 021):**
+- `user_role` ENUM extended with `RESPONSIBLE_OFFICER` (additive, non-transactional — `ALTER TYPE ADD VALUE IF NOT EXISTS` placed outside `BEGIN/COMMIT`)
+- 9 new tables: `aml_screening_records`, `aml_screening_potential_matches`, `aml_screening_match_events`, `aml_screening_evidence_links`, `aml_risk_determinations`, `aml_cdd_requirement_instances`, `aml_cdd_requirement_events`, `aml_cdd_evidence_links`, `aml_ro_final_decisions`; all firm-scoped; AAL2 RESTRICTIVE + firm-membership PERMISSIVE RLS; no browser DML; all writes through SECURITY DEFINER RPCs only
+- 12 human-write SECURITY DEFINER RPCs: `fn_save_aml_screening_record`, `fn_finalize_aml_screening_record`, `fn_record_aml_screening_match`, `fn_resolve_aml_screening_match`, `fn_link_aml_screening_evidence`, `fn_remove_aml_screening_evidence_link`, `fn_finalize_aml_risk_determination`, `fn_record_aml_cdd_requirement_action`, `fn_record_aml_cdd_option_selection`, `fn_link_aml_cdd_evidence`, `fn_remove_aml_cdd_evidence_link`, `fn_record_aml_ro_final_decision`
+- 1 read-only SECURITY DEFINER STABLE RPC: `fn_get_aml_phase3d3_readiness(UUID) → JSONB`
+- 9 SECURITY DEFINER trigger-only validation functions: enforce DB-level immutability, chain integrity, screening provider lock, RO decision uniqueness; no EXECUTE grant to any application role
+- Refinitiv-only screening: DB CHECK constraint `provider = 'REFINITIV'`
+- Human-only AML risk determination with DB-computed `presumptive_high` (advisory; human category is authoritative)
+- Append/supersede model: screening records and risk determinations never deleted; full history preserved
+- Potential-match lifecycle: DRAFT → FINALIZED → human CLEARED/CONFIRMED resolution
+- CDD instantiation: `fn_finalize_aml_risk_determination` atomically instantiates CDD instances from Phase 3D-2 configuration; count verified at instantiation and RO gate
+- CDD option state machine: per-option OPTION_SELECTED / OPTION_DESELECTED with `seq_no BIGSERIAL` + `clock_timestamp()` under advisory lock for monotonic event ordering
+- Questionnaire response snapshot: `JSONB NOT NULL`; exact match required at RO approval gate (fail-closed currency check)
+- RO final-decision gate: 13 sequential gates (screening, zero potential matches, no confirmed match, determination, snapshot currency, CDD count, per-type completion, CONDITIONAL CDD, OPTIONAL non-blocking, three attestations, no duplicate APPROVED)
+- Assessment-first lock ordering: all 9 child mutation RPCs acquire `SELECT … FOR SHARE` on assessment before any advisory or row lock; serializes with `fn_record_aml_ro_final_decision` which holds `FOR UPDATE`
+- Audit privacy: all 9 sensitive content categories excluded from all audit payloads
+
+**Architecture decisions:**
+- RESPONSIBLE_OFFICER is the sole final approver; ADMIN/COMPLIANCE_OFFICER explicitly rejected in RO decision RPC
+- RETURNED_FOR_REMEDIATION requires only: active assessment + current finalized screening + current determination + RO actor; no match-clearance, no CDD, no attestation required; no automatic downstream action
+- CONFIRMED_MATCH blocks RO APPROVED decision; no automatic risk assignment or regulatory action
+- OPTIONAL CDD requirements do not block approval
+- AI remains advisory only; human decision authority explicit throughout
+
+**Acceptance results:**
+- Static review: **PASS** — source-locked at SHA-256 `7e821268c66066ee812b1daaa08c02e9453eb59077e5a4daeda2e92aedbcfda3`
+- Live combined acceptance: **33 / 33 PASS** (17 structural/security + 16 functional)
+- Functional testing used synthetic data and rolled back completely — zero persistent synthetic test data
+
+**Synthetic acceptance state:** No persistent synthetic test data — functional acceptance conducted with full self-rollback.
+
+**Open compliance holds (not Phase 3D-3 technical blockers):**
+1. Q13 HIGH-trigger direction — awaiting TAML Compliance direction
+2. TRUST Section C/D questionnaire applicability — awaiting TAML Compliance direction
+3. March 2023 Annex D version currency — pending TAML confirmation
+4. All 19 CDD requirement labels and 9 option labels — regulatory review pending
+5. Production security gate — external penetration test required before go-live
+
+**Does not include:** Automated risk scoring, automated screening API calls, case-level AML UI, management/compliance UI workflows, external screening provider integration beyond the DB layer.
+
+**Migration:** 021
 
 ---
 
-## 🔲 PHASE 3E — Exceptions / Missing Information / Compliance Review
+## 🔜 PHASE 3E — Exceptions / Missing Information / Compliance Review
 
-**Status: FUTURE**
+**Status: NEXT — Not yet started**
 
 Workflow for tracking outstanding items, requesting additional documents or information, and managing the compliance review queue.
 

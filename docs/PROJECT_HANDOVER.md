@@ -5,11 +5,11 @@
 
 | Field | Value |
 |---|---|
-| **Official checkpoint** | POST-PHASE-3D1-PASS |
-| **Current phase** | Phase 3D-1 — COMPLETE / ACCEPTED |
-| **Next phase** | Phase 3D-2 — AML SOW/SOF, evidence and CDD follow-up foundation |
-| **Latest applied migration** | `019_fix_aml_supersession_fk_order.sql` |
-| **Next migration number** | **020** |
+| **Official checkpoint** | POST-PHASE-3D3-PASS |
+| **Current phase** | Phase 3D-3 — COMPLETE / ACCEPTED |
+| **Next phase** | Phase 3E — Exceptions / Missing Information / Compliance Review |
+| **Latest applied migration** | `021_aml_screening_risk_cdd_ro_approval_foundation.sql` |
+| **Next migration number** | **022** |
 | **Environment** | DEMO / DEVELOPMENT |
 | **Real client PII** | **PROHIBITED** — synthetic / dummy data only |
 | **Document last updated** | August 2026 |
@@ -42,25 +42,31 @@ Account Opening / AML Assessment Workbench
 
 ## Current Official Checkpoint
 
-### Phase 3D-1 — COMPLETE / ACCEPTED
-**AML Questionnaire Foundation** (TAML Annex D 2023-03). Accepted via live structural and functional acceptance testing. Migrations 018 + 019 applied and immutable.
+### Phase 3D-3 — COMPLETE / ACCEPTED
+**AML Screening, Human Risk Determination, CDD Follow-up, and Responsible Officer Approval Foundation.** Accepted via live structural and functional acceptance testing. Migration 021 applied and immutable.
 
-- Live structural verification: 11/11 checks PASS
-- Initial AML assessment created for TAML-2026-0002 ✓
-- F16 auto-response auto-created (FIRM_RULE, `{"yes_no": false}`, TAML-AML-F16-001, recorded_by NULL) ✓
-- F16 non-overridability: human YES → FIRM_RULE_VIOLATION ✓; human NO → FIRM_RULE_VIOLATION ✓
-- Human AML response (Q2 YES → HUMAN) saved with HIGH presumptive linkage ✓
-- Response supersession (Q2 YES → NO): 2 rows total, 1 active, 1 historical, superseded_by back-filled ✓
-- Assessment supersession: old `5c5931c4-001c-451a-a984-1864531ad80f` superseded; new `f8530287-2378-4964-8023-26e2217558aa`; shared `assessment_key` `d607846e-2f19-4ddd-af9e-eacfba19a848` ✓
-- Migration 019 hotfix: three-step supersession (mark inactive → insert new → back-fill superseded_by) eliminates immediate self-referencing FK violation ✓
+- Live combined acceptance: **33 / 33 PASS** (17 structural/security + 16 functional)
+- Functional testing used synthetic data and rolled back completely — no persistent synthetic test data
+- RESPONSIBLE_OFFICER role added to platform (`user_role` ENUM additive, non-transactional)
+- Refinitiv-only screening; human-only AML risk determination; Responsible Officer-only final decision authority ✓
+- Strict RETURNED_FOR_REMEDIATION behaviour; questionnaire snapshot currency; append/supersede risk history ✓
+- Potential-match human-resolution lifecycle; confirmed-match approval hold ✓
+- CDD option state machine with monotonic event ordering; REQUIRED and CONDITIONAL CDD completion ✓
+- Management, compliance, and senior-management attestations; duplicate approval prevention ✓
+- Post-approval mutation prevention; audit-payload privacy ✓
+- Complete self-rollback with no persistent synthetic test data ✓
 
 ### Previous
-**Phase 3C-2 — COMPLETE.** Corporate Professional Investor Assessment Readiness accepted via live manual acceptance testing and pure evaluator smoke-test: 54/54 passed. Full end-to-end readiness workflow confirmed for TAML-2026-0002 (CORPORATE_STANDARD → CPI_APPLICABLE → INFORMATION_COMPLETE, all four areas). Migrations 014–017 applied.
+**Phase 3D-2 — COMPLETE.** AML SOW/SOF evidence and CDD follow-up configuration foundation accepted via live consolidated acceptance. Static audit 109/109 PASS; live 23/23 PASS. Migration 020 applied.
+
+**Phase 3D-1 — COMPLETE.** AML Questionnaire Foundation accepted via live structural and functional acceptance testing: 11/11 PASS. Migrations 018 + 019 applied.
+
+**Phase 3C-2 — COMPLETE.** Corporate Professional Investor Assessment Readiness accepted via live manual acceptance testing and pure evaluator smoke-test: 54/54 passed. Migrations 014–017 applied.
 
 **Phase 3C-1 — COMPLETE.** PI Financial Evidence & Monetary Threshold Assessment Engine accepted via live acceptance test: 116 passed, 0 failed. Migrations 012–013 applied.
 
 ### Next
-**Phase 3D-2 — AML SOW/SOF, evidence and CDD follow-up foundation** (not yet started). Migration number: **020**.
+**Phase 3E — Exceptions / Missing Information / Compliance Review** (not yet started). Migration number: **022**.
 
 ---
 
@@ -251,6 +257,71 @@ Key components:
 **Synthetic acceptance state (PRESERVE):** TAML-2026-0002 holds a full CPI assessment (scope `SYNTHETIC_CPI_TEST_SCOPE_001`, readiness `INFORMATION_COMPLETE`, 1 active evidence link, 1 removed duplicate, 1 active decision maker `SYNTHETIC_DM_001`). Do not delete this state.
 
 **Migrations:** 014, 015, 016, 017
+
+---
+
+### Phase 3D-3 — AML Screening, Human Risk Determination, CDD Follow-up, and Responsible Officer Approval
+
+**Status: FORMALLY COMPLETE / ACCEPTED — August 2026**
+
+Complete AML assessment workflow: Refinitiv name-search screening, human risk determination, per-assessment CDD instantiation and follow-up, and Responsible Officer final-decision authority. Does NOT implement automated risk scoring, external API integration, case-level UI, management approval UI, or compliance review UI — those remain future work.
+
+Key components:
+- **9 new AML tables** — `aml_screening_records`, `aml_screening_potential_matches`, `aml_screening_match_events`, `aml_screening_evidence_links`, `aml_risk_determinations`, `aml_cdd_requirement_instances`, `aml_cdd_requirement_events`, `aml_cdd_evidence_links`, `aml_ro_final_decisions`; all firm-scoped; AAL2 RESTRICTIVE + firm-membership PERMISSIVE RLS; no browser DML; all writes through SECURITY DEFINER RPCs only
+- **RESPONSIBLE_OFFICER role** — `user_role` ENUM extended with `RESPONSIBLE_OFFICER` (additive `ALTER TYPE ADD VALUE IF NOT EXISTS`, non-transactional — placed outside `BEGIN/COMMIT`); exclusive final-decision authority; ADMIN/COMPLIANCE_OFFICER explicitly rejected in RO decision RPC
+- **12 SECURITY DEFINER write RPCs** — all enforce auth.uid(), AAL2, active profile, same-firm, role gate, assessment-first FOR SHARE lock, advisory lock, audit privacy: `fn_save_aml_screening_record`, `fn_finalize_aml_screening_record`, `fn_record_aml_screening_match`, `fn_resolve_aml_screening_match`, `fn_link_aml_screening_evidence`, `fn_remove_aml_screening_evidence_link`, `fn_finalize_aml_risk_determination`, `fn_record_aml_cdd_requirement_action`, `fn_record_aml_cdd_option_selection`, `fn_link_aml_cdd_evidence`, `fn_remove_aml_cdd_evidence_link`, `fn_record_aml_ro_final_decision`
+- **1 read-only SECURITY DEFINER STABLE RPC** — `fn_get_aml_phase3d3_readiness(UUID) → JSONB`; returns full readiness summary for RO approval gate; available to all active AAL2 firm members
+- **9 SECURITY DEFINER trigger-only validation functions** — no EXECUTE grant to any application role; enforce DB-level immutability, chain integrity, screening provider lock, and RO decision uniqueness
+- **Refinitiv-only screening** — DB CHECK constraint `provider = 'REFINITIV'`; no other provider accepted
+- **Human-only AML risk determination** — `fn_finalize_aml_risk_determination` records human risk category; DB-computed `presumptive_high` (from Phase 3D-1 rules); presumptive_high is advisory only — human category is the authoritative determination
+- **Append/supersede model** — screening records and risk determinations are never deleted; superseded by new records; full history preserved
+- **Potential-match lifecycle** — matches recorded on DRAFT screening records; `fn_finalize_aml_screening_record` validates counts; `fn_resolve_aml_screening_match` clears or confirms matches post-finalization; CONFIRMED_MATCH blocks RO APPROVED decision (no automatic downstream action)
+- **CDD instantiation** — `fn_finalize_aml_risk_determination` atomically instantiates CDD requirement instances from Phase 3D-2 configuration; count verified at instantiation and at RO gate
+- **CDD option state machine** — per-option OPTION_SELECTED / OPTION_DESELECTED state machine; `seq_no BIGSERIAL` + `clock_timestamp()` under advisory lock guarantees monotonic event ordering regardless of transaction-start time (R26)
+- **Questionnaire response snapshot** — `aml_risk_determinations.questionnaire_response_snapshot JSONB NOT NULL`; sorted `{r, q}` UUID pairs stored at determination time; RO approval gate requires exact snapshot match (fail-closed currency check)
+- **RO final decision gate (13 sequential gates)** — current finalized screening, zero potential matches, no confirmed match, current determination, snapshot currency, CDD count, per-type CDD completion, CONDITIONAL CDD applicability, OPTIONAL non-blocking, management/compliance/senior-management attestations, no duplicate APPROVED
+- **Strict RETURNED_FOR_REMEDIATION** — requires only: active assessment + current finalized screening + current determination + RO actor; no match-clearance, no CDD completion, no attestation required; no automatic downstream action
+- **Assessment-first lock ordering** — all 9 child mutation RPCs acquire `SELECT … FOR SHARE` on parent assessment row before any advisory or row lock; serializes with `fn_record_aml_ro_final_decision` which acquires `FOR UPDATE`; prevents all TOCTOU approval/mutation races (R21/R22)
+- **Audit privacy** — all 9 sensitive content categories excluded from all audit payloads: screened names, Refinitiv output, match details, resolution rationale, human risk category, triggered answer values, presumptive_high, deviation rationale, CDD labels, CDD notes/option labels, RO remarks, attestation values
+
+**Open compliance holds (unchanged from Phase 3D-1):**
+1. Q13 HIGH-trigger direction — awaiting TAML Compliance direction
+2. TRUST Section C/D questionnaire applicability — awaiting TAML Compliance direction
+3. March 2023 Annex D version currency — pending TAML confirmation
+4. All 19 CDD requirement labels and 9 option labels — regulatory review pending
+5. Production security gate — external penetration test required before go-live
+
+**Live acceptance result:**
+- Combined: **33 / 33 PASS** (17 structural/security + 16 functional)
+- Functional testing used synthetic data and rolled back completely — zero persistent synthetic test data
+- AAL2 enforcement, F16 firm rule, Refinitiv-only screening, RO-only decision authority, strict RETURNED_FOR_REMEDIATION, snapshot currency, append/supersede risk history, match lifecycle, CDD option state machine, monotonic option event ordering, REQUIRED and CONDITIONAL CDD completion, attestations, duplicate approval prevention, post-approval mutation prevention, audit-payload privacy: all **PASS**
+
+**Migration:** 021
+
+---
+
+### Phase 3D-2 — AML SOW/SOF, Evidence and CDD Follow-up Foundation
+
+**Status: FORMALLY COMPLETE / ACCEPTED — August 2026**
+
+Source of Wealth and Source of Funds evidence collection and CDD follow-up configuration foundation. Builds on the Phase 3D-1 questionnaire and assessment model. Does NOT implement case-level CDD completion state, human AML risk determination, screening, management approval, or compliance review — those are Phase 3D-3.
+
+Key components:
+- **5 new AML tables** — `aml_sow_entries`, `aml_sof_entries`, `aml_evidence_links`, `aml_cdd_requirement_config`, `aml_cdd_requirement_options`; all firm-scoped; AAL2 RESTRICTIVE + firm-membership PERMISSIVE RLS; no browser DML; all writes through SECURITY DEFINER RPCs only
+- **4 human-write SECURITY DEFINER RPCs** — `fn_save_aml_sow_entry`, `fn_save_aml_sof_entry`, `fn_link_aml_evidence`, `fn_remove_aml_evidence_link`; all enforce auth.uid(), AAL2, active profile, same-firm, ADMIN/COMPLIANCE_OFFICER role, advisory lock, audit privacy
+- **5 trigger-only SECURITY DEFINER validation functions** — `fn_trg_validate_aml_sow_entry`, `fn_trg_validate_aml_sof_entry`, `fn_trg_validate_aml_evidence_link`, `fn_trg_validate_aml_cdd_req_config`, `fn_trg_validate_aml_cdd_req_option`; BEFORE INSERT OR UPDATE; no EXECUTE grant to any application role; enforce DB-level tenant/parent consistency, supersession lineage, and self-supersession rejection
+- **SOW/SOF append-only supersession** — Migration-019-safe three-step supersession; stable `entry_key` across versions; partial unique index on active rows
+- **AML evidence links** — 9 partial unique indexes prevent duplicate active links; exactly-one-anchor + exactly-one-source DB CHECK; document status positive allowlist; KYC/PI evidence currentness fail-closed
+- **CDD configuration** — 19 requirements seeded (H1–H10 REQUIRED/CONDITIONAL, M1–M5 REQUIRED, L1–L4 OPTIONAL); 9 nested options (H1×3, H9×3, M1×3); fail-closed seed prerequisites + 5 post-seed count assertions; entire migration atomic (BEGIN/COMMIT)
+- **Audit payloads** — metadata only; `link_purpose_code`, notes, narrative, amounts excluded
+
+**Live acceptance result:** Static pre-apply audit 109/109 PASS; live consolidated acceptance 23/23 PASS
+
+**Synthetic acceptance state (PRESERVE):** SOW/SOF entries, document and KYC evidence links for TAML-2026-0002 — see Current Synthetic Test Baseline section.
+
+**Pre-production confirmations still required:** same as Phase 3D-1 (Q13, TRUST, questionnaire currency, CDD labels, production gate)
+
+**Migration:** 020
 
 ---
 
@@ -787,7 +858,7 @@ The following are explicitly NOT production-ready and must not be used with real
 | **PI exemption / regulatory consequences engine** | ❌ Not implemented | Future phase (post-3C-2) |
 | **AML questionnaire foundation (Phase 3D-1)** | ✅ Implemented | Phase 3D-1 — COMPLETE (8 tables, 19-question TAML Annex D config, 2 SECURITY DEFINER RPCs, F16 firm rule, response/assessment supersession; UI not yet implemented) |
 | **AML SOW/SOF evidence and CDD foundation (Phase 3D-2)** | ✅ Implemented | Phase 3D-2 — COMPLETE (5 tables, 4 human-write RPCs, 5 trigger-only validation functions, 19 CDD requirements seeded, 9 options seeded; static 109/109 PASS; live 23/23 PASS) |
-| **AML screening, risk determination, management approval (Phase 3D-3)** | ❌ Not implemented | Phase 3D-3 — Migration 021 |
+| **AML screening, risk determination, CDD follow-up, RO approval (Phase 3D-3)** | ✅ Implemented | Phase 3D-3 — COMPLETE (9 tables, 12 write RPCs, 1 readiness RPC, 9 trigger functions, Migration 021; live 33/33 PASS; functional testing self-rolled back) |
 | **Forms engine** | ❌ Not implemented | Phase 3F |
 | **Exception / missing information workflow** | ❌ Not implemented | Phase 3E |
 | **Approval workflow (maker-checker)** | ❌ Not implemented | Phase 4 |
@@ -884,7 +955,7 @@ The following architectural decisions are compliance-critical and must not be we
 6. **Evidence ≠ KYC approval** — a `kyc_evidence_fact` records what a document contains; it does NOT record that a KYC requirement is satisfied; no future code should interpret or display evidence as KYC approval
 7. **Do not overwrite historical extraction versions** — each reprocess creates a new version; prior versions are permanent historical records
 8. **Do not overwrite completed field-verification decisions** — terminal status fields (CONFIRMED/CORRECTED/REJECTED/NOT_APPLICABLE) are immutable; amendment requires a new extraction version
-9. **Do not modify already-applied migrations** — migrations 001–020 are historical once applied; new schema changes use migration 021+
+9. **Do not modify already-applied migrations** — migrations 001–021 are historical once applied; new schema changes use migration 022+
 10. **Preserve audit / security separation** — `audit_events` (business trail) and `security_events` (access / security log) must remain distinct append-only tables with different write paths
 11. **No real client personal data** until production security hardening, UAT, compliance signoff, and real-data readiness gate are formally complete
 
@@ -892,13 +963,15 @@ The following architectural decisions are compliance-critical and must not be we
 
 ## Next Development Step
 
-**Phase 3D-3 — Screening, Human Risk Determination, Management Approval and Compliance Review**
+**Phase 3E — Exceptions / Missing Information / Compliance Review**
 
-Phase 3D-2 is complete and accepted (Migration 020; static 109/109 PASS; live 23/23 PASS; accepted 2026-08-17). Migrations 001–020 are frozen and immutable.
+Phase 3D-3 is complete and accepted (Migration 021; live 33/33 PASS; August 2026). Migrations 001–021 are frozen and immutable.
 
-The next step is Phase 3D-3: screening, human AML risk determination, case-level CDD follow-up/completion, management approval, and compliance review/sign-off. Next migration number: **021**.
+The next step is Phase 3E: workflow for tracking outstanding items, requesting additional documents or information, and managing the compliance review queue. Next migration number: **022**.
 
-The future PI Exemption / Regulatory Consequences Engine (which combines PI classification, monetary result, CPI readiness status, product scope, 15.3B consent, SPI qualification, and Streamlining Threshold) is planned but NOT part of Phase 3D-1 and has NOT been implemented. Final human CPI determination / Area E workflow is also future.
+Five unresolved production-governance holds remain open across Phase 3D-1 through 3D-3 (see Phase 3D-3 compliance holds above). None are Phase 3E technical blockers, but all must be resolved before production go-live.
+
+The future PI Exemption / Regulatory Consequences Engine (which combines PI classification, monetary result, CPI readiness status, product scope, 15.3B consent, SPI qualification, and Streamlining Threshold) is planned but NOT implemented. Final human CPI determination / Area E workflow is also future.
 
 ---
 
