@@ -1,0 +1,9 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "13niuDy8aFlV0yB2MYyBE"
+uri = "file://supabase/migrations/021_aml_screening_risk_cdd_ro_approval_foundation.sql"
+type = "unspecified"
+title = "021_aml_screening_risk_cdd_ro_approval_foundation.sql"
+description = "Migration 021 — AML Screening, Risk Determination, CDD & RO Approval Foundation (repaired). 4,315 lines. SHA-256: 3dc168a9bc39fc3894f583d493c98e735fc1dd8816936b1d8fa3bc81dd32399f"
