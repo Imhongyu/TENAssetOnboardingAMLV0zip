@@ -1,0 +1,164 @@
+SUPRACORTEX / TAML AML WORKBENCH
+PHASE 3E-1 — MIGRATION 022 FINAL PRIVILEGE REPAIR R6
+
+Repair the remaining privilege-escalation path in the existing DRAFT
+Migration 022.
+
+CURRENT FILE
+
+supabase/migrations/022_phase3e_exceptions_holds_multi_role_foundation.sql
+
+Expected pre-R6 fingerprint:
+
+- Lines: 2,516
+- Bytes: 107,584
+- SHA-256:
+  1116aafcb1c3650d136de48aa10427850311f67db7e91085ca5773a8c794b763
+
+R1–R5 have passed independent manual review.
+
+Migration 022 remains DRAFT / UNACCEPTED / NOT APPLIED.
+
+Modify only:
+
+1. supabase/migrations/022_phase3e_exceptions_holds_multi_role_foundation.sql
+2. scripts/static-check-022.ts
+
+Do not modify migrations 001–021, application code, APIs, UI,
+documentation, generated types, dependencies or attached assets.
+
+Do not deploy, commit or tag.
+
+============================================================
+R6A — CLOSE DIRECT PROFILE-UPDATE PRIVILEGE
+============================================================
+
+The accepted repository source review confirms that Migration 001 granted
+UPDATE on public.profiles to authenticated and created an own-profile
+UPDATE RLS policy.
+
+This permits a user to attempt direct changes to security-sensitive fields,
+including their primary role and firm_id, bypassing the ADMIN-only
+additional-role RPCs.
+
+Migration 022 must explicitly execute:
+
+REVOKE UPDATE ON TABLE public.profiles
+  FROM PUBLIC, anon, authenticated, service_role;
+
+Requirements:
+
+1. Do not drop or modify the accepted Migration 001 policy.
+2. Do not edit Migration 001.
+3. Do not grant column-level UPDATE privileges as a replacement.
+4. Existing authenticated SELECT behavior must remain unchanged.
+5. Database-owner/manual administrative SQL remains available for initial
+   profile provisioning.
+6. Additional roles continue to be managed only through:
+   - fn_grant_profile_additional_role
+   - fn_revoke_profile_additional_role
+7. Do not create a primary-role-change RPC in this phase.
+8. Any future safe profile-edit operation must use a dedicated narrow RPC;
+   that work is deferred.
+9. Add an explanatory comment stating that the legacy RLS policy remains
+   present but direct UPDATE is disabled by privilege revocation.
+10. Update the Migration 022 header/footer security summary accurately.
+
+============================================================
+R6B — ADDITIONAL-ROLE INSERT LOCK ORDER
+============================================================
+
+In fn_trg_validate_profile_additional_role, the INSERT branch currently
+reads the target profile before acquiring the PROFILE_EFFECTIVE_ROLE
+advisory lock.
+
+Move the advisory-lock acquisition so it occurs before reading the target
+profile’s current role and firm.
+
+Required order:
+
+1. Acquire:
+
+   PROFILE_EFFECTIVE_ROLE:<NEW.firm_id>:<NEW.profile_id>
+
+2. Read the active target profile.
+3. Validate its firm.
+4. Compare NEW.role against the current primary role.
+5. Continue the existing grantor and revocation-field validation.
+
+This ensures even a database-owner direct INSERT cannot use a stale
+primary-role value.
+
+Do not add a second advisory-lock domain.
+
+============================================================
+R6C — CORRECT REPORT / STATIC-CHECK ACCURACY
+============================================================
+
+The existing report/check wording states that the grant RPC re-reads and
+row-locks the target profile. The SQL obtains the shared advisory lock and
+then re-reads the profile, but does not use SELECT ... FOR UPDATE.
+
+Do not add a row lock merely to satisfy the wording.
+
+The PROFILE_EFFECTIVE_ROLE advisory lock is the intended synchronization
+mechanism.
+
+Update the static checker and comments to state and verify:
+
+- advisory lock acquired before target-profile re-read
+- target profile re-read occurs after advisory synchronization
+- no claim that a row-level FOR UPDATE lock exists unless one actually does
+
+============================================================
+STATIC CHECKER
+============================================================
+
+Expand scripts/static-check-022.ts to verify:
+
+1. Migration 022 explicitly revokes UPDATE on public.profiles from:
+   - PUBLIC
+   - anon
+   - authenticated
+   - service_role
+2. No later GRANT restores UPDATE on public.profiles.
+3. Authenticated SELECT on profiles is not removed by Migration 022.
+4. profile_additional_roles INSERT validation acquires the
+   PROFILE_EFFECTIVE_ROLE lock before reading the target profile.
+5. fn_grant_profile_additional_role acquires the same advisory lock before
+   re-reading the target profile.
+6. The checker does not falsely claim that the grant RPC uses FOR UPDATE.
+7. All previous 100 checks continue to pass.
+8. Migration 021 retains its accepted SHA-256.
+9. Table/function/trigger/policy counts remain unchanged.
+10. RO strict-return behavior remains unchanged.
+
+============================================================
+VERIFICATION
+============================================================
+
+Run:
+
+- npx tsc --noEmit
+- npx tsx scripts/static-check-022.ts
+- git diff --check
+
+Return:
+
+1. repaired line and byte counts
+2. repaired SHA-256
+3. exact R6A–R6C changes
+4. complete static-check result
+5. TypeScript result
+6. git diff --check result
+7. git diff --stat
+8. git diff --name-only
+9. git status --short --untracked-files=all
+10. confirmation migrations 001–021 are unchanged
+11. confirmation no app/API/UI/docs/generated-type files changed
+12. confirmation Migration 022 was not applied
+13. confirmation no commit or tag was created
+
+Leave Migration 022 uncommitted and DRAFT / UNACCEPTED.
+
+STOP after the report.

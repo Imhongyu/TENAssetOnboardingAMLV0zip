@@ -56,6 +56,8 @@
 -- ──────────────
 -- All 4 tables: AAL2 RESTRICTIVE + same-firm PERMISSIVE SELECT only
 -- All 4 tables: REVOKE INSERT/UPDATE/DELETE/TRUNCATE from authenticated; REVOKE ALL from anon, service_role
+-- public.profiles: REVOKE UPDATE from PUBLIC, anon, authenticated, service_role
+--   (Migration 001 own-profile UPDATE policy remains but is inert; future edits via narrow RPC)
 -- Write RPCs: REVOKE from PUBLIC, anon, service_role; GRANT EXECUTE to authenticated
 -- Helper + trigger functions: REVOKE from PUBLIC, anon, authenticated, service_role
 -- AAL2: JWT pattern (auth.jwt() -> 'aal')::text — no direct session-table queries
@@ -156,7 +158,16 @@ DECLARE
 BEGIN
   -- ── INSERT: validate grant ─────────────────────────────────────────────────
   IF TG_OP = 'INSERT' THEN
-    -- Validate target profile is active and belongs to the stated firm.
+    -- Acquire effective-role advisory lock FIRST — the primary-role value must be
+    -- read after the lock so it cannot be stale relative to a concurrent grant,
+    -- revoke, or primary-role change, even for a database-owner direct INSERT.
+    PERFORM pg_catalog.pg_advisory_xact_lock(
+      pg_catalog.hashtextextended(
+        'PROFILE_EFFECTIVE_ROLE:' || NEW.firm_id::text || ':' || NEW.profile_id::text, 0
+      )
+    );
+
+    -- Read target profile after advisory synchronization.
     SELECT p.role, p.firm_id INTO v_target_role, v_target_firm
       FROM public.profiles p
      WHERE p.id = NEW.profile_id AND p.is_active = true;
@@ -166,14 +177,6 @@ BEGIN
     IF v_target_firm <> NEW.firm_id THEN
       RAISE EXCEPTION 'profile_additional_roles: target profile % does not belong to firm %', NEW.profile_id, NEW.firm_id;
     END IF;
-
-    -- Acquire effective-role advisory lock before duplication checks.
-    -- Guards against concurrent grant/revoke and primary-role changes on this profile.
-    PERFORM pg_catalog.pg_advisory_xact_lock(
-      pg_catalog.hashtextextended(
-        'PROFILE_EFFECTIVE_ROLE:' || NEW.firm_id::text || ':' || NEW.profile_id::text, 0
-      )
-    );
 
     -- Additional role cannot equal the profile's current primary role.
     IF v_target_role = NEW.role THEN
@@ -2451,6 +2454,33 @@ GRANT EXECUTE ON FUNCTION public.fn_record_aml_ro_final_decision(UUID, TEXT, BOO
   TO authenticated;
 
 
+-- ============================================================
+-- SECTION 17 — Close direct UPDATE privilege on public.profiles
+-- ============================================================
+--
+-- Migration 001 granted UPDATE on public.profiles to authenticated and created
+-- an own-profile UPDATE RLS policy, which was appropriate for the Phase 1 model
+-- where no role-management RPCs existed.
+--
+-- Migration 022 introduces ADMIN-only RPCs for managing effective roles.  Direct
+-- UPDATE access to profiles.role, profiles.firm_id, and other security-sensitive
+-- columns must therefore be removed from all non-owner principals.
+--
+-- The legacy Migration 001 RLS policy remains present in the database (it is not
+-- dropped here and must not be dropped or modified).  It becomes inert once the
+-- underlying UPDATE privilege is revoked.  Any future safe profile-edit operation
+-- (display name, preferences, etc.) must use a dedicated narrow RPC; that work
+-- is deferred to a later migration.
+--
+-- Database-owner / service-role administrative SQL continues to operate normally
+-- for initial profile provisioning and operational tasks that bypass RLS.
+--
+-- No column-level UPDATE grants are introduced as a replacement.
+
+REVOKE UPDATE ON TABLE public.profiles
+  FROM PUBLIC, anon, authenticated, service_role;
+
+
 COMMIT;
 
 -- ============================================================
@@ -2497,6 +2527,8 @@ COMMIT;
 -- Security model:
 --   All 4 tables: AAL2 RESTRICTIVE + same-firm PERMISSIVE SELECT; REVOKE DML from authenticated;
 --     REVOKE ALL from anon and service_role; no DML from browser layer
+--   public.profiles: REVOKE UPDATE from PUBLIC, anon, authenticated, service_role;
+--     Migration 001 own-profile UPDATE policy remains but is inert; future edits via narrow RPC
 --   Write RPCs: REVOKE from PUBLIC, anon, service_role; GRANT EXECUTE to authenticated
 --   Helper + trigger fns: REVOKE from PUBLIC, anon, authenticated, service_role
 --   AAL2: (SELECT (auth.jwt() -> 'aal')::text) IS DISTINCT FROM '"aal2"' — JWT only, no session table

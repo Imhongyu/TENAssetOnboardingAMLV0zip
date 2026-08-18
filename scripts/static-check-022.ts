@@ -573,19 +573,26 @@ check(
   `PROFILE_EFFECTIVE_ROLE advisory key appears in grant, revoke, trigger-insert and primary-change (found ${profileEffRoleLockCount}, need ≥ 4)`
 );
 
-// Q7: Grant RPC re-reads target profile AFTER acquiring the advisory lock.
-//     In fn_grant_profile_additional_role: PROFILE_EFFECTIVE_ROLE lock must precede
-//     the SELECT on public.profiles for the target.
+// Q7: Grant RPC acquires PROFILE_EFFECTIVE_ROLE advisory lock BEFORE re-reading the target
+//     profile from public.profiles.  The advisory lock is the intended synchronization
+//     mechanism — no row-level FOR UPDATE / FOR SHARE lock is present or claimed.
 const grantRpcBody = mig022.match(
   /CREATE OR REPLACE FUNCTION public\.fn_grant_profile_additional_role[\s\S]*?\$\$;/
 )?.[0] ?? '';
 const grantLockPos  = grantRpcBody.indexOf("'PROFILE_EFFECTIVE_ROLE:'");
-// Second SELECT on profiles (first is the caller's own profile; second is the target re-read).
+// Second FROM public.profiles: first is the caller's own profile; second is the target re-read.
 const firstProfileSelectPos  = grantRpcBody.indexOf('FROM public.profiles');
 const secondProfileSelectPos = grantRpcBody.indexOf('FROM public.profiles', firstProfileSelectPos + 1);
 check(
   grantLockPos >= 0 && secondProfileSelectPos >= 0 && grantLockPos < secondProfileSelectPos,
-  'fn_grant_profile_additional_role: advisory lock acquired before target-profile re-read'
+  'fn_grant_profile_additional_role: advisory lock acquired before target-profile re-read (no FOR UPDATE)'
+);
+
+// Q7b: Confirm the grant RPC does NOT use SELECT ... FOR UPDATE on the target profile.
+//      The advisory lock is the only synchronization mechanism; no row lock is added.
+check(
+  !grantRpcBody.includes('FOR UPDATE') && !grantRpcBody.includes('FOR SHARE'),
+  'fn_grant_profile_additional_role: no FOR UPDATE / FOR SHARE row lock on target profile'
 );
 
 // Q8: Exception details field is included in the immutable-core-fields check.
@@ -643,6 +650,93 @@ check(
   hasPattern(mig022, 'RETURNED_FOR_REMEDIATION: Requires active assessment') ||
   hasPattern(mig022, 'No match-resolution, CDD-completion, or attestation gate'),
   'Q14: strict-return RETURNED_FOR_REMEDIATION behavior preserved in RO replacement'
+);
+
+// ─── Section R: R6A / R6B / R6C repair checks ─────────────────────────────────
+
+section('R. R6A–R6C repair checks');
+
+// R1 (R6A): Migration 022 explicitly revokes UPDATE on public.profiles from all principals.
+const profileRevokePattern = /REVOKE UPDATE ON TABLE public\.profiles\s+FROM\s+PUBLIC,\s*anon,\s*authenticated,\s*service_role/;
+check(
+  profileRevokePattern.test(mig022),
+  'R6A: REVOKE UPDATE on public.profiles from PUBLIC, anon, authenticated, service_role present'
+);
+
+// R2 (R6A): No subsequent GRANT restores UPDATE on public.profiles.
+//   Guard: find the REVOKE position, then look for any GRANT UPDATE on profiles after it.
+const revokeProfilePos   = mig022.search(profileRevokePattern);
+const grantUpdatePattern = /GRANT UPDATE ON (?:TABLE )?public\.profiles/;
+const grantUpdateMatch   = grantUpdatePattern.exec(mig022);
+check(
+  revokeProfilePos >= 0 && (grantUpdateMatch === null || grantUpdateMatch.index < revokeProfilePos),
+  'R6A: No GRANT restores UPDATE on public.profiles after the REVOKE'
+);
+
+// R3 (R6A): Authenticated SELECT on profiles is not removed by Migration 022.
+//   A REVOKE SELECT on profiles targeting authenticated must not be present.
+check(
+  !hasPattern(mig022, /REVOKE SELECT ON (?:TABLE )?public\.profiles/),
+  'R6A: Authenticated SELECT on public.profiles not revoked by Migration 022'
+);
+
+// R4 (R6A): Explanatory comment about legacy policy is present.
+check(
+  hasPattern(mig022, 'Migration 001 own-profile UPDATE policy remains but is inert'),
+  'R6A: Explanatory comment about legacy Migration 001 policy present'
+);
+
+// R5 (R6B): Trigger INSERT path acquires PROFILE_EFFECTIVE_ROLE advisory lock BEFORE
+//           reading the target profile.  Extract fn_trg_validate_profile_additional_role body.
+const trgValidateBody = mig022.match(
+  /CREATE OR REPLACE FUNCTION public\.fn_trg_validate_profile_additional_role[\s\S]*?\$\$;/
+)?.[0] ?? '';
+
+// Find the INSERT branch — text between 'IF TG_OP = \'INSERT\'' and 'RETURN NEW;'
+const insertBranchStart = trgValidateBody.indexOf("TG_OP = 'INSERT'");
+const insertBranchEnd   = trgValidateBody.indexOf('RETURN NEW;', insertBranchStart);
+const insertBranch      = insertBranchStart >= 0 && insertBranchEnd >= 0
+  ? trgValidateBody.slice(insertBranchStart, insertBranchEnd)
+  : '';
+
+const trgInsertLockPos          = insertBranch.indexOf("'PROFILE_EFFECTIVE_ROLE:'");
+const trgInsertProfileSelectPos = insertBranch.indexOf('FROM public.profiles');
+
+check(
+  trgInsertLockPos >= 0 && trgInsertProfileSelectPos >= 0 && trgInsertLockPos < trgInsertProfileSelectPos,
+  'R6B: fn_trg_validate_profile_additional_role INSERT: advisory lock acquired before target-profile read'
+);
+
+// R6 (R6C): Grant RPC advisory lock before re-read — already verified by Q7/Q7b.
+//            Re-assert with explicit label for R6C traceability.
+check(
+  grantLockPos >= 0 && secondProfileSelectPos >= 0 && grantLockPos < secondProfileSelectPos,
+  'R6C: fn_grant_profile_additional_role: advisory lock before target-profile re-read confirmed (no row lock)'
+);
+
+// R7: Table, function, trigger, policy counts unchanged after R6 repairs.
+const tableCountR    = countMatches(mig022, /CREATE TABLE public\.\w+/g);
+const fnDefCountR    = countMatches(mig022, /CREATE OR REPLACE FUNCTION/g);
+const triggerCountR  = countMatches(mig022, /^CREATE TRIGGER /mg);
+const policyCountR   = countMatches(mig022, /CREATE POLICY /g);
+check(tableCountR   === 4,  `R6 counts: 4 tables (found ${tableCountR})`);
+check(fnDefCountR   === 17, `R6 counts: 17 functions (found ${fnDefCountR})`);
+check(triggerCountR === 7,  `R6 counts: 7 triggers (found ${triggerCountR})`);
+check(policyCountR  === 8,  `R6 counts: 8 policies (found ${policyCountR})`);
+
+// R8: Migration 021 SHA-256 unchanged.
+if (mig021Exists) {
+  check(
+    sha256(mig021) === EXPECTED_021_SHA,
+    'R6 baseline: Migration 021 SHA-256 unchanged after R6 repairs'
+  );
+}
+
+// R9: RO strict-return behavior preserved.
+check(
+  hasPattern(mig022, 'RETURNED_FOR_REMEDIATION: Requires active assessment') ||
+  hasPattern(mig022, 'No match-resolution, CDD-completion, or attestation gate'),
+  'R6 integrity: RO strict-return RETURNED_FOR_REMEDIATION behavior preserved'
 );
 
 // ─── Final summary ────────────────────────────────────────────────────────────
