@@ -5,6 +5,8 @@
 -- ============================================================
 --
 -- BASELINE: POST-PHASE-3D2-PASS (commit bc6b20c)
+-- Provisional second repair: commit 8d9b485 — PROVISIONAL AND UNACCEPTED.
+-- This file must pass static verification before acceptance.
 -- Migrations 001–020 are APPLIED and IMMUTABLE.
 -- DO NOT APPLY without manual review.
 --
@@ -25,9 +27,9 @@
 -- fn_save_aml_screening_record       — create or supersede a screening record (ADMIN/CO)
 -- fn_finalize_aml_screening_record   — finalize a draft screening record (ADMIN/CO)
 -- fn_record_aml_screening_match      — record a potential match on a DRAFT record (ADMIN/CO)
--- fn_resolve_aml_screening_match     — resolve a match (CLEARED/CONFIRMED) (ADMIN/CO)
--- fn_link_aml_screening_evidence     — link evidence to a screening record (ADMIN/CO)
--- fn_remove_aml_screening_evidence_link — soft-remove a screening evidence link (ADMIN/CO)
+-- fn_resolve_aml_screening_match     — resolve match on FINALIZED screening (CLEARED/CONFIRMED) (ADMIN/CO) [R14]
+-- fn_link_aml_screening_evidence     — link evidence to a screening record (ADMIN/CO) [R15/R19]
+-- fn_remove_aml_screening_evidence_link — soft-remove a screening evidence link (ADMIN/CO) [R15/R19]
 -- fn_finalize_aml_risk_determination — human risk category + atomic CDD instantiation (ADMIN/CO)
 -- fn_record_aml_cdd_requirement_action — APPLIES/DOES_NOT_APPLY/COMPLETED/OPTIONAL_NOT_USED (ADMIN/CO)
 -- fn_record_aml_cdd_option_selection — OPTION_SELECTED/OPTION_DESELECTED on CDD events (ADMIN/CO)
@@ -105,6 +107,33 @@
 -- R11: RESPONSIBLE_OFFICER is approval-only; ADMIN/CO not silently authorized.
 --      profiles.role is a single-role model; an RO user can read same-firm
 --      assessments via RLS SELECT and can execute readiness + RO decision RPCs.
+-- R12: TRUST assessments rejected fail-closed (compliance hold
+--      TRUST_QUESTIONNAIRE_APPLICABILITY_UNCONFIRMED) in
+--      fn_finalize_aml_risk_determination, fn_record_aml_ro_final_decision
+--      (APPROVED), and fn_get_aml_phase3d3_readiness. TRUST assumption removed.
+-- R13: fn_record_aml_ro_final_decision and fn_get_aml_phase3d3_readiness now
+--      derive expected CDD count from aml_cdd_requirement_config using
+--      human_category + questionnaire_version_id. Prior double-count removed.
+-- R14: fn_resolve_aml_screening_match requires parent screening to be current
+--      (superseded_at IS NULL), finalized (finalized_at IS NOT NULL), and
+--      belong to an active assessment. Advisory lock changed to screening-record
+--      level; match re-fetched FOR UPDATE after lock.
+-- R15: Approved anchors frozen. Evidence, match-resolve, CDD action/option/
+--      evidence RPCs reject mutation when APPROVED references the anchor.
+-- R16: aml_risk_determinations gains questionnaire_response_snapshot JSONB NULL.
+--      fn_finalize_aml_risk_determination persists sorted {r,q} UUID pairs.
+--      fn_record_aml_ro_final_decision and fn_get_aml_phase3d3_readiness require
+--      exact snapshot equality; mismatch requires a new determination.
+-- R17: fn_record_aml_cdd_option_selection: per-option state machine
+--      (OPTION_SELECTED only if not selected; OPTION_DESELECTED only if selected),
+--      terminal-state rejection, assessment-supersession rejection, APPROVED check.
+-- R18: fn_get_aml_phase3d3_readiness returns has_current_approval + sets
+--      overall_ready = false when APPROVED exists. fn_record_aml_ro_final_decision
+--      explicitly rejects duplicate APPROVED before hitting the unique index.
+-- R19: All CDD action/option/evidence RPCs verify parent assessment active.
+--      All screening evidence RPCs verify parent assessment active.
+-- R20: Header/footer updated; commit 8d9b485 marked provisional and unaccepted;
+--      false TRUST assumption comment and double-count comment removed.
 --
 -- RESPONSIBLE OFFICER AUTHORIZATION
 -- ────────────────────────────────────
@@ -160,6 +189,7 @@
 --
 -- NOT APPLIED. Supabase not changed.
 -- DO NOT APPLY without manual review.
+-- Provisional commit 8d9b485 is UNACCEPTED. Static verification required.
 -- ============================================================
 
 -- ============================================================
@@ -764,6 +794,11 @@ CREATE TABLE public.aml_risk_determinations (
   questionnaire_version_code   TEXT         NOT NULL
     CHECK (length(trim(questionnaire_version_code)) > 0),
 
+  -- R16: Sorted array of {r: response_uuid, q: question_config_uuid} pairs
+  -- captured at determination time. Enables exact equality comparison at RO
+  -- approval and in readiness. Contains UUIDs only — NOT sensitive answer values.
+  questionnaire_response_snapshot JSONB     NULL,
+
   created_at                   TIMESTAMPTZ  NOT NULL DEFAULT now(),
 
   -- Supersession
@@ -800,6 +835,9 @@ COMMENT ON COLUMN public.aml_risk_determinations.rationale IS
   '⚠ SENSITIVE. Never copy to audit/security logs.';
 COMMENT ON COLUMN public.aml_risk_determinations.deviation_rationale IS
   '⚠ SENSITIVE. Never copy to audit/security logs.';
+COMMENT ON COLUMN public.aml_risk_determinations.questionnaire_response_snapshot IS
+  'R16: Sorted {r,q} UUID pairs at determination time. Not sensitive — UUIDs only. '
+  'Used for exact equality comparison at APPROVED decision time and in readiness.';
 
 ALTER TABLE public.aml_risk_determinations ENABLE ROW LEVEL SECURITY;
 
@@ -2034,10 +2072,11 @@ CREATE OR REPLACE FUNCTION public.fn_resolve_aml_screening_match(
   SET search_path = ''
 AS $$
 DECLARE
-  v_profile  RECORD;
-  v_match    RECORD;
-  v_case_id  UUID;
-  v_asmt_id  UUID;
+  v_profile   RECORD;
+  v_match     RECORD;
+  v_screening RECORD;
+  v_case_id   UUID;
+  v_asmt_id   UUID;
 BEGIN
   -- ── 1. Auth ───────────────────────────────────────────────────────────────
   SELECT p.id, p.firm_id, p.role, p.is_active
@@ -2068,14 +2107,28 @@ BEGIN
     RAISE EXCEPTION 'fn_resolve_aml_screening_match: p_rationale is required and must not be blank';
   END IF;
 
-  -- ── 5. Advisory lock ──────────────────────────────────────────────────────
+  -- ── 5. R14: Lightweight pre-fetch of match to get screening_record_id ────────
+  -- Required before acquiring the screening-level lock. No row lock yet.
+  SELECT m.aml_screening_record_id
+    INTO v_match
+    FROM public.aml_screening_potential_matches m
+   WHERE m.id = p_aml_screening_match_id AND m.firm_id = v_profile.firm_id;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'fn_resolve_aml_screening_match: match not found or belongs to different firm';
+  END IF;
+
+  -- ── 6. R14: Acquire screening-record-level advisory lock ───────────────────
+  -- Same 'AML_SCREENING_MATCH:firm:screening_id' namespace as
+  -- fn_record_aml_screening_match and fn_record_aml_ro_final_decision.
+  -- Prevents races with match recording and RO approval.
   PERFORM pg_catalog.pg_advisory_xact_lock(
     pg_catalog.hashtextextended(
-      'AML_SCREENING_MATCH:' || v_profile.firm_id::text || ':' || p_aml_screening_match_id::text, 0
+      'AML_SCREENING_MATCH:' || v_profile.firm_id::text || ':' || v_match.aml_screening_record_id::text, 0
     )
   );
 
-  -- ── 6. Fetch match ────────────────────────────────────────────────────────
+  -- ── 7. R14: Re-fetch match FOR UPDATE after acquiring lock ─────────────────
   SELECT m.id, m.firm_id, m.aml_screening_record_id, m.match_status
     INTO v_match
     FROM public.aml_screening_potential_matches m
@@ -2083,27 +2136,54 @@ BEGIN
    FOR UPDATE;
 
   IF NOT FOUND THEN
-    RAISE EXCEPTION 'fn_resolve_aml_screening_match: match not found or belongs to different firm';
+    RAISE EXCEPTION 'fn_resolve_aml_screening_match: match not found or belongs to different firm (post-lock re-check)';
   END IF;
   IF v_match.match_status <> 'PENDING_HUMAN_REVIEW' THEN
     RAISE EXCEPTION 'fn_resolve_aml_screening_match: match is already resolved (status: %)',
       v_match.match_status;
   END IF;
 
-  -- R7: Reject if the screening record has an APPROVED RO decision.
+  -- ── 8. R14: Fetch and validate parent screening record — post-lock ─────────
+  SELECT sr.id, sr.firm_id, sr.case_id, sr.aml_assessment_id,
+         sr.superseded_at, sr.finalized_at
+    INTO v_screening
+    FROM public.aml_screening_records sr
+   WHERE sr.id = v_match.aml_screening_record_id AND sr.firm_id = v_profile.firm_id
+   FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'fn_resolve_aml_screening_match: parent screening record not found';
+  END IF;
+  -- R14: Screening must be current (not superseded).
+  IF v_screening.superseded_at IS NOT NULL THEN
+    RAISE EXCEPTION 'fn_resolve_aml_screening_match: parent screening record is superseded — match resolution requires a current finalized screening record';
+  END IF;
+  -- R14: Screening must be finalized. Matches are resolved after finalization.
+  IF v_screening.finalized_at IS NULL THEN
+    RAISE EXCEPTION 'fn_resolve_aml_screening_match: parent screening record is still a draft — finalize the screening record before resolving matches';
+  END IF;
+
+  v_case_id := v_screening.case_id;
+  v_asmt_id := v_screening.aml_assessment_id;
+
+  -- ── 9. R14: Validate parent assessment is active ──────────────────────────
+  IF NOT EXISTS (
+    SELECT 1 FROM public.aml_assessments a
+     WHERE a.id = v_asmt_id AND a.firm_id = v_profile.firm_id
+       AND a.superseded_at IS NULL
+  ) THEN
+    RAISE EXCEPTION 'fn_resolve_aml_screening_match: parent assessment is superseded';
+  END IF;
+
+  -- ── 10. R7/R15: Reject if screening record has an APPROVED RO decision ─────
   IF EXISTS (
     SELECT 1 FROM public.aml_ro_final_decisions rod
      WHERE rod.firm_id = v_profile.firm_id
        AND rod.aml_screening_record_id = v_match.aml_screening_record_id
        AND rod.decision = 'APPROVED'
   ) THEN
-    RAISE EXCEPTION 'fn_resolve_aml_screening_match: parent screening record has an APPROVED RO decision — modifications are not permitted; new information requires a superseding screening record';
+    RAISE EXCEPTION 'fn_resolve_aml_screening_match: parent screening record has an APPROVED RO decision — modifications are not permitted; use a superseding screening record';
   END IF;
-
-  -- Fetch case_id and assessment_id for audit.
-  SELECT sr.case_id, sr.aml_assessment_id INTO v_case_id, v_asmt_id
-    FROM public.aml_screening_records sr
-   WHERE sr.id = v_match.aml_screening_record_id AND sr.firm_id = v_profile.firm_id;
 
   -- ── 7. Update match status ────────────────────────────────────────────────
   UPDATE public.aml_screening_potential_matches
@@ -2230,6 +2310,25 @@ BEGIN
   END IF;
   IF v_record.superseded_at IS NOT NULL THEN
     RAISE EXCEPTION 'fn_link_aml_screening_evidence: screening record is superseded';
+  END IF;
+
+  -- R19: Parent assessment must be active.
+  IF NOT EXISTS (
+    SELECT 1 FROM public.aml_assessments a
+     WHERE a.id = v_record.aml_assessment_id AND a.firm_id = v_profile.firm_id
+       AND a.superseded_at IS NULL
+  ) THEN
+    RAISE EXCEPTION 'fn_link_aml_screening_evidence: parent assessment is superseded';
+  END IF;
+
+  -- R15: Reject if APPROVED RO decision references this screening record.
+  IF EXISTS (
+    SELECT 1 FROM public.aml_ro_final_decisions rod
+     WHERE rod.firm_id = v_profile.firm_id
+       AND rod.aml_screening_record_id = p_aml_screening_record_id
+       AND rod.decision = 'APPROVED'
+  ) THEN
+    RAISE EXCEPTION 'fn_link_aml_screening_evidence: screening record has an APPROVED RO decision — evidence cannot be changed; use a superseding screening record';
   END IF;
 
   -- ── 7. Validate source (same firm + same case + currentness) ──────────────
@@ -2407,6 +2506,25 @@ BEGIN
     RAISE EXCEPTION 'fn_remove_aml_screening_evidence_link: cannot modify evidence links of a superseded screening record';
   END IF;
 
+  -- R19: Parent assessment must be active.
+  IF NOT EXISTS (
+    SELECT 1 FROM public.aml_assessments a
+     WHERE a.id = v_link.aml_assessment_id AND a.firm_id = v_profile.firm_id
+       AND a.superseded_at IS NULL
+  ) THEN
+    RAISE EXCEPTION 'fn_remove_aml_screening_evidence_link: parent assessment is superseded';
+  END IF;
+
+  -- R15: Reject if APPROVED RO decision references this screening record.
+  IF EXISTS (
+    SELECT 1 FROM public.aml_ro_final_decisions rod
+     WHERE rod.firm_id = v_profile.firm_id
+       AND rod.aml_screening_record_id = v_link.aml_screening_record_id
+       AND rod.decision = 'APPROVED'
+  ) THEN
+    RAISE EXCEPTION 'fn_remove_aml_screening_evidence_link: screening record has an APPROVED RO decision — evidence cannot be changed; use a superseding screening record';
+  END IF;
+
   v_source_type := CASE
     WHEN v_link.source_document_id              IS NOT NULL THEN 'DOCUMENT'
     WHEN v_link.source_kyc_evidence_fact_id     IS NOT NULL THEN 'KYC_FACT'
@@ -2510,6 +2628,7 @@ DECLARE
   v_answered_q_count     INT;
   v_applicable_cdd_count INT;
   v_inserted_cdd_count   INT;
+  v_response_snapshot    JSONB;
 BEGIN
   -- ── 1. Auth ───────────────────────────────────────────────────────────────
   SELECT p.id, p.firm_id, p.role, p.is_active
@@ -2560,6 +2679,13 @@ BEGIN
     RAISE EXCEPTION 'fn_finalize_aml_risk_determination: assessment is superseded';
   END IF;
 
+  -- ── 6b. R12: TRUST compliance hold ────────────────────────────────────────
+  -- TRUST Section C/D questionnaire applicability awaits TAML Compliance direction.
+  -- Fail closed: no assumed applicability rule for TRUST clients.
+  IF v_assessment.client_type_snapshot = 'TRUST' THEN
+    RAISE EXCEPTION 'fn_finalize_aml_risk_determination: compliance hold TRUST_QUESTIONNAIRE_APPLICABILITY_UNCONFIRMED — TRUST assessments cannot proceed to risk determination until TAML Compliance confirms Section C/D questionnaire applicability';
+  END IF;
+
   -- ── 7. R4: Resolve questionnaire version code — fail closed if empty ──────
   SELECT id, version_code INTO v_version
     FROM public.aml_questionnaire_versions
@@ -2573,10 +2699,10 @@ BEGIN
   -- ── 8. R4: Questionnaire completeness gate ────────────────────────────────
   -- Count required applicable questions for this assessment's client type.
   -- Applicability rules (canonical Phase 3D-1 schema):
-  --   ALL           → always required
+  --   ALL            → always required
   --   CORPORATE_ONLY → only for CORPORATE_PARTNERSHIP
   --   INDIVIDUAL_ONLY → only for INDIVIDUAL
-  -- TRUST: only ALL questions apply (CORPORATE_ONLY and INDIVIDUAL_ONLY do not).
+  -- TRUST is rejected before this point (R12 hold). No TRUST assumption here.
   -- No Q13 special-casing.
   SELECT COUNT(*) INTO v_required_q_count
     FROM public.aml_question_config qc
@@ -2619,6 +2745,34 @@ BEGIN
     RAISE EXCEPTION 'fn_finalize_aml_risk_determination: questionnaire incomplete — % required applicable question(s) answered, % required; all required applicable questions must have active responses',
       v_answered_q_count, v_required_q_count;
   END IF;
+
+  -- ── 8b. R16: Compute questionnaire response snapshot ──────────────────────
+  -- Sorted {r: response_id, q: question_config_id} UUID pairs only.
+  -- No answer values or narrative. Stored for exact-equality check at APPROVED time.
+  SELECT COALESCE(
+           jsonb_agg(
+             jsonb_build_object('r', r.id, 'q', r.question_config_id)
+             ORDER BY r.id
+           ),
+           '[]'::jsonb
+         )
+    INTO v_response_snapshot
+    FROM public.aml_responses r
+    JOIN public.aml_question_config qc ON qc.id = r.question_config_id
+   WHERE r.firm_id               = v_profile.firm_id
+     AND r.aml_assessment_id     = p_aml_assessment_id
+     AND r.superseded_at         IS NULL
+     AND qc.firm_id              = v_profile.firm_id
+     AND qc.questionnaire_version_id = v_assessment.questionnaire_version_id
+     AND qc.is_required          = true
+     AND qc.is_active            = true
+     AND (
+       qc.client_applicability = 'ALL'
+       OR (qc.client_applicability = 'CORPORATE_ONLY'
+           AND v_assessment.client_type_snapshot = 'CORPORATE_PARTNERSHIP')
+       OR (qc.client_applicability = 'INDIVIDUAL_ONLY'
+           AND v_assessment.client_type_snapshot = 'INDIVIDUAL')
+     );
 
   -- ── 9. Compute presumptive_high from stored responses + rules (DB-authoritative)
   v_presumptive_high := false;
@@ -2709,7 +2863,8 @@ BEGIN
     rationale,
     deviation_rationale,
     determined_by, determined_at,
-    questionnaire_version_code
+    questionnaire_version_code,
+    questionnaire_response_snapshot
   ) VALUES (
     v_new_id,
     v_profile.firm_id, v_assessment.case_id, p_aml_assessment_id,
@@ -2720,7 +2875,8 @@ BEGIN
     p_rationale,
     CASE WHEN v_presumptive_high AND p_human_category <> 'HIGH' THEN p_deviation_rationale ELSE NULL END,
     auth.uid(), now(),
-    v_version_code
+    v_version_code,
+    v_response_snapshot   -- R16: snapshot of required response UUIDs at determination time
   );
 
   -- Back-fill superseded_by and supersession_reason on prior determination.
@@ -2963,6 +3119,25 @@ BEGIN
     RAISE EXCEPTION 'fn_record_aml_cdd_requirement_action: parent risk determination is superseded; use the current determination''s CDD instances';
   END IF;
 
+  -- R19: Parent assessment must be active.
+  IF NOT EXISTS (
+    SELECT 1 FROM public.aml_assessments a
+     WHERE a.id = v_inst.aml_assessment_id AND a.firm_id = v_profile.firm_id
+       AND a.superseded_at IS NULL
+  ) THEN
+    RAISE EXCEPTION 'fn_record_aml_cdd_requirement_action: parent assessment is superseded';
+  END IF;
+
+  -- R15: Reject if APPROVED RO decision references the parent determination.
+  IF EXISTS (
+    SELECT 1 FROM public.aml_ro_final_decisions rod
+     WHERE rod.firm_id = v_profile.firm_id
+       AND rod.aml_risk_determination_id = v_inst.aml_risk_determination_id
+       AND rod.decision = 'APPROVED'
+  ) THEN
+    RAISE EXCEPTION 'fn_record_aml_cdd_requirement_action: parent determination has an APPROVED RO decision — CDD actions are not permitted; use supersession';
+  END IF;
+
   -- ── 7. Validate transition and update instance ────────────────────────────
   CASE p_action_type
 
@@ -3159,7 +3334,8 @@ BEGIN
 
   -- ── 6. Fetch CDD instance — row lock ──────────────────────────────────────
   SELECT ci.id, ci.firm_id, ci.case_id, ci.aml_assessment_id,
-         ci.aml_risk_determination_id, ci.cdd_requirement_config_id
+         ci.aml_risk_determination_id, ci.cdd_requirement_config_id,
+         ci.completion_status
     INTO v_inst
     FROM public.aml_cdd_requirement_instances ci
    WHERE ci.id = p_cdd_instance_id AND ci.firm_id = v_profile.firm_id
@@ -3176,6 +3352,31 @@ BEGIN
        AND rd.superseded_at IS NULL
   ) THEN
     RAISE EXCEPTION 'fn_record_aml_cdd_option_selection: parent risk determination is superseded; use the current determination''s CDD instances';
+  END IF;
+
+  -- R19: Parent assessment must be active.
+  IF NOT EXISTS (
+    SELECT 1 FROM public.aml_assessments a
+     WHERE a.id = v_inst.aml_assessment_id AND a.firm_id = v_profile.firm_id
+       AND a.superseded_at IS NULL
+  ) THEN
+    RAISE EXCEPTION 'fn_record_aml_cdd_option_selection: parent assessment is superseded';
+  END IF;
+
+  -- R15: Reject if APPROVED RO decision references the parent determination.
+  IF EXISTS (
+    SELECT 1 FROM public.aml_ro_final_decisions rod
+     WHERE rod.firm_id = v_profile.firm_id
+       AND rod.aml_risk_determination_id = v_inst.aml_risk_determination_id
+       AND rod.decision = 'APPROVED'
+  ) THEN
+    RAISE EXCEPTION 'fn_record_aml_cdd_option_selection: parent determination has an APPROVED RO decision — option activity is not permitted; use supersession';
+  END IF;
+
+  -- R17: Reject if instance is in a terminal completion state.
+  IF v_inst.completion_status IN ('COMPLETED', 'NOT_APPLICABLE', 'OPTIONAL_NOT_USED') THEN
+    RAISE EXCEPTION 'fn_record_aml_cdd_option_selection: CDD instance is in terminal state (%) — option activity is not permitted',
+      v_inst.completion_status;
   END IF;
 
   -- ── 7. R6: Validate option belongs to same config/firm, is active ─────────
@@ -3197,6 +3398,33 @@ BEGIN
   IF v_option.is_active IS NOT TRUE THEN
     RAISE EXCEPTION 'fn_record_aml_cdd_option_selection: option % is not active', p_option_id;
   END IF;
+
+  -- ── 7b. R17: Per-option state machine ─────────────────────────────────────
+  DECLARE
+    v_last_option_event TEXT;
+  BEGIN
+    SELECT e.event_type INTO v_last_option_event
+      FROM public.aml_cdd_requirement_events e
+     WHERE e.firm_id = v_profile.firm_id
+       AND e.aml_cdd_requirement_instance_id = p_cdd_instance_id
+       AND e.cdd_requirement_option_id = p_option_id
+     ORDER BY e.event_at DESC
+     LIMIT 1;
+
+    IF p_action_type = 'OPTION_SELECTED' THEN
+      -- Reject if option is already in SELECTED state.
+      IF FOUND AND v_last_option_event = 'OPTION_SELECTED' THEN
+        RAISE EXCEPTION 'fn_record_aml_cdd_option_selection: option % is already selected — deselect before re-selecting',
+          p_option_id;
+      END IF;
+    ELSIF p_action_type = 'OPTION_DESELECTED' THEN
+      -- Reject unless option is currently in SELECTED state.
+      IF NOT FOUND OR v_last_option_event <> 'OPTION_SELECTED' THEN
+        RAISE EXCEPTION 'fn_record_aml_cdd_option_selection: option % is not currently selected — cannot deselect',
+          p_option_id;
+      END IF;
+    END IF;
+  END;
 
   -- ── 8. Append option event — option_code_snapshot stored for reference ────
   -- R6: option label NOT stored here to avoid hardcoding; use option_code_snapshot
@@ -3325,6 +3553,25 @@ BEGIN
      WHERE rd.id = v_inst.aml_risk_determination_id AND rd.superseded_at IS NULL
   ) THEN
     RAISE EXCEPTION 'fn_link_aml_cdd_evidence: parent risk determination is superseded';
+  END IF;
+
+  -- R19: Parent assessment must be active.
+  IF NOT EXISTS (
+    SELECT 1 FROM public.aml_assessments a
+     WHERE a.id = v_inst.aml_assessment_id AND a.firm_id = v_profile.firm_id
+       AND a.superseded_at IS NULL
+  ) THEN
+    RAISE EXCEPTION 'fn_link_aml_cdd_evidence: parent assessment is superseded';
+  END IF;
+
+  -- R15: Reject if APPROVED RO decision references the parent determination.
+  IF EXISTS (
+    SELECT 1 FROM public.aml_ro_final_decisions rod
+     WHERE rod.firm_id = v_profile.firm_id
+       AND rod.aml_risk_determination_id = v_inst.aml_risk_determination_id
+       AND rod.decision = 'APPROVED'
+  ) THEN
+    RAISE EXCEPTION 'fn_link_aml_cdd_evidence: parent determination has an APPROVED RO decision — CDD evidence cannot be changed; use supersession';
   END IF;
 
   -- ── 7. Validate source ────────────────────────────────────────────────────
@@ -3504,6 +3751,25 @@ BEGIN
     RAISE EXCEPTION 'fn_remove_aml_cdd_evidence_link: cannot modify evidence links of a superseded risk determination';
   END IF;
 
+  -- R19: Parent assessment must be active.
+  IF NOT EXISTS (
+    SELECT 1 FROM public.aml_assessments a
+     WHERE a.id = v_link.aml_assessment_id AND a.firm_id = v_profile.firm_id
+       AND a.superseded_at IS NULL
+  ) THEN
+    RAISE EXCEPTION 'fn_remove_aml_cdd_evidence_link: parent assessment is superseded';
+  END IF;
+
+  -- R15: Reject if APPROVED RO decision references the parent determination.
+  IF EXISTS (
+    SELECT 1 FROM public.aml_ro_final_decisions rod
+     WHERE rod.firm_id = v_profile.firm_id
+       AND rod.aml_risk_determination_id = v_link.aml_risk_determination_id
+       AND rod.decision = 'APPROVED'
+  ) THEN
+    RAISE EXCEPTION 'fn_remove_aml_cdd_evidence_link: parent determination has an APPROVED RO decision — CDD evidence cannot be changed; use supersession';
+  END IF;
+
   v_source_type := CASE
     WHEN v_link.source_document_id              IS NOT NULL THEN 'DOCUMENT'
     WHEN v_link.source_kyc_evidence_fact_id     IS NOT NULL THEN 'KYC_FACT'
@@ -3608,6 +3874,8 @@ DECLARE
   v_answered_q_count INT;
   v_applicable_cdd   INT;
   v_actual_cdd       INT;
+  v_risk_cat_id      UUID;
+  v_current_snapshot JSONB;
 BEGIN
   -- ── 1. Auth ───────────────────────────────────────────────────────────────
   SELECT p.id, p.firm_id, p.role, p.is_active
@@ -3657,7 +3925,7 @@ BEGIN
   END IF;
 
   -- ── 7. R1: Fetch current risk determination (required for BOTH decisions) ──
-  SELECT id, human_category
+  SELECT id, human_category, questionnaire_response_snapshot
     INTO v_determination
     FROM public.aml_risk_determinations
    WHERE firm_id = v_profile.firm_id
@@ -3670,6 +3938,11 @@ BEGIN
 
   -- ── 8. APPROVED: readiness gates (fail-closed) ────────────────────────────
   IF p_decision = 'APPROVED' THEN
+
+    -- R12: TRUST compliance hold — cannot APPROVE a TRUST assessment.
+    IF v_assessment.client_type_snapshot = 'TRUST' THEN
+      RAISE EXCEPTION 'fn_record_aml_ro_final_decision: compliance hold TRUST_QUESTIONNAIRE_APPLICABILITY_UNCONFIRMED — TRUST assessments cannot be APPROVED until TAML Compliance confirms Section C/D questionnaire applicability';
+    END IF;
 
     -- Gate 1: Current finalized screening — also acquire advisory lock to prevent race with match recording.
     SELECT id, overall_result INTO v_screening
@@ -3762,7 +4035,38 @@ BEGIN
         v_answered_q_count, v_required_q_count;
     END IF;
 
-    -- Gate 7: R5: At least one applicable CDD instance.
+    -- Gate 7: R13: Expected CDD count from aml_cdd_requirement_config.
+    -- Derive from risk category config using human_category + questionnaire_version_id.
+    SELECT rc.id INTO v_risk_cat_id
+      FROM public.aml_risk_category_config rc
+     WHERE rc.firm_id = v_profile.firm_id
+       AND rc.questionnaire_version_id = v_assessment.questionnaire_version_id
+       AND rc.risk_level = v_determination.human_category
+       AND rc.is_active = true;
+
+    IF v_risk_cat_id IS NULL THEN
+      RAISE EXCEPTION 'fn_record_aml_ro_final_decision: cannot APPROVE — risk category config not found for %; cannot verify CDD count',
+        v_determination.human_category;
+    END IF;
+
+    SELECT COUNT(*) INTO v_applicable_cdd
+      FROM public.aml_cdd_requirement_config rc
+     WHERE rc.firm_id = v_profile.firm_id
+       AND rc.questionnaire_version_id = v_assessment.questionnaire_version_id
+       AND rc.risk_category_config_id = v_risk_cat_id
+       AND rc.is_active = true
+       AND (
+         rc.client_applicability = 'ALL'
+         OR (rc.client_applicability = 'CORPORATE_PARTNERSHIP_TRUST'
+             AND v_assessment.client_type_snapshot <> 'INDIVIDUAL')
+       );
+
+    IF v_applicable_cdd = 0 THEN
+      RAISE EXCEPTION 'fn_record_aml_ro_final_decision: cannot APPROVE — no applicable CDD config rows found for %',
+        v_determination.human_category;
+    END IF;
+
+    -- Gate 8: R13: Actual instance count must equal config-derived expected count.
     SELECT COUNT(*) INTO v_actual_cdd
       FROM public.aml_cdd_requirement_instances ci
      WHERE ci.firm_id = v_profile.firm_id
@@ -3772,17 +4076,42 @@ BEGIN
       RAISE EXCEPTION 'fn_record_aml_ro_final_decision: cannot APPROVE — no CDD instances exist for the current determination';
     END IF;
 
-    -- Gate 8: R5: CDD instance count must equal applicable config count.
-    -- The determination's questionnaire_version_code was snapshotted at record time;
-    -- resolve the version ID from the assessment for config count.
-    SELECT COUNT(*) INTO v_applicable_cdd
-      FROM public.aml_cdd_requirement_instances ci
-     WHERE ci.firm_id = v_profile.firm_id
-       AND ci.aml_risk_determination_id = v_determination.id;
-    -- (Note: v_actual_cdd and v_applicable_cdd are the same here since we count actual instances.
-    --  The mismatch check was done at instantiation time in fn_finalize_aml_risk_determination.
-    --  Here we verify the count is non-zero and all are accounted for by checking completeness
-    --  via the readiness gates below.)
+    IF v_actual_cdd <> v_applicable_cdd THEN
+      RAISE EXCEPTION 'fn_record_aml_ro_final_decision: cannot APPROVE — CDD instance count (%) does not match applicable config count (%) — a new risk determination is required',
+        v_actual_cdd, v_applicable_cdd;
+    END IF;
+
+    -- Gate 8b: R16: Questionnaire response snapshot equality.
+    -- Recompute current active response set and compare with snapshot stored at
+    -- determination time. Any change in responses requires a new determination.
+    SELECT COALESCE(
+             jsonb_agg(
+               jsonb_build_object('r', r.id, 'q', r.question_config_id)
+               ORDER BY r.id
+             ),
+             '[]'::jsonb
+           )
+      INTO v_current_snapshot
+      FROM public.aml_responses r
+      JOIN public.aml_question_config qc ON qc.id = r.question_config_id
+     WHERE r.firm_id = v_profile.firm_id
+       AND r.aml_assessment_id = p_aml_assessment_id
+       AND r.superseded_at IS NULL
+       AND qc.firm_id = v_profile.firm_id
+       AND qc.questionnaire_version_id = v_assessment.questionnaire_version_id
+       AND qc.is_required = true
+       AND qc.is_active = true
+       AND (
+         qc.client_applicability = 'ALL'
+         OR (qc.client_applicability = 'CORPORATE_ONLY'
+             AND v_assessment.client_type_snapshot = 'CORPORATE_PARTNERSHIP')
+         OR (qc.client_applicability = 'INDIVIDUAL_ONLY'
+             AND v_assessment.client_type_snapshot = 'INDIVIDUAL')
+       );
+
+    IF v_determination.questionnaire_response_snapshot IS DISTINCT FROM v_current_snapshot THEN
+      RAISE EXCEPTION 'fn_record_aml_ro_final_decision: cannot APPROVE — questionnaire responses have changed since the risk determination was recorded; record a new risk determination before approving';
+    END IF;
 
     -- Gate 9: All REQUIRED CDD instances completed.
     SELECT COUNT(*) INTO v_required_pend
@@ -3852,6 +4181,22 @@ BEGIN
        AND finalized_at IS NOT NULL;
     IF NOT FOUND THEN
       RAISE EXCEPTION 'fn_record_aml_ro_final_decision: cannot record RETURNED_FOR_REMEDIATION — no current finalized screening record exists; aml_screening_record_id is required';
+    END IF;
+  END IF;
+
+  -- ── 8b. R18: Explicit duplicate APPROVED guard ────────────────────────────
+  -- The unique partial index is the structural guarantee. This check produces a
+  -- clear error message before hitting the constraint.
+  IF p_decision = 'APPROVED' THEN
+    IF EXISTS (
+      SELECT 1 FROM public.aml_ro_final_decisions rod
+       WHERE rod.firm_id = v_profile.firm_id
+         AND rod.aml_assessment_id = p_aml_assessment_id
+         AND rod.aml_screening_record_id = v_screening.id
+         AND rod.aml_risk_determination_id = v_determination.id
+         AND rod.decision = 'APPROVED'
+    ) THEN
+      RAISE EXCEPTION 'fn_record_aml_ro_final_decision: an APPROVED decision already exists for this exact screening and determination; supersession required before a new approval';
     END IF;
   END IF;
 
@@ -3960,6 +4305,14 @@ DECLARE
   v_opt_total         INT;
   v_overall_ready     BOOLEAN;
   v_result            JSONB;
+  v_risk_cat_id       UUID;
+  v_applicable_cdd    INT;
+  v_actual_cdd        INT;
+  v_det_snapshot      JSONB;
+  v_current_snapshot  JSONB;
+  v_snapshot_match    BOOLEAN;
+  v_has_approval      BOOLEAN;
+  v_trust_hold        BOOLEAN;
 BEGIN
   -- ── 1. Auth ───────────────────────────────────────────────────────────────
   SELECT p.id, p.firm_id, p.role, p.is_active
@@ -3993,6 +4346,18 @@ BEGIN
       'assessment_active',           false,
       'overall_ready_for_ro_approval', false,
       'note',                        'Assessment is superseded. All gates fail.'
+    );
+  END IF;
+
+  -- R12: TRUST compliance hold — questionnaire applicability unconfirmed.
+  v_trust_hold := (v_assessment.client_type_snapshot = 'TRUST');
+  IF v_trust_hold THEN
+    RETURN jsonb_build_object(
+      'assessment_id',                 p_aml_assessment_id,
+      'assessment_active',             true,
+      'overall_ready_for_ro_approval', false,
+      'hold_code',                     'TRUST_QUESTIONNAIRE_APPLICABILITY_UNCONFIRMED',
+      'note',                          'TRUST assessment: questionnaire Section C/D applicability awaiting TAML Compliance confirmation. No approval or determination permitted until resolved.'
     );
   END IF;
 
@@ -4034,12 +4399,38 @@ BEGIN
   --     zero rows indicates data integrity issue.
 
   -- ── 5. Risk determination readiness ──────────────────────────────────────
-  SELECT id, human_category
-    INTO v_det_id, v_det_category
+  SELECT id, human_category, questionnaire_response_snapshot
+    INTO v_det_id, v_det_category, v_det_snapshot
     FROM public.aml_risk_determinations
    WHERE firm_id = v_profile.firm_id
      AND aml_assessment_id = p_aml_assessment_id
      AND superseded_at IS NULL;
+
+  -- ── 5b. R18: Detect existing APPROVED for current anchor combination ─────
+  v_has_approval := false;
+  IF v_det_id IS NOT NULL THEN
+    DECLARE
+      v_screening_id_for_approval UUID;
+    BEGIN
+      SELECT sr.id INTO v_screening_id_for_approval
+        FROM public.aml_screening_records sr
+       WHERE sr.firm_id = v_profile.firm_id
+         AND sr.aml_assessment_id = p_aml_assessment_id
+         AND sr.superseded_at IS NULL
+         AND sr.finalized_at IS NOT NULL;
+
+      IF FOUND THEN
+        v_has_approval := EXISTS (
+          SELECT 1 FROM public.aml_ro_final_decisions rod
+           WHERE rod.firm_id = v_profile.firm_id
+             AND rod.aml_assessment_id = p_aml_assessment_id
+             AND rod.aml_screening_record_id = v_screening_id_for_approval
+             AND rod.aml_risk_determination_id = v_det_id
+             AND rod.decision = 'APPROVED'
+        );
+      END IF;
+    END;
+  END IF;
 
   -- ── 6. R9: Questionnaire state currency ──────────────────────────────────
   v_required_q_count := 0;
@@ -4080,6 +4471,36 @@ BEGIN
        );
 
     v_questionnaire_ok := (v_required_q_count > 0 AND v_answered_q_count >= v_required_q_count);
+
+    -- R16: Snapshot equality — recompute current response set, compare with stored snapshot.
+    v_snapshot_match := false;
+    IF v_questionnaire_ok AND v_det_snapshot IS NOT NULL THEN
+      SELECT COALESCE(
+               jsonb_agg(
+                 jsonb_build_object('r', r.id, 'q', r.question_config_id)
+                 ORDER BY r.id
+               ),
+               '[]'::jsonb
+             )
+        INTO v_current_snapshot
+        FROM public.aml_responses r
+        JOIN public.aml_question_config qc ON qc.id = r.question_config_id
+       WHERE r.firm_id = v_profile.firm_id
+         AND r.aml_assessment_id = p_aml_assessment_id
+         AND r.superseded_at IS NULL
+         AND qc.firm_id = v_profile.firm_id
+         AND qc.questionnaire_version_id = v_assessment.questionnaire_version_id
+         AND qc.is_required = true
+         AND qc.is_active = true
+         AND (
+           qc.client_applicability = 'ALL'
+           OR (qc.client_applicability = 'CORPORATE_ONLY'
+               AND v_assessment.client_type_snapshot = 'CORPORATE_PARTNERSHIP')
+           OR (qc.client_applicability = 'INDIVIDUAL_ONLY'
+               AND v_assessment.client_type_snapshot = 'INDIVIDUAL')
+         );
+      v_snapshot_match := (v_det_snapshot IS NOT DISTINCT FROM v_current_snapshot);
+    END IF;
   END IF;
 
   -- ── 7. CDD readiness ─────────────────────────────────────────────────────
@@ -4131,6 +4552,37 @@ BEGIN
        AND ci.requirement_mode_snapshot = 'OPTIONAL';
   END IF;
 
+  -- ── 7b. R13: Config-derived expected CDD count ───────────────────────────
+  v_applicable_cdd := 0;
+  v_actual_cdd     := 0;
+  IF v_det_id IS NOT NULL THEN
+    SELECT rc2.id INTO v_risk_cat_id
+      FROM public.aml_risk_category_config rc2
+     WHERE rc2.firm_id = v_profile.firm_id
+       AND rc2.questionnaire_version_id = v_assessment.questionnaire_version_id
+       AND rc2.risk_level = v_det_category
+       AND rc2.is_active = true;
+
+    IF v_risk_cat_id IS NOT NULL THEN
+      SELECT COUNT(*) INTO v_applicable_cdd
+        FROM public.aml_cdd_requirement_config rc3
+       WHERE rc3.firm_id = v_profile.firm_id
+         AND rc3.questionnaire_version_id = v_assessment.questionnaire_version_id
+         AND rc3.risk_category_config_id = v_risk_cat_id
+         AND rc3.is_active = true
+         AND (
+           rc3.client_applicability = 'ALL'
+           OR (rc3.client_applicability = 'CORPORATE_PARTNERSHIP_TRUST'
+               AND v_assessment.client_type_snapshot <> 'INDIVIDUAL')
+         );
+    END IF;
+
+    SELECT COUNT(*) INTO v_actual_cdd
+      FROM public.aml_cdd_requirement_instances ci
+     WHERE ci.firm_id = v_profile.firm_id
+       AND ci.aml_risk_determination_id = v_det_id;
+  END IF;
+
   -- ── 8. Compute overall readiness ──────────────────────────────────────────
   -- R9: All gates must pass fail-closed.
   v_overall_ready := (
@@ -4144,11 +4596,16 @@ BEGIN
     AND v_det_id IS NOT NULL
     -- R9: Questionnaire state current
     AND v_questionnaire_ok
-    -- R5/R9: CDD instance count non-zero and gates pass
+    -- R16: Questionnaire response snapshot matches stored snapshot
+    AND (v_det_snapshot IS NOT NULL AND v_snapshot_match)
+    -- R13/R5/R9: CDD config equality, instance count non-zero, completion gates
     AND v_cdd_total > 0
+    AND (v_applicable_cdd > 0 AND v_actual_cdd = v_applicable_cdd)
     AND v_required_pend = 0
     AND v_cond_unevaled = 0
     AND v_cond_pend     = 0
+    -- R18: No existing APPROVED for this exact anchor combination
+    AND NOT v_has_approval
     -- Attestations and HIGH senior-mgmt are checked at decision time, not here.
   );
 
@@ -4177,11 +4634,14 @@ BEGIN
     'questionnaire', jsonb_build_object(
       'required_question_count',    v_required_q_count,
       'answered_question_count',    v_answered_q_count,
-      'questionnaire_gate_passed',  v_questionnaire_ok
+      'questionnaire_gate_passed',  v_questionnaire_ok,
+      'snapshot_match',             (v_det_snapshot IS NOT NULL AND v_snapshot_match)
     ),
 
     'cdd', jsonb_build_object(
       'total_instance_count',              v_cdd_total,
+      'expected_config_count',             v_applicable_cdd,
+      'count_equality_gate_passed',        (v_applicable_cdd > 0 AND v_actual_cdd = v_applicable_cdd AND v_det_id IS NOT NULL),
       'required_pending_count',            v_required_pend,
       'conditional_total_count',           v_cond_total,
       'conditional_unevaluated_count',     v_cond_unevaled,
@@ -4192,6 +4652,7 @@ BEGIN
       'conditional_gate_passed',           (v_cond_unevaled = 0 AND v_cond_pend = 0 AND v_det_id IS NOT NULL)
     ),
 
+    'has_current_approval',          v_has_approval,
     'overall_ready_for_ro_approval', v_overall_ready,
     'note', 'Attestations and HIGH senior-management attestation checked at RO decision time, not here.'
   );
@@ -4207,7 +4668,7 @@ GRANT EXECUTE ON FUNCTION public.fn_get_aml_phase3d3_readiness(UUID)
 
 
 -- ============================================================
--- END OF MIGRATION 021 (REPAIRED)
+-- END OF MIGRATION 021 (SECOND REPAIR — R12–R20)
 -- ============================================================
 --
 -- SUMMARY
