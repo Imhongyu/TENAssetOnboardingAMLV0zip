@@ -1,0 +1,245 @@
+SUPRACORTEX / TAML AML WORKBENCH — PHASE 3E-1 FINAL DOCUMENTATION AND CHECKPOINT
+
+This task is documentation and Git checkpointing only.
+
+Do not modify Supabase.
+Do not create Migration 023.
+Do not modify accepted Migrations 001–021.
+Do not change application, API, UI, generated types, or unrelated files.
+Do not commit uploaded specification files under `attached_assets/`.
+
+============================================================
+
+1. ACCEPTED AUTHORITY AND RESULTS
+   ============================================================
+
+Prior official checkpoint:
+
+* Tag: `POST-PHASE-3D3-PASS`
+* Commit: `f1c1d211dde7cc814f132ef0e7e218f5ae762e02`
+
+Migration 022:
+
+* Path:
+  `supabase/migrations/022_phase3e_exceptions_holds_multi_role_foundation.sql`
+* Final lines: 2,552
+* Final bytes: 109,613
+* Final SHA-256:
+  `b04c7c9dc116c13b9400a2ed984f30de7a7f7d28e9b3933c58b829e91ec3e119`
+* Supabase status: APPLIED
+* Static acceptance: 115 / 115 PASS
+* Live structural/security acceptance: 28 / 28 PASS
+* Live rollback-only functional acceptance: 27 / 27 PASS
+* Functional check sequence: exactly 1–27
+* Functional failures: 0
+* Check 999: absent
+* Rollback verification: PASS
+* Residual synthetic fixture data: none
+
+Migration 021 must remain unchanged with SHA-256:
+
+`7e821268c66066ee812b1daaa08c02e9453eb59077e5a4daeda2e92aedbcfda3`
+
+============================================================
+2. PRE-EDIT VERIFICATION
+========================
+
+Before editing:
+
+1. Run and report:
+
+   * `git rev-parse HEAD`
+   * `git status --short --untracked-files=all`
+   * `git log --oneline --decorate -10`
+   * `wc -l -c supabase/migrations/022_phase3e_exceptions_holds_multi_role_foundation.sql`
+   * `sha256sum supabase/migrations/022_phase3e_exceptions_holds_multi_role_foundation.sql`
+   * `sha256sum supabase/migrations/021_aml_screening_risk_cdd_ro_approval_foundation.sql`
+
+2. Confirm Migration 022 exactly matches the accepted metrics and hash above.
+
+3. Confirm Migration 021 matches its accepted hash.
+
+4. Confirm no Migration 023 exists.
+
+5. Re-run:
+
+   * `npx tsx scripts/static-check-022.ts`
+   * `npx tsc --noEmit`
+   * `git diff --check`
+
+If either migration hash is wrong, the static checker does not return 115/115 PASS, TypeScript fails, or Migration 023 exists, STOP and report the discrepancy. Do not repair or continue automatically.
+
+============================================================
+3. DOCUMENTATION UPDATES
+========================
+
+Update only these authoritative documentation files:
+
+* `docs/PROJECT_HANDOVER.md`
+* `docs/MIGRATION_REGISTER.md`
+* `docs/DEVELOPMENT_ROADMAP.md`
+
+A. `docs/PROJECT_HANDOVER.md`
+
+Record Phase 3E-1 as COMPLETE / APPLIED / ACCEPTED.
+
+Record:
+
+* Migration 022 is accepted and immutable.
+* Migrations 001–022 are now accepted and immutable.
+* Static acceptance: 115/115 PASS.
+* Live structural/security acceptance: 28/28 PASS.
+* Live functional acceptance: 27/27 PASS.
+* The functional test used synthetic data and rolled back all fixture changes.
+* No residual functional-test data remained.
+* TAML supports multiple effective roles for one person:
+  primary role plus active additional roles.
+* A small-firm user may act as both COMPLIANCE_OFFICER and RESPONSIBLE_OFFICER.
+* Each workflow action remains separately attributed to the role/capacity in which it was performed.
+* The Responsible Officer retains final decision authority.
+* An active case hold blocks `APPROVED`.
+* `RETURNED_FOR_REMEDIATION` remains available while held and causes no automatic downstream action.
+* Direct authenticated/service-role UPDATE access to `public.profiles` is revoked.
+* Sensitive exception, note, hold, screening, risk, and RO narratives remain excluded from audit payloads.
+* The next available migration number is 023.
+
+Preserve all existing compliance holds, including:
+
+* Q13 trigger direction
+* TRUST questionnaire applicability
+* operative status of March 2023 Annex D
+* final production confirmation of CDD labels/options
+* real-data production security/privacy/UAT gate
+
+B. `docs/MIGRATION_REGISTER.md`
+
+Update the register scope from Migrations 001–021 to 001–022.
+
+Add a complete Migration 022 entry covering:
+
+* four tables:
+
+  * `profile_additional_roles`
+  * `case_exceptions`
+  * `case_exception_events`
+  * `case_holds`
+* seven trigger functions
+* one internal effective-role helper
+* eight authenticated human-write RPCs
+* replacement of `fn_record_aml_ro_final_decision`
+* AAL2 and same-firm controls
+* effective multi-role model
+* Admin-only role grant/revoke
+* append/immutable role, exception-event, and hold histories
+* exception lifecycle
+* case hold placement and release
+* approval blocking while held
+* strict-return preservation
+* profiles UPDATE privilege revocation
+* audit privacy
+* concurrency/advisory-lock protections
+* no seed data
+* accepted SHA-256 and acceptance results
+
+Record:
+
+* Applied: 2026-08-18
+* Status: APPLIED / ACCEPTED / IMMUTABLE
+* Next migration: 023
+
+C. `docs/DEVELOPMENT_ROADMAP.md`
+
+Mark Phase 3E-1 COMPLETE / ACCEPTED.
+
+Summarize the delivered database foundation without inventing new functionality.
+
+Set the next step to Phase 3E-2 source review and architecture/design only, following whatever Phase 3E-2 wording already exists in the roadmap.
+
+If Phase 3E-2 is not yet explicitly defined, state only:
+
+“Phase 3E-2 — application/API/UI integration source review and architecture design. Not yet source-locked. No implementation or Migration 023 authorized.”
+
+Do not design or implement Phase 3E-2 during this task.
+
+============================================================
+4. FINAL VERIFICATION
+=====================
+
+After documentation edits:
+
+1. Run:
+
+   * `git diff --check`
+   * `npx tsx scripts/static-check-022.ts`
+   * `npx tsc --noEmit`
+   * `git diff --stat`
+   * `git diff --name-only`
+   * `git status --short --untracked-files=all`
+
+2. Confirm:
+
+   * Migration 022 still has exactly 2,552 lines and 109,613 bytes.
+   * Migration 022 SHA-256 remains:
+     `b04c7c9dc116c13b9400a2ed984f30de7a7f7d28e9b3933c58b829e91ec3e119`
+   * Migration 021 remains unchanged.
+   * Migrations 001–021 were not edited.
+   * No Migration 023 exists.
+   * No application/API/UI/generated-type file changed.
+   * Uploaded `attached_assets/` files are not staged.
+
+============================================================
+5. COMMIT AND TAG
+=================
+
+Stage only the legitimate Phase 3E-1 checkpoint files that are currently changed and belong to the accepted implementation:
+
+* `supabase/migrations/022_phase3e_exceptions_holds_multi_role_foundation.sql`
+* `scripts/static-check-022.ts`
+* `docs/PROJECT_HANDOVER.md`
+* `docs/MIGRATION_REGISTER.md`
+* `docs/DEVELOPMENT_ROADMAP.md`
+
+If Migration 022 or the static checker is already committed and unchanged, do not manufacture a new modification. Stage the actual legitimate changed files only.
+
+Do not stage anything under `attached_assets/`.
+
+Create the checkpoint commit with message:
+
+`Accept Phase 3E-1 exceptions holds and multi-role foundation`
+
+Create an annotated tag:
+
+`POST-PHASE-3E1-PASS`
+
+Tag message:
+
+`Phase 3E-1 accepted: Migration 022 exceptions holds and multi-role foundation`
+
+Do not push.
+Do not amend unrelated commits.
+Do not reset or rewrite history.
+
+============================================================
+6. FINAL REPORT
+===============
+
+Report:
+
+1. Migration 022 final lines, bytes, and SHA-256.
+2. Static-check result.
+3. TypeScript result.
+4. Live structural/security result recorded in documentation.
+5. Live functional result recorded in documentation.
+6. Exact documentation files changed.
+7. Exact committed-file list.
+8. Full checkpoint commit hash.
+9. Annotated tag name, tag-object hash, and peeled commit hash.
+10. `git diff --check` result.
+11. Final `git status --short --untracked-files=all`.
+12. Confirmation that Migrations 001–021 remain unchanged.
+13. Confirmation that Migration 023 was not created.
+14. Confirmation that no Supabase command was run.
+15. Confirmation that uploaded specification assets were not committed.
+16. Confirmation that the new official checkpoint is `POST-PHASE-3E1-PASS`.
+
+STOP after the report. Do not begin Phase 3E-2.
