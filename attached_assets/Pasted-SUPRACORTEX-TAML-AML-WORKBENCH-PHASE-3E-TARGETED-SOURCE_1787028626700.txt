@@ -1,0 +1,176 @@
+SUPRACORTEX / TAML AML WORKBENCH — PHASE 3E TARGETED SOURCE ADDENDUM
+
+Perform READ-ONLY SOURCE INSPECTION ONLY.
+
+DO NOT:
+- modify files
+- write SQL or create Migration 022
+- run Supabase commands
+- stage or commit files
+- create tags
+- delete untracked files
+
+Accepted authority remains:
+
+Tag:
+POST-PHASE-3D3-PASS
+
+Accepted commit:
+f1c1d211dde7cc814f132ef0e7e218f5ae762e02
+
+============================================================
+A. INSPECT THE COMMIT AFTER THE ACCEPTED TAG
+============================================================
+
+Run and return exact output:
+
+1. git log --oneline --decorate POST-PHASE-3D3-PASS..HEAD
+2. git diff --name-status POST-PHASE-3D3-PASS..HEAD
+3. git diff --stat POST-PHASE-3D3-PASS..HEAD
+4. git show --format=fuller --name-status 46b6d38c5f0f2479a1988816710171af8861b1ba
+
+Classify the commit as:
+
+- APPLICATION CHANGE
+- DOCUMENTATION CHANGE
+- PLATFORM/ASSET-ONLY CHANGE
+- MIXED
+- CANNOT CONFIRM
+
+Do not assume it is an automatic harmless commit.
+
+============================================================
+B. CASE STATUS AND HOLD ENFORCEMENT
+============================================================
+
+Inspect and report exact repository truth for public.cases:
+
+1. exact cases table status column type/default/constraint or enum
+2. every permitted case status value
+3. authenticated INSERT/UPDATE/DELETE grants
+4. cases RLS UPDATE policies
+5. case mutation trigger functions
+6. any SECURITY DEFINER case-update RPCs
+7. whether authenticated application users can directly UPDATE status
+8. whether service_role can update cases
+9. how case status changes are written to audit_events
+
+Inspect completely:
+
+- app/api/cases/[id]/route.ts
+- relevant cases migration sections
+- relevant case types
+- any case-status utilities
+
+For PATCH /api/cases/[id], report:
+
+- accepted request fields
+- permitted roles
+- validation
+- whether status is updated directly or through an RPC
+- whether `On Hold` can currently be set without a reason
+- whether the previous status is preserved
+- audit behaviour
+
+============================================================
+C. CASE LIST AND COMPLIANCE REVIEW QUEUE
+============================================================
+
+Inspect:
+
+- app/api/cases/route.ts
+- dashboard case-list components
+- ComplianceReviewView or equivalent component
+
+Report:
+
+1. whether GET /api/cases currently accepts a status filter
+2. whether filtering is done in SQL, server code or browser code
+3. exact current Compliance Review placeholder state
+4. minimum application changes needed to build a filtered queue
+5. whether any database migration is needed solely for the queue
+
+============================================================
+D. PHASE 3B COMPLETENESS RESPONSE CONTRACT
+============================================================
+
+Inspect the exact response returned by:
+
+GET /api/cases/[id]/kyc-completeness
+
+Return:
+
+1. TypeScript type/interface
+2. top-level response fields
+3. each requirement/gap item field
+4. all readiness/status values
+5. identifiers suitable for linking a derived gap to a persistent exception
+6. whether any response contains sensitive KYC values
+7. whether results are deterministic or persisted
+
+Do not propose new fields.
+
+============================================================
+E. PROFILE AND ROLE MANAGEMENT
+============================================================
+
+Inspect:
+
+- types/database.ts
+- profiles API route
+- any user/profile administration components
+- profile creation/update code
+
+Return:
+
+1. exact current UserRole type
+2. all live code branches that enumerate roles
+3. whether profiles can be created or assigned roles from the UI
+4. whether adding RESPONSIBLE_OFFICER to the TypeScript type alone is safe
+5. all files that must change to recognize RESPONSIBLE_OFFICER
+6. whether any role switch/default branch would incorrectly reject or mislabel RO
+
+============================================================
+F. AUDIT AND PRIVACY FOUNDATION
+============================================================
+
+Report exact audit_events columns relevant to Phase 3E and the current
+CaseAuditTrail API/display fields.
+
+Clarify:
+
+- exception descriptions, notes, follow-up text and hold reasons should be
+  treated as SENSITIVE operational content
+- they must not appear in generic audit payloads or descriptions
+- authorized operational display is separate from audit-log privacy
+- audit payloads should contain identifiers and non-sensitive metadata only
+
+============================================================
+G. SECURITY PATTERN CORRECTION
+============================================================
+
+Confirm the accepted pattern for proposed human-write RPCs:
+
+- SECURITY DEFINER
+- search_path=''
+- EXECUTE revoked from PUBLIC, anon and service_role
+- EXECUTE granted to authenticated
+- internal auth.uid(), active-profile, AAL2, same-firm and role checks
+- trigger functions not executable by authenticated
+- no browser DML on new Phase 3E tables
+
+Confirm whether this matches the current accepted migration pattern.
+
+============================================================
+H. FINAL CONFIRMATIONS
+============================================================
+
+Confirm:
+
+- no files modified
+- no SQL written
+- Migration 022 not created
+- no Supabase command run
+- no commit or tag created
+
+STOP after returning this targeted source addendum.
