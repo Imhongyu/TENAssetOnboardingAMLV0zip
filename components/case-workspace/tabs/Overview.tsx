@@ -1,5 +1,5 @@
 'use client';
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import type { Case } from '@/types/database';
 import { LiveHoldPanel } from './LiveHoldPanel';
 
@@ -31,6 +31,30 @@ function TypeBadge({ type }: { type: AssessmentType }) {
   );
 }
 
+// ── Role helpers (R3-7 / R3-8) ────────────────────────────────────────────────
+
+/**
+ * Permitted workflow destinations by effective role (R3-7).
+ * On Hold / Approved / Rejected never appear in the generic selector.
+ * Matches fn_transition_case_workflow_status precedence exactly.
+ */
+const ALL_WORKFLOW_STATUSES = ['Draft', 'In Progress', 'Compliance Review', 'Ready for Approval'] as const;
+const RM_WORKFLOW_STATUSES  = ['Draft', 'In Progress', 'Compliance Review'] as const;
+
+/** CO > ADMIN > RM precedence (matches Migration 023 fn_transition_case_workflow_status). */
+const WORKFLOW_PRECEDENCE = ['COMPLIANCE_OFFICER', 'ADMIN', 'RELATIONSHIP_MANAGER'] as const;
+
+function deriveActingRole(roles: string[], precedence: readonly string[]): string | null {
+  for (const r of precedence) {
+    if (roles.includes(r)) return r;
+  }
+  return null;
+}
+
+function fmtRole(role: string): string {
+  return role.replace(/_/g, ' ');
+}
+
 // ── Live DB overview ──────────────────────────────────────────────────────────
 
 interface LiveOverviewProps {
@@ -38,16 +62,8 @@ interface LiveOverviewProps {
   onCaseUpdated: (updated: Case) => void;
 }
 
-/**
- * Allowed workflow-status transitions for non-admin roles.
- * On Hold → use the hold workflow (separate API).
- * Approved / Rejected → protected RPCs (not via this UI).
- */
-const WORKFLOW_STATUSES = ['Draft', 'In Progress', 'Compliance Review', 'Ready for Approval'] as const;
-
 function LiveOverview({ dbCase, onCaseUpdated }: LiveOverviewProps) {
   const [editOpen, setEditOpen] = useState(false);
-  // editForm only handles detail fields (no status)
   const [editForm, setEditForm] = useState({
     client_name: dbCase.client_name,
     internal_note: dbCase.internal_note ?? '',
@@ -56,7 +72,39 @@ function LiveOverview({ dbCase, onCaseUpdated }: LiveOverviewProps) {
   const [saveError, setSaveError] = useState('');
   const [saved, setSaved] = useState(false);
 
-  // Workflow-status section (separate from detail edit)
+  // ── Effective-role state (R3-7 / R3-8) ────────────────────────────────────
+  const [effectiveRoles, setEffectiveRoles] = useState<string[]>([]);
+  useEffect(() => {
+    fetch('/api/auth/me')
+      .then(r => r.ok ? r.json() : null)
+      .then(d => { if (d?.effectiveRoles) setEffectiveRoles(d.effectiveRoles); })
+      .catch(() => {});
+  }, []);
+
+  /**
+   * R3-7: Who can trigger workflow transitions.
+   *   ADMIN / CO / RM → may transition (different allowed destinations per role).
+   *   RO / VIEWER     → workflow selector hidden.
+   */
+  const canTransitionWorkflow = effectiveRoles.some(
+    r => r === 'ADMIN' || r === 'COMPLIANCE_OFFICER' || r === 'RELATIONSHIP_MANAGER'
+  );
+
+  /**
+   * R3-7: Allowed workflow destinations filtered by effective role.
+   *   ADMIN / CO: all four statuses.
+   *   RM: Draft, In Progress, Compliance Review (NOT Ready for Approval).
+   *   Matches fn_transition_case_workflow_status exact semantics.
+   */
+  const isRM = effectiveRoles.includes('RELATIONSHIP_MANAGER') &&
+    !effectiveRoles.includes('ADMIN') &&
+    !effectiveRoles.includes('COMPLIANCE_OFFICER');
+  const allowedStatuses: readonly string[] = isRM ? RM_WORKFLOW_STATUSES : ALL_WORKFLOW_STATUSES;
+
+  /** R3-8: Prospective acting role for workflow transitions. CO > ADMIN > RM. */
+  const actingRoleForWorkflow = deriveActingRole(effectiveRoles, WORKFLOW_PRECEDENCE);
+
+  // Workflow-status section
   const [showWorkflow, setShowWorkflow] = useState(false);
   const [newStatus, setNewStatus] = useState<string>(dbCase.status);
   const [transitioning, setTransitioning] = useState(false);
@@ -71,7 +119,7 @@ function LiveOverview({ dbCase, onCaseUpdated }: LiveOverviewProps) {
     ? new Intl.NumberFormat('en-US').format(dbCase.subscription_amount) + ' ' + dbCase.subscription_currency
     : '—';
 
-  // Detail edit (no status field — status is via workflow-status API only)
+  // Detail edit (no status field)
   const handleSave = async () => {
     setSaving(true);
     setSaveError('');
@@ -105,9 +153,6 @@ function LiveOverview({ dbCase, onCaseUpdated }: LiveOverviewProps) {
     }
   };
 
-  // Workflow status transition — delegates to /workflow-status endpoint
-  // On Hold is NOT available here — use the hold workflow.
-  // Approved and Rejected are NOT available here — use the RO decision workflow.
   const handleTransition = async () => {
     if (!newStatus || newStatus === dbCase.status) {
       setTransitionError('Please select a different status');
@@ -244,7 +289,7 @@ function LiveOverview({ dbCase, onCaseUpdated }: LiveOverviewProps) {
         </div>
       )}
 
-      {/* Workflow Status panel (separate from detail edit) */}
+      {/* Workflow Status panel (R3-7: role-filtered destinations, R3-8: prospective role) */}
       {transitioned && (
         <div style={{ background: '#dff4e8', border: '1px solid #9de2be', borderRadius: 7, padding: '8px 12px', marginBottom: 12, fontSize: 12, color: '#167641' }}>
           ✓ Status updated successfully
@@ -257,28 +302,43 @@ function LiveOverview({ dbCase, onCaseUpdated }: LiveOverviewProps) {
           </div>
           <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
             <span style={{ fontSize: 11, color: '#162238', fontWeight: 600 }}>{dbCase.status}</span>
-            <button
-              onClick={() => { setShowWorkflow(v => !v); setNewStatus(dbCase.status); setTransitionError(''); }}
-              style={{ border: 'none', background: showWorkflow ? '#eef2f7' : 'transparent', color: '#1268e6', borderRadius: 5, padding: '3px 8px', fontSize: 10, cursor: 'pointer', fontWeight: 600 }}
-            >
-              {showWorkflow ? 'Cancel' : '⇄ Change'}
-            </button>
+            {/* R3-7: Change button only for ADMIN / CO / RM */}
+            {canTransitionWorkflow && (
+              <button
+                onClick={() => { setShowWorkflow(v => !v); setNewStatus(dbCase.status); setTransitionError(''); }}
+                style={{ border: 'none', background: showWorkflow ? '#eef2f7' : 'transparent', color: '#1268e6', borderRadius: 5, padding: '3px 8px', fontSize: 10, cursor: 'pointer', fontWeight: 600 }}
+              >
+                {showWorkflow ? 'Cancel' : '⇄ Change'}
+              </button>
+            )}
           </div>
         </div>
         {showWorkflow && (
           <div>
             <div style={{ fontSize: 10, color: '#9aabb8', marginBottom: 8, lineHeight: 1.5 }}>
-              Select a new workflow status. On Hold is managed by the hold workflow. Approved and Rejected require the RO decision workflow.
+              Select a new workflow status. On Hold is managed by the hold workflow below. Approved and Rejected require the RO decision workflow.
             </div>
+            {/* R3-8: Prospective acting role */}
+            {actingRoleForWorkflow && (
+              <div style={{ background: '#f0f7ff', border: '1px solid #b3d4f7', borderRadius: 6, padding: '6px 10px', marginBottom: 8, fontSize: 11, color: '#1268e6' }}>
+                This action will be recorded as <strong>{fmtRole(actingRoleForWorkflow)}</strong>.
+              </div>
+            )}
+            {/* R3-7: allowedStatuses filtered by effective role */}
             <select
               value={newStatus}
               onChange={e => setNewStatus(e.target.value)}
               style={{ display: 'block', width: '100%', marginBottom: 8, border: '1px solid #d8dfeb', borderRadius: 6, padding: '8px 10px', fontSize: 12, color: '#162238' }}
             >
-              {WORKFLOW_STATUSES.map(s => (
+              {allowedStatuses.map(s => (
                 <option key={s} value={s}>{s}</option>
               ))}
             </select>
+            {isRM && (
+              <div style={{ fontSize: 10, color: '#9aabb8', marginBottom: 8, fontStyle: 'italic' }}>
+                Ready for Approval is not available in the Relationship Manager role.
+              </div>
+            )}
             {transitionError && (
               <div style={{ background: '#fdf2f2', border: '1px solid #f5c6c6', borderRadius: 6, padding: '6px 10px', marginBottom: 8, fontSize: 11, color: '#b32626' }}>
                 ⚠ {transitionError}
@@ -297,8 +357,8 @@ function LiveOverview({ dbCase, onCaseUpdated }: LiveOverviewProps) {
         )}
       </div>
 
-      {/* Hold Status — Place on Hold / Release Hold */}
-      <LiveHoldPanel caseId={dbCase.id} />
+      {/* Hold Status — passes effectiveRoles to avoid double-fetch */}
+      <LiveHoldPanel caseId={dbCase.id} effectiveRoles={effectiveRoles} />
 
       {/* Assessment placeholder */}
       <div style={{ border: '1px dashed #d8dfeb', borderRadius: 8, padding: 16, textAlign: 'center', background: '#f9fbff' }}>

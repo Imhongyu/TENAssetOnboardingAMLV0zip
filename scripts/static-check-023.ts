@@ -769,10 +769,169 @@ check('R2-12-demo-guard',
   !hasPattern(caseWorkspace, /LiveExceptionsTab.*demo|caseId.*=.*"demo"/),
   'Demo workspace uses DemoExceptionsTab (not LiveExceptionsTab with caseId=demo)', 'Demo workspace still calls LiveExceptionsTab with demo caseId');
 
+// ── GROUP R3-REPAIR — Phase 3E-2 Repair R3 checks ────────────────────────────
+console.log('\n── R3-REPAIR — Phase 3E-2 Repair R3 (12 items) ─────────────────────────────');
+
+// Load additional files needed for R3 checks
+const holdPanelFile = read('components/case-workspace/tabs/LiveHoldPanel.tsx');
+const overviewFile  = read('components/case-workspace/tabs/Overview.tsx');
+
+// ── Extract fn_audit_case_changes body from Migration 023 ─────────────────────
+const fnAuditStart = m023.indexOf('CREATE OR REPLACE FUNCTION public.fn_audit_case_changes');
+// Find the closing $$ after the function body
+const fnAuditBodyEnd = fnAuditStart !== -1 ? m023.indexOf('\n$$;', fnAuditStart) : -1;
+const fnAuditBlock = (fnAuditStart !== -1 && fnAuditBodyEnd !== -1)
+  ? m023.slice(fnAuditStart, fnAuditBodyEnd + 4)   // includes $$;
+  : '';
+// The REVOKE/GRANT statements follow immediately after the function block
+const fnAuditRevokeSection = fnAuditBodyEnd !== -1
+  ? m023.slice(fnAuditBodyEnd + 4, Math.min(fnAuditBodyEnd + 500, m023.length))
+  : '';
+// Header (before AS $$)
+const fnAuditHeader = fnAuditStart !== -1
+  ? m023.slice(fnAuditStart, m023.indexOf('AS $$', fnAuditStart))
+  : '';
+
+// ── R3-REPAIR-1: COMMIT is the final executable SQL statement ─────────────────
+const lastCommitIdx = m023.lastIndexOf('COMMIT;');
+const afterCommit = lastCommitIdx !== -1 ? m023.slice(lastCommitIdx + 7) : m023;
+const executableAfterCommit = afterCommit
+  .split('\n')
+  .filter(l => { const t = l.trim(); return t.length > 0 && !t.startsWith('--'); });
+check('R3-1-commit-last',
+  executableAfterCommit.length === 0,
+  'COMMIT; is the final executable SQL statement — no executable SQL after it',
+  `Executable SQL found after COMMIT: ${executableAfterCommit[0]?.slice(0, 60)}`);
+
+// ── R3-REPAIR-2: fn_audit_case_changes defined before COMMIT ─────────────────
+const commitIdx = m023.indexOf('COMMIT;');
+check('R3-2-fn-before-commit',
+  fnAuditStart !== -1 && commitIdx !== -1 && fnAuditStart < commitIdx,
+  `fn_audit_case_changes defined before COMMIT (fn@${fnAuditStart}, commit@${commitIdx})`,
+  `fn_audit_case_changes not found before COMMIT (fn@${fnAuditStart}, commit@${commitIdx})`);
+
+// ── R3-REPAIR-3: No executable SQL after COMMIT (belt-and-suspenders) ─────────
+// Same condition as R3-1 — asserted separately as the spec requires both.
+check('R3-3-no-exec-after-commit',
+  executableAfterCommit.length === 0,
+  'No DDL, DML, GRANT or REVOKE exists after COMMIT',
+  `Non-comment SQL found after COMMIT: ${executableAfterCommit[0]?.slice(0, 60)}`);
+
+// ── R3-REPAIR-4: No actor_id / old_values / new_values in trigger replacement ─
+check('R3-4-no-actor-id',
+  !hasPattern(fnAuditBlock, /\bactor_id\b/),
+  'fn_audit_case_changes does not use actor_id (wrong column name)',
+  'fn_audit_case_changes uses actor_id — should use user_id');
+check('R3-4-no-old-values',
+  !hasPattern(fnAuditBlock, /\bold_values\b/),
+  'fn_audit_case_changes does not use old_values (wrong column name)',
+  'fn_audit_case_changes uses old_values — should use old_value');
+check('R3-4-no-new-values',
+  !hasPattern(fnAuditBlock, /\bnew_values\b/),
+  'fn_audit_case_changes does not use new_values (wrong column name)',
+  'fn_audit_case_changes uses new_values — should use new_value');
+
+// ── R3-REPAIR-5: Correct audit_events columns present ────────────────────────
+check('R3-5-firm-id',
+  hasPattern(fnAuditBlock, /\bfirm_id\b/),
+  'fn_audit_case_changes uses firm_id column (audit_events schema)',
+  'fn_audit_case_changes missing firm_id column');
+check('R3-5-user-id',
+  hasPattern(fnAuditBlock, /\bv_user_id\b/),
+  'fn_audit_case_changes uses v_user_id (correct user attribution)',
+  'fn_audit_case_changes missing v_user_id (user attribution)');
+check('R3-5-old-value',
+  hasPattern(fnAuditBlock, /\bold_value\b/) && !hasPattern(fnAuditBlock, /\bold_values\b/),
+  'fn_audit_case_changes uses old_value (not old_values)',
+  'fn_audit_case_changes uses wrong old_value column name');
+check('R3-5-new-value',
+  hasPattern(fnAuditBlock, /\bnew_value\b/) && !hasPattern(fnAuditBlock, /\bnew_values\b/),
+  'fn_audit_case_changes uses new_value (not new_values)',
+  'fn_audit_case_changes uses wrong new_value column name');
+
+// ── R3-REPAIR-6: No unverified cases columns referenced ───────────────────────
+// public.cases does NOT have columns: description, pi_classification
+check('R3-6-no-cases-description',
+  !hasPattern(fnAuditBlock, /\bNEW\.description\b|\bOLD\.description\b/),
+  'fn_audit_case_changes does not reference NEW/OLD.description (not in public.cases)',
+  'fn_audit_case_changes references description — column does not exist in public.cases');
+check('R3-6-no-pi-classification',
+  !hasPattern(fnAuditBlock, /pi_classification/),
+  'fn_audit_case_changes does not reference pi_classification (not in public.cases)',
+  'fn_audit_case_changes references pi_classification — column does not exist in public.cases');
+
+// ── R3-REPAIR-7: Trigger function uses SET search_path = '' ──────────────────
+check('R3-7-search-path-empty',
+  hasPattern(fnAuditHeader, /SET\s+search_path\s*=\s*''/),
+  "fn_audit_case_changes uses SET search_path = '' (R3-5 security requirement)",
+  "fn_audit_case_changes does not use SET search_path = '' — still uses = public or missing");
+
+// ── R3-REPAIR-8: EXECUTE revoked from authenticated ───────────────────────────
+// The REVOKE statement for fn_audit_case_changes must include 'authenticated'
+const revokeAuditPattern = /REVOKE\s+EXECUTE\s+ON\s+FUNCTION\s+public\.fn_audit_case_changes\s*\(\s*\)[^;]*;/gi;
+const revokeAuditMatches = (m023.match(revokeAuditPattern) ?? []).join(' ');
+check('R3-8-revoke-authenticated',
+  revokeAuditMatches.includes('authenticated'),
+  'REVOKE EXECUTE on fn_audit_case_changes includes authenticated',
+  'REVOKE EXECUTE on fn_audit_case_changes missing authenticated');
+
+// ── R3-REPAIR-9: No GRANT EXECUTE to authenticated for trigger function ────────
+// Any GRANT EXECUTE on fn_audit_case_changes must NOT grant to authenticated
+const grantAuditPattern = /GRANT\s+EXECUTE\s+ON\s+FUNCTION\s+public\.fn_audit_case_changes[^;]*;/gi;
+const grantAuditMatches = m023.match(grantAuditPattern) ?? [];
+const grantToAuthenticated = grantAuditMatches.some(s => s.includes('authenticated'));
+check('R3-9-no-grant-authenticated',
+  !grantToAuthenticated,
+  'No GRANT EXECUTE on fn_audit_case_changes to authenticated (trigger-only function)',
+  'GRANT EXECUTE on fn_audit_case_changes to authenticated found — must be removed');
+
+// ── R3-REPAIR-10: Hold mutation UI excludes RM/RO/VIEWER ─────────────────────
+// canMutateHold must only include ADMIN and COMPLIANCE_OFFICER (not RELATIONSHIP_MANAGER)
+check('R3-10-hold-admin-co-only',
+  hasPattern(holdPanelFile, /canMutateHold/) &&
+  // canMutateHold definition must NOT include RELATIONSHIP_MANAGER
+  !((() => {
+    const defIdx = holdPanelFile.indexOf('canMutateHold');
+    const defLine = holdPanelFile.slice(defIdx, defIdx + 200);
+    return defLine.includes('RELATIONSHIP_MANAGER');
+  })()),
+  'LiveHoldPanel canMutateHold excludes RELATIONSHIP_MANAGER (ADMIN/CO only)',
+  'LiveHoldPanel canMutateHold includes RELATIONSHIP_MANAGER (must be ADMIN/CO only)');
+check('R3-10-hold-buttons-gated',
+  hasPattern(holdPanelFile, /canMutateHold.*Place|Place.*canMutateHold|\{canMutateHold\s*&&/),
+  'LiveHoldPanel mutation buttons gated behind canMutateHold',
+  'LiveHoldPanel mutation buttons not gated by canMutateHold');
+
+// ── R3-REPAIR-11: Workflow UI destinations are effective-role filtered ─────────
+check('R3-11-workflow-role-filtered',
+  hasPattern(overviewFile, /effectiveRoles/) &&
+  hasPattern(overviewFile, /allowedStatuses|canTransitionWorkflow/),
+  'Overview workflow panel filters allowed destinations by effectiveRoles',
+  'Overview workflow panel does not filter destinations by effectiveRoles');
+check('R3-11-rm-no-ready-for-approval',
+  hasPattern(overviewFile, /RM_WORKFLOW_STATUSES/) ||
+  hasPattern(overviewFile, /Ready.for.Approval.*RM|RM.*Ready.for.Approval|isRM.*allowedStatuses/),
+  'Overview workflow panel excludes Ready for Approval for RM role',
+  'Overview workflow panel does not exclude Ready for Approval for RM');
+
+// ── R3-REPAIR-12: Prospective deterministic acting-role text displayed ─────────
+check('R3-12-prospective-exceptions',
+  hasPattern(liveExceptionUI, /will be recorded as/),
+  'LiveExceptions modals show "will be recorded as" prospective acting-role text',
+  'LiveExceptions missing "will be recorded as" prospective role text in modals');
+check('R3-12-prospective-hold',
+  hasPattern(holdPanelFile, /will be recorded as/),
+  'LiveHoldPanel shows "will be recorded as" prospective acting-role text',
+  'LiveHoldPanel missing "will be recorded as" prospective role text');
+check('R3-12-prospective-workflow',
+  hasPattern(overviewFile, /will be recorded as/),
+  'Overview workflow panel shows "will be recorded as" prospective acting-role text',
+  'Overview workflow panel missing "will be recorded as" prospective role text');
+
 // ── Results ───────────────────────────────────────────────────────────────────
 
 console.log('\n\n======================================================================');
-console.log(`Phase 3E-2 (R2) static check complete: ${passed}/${passed + failed} passed, ${failed} failed\n`);
+console.log(`Phase 3E-2 (R3) static check complete: ${passed}/${passed + failed} passed, ${failed} failed\n`);
 
 results.forEach(r => {
   console.log(`  ${r.ok ? '✓' : '✗'} [${r.id}] ${r.msg}`);

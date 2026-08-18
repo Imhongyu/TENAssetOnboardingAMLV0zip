@@ -96,10 +96,20 @@ export function LiveExceptionsTab({ caseId }: Props) {
   const [error, setError]               = useState('');
   const [expanded, setExpanded]         = useState<string | null>(null);
 
-  // R2-9: actor effective-role gating
+  // R2-9 / R3-8: actor effective-role gating + prospective role derivation
   const [actor, setActor]               = useState<ActorInfo | null>(null);
   const canWriteException = actor?.effectiveRoles.some(r => ['ADMIN','COMPLIANCE_OFFICER'].includes(r)) ?? false;
   const canAddNote        = actor?.effectiveRoles.some(r => ['ADMIN','COMPLIANCE_OFFICER','RELATIONSHIP_MANAGER'].includes(r)) ?? false;
+
+  // R3-8: Prospective acting-role display — CO > ADMIN precedence for write actions;
+  // CO > ADMIN > RM for note/follow-up actions. Derived server-side, never browser-supplied.
+  const effectiveRoles = actor?.effectiveRoles ?? [];
+  function deriveFirstRole(precedence: string[]): string | null {
+    for (const r of precedence) { if (effectiveRoles.includes(r)) return r; }
+    return null;
+  }
+  const actingRoleForWrite = deriveFirstRole(['COMPLIANCE_OFFICER', 'ADMIN']);
+  const actingRoleForNote  = deriveFirstRole(['COMPLIANCE_OFFICER', 'ADMIN', 'RELATIONSHIP_MANAGER']);
 
   // — Create flow (2-step) —
   const [showCreate, setShowCreate]     = useState(false);
@@ -343,6 +353,12 @@ export function LiveExceptionsTab({ caseId }: Props) {
           ) : (
             <>
               <div style={{ fontSize: 12, fontWeight: 700, color: '#a76300', marginBottom: 6 }}>⚠ Please confirm exception creation</div>
+              {/* R3-8: Prospective acting role — CO > ADMIN precedence */}
+              {actingRoleForWrite && (
+                <div style={{ background: '#f0f7ff', border: '1px solid #b3d4f7', borderRadius: 6, padding: '6px 10px', marginBottom: 8, fontSize: 11, color: '#1268e6' }}>
+                  This action will be recorded as <strong>{actingRoleForWrite.replace(/_/g, ' ')}</strong>.
+                </div>
+              )}
               <div style={{ fontSize: 11, color: '#657086', marginBottom: 12, lineHeight: 1.5 }}>
                 This exception will be raised in your name. The subject and details are stored in the exception record and visible in the event timeline. Review the details below before confirming.
               </div>
@@ -480,6 +496,12 @@ export function LiveExceptionsTab({ caseId }: Props) {
             <div style={{ fontSize: 14, fontWeight: 700, color: '#162238', marginBottom: 12 }}>
               {noteTarget.type === 'NOTE_ADDED' ? 'Add Note' : 'Record Follow-Up'}
             </div>
+            {/* R3-8: Prospective acting role — CO > ADMIN > RM precedence */}
+            {actingRoleForNote && (
+              <div style={{ background: '#f0f7ff', border: '1px solid #b3d4f7', borderRadius: 6, padding: '6px 10px', marginBottom: 8, fontSize: 11, color: '#1268e6' }}>
+                This action will be recorded as <strong>{actingRoleForNote.replace(/_/g, ' ')}</strong>.
+              </div>
+            )}
             <div style={{ fontSize: 11, color: '#657086', marginBottom: 10, lineHeight: 1.5 }}>
               {noteTarget.type === 'NOTE_ADDED'
                 ? 'Add an internal compliance note. The text is recorded in the event timeline.'
@@ -512,6 +534,12 @@ export function LiveExceptionsTab({ caseId }: Props) {
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 999 }}>
           <div style={{ background: '#fff', borderRadius: 12, padding: 24, width: 420, maxWidth: '90vw', boxShadow: '0 8px 40px rgba(0,0,0,0.2)' }}>
             <div style={{ fontSize: 14, fontWeight: 700, color: '#162238', marginBottom: 12 }}>Reopen Exception</div>
+            {/* R3-8: Prospective acting role — CO > ADMIN precedence */}
+            {actingRoleForWrite && (
+              <div style={{ background: '#f0f7ff', border: '1px solid #b3d4f7', borderRadius: 6, padding: '6px 10px', marginBottom: 8, fontSize: 11, color: '#1268e6' }}>
+                This action will be recorded as <strong>{actingRoleForWrite.replace(/_/g, ' ')}</strong>.
+              </div>
+            )}
             <div style={{ fontSize: 11, color: '#657086', marginBottom: 10, lineHeight: 1.5 }}>
               Provide the reason for reopening. This is stored in the exception record and visible in the event timeline.
             </div>
@@ -544,6 +572,12 @@ export function LiveExceptionsTab({ caseId }: Props) {
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 999 }}>
           <div style={{ background: '#fff', borderRadius: 12, padding: 24, width: 420, maxWidth: '90vw', boxShadow: '0 8px 40px rgba(0,0,0,0.2)' }}>
             <div style={{ fontSize: 14, fontWeight: 700, color: '#162238', marginBottom: 12 }}>Resolve Exception</div>
+            {/* R3-8: Prospective acting role — CO > ADMIN precedence */}
+            {actingRoleForWrite && (
+              <div style={{ background: '#f0f7ff', border: '1px solid #b3d4f7', borderRadius: 6, padding: '6px 10px', marginBottom: 8, fontSize: 11, color: '#1268e6' }}>
+                This action will be recorded as <strong>{actingRoleForWrite.replace(/_/g, ' ')}</strong>.
+              </div>
+            )}
             <div style={{ fontSize: 11, color: '#657086', marginBottom: 10, lineHeight: 1.5 }}>Provide the resolution rationale. This is stored in the exception record and visible in the event timeline.</div>
             <label style={{ display: 'block', fontSize: 10, fontWeight: 600, color: '#4c5870', marginBottom: 8 }}>
               Resolution Rationale *

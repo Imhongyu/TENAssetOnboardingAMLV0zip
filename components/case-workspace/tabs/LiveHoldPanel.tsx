@@ -1,20 +1,22 @@
 'use client';
 /**
- * LiveHoldPanel — Phase 3E-2 (R1)
+ * LiveHoldPanel — Phase 3E-2 (R3)
  *
- * Displays the current hold state for a live case and provides
- * Place on Hold / Release Hold actions.
+ * Displays the current hold state for a live case.
+ *
+ * Authorization (R3-6):
+ *   ADMIN / COMPLIANCE_OFFICER (effective): Place Hold + Release Hold controls.
+ *   RELATIONSHIP_MANAGER, RESPONSIBLE_OFFICER, VIEWER: read-only — no mutation buttons.
+ *
+ * Prospective acting-role display (R3-8):
+ *   Before confirmation, shows the capacity the RPC will record (CO > ADMIN precedence).
+ *   Role is derived server-side from effectiveRoles — never trust browser-supplied claims.
  *
  * Hold placement: fn_place_case_on_hold (ADMIN/CO effective role)
  *   - Required: hold_reason (SENSITIVE)
  *   - Optional: linked exception_id
  * Hold release: fn_release_case_hold (ADMIN/CO effective role)
  *   - Required: release_reason (SENSITIVE)
- *
- * When an active hold exists:
- *   - Displays On Hold status + placed-by + placed-as-role + previous_status
- *   - Generic workflow status mutation is unavailable
- *   - User is directed to Release Hold
  *
  * hold_reason and release_reason are SENSITIVE — never echoed in logs or errors.
  */
@@ -42,13 +44,44 @@ interface HoldData {
 
 interface Props {
   caseId: string;
-  onHoldStateChange?: () => void;   // notify parent to refresh case
+  /** Server-derived effective roles — if provided, avoids a separate /api/auth/me fetch. */
+  effectiveRoles?: string[];
+  onHoldStateChange?: () => void;
 }
 
-export function LiveHoldPanel({ caseId, onHoldStateChange }: Props) {
+/** CO > ADMIN precedence for hold/release actions (matches fn_place_case_on_hold). */
+const HOLD_PRECEDENCE = ['COMPLIANCE_OFFICER', 'ADMIN'] as const;
+
+function deriveActingRole(roles: string[], precedence: readonly string[]): string | null {
+  for (const r of precedence) {
+    if (roles.includes(r)) return r;
+  }
+  return null;
+}
+
+function fmtRole(role: string): string {
+  return role.replace(/_/g, ' ');
+}
+
+export function LiveHoldPanel({ caseId, effectiveRoles: rolesProp, onHoldStateChange }: Props) {
   const [data, setData]           = useState<HoldData | null>(null);
   const [loading, setLoading]     = useState(true);
   const [error, setError]         = useState('');
+
+  // Role state — use prop if provided, otherwise fetch /api/auth/me
+  const [effectiveRoles, setEffectiveRoles] = useState<string[]>(rolesProp ?? []);
+  useEffect(() => {
+    if (rolesProp !== undefined) { setEffectiveRoles(rolesProp); return; }
+    fetch('/api/auth/me')
+      .then(r => r.ok ? r.json() : null)
+      .then(d => { if (d?.effectiveRoles) setEffectiveRoles(d.effectiveRoles); })
+      .catch(() => {});
+  }, [rolesProp]);
+
+  // R3-6: Only ADMIN/CO may mutate holds. RM/RO/VIEWER are read-only.
+  const canMutateHold = effectiveRoles.some(r => r === 'ADMIN' || r === 'COMPLIANCE_OFFICER');
+  // R3-8: Prospective acting role shown before confirmation.
+  const actingRole = deriveActingRole(effectiveRoles, HOLD_PRECEDENCE);
 
   // — Place hold form —
   const [showPlace, setShowPlace] = useState(false);
@@ -88,7 +121,7 @@ export function LiveHoldPanel({ caseId, onHoldStateChange }: Props) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          hold_reason:  holdReason,
+          hold_reason:  holdReason,   // SENSITIVE
           exception_id: holdException.trim() || null,
         }),
       });
@@ -111,7 +144,7 @@ export function LiveHoldPanel({ caseId, onHoldStateChange }: Props) {
       const res = await fetch(`/api/cases/${caseId}/hold/release`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ release_reason: releaseReason }),
+        body: JSON.stringify({ release_reason: releaseReason }),  // SENSITIVE
       });
       const d = await res.json();
       if (!res.ok) { setReleaseError(d.error ?? 'Unable to release hold'); return; }
@@ -139,6 +172,13 @@ export function LiveHoldPanel({ caseId, onHoldStateChange }: Props) {
   const { isOnHold, activeHold, holds } = data;
   const historicalHolds = holds.filter(h => h.released_at !== null);
 
+  /** R3-8: Prospective role chip shown inside mutation forms. */
+  const ProspectiveRoleBadge = () => actingRole ? (
+    <div style={{ background: '#f0f7ff', border: '1px solid #b3d4f7', borderRadius: 6, padding: '6px 10px', marginBottom: 10, fontSize: 11, color: '#1268e6' }}>
+      This action will be recorded as <strong>{fmtRole(actingRole)}</strong>.
+    </div>
+  ) : null;
+
   return (
     <div style={{ border: '1px solid #e1e6ef', borderRadius: 8, padding: 14, marginBottom: 14, background: isOnHold ? '#fff9ef' : '#fff' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: isOnHold ? 10 : 0 }}>
@@ -151,7 +191,8 @@ export function LiveHoldPanel({ caseId, onHoldStateChange }: Props) {
           ) : (
             <span style={{ fontSize: 11, color: '#657086' }}>Not on hold</span>
           )}
-          {!isOnHold && !showPlace && (
+          {/* R3-6: Place on Hold button visible only for ADMIN/CO */}
+          {canMutateHold && !isOnHold && !showPlace && (
             <button onClick={() => { setShowPlace(true); setPlaceError(''); }}
               style={{ border: 'none', background: 'transparent', color: '#1268e6', fontSize: 10, cursor: 'pointer', fontWeight: 600 }}>
               + Place on Hold
@@ -160,7 +201,7 @@ export function LiveHoldPanel({ caseId, onHoldStateChange }: Props) {
         </div>
       </div>
 
-      {/* Active hold details */}
+      {/* Active hold details — always visible (read mode) */}
       {isOnHold && activeHold && (
         <div style={{ marginBottom: 10 }}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, marginBottom: 8 }}>
@@ -189,36 +230,43 @@ export function LiveHoldPanel({ caseId, onHoldStateChange }: Props) {
           <div style={{ background: '#fff4e5', border: '1px solid #f1d8a5', borderRadius: 7, padding: '8px 12px', marginBottom: 10, fontSize: 11, color: '#7a4900' }}>
             ⚠ Case is On Hold — workflow status transitions are unavailable. Use Release Hold below.
           </div>
-          {!showRelease ? (
-            <button onClick={() => { setShowRelease(true); setReleaseError(''); }}
-              style={{ border: '1px solid #d8dfeb', background: '#fff', color: '#1268e6', borderRadius: 6, padding: '6px 12px', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}>
-              Release Hold
-            </button>
-          ) : (
-            <div style={{ background: '#fff', border: '1px solid #d8dfeb', borderRadius: 8, padding: 12, marginTop: 8 }}>
-              <div style={{ fontSize: 11, fontWeight: 600, color: '#162238', marginBottom: 6 }}>Release Hold</div>
-              <label style={{ display: 'block', fontSize: 10, fontWeight: 600, color: '#4c5870', marginBottom: 8 }}>
-                Release Reason * (required)
-                <textarea value={releaseReason} onChange={e => setReleaseReason(e.target.value)} rows={3}
-                  placeholder="Explain why the hold is being released…"
-                  style={{ ...input, resize: 'vertical', marginTop: 4 }} />
-              </label>
-              {releaseError && <div style={{ fontSize: 11, color: '#b32626', marginBottom: 6 }}>{releaseError}</div>}
-              <div style={{ display: 'flex', gap: 8 }}>
-                <button onClick={handleRelease} disabled={releasing} style={btn(releasing ? '#b3cff7' : '#1268e6')}>
-                  {releasing ? 'Releasing…' : 'Confirm Release'}
-                </button>
-                <button onClick={() => { setShowRelease(false); setReleaseReason(''); }} style={btn('#eef2f7', '#4c5870')}>Cancel</button>
+          {/* R3-6: Release Hold button and form visible only for ADMIN/CO */}
+          {canMutateHold && (
+            !showRelease ? (
+              <button onClick={() => { setShowRelease(true); setReleaseError(''); }}
+                style={{ border: '1px solid #d8dfeb', background: '#fff', color: '#1268e6', borderRadius: 6, padding: '6px 12px', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}>
+                Release Hold
+              </button>
+            ) : (
+              <div style={{ background: '#fff', border: '1px solid #d8dfeb', borderRadius: 8, padding: 12, marginTop: 8 }}>
+                <div style={{ fontSize: 11, fontWeight: 600, color: '#162238', marginBottom: 6 }}>Release Hold</div>
+                {/* R3-8: Prospective acting role */}
+                <ProspectiveRoleBadge />
+                <label style={{ display: 'block', fontSize: 10, fontWeight: 600, color: '#4c5870', marginBottom: 8 }}>
+                  Release Reason * (required)
+                  <textarea value={releaseReason} onChange={e => setReleaseReason(e.target.value)} rows={3}
+                    placeholder="Explain why the hold is being released…"
+                    style={{ ...input, resize: 'vertical', marginTop: 4 }} />
+                </label>
+                {releaseError && <div style={{ fontSize: 11, color: '#b32626', marginBottom: 6 }}>{releaseError}</div>}
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button onClick={handleRelease} disabled={releasing} style={btn(releasing ? '#b3cff7' : '#1268e6')}>
+                    {releasing ? 'Releasing…' : 'Confirm Release'}
+                  </button>
+                  <button onClick={() => { setShowRelease(false); setReleaseReason(''); }} style={btn('#eef2f7', '#4c5870')}>Cancel</button>
+                </div>
               </div>
-            </div>
+            )
           )}
         </div>
       )}
 
-      {/* Place on Hold form */}
-      {showPlace && !isOnHold && (
+      {/* Place on Hold form — visible only for ADMIN/CO (R3-6) */}
+      {canMutateHold && showPlace && !isOnHold && (
         <div style={{ marginTop: 10, background: '#fff4e5', border: '1px solid #f1d8a5', borderRadius: 8, padding: 12 }}>
           <div style={{ fontSize: 11, fontWeight: 600, color: '#162238', marginBottom: 6 }}>Place on Hold</div>
+          {/* R3-8: Prospective acting role */}
+          <ProspectiveRoleBadge />
           <label style={{ display: 'block', fontSize: 10, fontWeight: 600, color: '#4c5870', marginBottom: 8 }}>
             Hold Reason * (required, not shown in audit trail)
             <textarea value={holdReason} onChange={e => setHoldReason(e.target.value)} rows={3}
@@ -240,7 +288,14 @@ export function LiveHoldPanel({ caseId, onHoldStateChange }: Props) {
         </div>
       )}
 
-      {/* Historical holds */}
+      {/* Read-only notice for non-mutating roles */}
+      {!canMutateHold && !isOnHold && (
+        <div style={{ fontSize: 10, color: '#9aabb8', marginTop: 4, fontStyle: 'italic' }}>
+          Hold management requires Compliance Officer or Admin role.
+        </div>
+      )}
+
+      {/* Historical holds — always visible */}
       {historicalHolds.length > 0 && (
         <details style={{ marginTop: 10 }}>
           <summary style={{ fontSize: 10, color: '#9aabb8', cursor: 'pointer' }}>

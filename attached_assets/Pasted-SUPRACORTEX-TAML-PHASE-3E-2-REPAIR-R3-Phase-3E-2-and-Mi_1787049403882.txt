@@ -1,0 +1,185 @@
+SUPRACORTEX / TAML — PHASE 3E-2 REPAIR R3
+
+Phase 3E-2 and Migration 023 remain DRAFT / UNACCEPTED / UNAPPLIED.
+
+Do not apply Migration 023.
+Do not create Migration 024.
+Do not modify Migrations 001–022.
+Do not update project documentation.
+Do not tag an acceptance checkpoint.
+Do not rewrite, reset, amend or rebase existing history.
+
+R3-1 — Restore migration atomicity
+
+Move the complete CREATE OR REPLACE FUNCTION
+public.fn_audit_case_changes() definition inside the existing BEGIN/COMMIT
+transaction.
+
+COMMIT; must be the final executable SQL statement in Migration 023.
+Only comments may follow COMMIT.
+
+There must be no DDL, DML, GRANT or REVOKE after COMMIT.
+
+R3-2 — Use the exact accepted audit schema
+
+Inspect the authoritative audit_events definition in Migrations 001–002.
+Do not invent column names.
+
+The accepted audit schema uses singular field names including:
+- firm_id
+- case_id
+- user_id
+- event_type
+- entity_type
+- entity_id
+- description
+- old_value
+- new_value
+
+Do not use:
+- actor_id
+- old_values
+- new_values
+
+Preserve all required NOT NULL metadata and the existing accepted audit-event
+structure.
+
+R3-3 — Preserve the accepted trigger semantics
+
+Start from the exact accepted fn_audit_case_changes definition in Migration 002.
+Replace it in Migration 023 with the smallest privacy-focused change.
+
+Preserve:
+- CASE_CREATED behavior
+- CASE_UPDATED behavior
+- CASE_STATUS_CHANGED behavior
+- firm attribution
+- user attribution
+- entity metadata
+- status old/new payloads
+- existing trigger compatibility
+
+Change only what is required to ensure internal_note content never appears in:
+- CASE_CREATED payloads
+- CASE_UPDATED old_value
+- CASE_UPDATED new_value
+- descriptions or other audit fields
+
+Do not edit Migration 002.
+
+R3-4 — Validate actual cases columns
+
+Inspect the exact public.cases definition from the accepted migrations.
+
+Do not reference nonexistent columns such as description or
+pi_classification unless the accepted schema proves they exist.
+
+The replacement function must compile against the actual cases and
+audit_events schemas.
+
+R3-5 — Trigger-function security
+
+The replacement must use:
+
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+
+Fully qualify every table, function and type reference.
+
+REVOKE EXECUTE ON FUNCTION public.fn_audit_case_changes()
+FROM PUBLIC, anon, authenticated, service_role;
+
+Do not GRANT authenticated direct execution of this trigger-only function.
+
+R3-6 — Hold UI authorization
+
+LiveHoldPanel must permit Place Hold and Release Hold controls only when the
+actor has effective ADMIN or COMPLIANCE_OFFICER.
+
+RELATIONSHIP_MANAGER, RESPONSIBLE_OFFICER and VIEWER must see hold information
+read-only and must not see mutation buttons.
+
+Keep the server-side ADMIN/CO gate unchanged.
+
+R3-7 — Workflow UI authorization
+
+The Overview workflow panel must use server-derived effectiveRoles.
+
+Permitted UI destinations:
+- ADMIN/CO: Draft, In Progress, Compliance Review, Ready for Approval
+- RM: Draft, In Progress, Compliance Review
+- standalone RO/VIEWER: no workflow mutation control
+
+Never show On Hold, Approved or Rejected in the generic workflow selector.
+
+The database and API remain authoritative.
+
+R3-8 — Prospective deterministic acting-role display
+
+Before confirmation, display the capacity that the accepted RPC will record.
+
+Examples:
+- Exception create/resolve/reopen and hold: CO before ADMIN
+- Note/follow-up: CO before ADMIN before RM
+- Workflow actions: match Migration 023’s exact deterministic precedence
+
+Use server-derived effectiveRoles.
+Do not allow the user to select a capacity.
+Do not trust a browser-supplied acting role.
+
+Suggested wording:
+“This action will be recorded as COMPLIANCE OFFICER.”
+
+R3-9 — Static-check correction
+
+Expand scripts/static-check-023.ts to assert:
+
+1. COMMIT is the final executable SQL statement.
+2. fn_audit_case_changes appears before COMMIT.
+3. No executable SQL exists after COMMIT.
+4. No actor_id, old_values or new_values occur in the trigger replacement.
+5. Correct audit columns firm_id, user_id, old_value and new_value are used.
+6. No unverified cases columns are referenced.
+7. Trigger function uses SET search_path = ''.
+8. EXECUTE is revoked from authenticated.
+9. No GRANT EXECUTE to authenticated exists for this trigger function.
+10. Hold mutation UI excludes RM/RO/VIEWER.
+11. Workflow UI destinations are effective-role filtered.
+12. Prospective deterministic acting-role text is displayed.
+
+Do not count simple keyword presence as proof when ordering or function-body
+scope matters.
+
+R3-10 — Repository hygiene report
+
+Do not rewrite existing commits.
+
+Identify these tracked artifacts separately:
+- attached_assets specification files
+- root 023_phase3e2_case_mutation_hardening.sql.txt
+- phase3e2_review.diff.txt
+- .agents/memory files
+
+Do not delete them during this narrow repair unless explicitly authorized.
+Report a proposed forward-cleanup list for approval before the final checkpoint.
+
+Verification:
+
+- Run the expanded static checker.
+- npx tsc --noEmit
+- npm run build
+- git diff --check
+- Report Migration 021 and 022 hashes.
+- Report Migration 023 full line count, byte count and SHA-256.
+- Print the complete repaired fn_audit_case_changes definition.
+- Print the exact accepted public.cases columns used by the trigger.
+- Print the exact accepted public.audit_events columns.
+- Confirm Migration 023 remains unapplied.
+- Confirm no tag was created.
+- Report all automatic commits honestly; do not rewrite them.
+
+Provide the repaired Migration 023 and complete tag-relative diff for manual
+review.
+
+STOP after the R3 report.

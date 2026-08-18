@@ -530,152 +530,226 @@ GRANT EXECUTE ON FUNCTION public.fn_transition_case_workflow_status(UUID, public
 
 
 -- ============================================================
--- FOOTER
--- ============================================================
---
--- Objects created by this migration:
---   Policy: cases_aal2                     — RESTRICTIVE AAL2 on public.cases
---   Function: fn_create_case               — BEFORE INSERT case creation (Section 6B)
---   Function: fn_update_case_details       — Non-status field update (Section 6C)
---   Function: fn_transition_case_workflow_status — Workflow-only transitions (Section 6D)
---
--- No tables, enums, or seed rows created.
--- Migrations 001–022 are not modified.
---
--- Status: DRAFT / UNACCEPTED / NOT APPLIED
-
-COMMIT;
-
-
--- ============================================================
--- R2-10: fn_audit_case_changes — audit privacy fix
+-- R2-10 / R3: fn_audit_case_changes — audit privacy fix (inside transaction: R3-1)
 -- ============================================================
 --
 -- PROBLEM (discovered during R2 review):
 --   fn_audit_case_changes (Migration 002) includes internal_note in two places:
 --     1. v_material_changed detection — internal_note changes trigger CASE_UPDATED
---     2. CASE_UPDATED old/new payloads — internal_note content written to audit log
+--     2. CASE_UPDATED old_value / new_value payloads — internal_note content
+--        written to audit log
 --
 --   internal_note is a SENSITIVE field (compliance officer notes, not a public audit
 --   field). It must not appear in audit payloads.
 --
--- FIX: Replace fn_audit_case_changes here with a version that:
---   • Excludes internal_note from v_material_changed detection
---   • Excludes internal_note from CASE_UPDATED old/new payloads
---   • Preserves all other behaviour exactly (CASE_CREATED, CASE_UPDATED, CASE_STATUS_CHANGED)
+-- FIX (R3 corrected version):
+--   Starts from the exact Migration 002 definition. The only changes are:
+--   • SET search_path = '' (fully qualified refs — R3-5)
+--   • internal_note removed from v_material_changed detection
+--   • internal_note removed from CASE_UPDATED old_value / new_value payloads
+--   • All other behaviour preserved exactly (CASE_CREATED, CASE_UPDATED,
+--     CASE_STATUS_CHANGED, firm attribution, user attribution, entity metadata,
+--     status old/new payloads, existing trigger compatibility)
+--
+-- Column names match the accepted public.audit_events schema (Migration 001):
+--   firm_id, case_id, user_id, event_type, entity_type, entity_id,
+--   description, old_value, new_value
+--   NOT: actor_id, old_values, new_values
+--
+-- Column names from public.cases (Migration 001) referenced in this function:
+--   firm_id, id, case_number, client_name, client_type, fund_id,
+--   subscription_amount, subscription_currency, status, assigned_to, created_by
+--   NOT referenced: description (not in cases), pi_classification (not in cases)
 --
 -- PostgreSQL CREATE OR REPLACE replaces the body in-place; the trigger
--- attachment on the cases table (from Migration 002) remains valid.
+-- attachment on public.cases (Migration 002) remains valid.
 
 CREATE OR REPLACE FUNCTION public.fn_audit_case_changes()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 DECLARE
-  v_actor_id            UUID;
-  v_material_changed    BOOLEAN;
-  v_payload             JSONB;
+  v_user_id          UUID;
+  v_status_changed   BOOLEAN;
+  v_material_changed BOOLEAN;
 BEGIN
-  -- Resolve actor: prefer application-set local var; fall back to auth.uid()
-  BEGIN
-    v_actor_id := current_setting('app.current_user_id', TRUE)::UUID;
-  EXCEPTION WHEN OTHERS THEN
-    v_actor_id := auth.uid();
-  END;
-  IF v_actor_id IS NULL THEN
-    v_actor_id := auth.uid();
-  END IF;
+  -- Capture the authenticated user from the JWT session setting.
+  -- auth.uid() reads request.jwt.claims — works correctly in SECURITY DEFINER
+  -- context because it is a session-level setting, not a permission-restricted
+  -- table. Returns NULL for service-role callers (no user JWT present).
+  v_user_id := auth.uid();
 
-  -- ── CASE_CREATED ──────────────────────────────────────────────────────────
+  -- ── INSERT: new case created ─────────────────────────────────────────────
   IF TG_OP = 'INSERT' THEN
+    -- NOTE: The BEFORE INSERT trigger set_case_number runs first, so
+    -- NEW.case_number already holds the generated case number here.
     INSERT INTO public.audit_events (
-      case_id, event_type, actor_id, new_values
+      firm_id, case_id, user_id,
+      event_type, entity_type, entity_id,
+      description, old_value, new_value
     ) VALUES (
+      NEW.firm_id,
       NEW.id,
+      COALESCE(v_user_id, NEW.created_by),
       'CASE_CREATED',
-      v_actor_id,
+      'CASE',
+      NEW.id::TEXT,
+      'Created case ' || NEW.case_number || ' for ' || NEW.client_name,
+      NULL,
       jsonb_build_object(
-        'case_number', NEW.case_number,
-        'status',      NEW.status,
-        'client_type', NEW.client_type
+        'case_number',           NEW.case_number,
+        'client_name',           NEW.client_name,
+        'client_type',           NEW.client_type::TEXT,
+        'status',                NEW.status::TEXT,
+        'subscription_amount',   NEW.subscription_amount,
+        'subscription_currency', NEW.subscription_currency
       )
     );
     RETURN NEW;
   END IF;
 
-  -- ── UPDATE ────────────────────────────────────────────────────────────────
+  -- ── UPDATE ───────────────────────────────────────────────────────────────
   IF TG_OP = 'UPDATE' THEN
 
-    -- CASE_STATUS_CHANGED takes priority when status changes
-    IF OLD.status IS DISTINCT FROM NEW.status THEN
-      INSERT INTO public.audit_events (
-        case_id, event_type, actor_id, old_values, new_values
-      ) VALUES (
-        NEW.id,
-        'CASE_STATUS_CHANGED',
-        v_actor_id,
-        jsonb_build_object('status', OLD.status),
-        jsonb_build_object('status', NEW.status)
-      );
-      -- Do NOT also emit CASE_UPDATED for status-only transitions
-      RETURN NEW;
-    END IF;
+    -- Detect status change
+    v_status_changed := (NEW.status IS DISTINCT FROM OLD.status);
 
-    -- Detect material field changes — internal_note EXCLUDED (privacy: R2-10)
+    -- Detect material non-status field changes.
+    -- internal_note is EXCLUDED from detection: its changes must not trigger
+    -- CASE_UPDATED events (R2-10 privacy fix — internal_note is SENSITIVE).
+    -- Only verified public.cases columns are referenced here.
     v_material_changed := (
-      OLD.client_name        IS DISTINCT FROM NEW.client_name        OR
-      OLD.client_type        IS DISTINCT FROM NEW.client_type        OR
-      OLD.description        IS DISTINCT FROM NEW.description        OR
-      OLD.assigned_to        IS DISTINCT FROM NEW.assigned_to        OR
-      OLD.pi_classification  IS DISTINCT FROM NEW.pi_classification
+      NEW.client_name           IS DISTINCT FROM OLD.client_name           OR
+      NEW.client_type           IS DISTINCT FROM OLD.client_type           OR
+      NEW.fund_id               IS DISTINCT FROM OLD.fund_id               OR
+      NEW.subscription_amount   IS DISTINCT FROM OLD.subscription_amount   OR
+      NEW.subscription_currency IS DISTINCT FROM OLD.subscription_currency OR
+      NEW.assigned_to           IS DISTINCT FROM OLD.assigned_to
+      -- internal_note excluded (R2-10 privacy): must not appear in audit payloads
     );
 
-    IF v_material_changed THEN
+    -- Write CASE_STATUS_CHANGED when status changes.
+    -- old_value / new_value store the canonical DB enum label.
+    IF v_status_changed THEN
       INSERT INTO public.audit_events (
-        case_id, event_type, actor_id, old_values, new_values
+        firm_id, case_id, user_id,
+        event_type, entity_type, entity_id,
+        description, old_value, new_value
       ) VALUES (
+        NEW.firm_id,
         NEW.id,
-        'CASE_UPDATED',
-        v_actor_id,
-        -- internal_note EXCLUDED from old_values (privacy: R2-10)
-        jsonb_strip_nulls(jsonb_build_object(
-          'client_name',       CASE WHEN OLD.client_name       IS DISTINCT FROM NEW.client_name       THEN OLD.client_name       END,
-          'client_type',       CASE WHEN OLD.client_type       IS DISTINCT FROM NEW.client_type       THEN OLD.client_type       END,
-          'description',       CASE WHEN OLD.description       IS DISTINCT FROM NEW.description       THEN OLD.description       END,
-          'assigned_to',       CASE WHEN OLD.assigned_to       IS DISTINCT FROM NEW.assigned_to       THEN OLD.assigned_to       END,
-          'pi_classification', CASE WHEN OLD.pi_classification IS DISTINCT FROM NEW.pi_classification THEN OLD.pi_classification END
-        )),
-        -- internal_note EXCLUDED from new_values (privacy: R2-10)
-        jsonb_strip_nulls(jsonb_build_object(
-          'client_name',       CASE WHEN OLD.client_name       IS DISTINCT FROM NEW.client_name       THEN NEW.client_name       END,
-          'client_type',       CASE WHEN OLD.client_type       IS DISTINCT FROM NEW.client_type       THEN NEW.client_type       END,
-          'description',       CASE WHEN OLD.description       IS DISTINCT FROM NEW.description       THEN NEW.description       END,
-          'assigned_to',       CASE WHEN OLD.assigned_to       IS DISTINCT FROM NEW.assigned_to       THEN NEW.assigned_to       END,
-          'pi_classification', CASE WHEN OLD.pi_classification IS DISTINCT FROM NEW.pi_classification THEN NEW.pi_classification END
-        ))
+        v_user_id,
+        'CASE_STATUS_CHANGED',
+        'CASE',
+        NEW.id::TEXT,
+        'Changed case status from ' || OLD.status::TEXT || ' to ' || NEW.status::TEXT,
+        jsonb_build_object('status', OLD.status::TEXT),
+        jsonb_build_object('status', NEW.status::TEXT)
       );
     END IF;
 
-    RETURN NEW;
+    -- Write CASE_UPDATED when material non-status fields change.
+    -- internal_note is excluded from old_value and new_value payloads (R2-10 privacy).
+    -- updated_at is intentionally excluded — it changes on every UPDATE and is not
+    -- a business-meaningful field for the audit trail.
+    IF v_material_changed THEN
+      INSERT INTO public.audit_events (
+        firm_id, case_id, user_id,
+        event_type, entity_type, entity_id,
+        description, old_value, new_value
+      ) VALUES (
+        NEW.firm_id,
+        NEW.id,
+        v_user_id,
+        'CASE_UPDATED',
+        'CASE',
+        NEW.id::TEXT,
+        'Updated case ' || NEW.case_number || ' details',
+        -- internal_note EXCLUDED from old_value (R2-10 privacy)
+        jsonb_build_object(
+          'client_name',           OLD.client_name,
+          'client_type',           OLD.client_type::TEXT,
+          'fund_id',               OLD.fund_id::TEXT,
+          'subscription_amount',   OLD.subscription_amount,
+          'subscription_currency', OLD.subscription_currency,
+          'assigned_to',           OLD.assigned_to::TEXT
+        ),
+        -- internal_note EXCLUDED from new_value (R2-10 privacy)
+        jsonb_build_object(
+          'client_name',           NEW.client_name,
+          'client_type',           NEW.client_type::TEXT,
+          'fund_id',               NEW.fund_id::TEXT,
+          'subscription_amount',   NEW.subscription_amount,
+          'subscription_currency', NEW.subscription_currency,
+          'assigned_to',           NEW.assigned_to::TEXT
+        )
+      );
+    END IF;
+
+    -- If both status and material fields changed: both events are written.
+    -- If only status changed: only CASE_STATUS_CHANGED is written.
+    -- If only material fields changed: only CASE_UPDATED is written.
+    -- If neither changed (e.g. a no-op UPDATE or internal_note-only change): nothing written.
+
   END IF;
 
-  RETURN NULL;
+  RETURN NEW;
 END;
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.fn_audit_case_changes() FROM PUBLIC, anon, service_role;
-GRANT  EXECUTE ON FUNCTION public.fn_audit_case_changes() TO authenticated;
+-- Trigger-only function: must not be callable by any principal directly.
+-- The trigger attachment on public.cases (Migration 002) remains valid;
+-- CREATE OR REPLACE replaces the body in-place without dropping the trigger.
+REVOKE EXECUTE ON FUNCTION public.fn_audit_case_changes()
+  FROM PUBLIC, anon, authenticated, service_role;
+-- No GRANT to authenticated: this is a trigger-only function, not an RPC.
+
 
 -- ============================================================
--- R2-10 FOOTER
+-- FOOTER
 -- ============================================================
 --
--- Objects modified by R2-10:
---   Function: fn_audit_case_changes — privacy fix; internal_note excluded from
---             material-change detection and from CASE_UPDATED old/new payloads.
+-- Objects created by this migration:
+--   Policy:   cases_aal2                           — RESTRICTIVE AAL2 on public.cases
+--   Function: fn_create_case                       — SECURITY DEFINER case creation (Section 6B)
+--   Function: fn_update_case_details               — SECURITY DEFINER non-status update (Section 6C)
+--   Function: fn_transition_case_workflow_status   — SECURITY DEFINER workflow transitions (Section 6D)
+--   Function: fn_audit_case_changes (replaced)     — privacy fix: internal_note excluded (R2-10/R3)
 --
--- Objects NOT modified:
---   Trigger: tr_audit_case_changes (Migration 002) — still valid; trigger
---            attachment survives function body replacement in PostgreSQL.
+-- No tables, enums, or seed rows created.
+-- Migrations 001–022 are not modified.
+-- COMMIT is the final executable SQL statement in this migration (R3-1).
+--
+-- Status: DRAFT / UNACCEPTED / NOT APPLIED
+
+COMMIT;
+
+-- ============================================================
+-- POST-COMMIT COMMENTS ONLY — no executable SQL below this line
+-- ============================================================
+--
+-- R3-1: fn_audit_case_changes moved inside the transaction so that
+--   COMMIT is the final executable statement. No DDL, DML, GRANT or
+--   REVOKE appears after COMMIT.
+--
+-- R3-2: audit_events columns used: firm_id, case_id, user_id,
+--   event_type, entity_type, entity_id, description, old_value, new_value.
+--   Columns NOT used: actor_id, old_values, new_values.
+--
+-- R3-3: fn_audit_case_changes starts from the exact Migration 002 definition.
+--   Only change: internal_note removed from v_material_changed detection and
+--   from CASE_UPDATED old_value / new_value payloads.
+--   All other behaviour (CASE_CREATED, CASE_UPDATED, CASE_STATUS_CHANGED,
+--   firm attribution, user attribution, entity metadata) is preserved.
+--
+-- R3-4: Only verified public.cases columns referenced:
+--   firm_id, id, case_number, client_name, client_type, fund_id,
+--   subscription_amount, subscription_currency, status, assigned_to, created_by.
+--   NOT referenced: description (column does not exist in public.cases),
+--   pi_classification (column does not exist in public.cases).
+--
+-- R3-5: SET search_path = ''. All table and function references are fully
+--   qualified (public.audit_events, auth.uid()). REVOKE EXECUTE includes
+--   authenticated. No GRANT EXECUTE to authenticated.
