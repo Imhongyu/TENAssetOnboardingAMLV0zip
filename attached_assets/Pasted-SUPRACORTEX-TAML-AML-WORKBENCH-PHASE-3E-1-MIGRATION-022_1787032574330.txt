@@ -1,0 +1,557 @@
+SUPRACORTEX / TAML AML WORKBENCH
+PHASE 3E-1 — MIGRATION 022 DATABASE FOUNDATION
+
+Implement the approved and frozen Phase 3E-1 database design.
+
+Do not deploy anything to Supabase. Do not commit or tag. Stop after implementation, static verification, and the final report.
+
+## 1. Authoritative baseline
+
+Accepted checkpoint:
+
+* Tag: `POST-PHASE-3D3-PASS`
+* Accepted commit: `f1c1d211dde7cc814f132ef0e7e218f5ae762e02`
+* Migration 021 source commit: `dccb486`
+* Migrations 001–021: APPLIED / ACCEPTED / IMMUTABLE
+* Phase 3D-3 live acceptance: 33 / 33 PASS
+* Next migration: 022
+
+Migration 021 canonical fingerprint:
+
+* Path: `supabase/migrations/021_aml_screening_risk_cdd_ro_approval_foundation.sql`
+* Lines: 4,956
+* Bytes: 232,942
+* SHA-256: `7e821268c66066ee812b1daaa08c02e9453eb59077e5a4daeda2e92aedbcfda3`
+
+Before editing:
+
+1. Verify the accepted tag and Migration 021 fingerprint.
+2. Verify the accepted tag is an ancestor of the current HEAD.
+3. Do not reset, rebase, amend, revert, delete, or overwrite existing work.
+4. Current post-checkpoint commits may contain only uploaded `attached_assets` files. Leave them untouched and do not stage them.
+5. Do not edit migrations 001–021.
+
+Authority order:
+
+1. Live Supabase
+2. Repository
+3. `docs/PROJECT_HANDOVER.md`
+4. `docs/MIGRATION_REGISTER.md`
+5. `docs/DEVELOPMENT_ROADMAP.md`
+6. Prompt/history
+
+## 2. Permitted files
+
+Create only:
+
+```text
+supabase/migrations/022_phase3e_exceptions_holds_multi_role_foundation.sql
+scripts/static-check-022.ts
+```
+
+Do not modify:
+
+* application code
+* API routes
+* UI components
+* documentation
+* migrations 001–021
+* generated database types
+* package dependencies
+* Supabase configuration
+
+Do not create seed or test data.
+
+Migration 022 must be clearly labelled:
+
+```text
+DRAFT / UNACCEPTED
+NOT APPLIED
+Supabase not changed
+```
+
+## 3. Approved TAML operating model
+
+TAML is a small firm. One person may hold more than one operational role.
+
+Examples:
+
+* the same person may be both `COMPLIANCE_OFFICER` and `RESPONSIBLE_OFFICER`
+* no second login is required
+* no role-switching session or impersonation mechanism is required
+* the user’s existing `profiles.role` remains their primary role
+* additional roles are granted through a new historical table
+* effective permissions are the union of the primary role and all active additional roles
+
+The likely TAML configuration is:
+
+* primary role: `COMPLIANCE_OFFICER`
+* additional role: `RESPONSIBLE_OFFICER`
+
+Do not change the existing `public.user_role` enum. Use only role values already present in the accepted schema.
+
+## 4. Tables — exactly four
+
+### 4.1 `public.profile_additional_roles`
+
+Purpose: historical additional-role grants for an existing profile.
+
+Required fields:
+
+* UUID primary key
+* `firm_id`
+* `profile_id`
+* `role public.user_role`
+* granting profile
+* granted timestamp
+* revoking profile, nullable
+* revoked timestamp, nullable
+
+Rules:
+
+* an active grant has `revoked_at IS NULL`
+* revoke fields must be both null or both populated
+* one active grant per profile and role, enforced by a partial unique index
+* regranting a previously revoked role inserts a new row
+* never reactivate or overwrite the historical row
+* the additional role cannot equal the profile’s current primary role
+* target profile and granting/revoking profile must be active and belong to the same firm
+* add a validation trigger
+* add a trigger on changes to `profiles.role` preventing a new primary role from duplicating an active additional role
+* do not redesign the existing profiles table or role model
+
+### 4.2 `public.case_exceptions`
+
+Purpose: the current human-controlled exception record.
+
+Required fields:
+
+* UUID primary key, serving as the stable exception key
+* `firm_id`
+* `case_id`
+* `category`
+* `source_type`
+* `source_reference_code`, nullable where permitted
+* sensitive `subject`
+* sensitive `details`, nullable
+* `status`
+* raising profile, acting role, and timestamp
+* resolving profile, acting role, and timestamp, nullable
+
+Allowed categories:
+
+* `MISSING_DOCUMENT`
+* `MISSING_EVIDENCE`
+* `INFORMATION_REQUEST`
+* `COMPLIANCE_CONCERN`
+* `OTHER`
+
+Allowed source types:
+
+* `MANUAL`
+* `KYC_REQUIREMENT`
+* `KYC_CONSISTENCY`
+
+Allowed statuses:
+
+* `OPEN`
+* `RESOLVED`
+
+Rules:
+
+* `MANUAL` requires `source_reference_code IS NULL`
+* `KYC_REQUIREMENT` and `KYC_CONSISTENCY` require a nonblank stable reference code
+* stable Phase 3B anchors are `requirementCode` and `ruleCode`
+* Phase 3B output remains a suggestion only; it must never automatically create, resolve, reopen, or update an exception
+* subject must be nonblank
+* resolution fields must be all null while open and all populated while resolved
+* one active non-manual exception per firm, case, source type, and source reference code
+* resolving and reopening preserve the same exception UUID
+* add appropriate tenant, case, status, and active-source indexes
+
+### 4.3 `public.case_exception_events`
+
+Purpose: immutable chronological exception history.
+
+Required fields:
+
+* UUID primary key
+* `seq_no BIGSERIAL NOT NULL`
+* `firm_id`
+* exception ID
+* `event_type`
+* sensitive `event_text`, nullable only where allowed
+* acting profile
+* acting role
+* event timestamp
+
+Allowed event types:
+
+* `RAISED`
+* `NOTE_ADDED`
+* `FOLLOW_UP_RECORDED`
+* `RESOLVED`
+* `REOPENED`
+
+Rules:
+
+* `RAISED` may have null event text because the subject and details remain on the exception record
+* all other event types require nonblank event text
+* records are append-only
+* reject UPDATE and DELETE through an immutable-history trigger
+* `seq_no` is the deterministic tie-breaker and canonical append order
+* do not expose sensitive event text in audit payloads
+
+### 4.4 `public.case_holds`
+
+Purpose: one historical row per case-hold episode.
+
+Required fields:
+
+* UUID primary key
+* `firm_id`
+* `case_id`
+* optional linked exception ID
+* `previous_status public.case_status`
+* sensitive hold reason
+* placing profile, acting role, and timestamp
+* releasing profile, acting role, timestamp, and sensitive release reason, nullable
+
+Rules:
+
+* one active hold per case using a partial unique index
+* active means `released_at IS NULL`
+* release fields must be either all null or all populated
+* hold and release reasons must be nonblank
+* linked exception, if supplied, must belong to the same case and firm
+* an `Approved`, `Rejected`, or already `On Hold` case cannot be placed on hold
+* releasing a hold restores its captured previous status
+* resolving an exception must never release a hold automatically
+* no workflow action may automatically place or release a hold
+
+Use the exact existing case-status enum spelling from the repository.
+
+## 5. Effective-role helper
+
+Create one internal helper equivalent to:
+
+```text
+fn_profile_has_effective_role(profile_id, firm_id, role)
+```
+
+It must return true when the requested role is either:
+
+* the active profile’s primary `profiles.role`; or
+* an active row in `profile_additional_roles`
+
+Requirements:
+
+* `SECURITY DEFINER`
+* `SET search_path = ''`
+* stable where appropriate
+* fully schema-qualified references
+* not directly executable by `PUBLIC`, `anon`, `authenticated`, or `service_role`
+* no browser-accessible generic permission-check API
+
+## 6. Human-write RPCs — exactly eight
+
+Create:
+
+1. `fn_grant_profile_additional_role`
+2. `fn_revoke_profile_additional_role`
+3. `fn_raise_case_exception`
+4. `fn_add_case_exception_note`
+5. `fn_resolve_case_exception`
+6. `fn_reopen_case_exception`
+7. `fn_place_case_on_hold`
+8. `fn_release_case_hold`
+
+Use repository naming and parameter conventions, with these functional inputs:
+
+* grant/revoke: target profile and role
+* raise: case, category, source type, source reference, subject, details
+* note: exception, event type, event text
+* resolve: exception and resolution rationale
+* reopen: exception and reopening reason
+* place hold: case, hold reason, and optional linked exception
+* release hold: case and release reason
+
+Return the created or updated business row where practical.
+
+Permissions:
+
+| RPC                    | Effective roles                                       |
+| ---------------------- | ----------------------------------------------------- |
+| Grant additional role  | `ADMIN`                                               |
+| Revoke additional role | `ADMIN`                                               |
+| Raise exception        | `ADMIN`, `COMPLIANCE_OFFICER`                         |
+| Add note/follow-up     | `ADMIN`, `COMPLIANCE_OFFICER`, `RELATIONSHIP_MANAGER` |
+| Resolve exception      | `ADMIN`, `COMPLIANCE_OFFICER`                         |
+| Reopen exception       | `ADMIN`, `COMPLIANCE_OFFICER`                         |
+| Place hold             | `ADMIN`, `COMPLIANCE_OFFICER`                         |
+| Release hold           | `ADMIN`, `COMPLIANCE_OFFICER`                         |
+
+Every RPC must:
+
+* be `SECURITY DEFINER`
+* use `SET search_path = ''`
+* use only fully qualified object references
+* obtain the caller from `auth.uid()`
+* require an active profile
+* require AAL2
+* enforce same-firm tenancy
+* use effective-role checks
+* lock parents before children
+* use consistent row/advisory locking for concurrency-sensitive operations
+* reject invalid, stale, duplicate, or cross-firm operations
+* create metadata-only audit events
+* revoke EXECUTE from `PUBLIC`, `anon`, and `service_role`
+* grant EXECUTE only to `authenticated`
+
+AAL2 must use the accepted JWT pattern from Migration 021, such as:
+
+```text
+(auth.jwt() -> 'aal')::text = '"aal2"'
+```
+
+Do not query `auth.sessions`.
+
+Acting-role attribution:
+
+* exception and hold operations: record `COMPLIANCE_OFFICER` when the caller has that effective role; otherwise record `ADMIN`
+* note/follow-up: use `COMPLIANCE_OFFICER`, then `ADMIN`, then `RELATIONSHIP_MANAGER`
+* role grant/revoke is performed in the `ADMIN` capacity
+* separate workflow actions remain separately recorded even if performed by the same profile
+
+Do not require the approver, compliance officer, relationship manager, or responsible officer to be different human identities.
+
+## 7. Existing RO final-decision compatibility amendment
+
+Migration 021 must remain unchanged.
+
+In Migration 022, use `CREATE OR REPLACE FUNCTION` to replace the live definition of:
+
+```text
+public.fn_record_aml_ro_final_decision
+```
+
+Procedure:
+
+1. Copy the accepted Migration 021 function signature and definition.
+2. Change only the authorization check necessary to recognize an effective `RESPONSIBLE_OFFICER` role through the new helper.
+3. Preserve every other validation, lock, write, audit, return value, exception, and security property.
+4. Preserve strict-return behavior exactly.
+5. `RETURNED_FOR_REMEDIATION` must continue not to require all screening matches to be cleared.
+6. A returned decision must continue to cause no automatic downstream action.
+7. Do not make the same-person CO/RO combination bypass any attestation or workflow step.
+8. Do not modify the Migration 021 file.
+
+The responsible-officer decision remains a separate action recorded in the responsible-officer capacity, even when the same person previously acted as compliance officer.
+
+## 8. Hold enforcement
+
+Create a validation trigger on `public.cases` status changes:
+
+* entering `On Hold` requires an active `case_holds` row
+* leaving `On Hold` is rejected while an active hold remains
+* the place-hold RPC inserts the hold row before updating the case
+* the release-hold RPC closes the active hold before restoring the previous case status
+* direct generic case PATCH operations must therefore be unable to bypass the hold ledger
+
+Create a separate BEFORE INSERT trigger on the accepted AML RO final-decision table:
+
+* reject only a new `APPROVED` decision when its case has an active hold
+* do not reject `RETURNED_FOR_REMEDIATION`
+* do not alter the strict-return branch of the RO RPC
+* do not automatically resolve exceptions or release holds
+
+Resolve the assessment-to-case relationship from the accepted schema. Do not invent a new relationship.
+
+## 9. RLS and direct privileges
+
+For all four new tables:
+
+* enable RLS
+* create a restrictive AAL2 SELECT policy
+* create a same-firm permissive SELECT policy for active authenticated profiles
+* grant authenticated browser SELECT only
+* revoke browser INSERT, UPDATE, DELETE, and TRUNCATE
+* revoke table access from `anon` and `service_role`
+* do not create direct browser DML policies
+
+All helper and trigger functions:
+
+* `SECURITY DEFINER`
+* `SET search_path = ''`
+* fully qualified references
+* EXECUTE revoked from `PUBLIC`, `anon`, `authenticated`, and `service_role`
+
+Human-write RPCs follow the separate authenticated EXECUTE grants specified above.
+
+## 10. Audit privacy
+
+Create audit events using the existing accepted audit mechanism.
+
+Permitted audit information:
+
+* firm, case, exception, hold, determination, or profile IDs
+* event/action codes
+* role codes
+* category/source/status codes
+* old and new case status
+* timestamps or other non-sensitive operational metadata
+
+Do not include:
+
+* exception subject
+* exception details
+* notes
+* follow-up text
+* resolution rationale
+* reopening reason
+* hold reason
+* release reason
+* evidence content
+* screening content
+* SOW/SOF narratives or amounts
+* documents or document contents
+
+Audit exclusion does not mean these fields are hidden from authorized operational users through table SELECT.
+
+## 11. Trigger and function structure
+
+The expected design contains:
+
+* 4 new tables
+* 8 human-write RPCs
+* 1 internal effective-role helper
+* 1 replacement definition of `fn_record_aml_ro_final_decision`
+* validation/immutability triggers covering:
+
+  * additional-role invariants
+  * prevention of primary/additional-role duplication
+  * exception invariants
+  * exception-event validation
+  * exception-event UPDATE/DELETE rejection
+  * hold invariants
+  * case-status/hold consistency
+  * AML approval blocking while held
+
+All trigger names must be deterministic and clearly associated with their tables.
+
+Avoid additional public helper RPCs or tables. If implementation requires a deviation from this structure, stop and report it instead of silently expanding scope.
+
+## 12. Static verifier
+
+Create `scripts/static-check-022.ts`.
+
+It must perform repository-only checks and require no live database connection.
+
+At minimum verify:
+
+* Migration 021 fingerprint is unchanged
+* Migration 022 exists
+* exactly four new `CREATE TABLE public.` statements
+* all four required table names exist
+* all eight required human-write RPC names exist
+* effective-role helper exists
+* RO final-decision replacement exists
+* all functions in Migration 022 use `SECURITY DEFINER`
+* all functions use `SET search_path = ''`
+* no `auth.sessions` reference exists
+* accepted JWT AAL2 checking exists
+* RLS is enabled on all four new tables
+* restrictive AAL2 and same-firm SELECT policy coverage exists
+* no authenticated direct DML grants exist
+* human-write RPC execution is revoked from `service_role`
+* helper/trigger execution is revoked from authenticated and service role
+* partial uniqueness exists for active additional roles, active non-manual exceptions, and active case holds
+* exception-event `seq_no BIGSERIAL NOT NULL` exists
+* immutable exception-event protection exists
+* active hold blocks only AML `APPROVED`
+* strict-return markers remain present
+* no Q13 executable rule is introduced
+* TRUST remains unresolved
+* Refinitiv remains the only screening provider
+* no seed or synthetic inserts were added
+* migrations 001–021 were not modified
+
+The verifier must exit nonzero with clear messages when a check fails.
+
+## 13. Verification to run
+
+Run only local/static checks:
+
+```text
+npx tsc --noEmit
+npx tsx scripts/static-check-022.ts
+git diff --check
+```
+
+Also run any existing repository static checks relevant to migrations.
+
+If a local PostgreSQL parser is already available, use it for syntax validation. Do not install dependencies or connect to Supabase merely to obtain a parser. Clearly distinguish structural/static parsing from actual PostgreSQL deployment testing.
+
+Do not run:
+
+* `supabase db push`
+* `supabase migration up`
+* remote SQL
+* Supabase SQL Editor execution
+* any production or development deployment
+* Git commit, amend, reset, revert, rebase, or tag commands
+
+## 14. Explicitly deferred
+
+Do not implement:
+
+* application APIs
+* UI screens
+* AML UI integration
+* case queues or dashboard changes
+* role-switching UI
+* user impersonation
+* assignments, owners, severity, priority, due dates, or SLAs
+* notifications or reminders
+* client messages
+* automatic exception creation or resolution
+* automatic holds or releases
+* automatic approvals
+* AI decisions
+* screening integrations
+* production data
+* Migration 023
+
+The following governance holds remain unresolved:
+
+1. Q13 HIGH-trigger direction
+2. TRUST applicability to AML Sections C/D
+3. whether March 2023 Annex D remains operative
+4. final confirmation of all 19 CDD labels and 9 options
+5. production real-data security/privacy/UAT approval
+
+## 15. Final report and stop condition
+
+Return:
+
+1. exact created-file paths
+2. Migration 022 line count and byte count
+3. Migration 022 SHA-256
+4. exact table list
+5. exact RPC/helper/trigger-function list
+6. trigger, index, policy, and function counts
+7. static-check results
+8. TypeScript result
+9. parser result, clearly qualified
+10. `git diff --check` result
+11. `git diff --stat`
+12. `git diff --name-only`
+13. `git status --short --untracked-files=all`
+14. confirmation that migrations 001–021 were unchanged
+15. confirmation that no application, API, UI, documentation, or generated-type files changed
+16. confirmation that Migration 022 was not applied
+17. confirmation that no commit or tag was created
+
+Leave Migration 022 as an uncommitted, unapplied, DRAFT / UNACCEPTED working-tree change.
+
+STOP after the report. Do not deploy, document, commit, tag, or begin Phase 3E-2.
