@@ -122,18 +122,20 @@ console.log('\nPhase 3E-2 (R1) static check — 023_phase3e2_case_mutation_harde
 console.log('==========================================================================\n');
 console.log('── A — Migration 021 SHA-256 unchanged ─────────────────────────────────');
 
+const M021_FULL_SHA = '7e821268c66066ee812b1daaa08c02e9453eb59077e5a4daeda2e92aedbcfda3';
 const m021Hash = sha256('supabase/migrations/021_aml_screening_risk_cdd_ro_approval_foundation.sql');
-check('A', m021Hash.startsWith('7e821268'),
+check('A', m021Hash === M021_FULL_SHA,
   `Migration 021 canonical SHA-256 matches (${m021Hash.slice(0, 8)})`,
-  `Migration 021 SHA-256 changed: ${m021Hash.slice(0, 8)} (expected 7e821268)`);
+  `Migration 021 SHA-256 changed: ${m021Hash} (expected ${M021_FULL_SHA})`);
 
 // ── Group B — Migration 022 SHA-256 ──────────────────────────────────────────
 console.log('\n── B — Migration 022 SHA-256 unchanged ─────────────────────────────────');
 
+const M022_FULL_SHA = 'b04c7c9dc116c13b9400a2ed984f30de7a7f7d28e9b3933c58b829e91ec3e119';
 const m022Hash = sha256('supabase/migrations/022_phase3e_exceptions_holds_multi_role_foundation.sql');
-check('B', m022Hash.startsWith('b04c7c9d'),
+check('B', m022Hash === M022_FULL_SHA,
   `Migration 022 canonical SHA-256 matches (${m022Hash.slice(0, 8)})`,
-  `Migration 022 SHA-256 changed: ${m022Hash.slice(0, 8)} (expected b04c7c9d)`);
+  `Migration 022 SHA-256 changed: ${m022Hash} (expected ${M022_FULL_SHA})`);
 
 // ── Group C — Migrations 001-022 not touched ─────────────────────────────────
 console.log('\n── C — Migrations 001–022 not touched by this phase ────────────────────');
@@ -1217,14 +1219,24 @@ const R6_FUNCTIONS: ReadonlyArray<{ name: string; sig: string }> = [
   },
 ];
 
-// R6-1: Exactly five replacement definitions exist in Migration 023.
-const r6DefCount = R6_FUNCTIONS.filter(
-  f => m023.includes(`CREATE OR REPLACE FUNCTION public.${f.name}(`)
-).length;
+// R6-1 (hardened R7-2): Each of the five R6 replacement functions appears exactly once.
+// Uses match() occurrence count per function, NOT filter/includes.
+let r6AllExactlyOnce = true;
+let r6ExactOnceDetail = '';
+for (const { name } of R6_FUNCTIONS) {
+  const fnEscaped = name.replace(/\./g, '\\.').replace(/_/g, '_');
+  const occurrences = (
+    m023.match(new RegExp(`CREATE OR REPLACE FUNCTION public\\.${fnEscaped}\\(`, 'g')) ?? []
+  ).length;
+  if (occurrences !== 1) {
+    r6AllExactlyOnce = false;
+    r6ExactOnceDetail += `${name}: ${occurrences} occurrences; `;
+  }
+}
 check('R6-1-five-defs',
-  r6DefCount === 5,
-  `Migration 023 contains exactly 5 R6 replacement function definitions (found ${r6DefCount})`,
-  `Migration 023 does not contain exactly 5 R6 replacement definitions (found ${r6DefCount})`);
+  r6AllExactlyOnce,
+  'Each of the five R6 replacement function definitions appears exactly once in Migration 023',
+  `One or more R6 functions appears 0 or 2+ times in Migration 023: ${r6ExactOnceDetail}`);
 
 // R6-2: All five replacements appear before COMMIT.
 const r6CommitPos = m023.lastIndexOf('COMMIT;');
@@ -1290,10 +1302,159 @@ for (const { name, sig } of R6_FUNCTIONS) {
     `${name}: GRANT EXECUTE to authenticated missing or incorrect`);
 }
 
+// ── GROUP R7 — Migration 023 R7 hardening checks ──────────────────────────────
+console.log('\n── R7 — Migration 023 R7 hardening (34 checks) ─────────────────────────────');
+
+// R7-1: Full SHA-256 checks for 021 and 022 are handled by the modified A and B checks above.
+
+// R7-2: Each R6 function occurs exactly once — handled by the hardened R6-1 check above.
+
+// R7-3: Each function body (CREATE OR REPLACE … $$;) ends before COMMIT.
+for (const { name } of R6_FUNCTIONS) {
+  const short = name.replace(/_/g, '-');
+  const start = m023.indexOf(`CREATE OR REPLACE FUNCTION public.${name}(`);
+  const endToken = '\n$$;';
+  const end = start !== -1 ? m023.indexOf(endToken, start) : -1;
+  check(`R7-3-body-ends-before-commit-${short}`,
+    start !== -1 && end !== -1 && end < r6CommitPos,
+    `${name}: function body ends ($$;) before COMMIT`,
+    `${name}: function body end not found or extends past COMMIT`);
+}
+
+// R7-4: Each function has its exact expected signature (verified via unique parameter
+// fragments present within the extracted function body).
+const R7_SIG_FRAGMENTS: ReadonlyArray<{ name: string; fragment: string }> = [
+  {
+    name: 'fn_set_pi_case_classification',
+    fragment: 'p_classification_code TEXT,\n  p_note                TEXT DEFAULT NULL\n)\nRETURNS JSONB',
+  },
+  {
+    name: 'fn_record_cpi_readiness_response',
+    fragment: 'p_response_status    TEXT,   -- \'ANSWERED\' | \'NOT_APPLICABLE\'\n  p_response_value     TEXT DEFAULT NULL\n)\n  RETURNS UUID',
+  },
+  {
+    name: 'fn_manage_cpi_decision_maker',
+    fragment: 'p_experience_duration_years           NUMERIC  DEFAULT NULL,\n  p_academic_qualifications_summary     TEXT     DEFAULT NULL,',
+  },
+  {
+    name: 'fn_link_cpi_evidence',
+    fragment: 'p_source_type        TEXT,    -- \'DOCUMENT\' | \'KYC_FACT\' | \'PI_EVIDENCE\'\n  p_source_id          UUID,\n  p_link_note          TEXT DEFAULT NULL\n)\n  RETURNS UUID',
+  },
+  {
+    name: 'fn_remove_cpi_evidence_link',
+    fragment: 'p_cpi_evidence_link_id  UUID\n)\n  RETURNS VOID',
+  },
+];
+
+for (const { name, fragment } of R7_SIG_FRAGMENTS) {
+  const short = name.replace(/_/g, '-');
+  const body = extractSqlFnBlock(m023, name);
+  check(`R7-4-exact-sig-${short}`,
+    body.includes(fragment),
+    `${name}: exact expected signature fragment present`,
+    `${name}: signature fragment missing or altered`);
+}
+
+// R7-5 and R7-6: Each exact signature has REVOKE from PUBLIC, anon, service_role
+// and GRANT to authenticated; no targeted function is granted to PUBLIC, anon,
+// or service_role.  Checks use the full sig string for precision.
+const R7_FULL_SIGS: ReadonlyArray<{ name: string; revokeSig: string }> = [
+  { name: 'fn_set_pi_case_classification',
+    revokeSig: 'REVOKE EXECUTE ON FUNCTION public.fn_set_pi_case_classification(UUID, TEXT, TEXT)\n  FROM PUBLIC, anon, service_role;' },
+  { name: 'fn_record_cpi_readiness_response',
+    revokeSig: 'REVOKE EXECUTE ON FUNCTION public.fn_record_cpi_readiness_response(UUID, UUID, TEXT, TEXT)\n  FROM PUBLIC, anon, service_role;' },
+  { name: 'fn_manage_cpi_decision_maker',
+    revokeSig: 'REVOKE EXECUTE ON FUNCTION public.fn_manage_cpi_decision_maker(TEXT,UUID,UUID,TEXT,TEXT,TEXT,TEXT,TEXT,NUMERIC,TEXT,TEXT,TEXT)\n  FROM PUBLIC, anon, service_role;' },
+  { name: 'fn_link_cpi_evidence',
+    revokeSig: 'REVOKE EXECUTE ON FUNCTION public.fn_link_cpi_evidence(UUID, UUID, TEXT, UUID, TEXT)\n  FROM PUBLIC, anon, service_role;' },
+  { name: 'fn_remove_cpi_evidence_link',
+    revokeSig: 'REVOKE EXECUTE ON FUNCTION public.fn_remove_cpi_evidence_link(UUID)\n  FROM PUBLIC, anon, service_role;' },
+];
+
+for (const { name, revokeSig } of R7_FULL_SIGS) {
+  const short = name.replace(/_/g, '-');
+
+  // R7-5: Exact REVOKE … FROM PUBLIC, anon, service_role present verbatim.
+  check(`R7-5-exact-revoke-${short}`,
+    m023.includes(revokeSig),
+    `${name}: exact REVOKE FROM PUBLIC, anon, service_role verbatim match`,
+    `${name}: exact REVOKE string not found verbatim`);
+
+  // R7-6: No GRANT … TO PUBLIC, anon, or service_role for this function.
+  // Find all GRANT lines for this function and verify none targets the prohibited principals.
+  const grantIdx = m023.indexOf(`GRANT`, m023.indexOf(revokeSig));
+  const grantSlice = grantIdx !== -1 ? m023.slice(grantIdx, grantIdx + 300) : '';
+  const firstGrantLine = grantSlice.split('\n').find(l => l.includes('GRANT') && l.includes(name)) ?? '';
+  check(`R7-6-no-grant-public-${short}`,
+    !hasPattern(m023.slice(m023.indexOf(revokeSig)), new RegExp(
+      `GRANT\\s+EXECUTE ON FUNCTION public\\.${name}[\\s\\S]{0,200}TO\\s+(PUBLIC|anon|service_role)`
+    )),
+    `${name}: no GRANT EXECUTE to PUBLIC, anon, or service_role`,
+    `${name}: GRANT EXECUTE to prohibited principal detected`);
+}
+
+// R7-7: fn_record_cpi_readiness_response — audit INSERT column list uses user_id, not actor_id.
+{
+  const body = extractSqlFnBlock(m023, 'fn_record_cpi_readiness_response');
+  // Verify user_id appears in the audit INSERT block and actor_id does NOT appear as a column.
+  const auditInsertIdx = body.lastIndexOf('INSERT INTO public.audit_events');
+  const auditBlock = auditInsertIdx !== -1 ? body.slice(auditInsertIdx, auditInsertIdx + 200) : '';
+  check('R7-7-resp-user-id-not-actor-id',
+    auditBlock.includes('user_id') && !auditBlock.includes('actor_id'),
+    'fn_record_cpi_readiness_response: audit_events INSERT uses user_id (not actor_id)',
+    'fn_record_cpi_readiness_response: audit_events INSERT still uses actor_id or missing user_id');
+}
+
+// R7-8: fn_remove_cpi_evidence_link — audit INSERT column list uses user_id, not actor_id.
+{
+  const body = extractSqlFnBlock(m023, 'fn_remove_cpi_evidence_link');
+  const auditInsertIdx = body.lastIndexOf('INSERT INTO public.audit_events');
+  const auditBlock = auditInsertIdx !== -1 ? body.slice(auditInsertIdx, auditInsertIdx + 200) : '';
+  check('R7-8-remove-user-id-not-actor-id',
+    auditBlock.includes('user_id') && !auditBlock.includes('actor_id'),
+    'fn_remove_cpi_evidence_link: audit_events INSERT uses user_id (not actor_id)',
+    'fn_remove_cpi_evidence_link: audit_events INSERT still uses actor_id or missing user_id');
+}
+
+// R7-9: fn_set_pi_case_classification — JSON payload key 'actor_id' is allowed and must not
+// create a false failure from R7-7/R7-8.  Confirm the payload key is still present.
+{
+  const body = extractSqlFnBlock(m023, 'fn_set_pi_case_classification');
+  // The INSERT column list uses user_id (the table column).
+  const auditInsertIdx = body.lastIndexOf('INSERT INTO public.audit_events');
+  const auditBlock = auditInsertIdx !== -1 ? body.slice(auditInsertIdx, auditInsertIdx + 200) : '';
+  check('R7-9-pi-class-user-id-col-and-payload-key',
+    auditBlock.includes('user_id') &&
+    body.includes("'actor_id'"),
+    "fn_set_pi_case_classification: audit INSERT column is user_id; JSON payload key 'actor_id' retained",
+    "fn_set_pi_case_classification: audit INSERT column or JSON payload key incorrect");
+}
+
+// R7-10: Header (before BEGIN;) includes Section 6E reference.
+{
+  const headerEnd = m023.indexOf('\nBEGIN;');
+  const header = headerEnd !== -1 ? m023.slice(0, headerEnd) : '';
+  check('R7-10-header-includes-6e',
+    header.includes('6E'),
+    'Migration 023 header scope includes Section 6E',
+    'Migration 023 header scope does not mention Section 6E');
+}
+
+// R7-11: FOOTER comment appears after the last Section 6E function definition and before COMMIT.
+{
+  const lastGrantIdx = m023.lastIndexOf('GRANT  EXECUTE ON FUNCTION public.fn_remove_cpi_evidence_link');
+  const footerIdx    = m023.lastIndexOf('-- FOOTER');
+  check('R7-11-footer-after-6e-before-commit',
+    footerIdx !== -1 && lastGrantIdx !== -1 &&
+    footerIdx > lastGrantIdx && footerIdx < r6CommitPos,
+    'FOOTER comment appears after Section 6E and before COMMIT',
+    'FOOTER comment is missing, before Section 6E, or after COMMIT');
+}
+
 // ── Results ───────────────────────────────────────────────────────────────────
 
 console.log('\n\n======================================================================');
-console.log(`Phase 3E-2 (R6) static check complete: ${passed}/${passed + failed} passed, ${failed} failed\n`);
+console.log(`Phase 3E-2 (R7) static check complete: ${passed}/${passed + failed} passed, ${failed} failed\n`);
 
 results.forEach(r => {
   console.log(`  ${r.ok ? '✓' : '✗'} [${r.id}] ${r.msg}`);

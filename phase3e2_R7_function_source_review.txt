@@ -1,0 +1,484 @@
+SUPRACORTEX / TAML AML WORKBENCH
+PHASE 3E-2 — MIGRATION 023 REPAIR R7
+AUTHORITATIVE SOURCE COMPARISON REPORT
+
+Generated: R7D source review (untracked artifact, not committed)
+Migration 023 status: DRAFT / UNACCEPTED / NOT APPLIED
+
+======================================================================
+OVERVIEW
+======================================================================
+
+This report compares the five Section 6E replacement function definitions
+in Migration 023 against their latest accepted source definitions.
+
+Authorized executable differences (per R7 spec):
+  1. Primary-role authorization replaced by effective-role authorization
+     (fn_profile_has_effective_role for ADMIN and COMPLIANCE_OFFICER).
+  2. actor_id column name changed to user_id in the audit_events INSERT
+     column list for fn_record_cpi_readiness_response and
+     fn_remove_cpi_evidence_link.
+
+Any other executable difference is flagged as a BLOCKING DISCREPANCY.
+
+======================================================================
+FUNCTION 1 — fn_set_pi_case_classification
+======================================================================
+
+Source migration path:
+  supabase/migrations/012_pi_financial_evidence_monetary.sql
+
+Source function line range: 737–868
+Migration 023 line range: 742–886
+
+Signature comparison:
+  Source:  fn_set_pi_case_classification(
+             p_case_id             UUID,
+             p_classification_code TEXT,
+             p_note                TEXT DEFAULT NULL
+           )
+  M-023:   fn_set_pi_case_classification(
+             p_case_id             UUID,
+             p_classification_code TEXT,
+             p_note                TEXT DEFAULT NULL
+           )
+  MATCH ✓
+
+Return type:
+  Source:  RETURNS JSONB
+  M-023:   RETURNS JSONB
+  MATCH ✓
+
+SECURITY DEFINER:
+  Source:  SECURITY DEFINER  ✓
+  M-023:   SECURITY DEFINER  ✓
+  MATCH ✓
+
+SET search_path:
+  Source:  SET search_path = ''  ✓
+  M-023:   SET search_path = ''  ✓
+  MATCH ✓
+
+Executable differences:
+
+  AUTHORIZED — Step 4 role check replaced:
+
+    SOURCE (primary-role only):
+      -- ── 4. Permitted role ─────────────────────────────────────────────────
+      IF v_profile.role NOT IN ('ADMIN', 'COMPLIANCE_OFFICER') THEN
+        RAISE EXCEPTION
+          'fn_set_pi_case_classification: role % is not permitted; requires ADMIN or COMPLIANCE_OFFICER',
+          v_profile.role
+          USING ERRCODE = 'insufficient_privilege';
+      END IF;
+
+    M-023 (effective-role):
+      -- ── 4. Effective-role authorization ───────────────────────────────────
+      -- R6: v_profile.id and v_profile.firm_id populated in step 2.
+      -- Checks primary role AND active additional roles.
+      IF NOT (
+        public.fn_profile_has_effective_role(
+          v_profile.id, v_profile.firm_id, 'ADMIN'::public.user_role
+        )
+        OR
+        public.fn_profile_has_effective_role(
+          v_profile.id, v_profile.firm_id, 'COMPLIANCE_OFFICER'::public.user_role
+        )
+      ) THEN
+        RAISE EXCEPTION
+          'fn_set_pi_case_classification: ADMIN or COMPLIANCE_OFFICER effective role required'
+          USING ERRCODE = 'insufficient_privilege';
+      END IF;
+
+  NOTE — JSON payload key 'actor_id' in the audit jsonb_build_object:
+    The key 'actor_id' at step 10 is a JSON payload metadata key, NOT
+    an audit_events table column. The INSERT column list correctly uses
+    user_id. No change made to this key. This is expected and correct.
+
+    Source audit INSERT column list: firm_id, case_id, user_id, event_type,
+      entity_type, entity_id, description, new_value, created_at
+    M-023 audit INSERT column list:  firm_id, case_id, user_id, event_type,
+      entity_type, entity_id, description, new_value, created_at
+    MATCH ✓
+
+BLOCKING DISCREPANCIES: None.
+
+======================================================================
+FUNCTION 2 — fn_record_cpi_readiness_response
+======================================================================
+
+Source migration path:
+  supabase/migrations/014_cpi_assessment_readiness.sql
+
+Source function line range: 966–1120
+Migration 023 line range: 897–1065
+
+Signature comparison:
+  Source:  fn_record_cpi_readiness_response(
+             p_cpi_assessment_id  UUID,
+             p_config_item_id     UUID,
+             p_response_status    TEXT,
+             p_response_value     TEXT DEFAULT NULL
+           )
+  M-023:   fn_record_cpi_readiness_response(
+             p_cpi_assessment_id  UUID,
+             p_config_item_id     UUID,
+             p_response_status    TEXT,
+             p_response_value     TEXT DEFAULT NULL
+           )
+  MATCH ✓
+
+Return type:
+  Source:  RETURNS UUID
+  M-023:   RETURNS UUID
+  MATCH ✓
+
+SECURITY DEFINER:
+  Source:  SECURITY DEFINER  ✓
+  M-023:   SECURITY DEFINER  ✓
+  MATCH ✓
+
+SET search_path:
+  Source:  SET search_path = ''  ✓
+  M-023:   SET search_path = ''  ✓
+  MATCH ✓
+
+Executable differences:
+
+  AUTHORIZED — Step 3 role check replaced:
+
+    SOURCE (primary-role only):
+      IF v_profile.role NOT IN ('ADMIN', 'COMPLIANCE_OFFICER') THEN
+        RAISE EXCEPTION
+          'fn_record_cpi_readiness_response: ADMIN or COMPLIANCE_OFFICER role required';
+      END IF;
+
+    M-023 (effective-role):
+      -- R6: Effective-role authorization
+      IF NOT (
+        public.fn_profile_has_effective_role(v_profile.id, v_profile.firm_id, 'ADMIN'::public.user_role)
+        OR
+        public.fn_profile_has_effective_role(v_profile.id, v_profile.firm_id, 'COMPLIANCE_OFFICER'::public.user_role)
+      ) THEN
+        RAISE EXCEPTION
+          'fn_record_cpi_readiness_response: ADMIN or COMPLIANCE_OFFICER effective role required';
+      END IF;
+
+  AUTHORIZED — R7A: audit_events INSERT column actor_id → user_id:
+
+    SOURCE audit INSERT column list (step 12):
+      firm_id, case_id, actor_id, event_type,
+      entity_type, entity_id, new_value
+
+    M-023 audit INSERT column list:
+      firm_id, case_id, user_id, event_type,
+      entity_type, entity_id, new_value
+
+    The VALUES list position 3 remains auth.uid() — unchanged.
+    Only the column name is corrected. The payload content is identical.
+
+BLOCKING DISCREPANCIES: None.
+
+======================================================================
+FUNCTION 3 — fn_manage_cpi_decision_maker
+======================================================================
+
+Source migration path:
+  supabase/migrations/016_fix_cpi_decision_maker_add_new_record.sql
+  (Latest accepted definition; supersedes Migration 014 for this function.)
+
+Source function line range: 44–235
+Migration 023 line range: 1076–1281
+
+Signature comparison:
+  Source:  fn_manage_cpi_decision_maker(
+             p_operation TEXT, p_cpi_assessment_id UUID,
+             p_decision_maker_key UUID DEFAULT NULL,
+             p_person_reference TEXT DEFAULT NULL,
+             p_role_title TEXT DEFAULT NULL,
+             p_responsibility_description TEXT DEFAULT NULL,
+             p_investment_experience_summary TEXT DEFAULT NULL,
+             p_financial_sector_experience_summary TEXT DEFAULT NULL,
+             p_experience_duration_years NUMERIC DEFAULT NULL,
+             p_academic_qualifications_summary TEXT DEFAULT NULL,
+             p_professional_qualifications_summary TEXT DEFAULT NULL,
+             p_products_markets_in_scope TEXT DEFAULT NULL
+           )
+  M-023:   Identical
+  MATCH ✓
+
+Return type:
+  Source:  RETURNS UUID
+  M-023:   RETURNS UUID
+  MATCH ✓
+
+SECURITY DEFINER:
+  Source:  SECURITY DEFINER  ✓
+  M-023:   SECURITY DEFINER  ✓
+  MATCH ✓
+
+SET search_path:
+  Source:  SET search_path = ''  ✓
+  M-023:   SET search_path = ''  ✓
+  MATCH ✓
+
+Executable differences:
+
+  AUTHORIZED — Step 3 role check replaced:
+
+    SOURCE (primary-role only):
+      IF v_profile.role NOT IN ('ADMIN', 'COMPLIANCE_OFFICER') THEN
+        RAISE EXCEPTION
+          'fn_manage_cpi_decision_maker: ADMIN or COMPLIANCE_OFFICER role required';
+      END IF;
+
+    M-023 (effective-role):
+      IF NOT (
+        public.fn_profile_has_effective_role(v_profile.id, v_profile.firm_id, 'ADMIN'::public.user_role)
+        OR
+        public.fn_profile_has_effective_role(v_profile.id, v_profile.firm_id, 'COMPLIANCE_OFFICER'::public.user_role)
+      ) THEN
+        RAISE EXCEPTION
+          'fn_manage_cpi_decision_maker: ADMIN or COMPLIANCE_OFFICER effective role required';
+      END IF;
+
+  Audit INSERT column list (step 8):
+    Source:  firm_id, case_id, user_id, event_type, entity_type, entity_id,
+             description, new_value
+    M-023:   firm_id, case_id, user_id, event_type, entity_type, entity_id,
+             description, new_value
+    MATCH ✓ (no actor_id issue — source already used user_id)
+
+BLOCKING DISCREPANCIES: None.
+
+======================================================================
+FUNCTION 4 — fn_link_cpi_evidence
+======================================================================
+
+Source migration path:
+  supabase/migrations/017_prevent_duplicate_active_cpi_evidence_links.sql
+  (Latest accepted definition; supersedes Migration 014 for this function.)
+
+Source function line range: 85–254
+Migration 023 line range: 1292–1475
+
+Signature comparison:
+  Source:  fn_link_cpi_evidence(
+             p_cpi_assessment_id UUID, p_config_item_id UUID,
+             p_source_type TEXT, p_source_id UUID,
+             p_link_note TEXT DEFAULT NULL
+           )
+  M-023:   Identical
+  MATCH ✓
+
+Return type:
+  Source:  RETURNS UUID
+  M-023:   RETURNS UUID
+  MATCH ✓
+
+SECURITY DEFINER:
+  Source:  SECURITY DEFINER  ✓
+  M-023:   SECURITY DEFINER  ✓
+  MATCH ✓
+
+SET search_path:
+  Source:  SET search_path = ''  ✓
+  M-023:   SET search_path = ''  ✓
+  MATCH ✓
+
+Executable differences:
+
+  AUTHORIZED — Step 3 role check replaced:
+
+    SOURCE (primary-role only):
+      IF v_profile.role NOT IN ('ADMIN', 'COMPLIANCE_OFFICER') THEN
+        RAISE EXCEPTION
+          'fn_link_cpi_evidence: ADMIN or COMPLIANCE_OFFICER role required';
+      END IF;
+
+    M-023 (effective-role):
+      IF NOT (
+        public.fn_profile_has_effective_role(v_profile.id, v_profile.firm_id, 'ADMIN'::public.user_role)
+        OR
+        public.fn_profile_has_effective_role(v_profile.id, v_profile.firm_id, 'COMPLIANCE_OFFICER'::public.user_role)
+      ) THEN
+        RAISE EXCEPTION
+          'fn_link_cpi_evidence: ADMIN or COMPLIANCE_OFFICER effective role required';
+      END IF;
+
+  Audit INSERT column list (step 10):
+    Source:  firm_id, case_id, user_id, event_type, entity_type, entity_id,
+             description, new_value
+    M-023:   firm_id, case_id, user_id, event_type, entity_type, entity_id,
+             description, new_value
+    MATCH ✓ (no actor_id issue — source already used user_id)
+
+BLOCKING DISCREPANCIES: None.
+
+----------------------------------------------------------------------
+SOURCE-REVIEW HOLD — fn_link_cpi_evidence validation gaps
+----------------------------------------------------------------------
+
+The R7 spec requests a design-decision report (not a code change) on
+whether the Migration 017 definition of fn_link_cpi_evidence enforces
+four specific validation rules. These findings apply equally to the
+Migration 023 replica.
+
+1. config item is_active = true
+   ---
+   The config item is SELECTed with `is_active` included in the column
+   list, but NO subsequent IF check enforces it. An inactive config
+   item can be linked to evidence without error.
+
+   SOURCE CODE (Migration 017, steps 7):
+     SELECT id, firm_id, item_code, area, response_type, is_active
+       INTO v_config_item
+       FROM public.cpi_readiness_item_config
+      WHERE id = p_config_item_id;
+     IF NOT FOUND THEN ... END IF;
+     IF v_config_item.firm_id <> v_profile.firm_id THEN ... END IF;
+     -- No: IF NOT v_config_item.is_active THEN RAISE ... END IF;
+
+   VERDICT: NOT enforced. Contrast with fn_record_cpi_readiness_response
+   (Migration 014), which does: `IF NOT v_config_item.is_active THEN RAISE`.
+
+2. config questionnaire_version_id matches CPI assessment version
+   ---
+   No check of v_config_item.questionnaire_version_id against
+   v_assessment.questionnaire_version_id. The config item's version ID
+   is not even included in the SELECT column list.
+
+   SOURCE CODE (Migration 017, step 7):
+     SELECT id, firm_id, item_code, area, response_type, is_active
+     -- questionnaire_version_id NOT selected; version NOT checked.
+
+   VERDICT: NOT enforced. Contrast with fn_record_cpi_readiness_response:
+     IF v_config_item.questionnaire_version_id <> v_assessment.questionnaire_version_id THEN RAISE.
+
+3. evidence source belongs to the same case (not just same firm)
+   ---
+   Source validation (step 8) checks that the source record exists and
+   belongs to the caller's firm, but NOT that it is associated with the
+   same case as the CPI assessment.
+
+   SOURCE CODE (Migration 017, DOCUMENT branch):
+     IF NOT EXISTS (
+       SELECT 1 FROM public.documents
+        WHERE id = p_source_id AND firm_id = v_profile.firm_id
+     ) THEN ...
+
+   Same pattern for KYC_FACT and PI_EVIDENCE. No case_id constraint.
+   VERDICT: NOT enforced at case level — firm-level only.
+
+4. evidence source is current (not historical or superseded)
+   ---
+   No check for superseded_at IS NULL, is_active, or any other
+   currency/validity field on any of the three source types
+   (documents, kyc_evidence_facts, pi_financial_evidence).
+
+   VERDICT: NOT enforced. A soft-deleted or superseded source can be
+   linked to a CPI assessment item.
+
+DESIGN DECISION REQUIRED:
+   Rules 1–4 above are absent from the latest accepted Migration 017
+   definition. Adding them would be a new behavioral change, not a
+   repair. They must not be added during R7 per the SOURCE-REVIEW HOLD
+   instruction. An explicit authorization is required to add any of
+   these validation gates in a future repair round.
+
+----------------------------------------------------------------------
+
+BLOCKING DISCREPANCIES: None for the authorized changes.
+SOURCE-REVIEW HOLD findings: 4 gaps reported above (no action taken).
+
+======================================================================
+FUNCTION 5 — fn_remove_cpi_evidence_link
+======================================================================
+
+Source migration path:
+  supabase/migrations/014_cpi_assessment_readiness.sql
+
+Source function line range: 1485–1567
+Migration 023 line range: 1486–1582
+
+Signature comparison:
+  Source:  fn_remove_cpi_evidence_link(
+             p_cpi_evidence_link_id UUID
+           )
+  M-023:   fn_remove_cpi_evidence_link(
+             p_cpi_evidence_link_id UUID
+           )
+  MATCH ✓
+
+Return type:
+  Source:  RETURNS VOID
+  M-023:   RETURNS VOID
+  MATCH ✓
+
+SECURITY DEFINER:
+  Source:  SECURITY DEFINER  ✓
+  M-023:   SECURITY DEFINER  ✓
+  MATCH ✓
+
+SET search_path:
+  Source:  SET search_path = ''  ✓
+  M-023:   SET search_path = ''  ✓
+  MATCH ✓
+
+Executable differences:
+
+  AUTHORIZED — Step 3 role check replaced:
+
+    SOURCE (primary-role only):
+      IF v_profile.role NOT IN ('ADMIN', 'COMPLIANCE_OFFICER') THEN
+        RAISE EXCEPTION
+          'fn_remove_cpi_evidence_link: ADMIN or COMPLIANCE_OFFICER role required';
+      END IF;
+
+    M-023 (effective-role):
+      IF NOT (
+        public.fn_profile_has_effective_role(v_profile.id, v_profile.firm_id, 'ADMIN'::public.user_role)
+        OR
+        public.fn_profile_has_effective_role(v_profile.id, v_profile.firm_id, 'COMPLIANCE_OFFICER'::public.user_role)
+      ) THEN
+        RAISE EXCEPTION
+          'fn_remove_cpi_evidence_link: ADMIN or COMPLIANCE_OFFICER effective role required';
+      END IF;
+
+  AUTHORIZED — R7A: audit_events INSERT column actor_id → user_id:
+
+    SOURCE audit INSERT column list (step 7):
+      firm_id, case_id, actor_id, event_type,
+      entity_type, entity_id, new_value
+
+    M-023 audit INSERT column list:
+      firm_id, case_id, user_id, event_type,
+      entity_type, entity_id, new_value
+
+    The VALUES list position 3 remains auth.uid() — unchanged.
+    Only the column name is corrected.
+
+BLOCKING DISCREPANCIES: None.
+
+======================================================================
+SUMMARY
+======================================================================
+
+Function                          Source         Authorized Diffs   Blocking
+─────────────────────────────────────────────────────────────────────────────
+fn_set_pi_case_classification     M-012 L737–868  role check only    None
+fn_record_cpi_readiness_response  M-014 L966–1120 role + actor_id    None
+fn_manage_cpi_decision_maker      M-016 L44–235   role check only    None
+fn_link_cpi_evidence              M-017 L85–254   role check only    None
+fn_remove_cpi_evidence_link       M-014 L1485–1567 role + actor_id   None
+
+All five functions: no blocking discrepancies found.
+Two functions (fn_record_cpi_readiness_response, fn_remove_cpi_evidence_link)
+received the authorized actor_id → user_id column correction (R7A).
+
+SOURCE-REVIEW HOLD findings for fn_link_cpi_evidence:
+  Four validation gaps reported (is_active, version, case scope, currency).
+  No changes made during R7. Explicit design decision required to address.
+
+Migration 023 status: DRAFT / UNACCEPTED / NOT APPLIED
+No Supabase connection made. No commit or tag created.

@@ -1,0 +1,180 @@
+SUPRACORTEX / TAML AML WORKBENCH
+PHASE 3E-2 — MIGRATION 023 REPAIR R7
+
+STATUS
+
+Migration 023 remains:
+DRAFT / UNACCEPTED / NOT APPLIED
+
+Migrations 001–022 are APPLIED / ACCEPTED / IMMUTABLE.
+Do not edit them.
+Do not create Migration 024.
+
+R7A — BLOCKING AUDIT COLUMN REPAIR
+
+In Migration 023 Section 6E, make these two narrowly authorized changes:
+
+1. In public.fn_record_cpi_readiness_response, change the
+   public.audit_events INSERT column:
+
+   actor_id → user_id
+
+2. In public.fn_remove_cpi_evidence_link, change the
+   public.audit_events INSERT column:
+
+   actor_id → user_id
+
+Do not change auth.uid() or any audit payload content.
+
+Do not change the JSON key 'actor_id' inside
+fn_set_pi_case_classification. That is payload metadata, not an
+audit_events table column.
+
+No other executable behavior may change unless separately authorized below.
+
+R7B — HEADER / FOOTER ACCURACY
+
+1. Add Section 6E and the five effective-role replacement functions to
+   the migration header scope.
+
+2. The current FOOTER appears before Section 6E and is incomplete.
+   Move or rewrite the footer so it appears after Section 6E and before
+   COMMIT.
+
+3. The footer must list:
+
+   - cases_aal2
+   - fn_create_case
+   - fn_update_case_details
+   - fn_transition_case_workflow_status
+   - fn_audit_case_changes replacement
+   - all five Section 6E replacement functions
+
+4. Correct the post-COMMIT audit statement to say:
+
+   No public.audit_events INSERT column named actor_id is used.
+   JSON payload keys containing actor metadata are not table columns.
+
+5. Preserve:
+   DRAFT / UNACCEPTED / NOT APPLIED
+
+R7C — STATIC CHECKER HARDENING
+
+Extend scripts/static-check-023.ts so it verifies:
+
+1. Full exact SHA-256 values—not prefixes—for Migrations 021 and 022.
+
+2. Each of the five R6 replacement function definitions occurs exactly
+   once. Do not use filter(includes) as an occurrence count.
+
+3. Each function definition begins and ends before COMMIT.
+
+4. Each function has the exact expected signature.
+
+5. Each exact signature has:
+
+   REVOKE EXECUTE from PUBLIC, anon, service_role
+   GRANT EXECUTE to authenticated
+
+6. No targeted function is granted to PUBLIC, anon, or service_role.
+
+7. In fn_record_cpi_readiness_response, the audit_events INSERT column
+   list uses user_id and not actor_id.
+
+8. In fn_remove_cpi_evidence_link, the audit_events INSERT column list
+   uses user_id and not actor_id.
+
+9. The JSON payload key 'actor_id' in fn_set_pi_case_classification is
+   allowed and must not create a false failure.
+
+10. The header includes Section 6E.
+
+11. The final footer is after Section 6E and before COMMIT.
+
+12. Exactly one BEGIN and one COMMIT remain, and COMMIT is the final
+    executable SQL statement.
+
+13. All R1–R6 checks remain passing.
+
+R7D — AUTHORITATIVE SOURCE COMPARISON
+
+Read the exact repository migration files containing the latest accepted
+definitions:
+
+- Migration 012: fn_set_pi_case_classification
+- Migration 014: fn_record_cpi_readiness_response
+- Migration 016: fn_manage_cpi_decision_maker
+- Migration 017: fn_link_cpi_evidence
+- Migration 014: fn_remove_cpi_evidence_link
+
+Create an untracked review artifact:
+
+phase3e2_R7_function_source_review.txt
+
+For every function report:
+
+- exact source migration path
+- source function line range
+- Migration 023 function line range
+- exact signature comparison
+- return-type comparison
+- SECURITY DEFINER comparison
+- search_path comparison
+- all executable differences
+
+Expected authorized executable differences are only:
+
+- primary-role authorization replaced by effective-role authorization
+- actor_id changed to user_id in the two audit INSERT column lists
+
+If any other executable difference exists, do not silently repair it.
+Report it as a blocking discrepancy.
+
+SOURCE-REVIEW HOLD — DO NOT CHANGE YET
+
+For fn_link_cpi_evidence, report whether the latest Migration 017
+definition enforces:
+
+- config item is_active = true
+- config questionnaire_version_id matches the CPI assessment version
+- evidence source belongs to the same case, where applicable
+- evidence source is current rather than historical/superseded
+
+Do not add these rules during R7. Report the source behavior for an
+explicit design decision.
+
+VERIFICATION
+
+Run:
+
+npx tsx scripts/static-check-023.ts
+npx tsc --noEmit
+npm run build
+git diff --check
+
+Generate the working-tree-inclusive review diff:
+
+git diff POST-PHASE-3E1-PASS -- \
+  supabase/migrations/023_phase3e2_case_mutation_hardening.sql \
+  scripts/static-check-023.ts \
+  > phase3e2_R7_full_review.diff.txt
+
+Report exact:
+
+- line count, byte count and SHA-256 for Migration 023
+- line count, byte count and SHA-256 for the checker
+- line count, byte count and SHA-256 for both review artifacts
+- complete static-check result
+- TypeScript result
+- build result
+- git diff --check
+- git diff --stat
+- git status --short --untracked-files=all
+- Migrations 021 and 022 full hashes
+- confirmation Migration 023 was not applied
+- confirmation no Supabase connection was made
+- confirmation no commit, tag, documentation change or Migration 024
+
+Do not deploy.
+Do not commit or tag.
+STOP after the R7 report and artifacts.

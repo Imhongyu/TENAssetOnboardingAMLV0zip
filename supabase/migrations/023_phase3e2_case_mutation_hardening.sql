@@ -13,6 +13,10 @@
 -- 6B: fn_create_case       — SECURITY DEFINER case creation RPC.
 -- 6C: fn_update_case_details — SECURITY DEFINER non-status field update RPC.
 -- 6D: fn_transition_case_workflow_status — SECURITY DEFINER workflow transition RPC.
+-- 6E: Effective-role authorization for five PI/CPI write RPCs (R6/R7):
+--     fn_set_pi_case_classification, fn_record_cpi_readiness_response,
+--     fn_manage_cpi_decision_maker, fn_link_cpi_evidence,
+--     fn_remove_cpi_evidence_link.
 --
 -- Dependencies
 -- ------------
@@ -708,23 +712,6 @@ REVOKE EXECUTE ON FUNCTION public.fn_audit_case_changes()
 
 
 -- ============================================================
--- FOOTER
--- ============================================================
---
--- Objects created by this migration:
---   Policy:   cases_aal2                           — RESTRICTIVE AAL2 on public.cases
---   Function: fn_create_case                       — SECURITY DEFINER case creation (Section 6B)
---   Function: fn_update_case_details               — SECURITY DEFINER non-status update (Section 6C)
---   Function: fn_transition_case_workflow_status   — SECURITY DEFINER workflow transitions (Section 6D)
---   Function: fn_audit_case_changes (replaced)     — privacy fix: internal_note excluded (R2-10/R3)
---
--- No tables, enums, or seed rows created.
--- Migrations 001–022 are not modified.
--- COMMIT is the final executable SQL statement in this migration (R3-1).
---
--- Status: DRAFT / UNACCEPTED / NOT APPLIED
-
--- ============================================================
 -- SECTION 6E — Effective-role authorization for PI/CPI write RPCs
 -- ============================================================
 --
@@ -1056,7 +1043,7 @@ BEGIN
 
   -- ── 12. Audit (response_value NOT logged) ─────────────────────────────────
   INSERT INTO public.audit_events (
-    firm_id, case_id, actor_id, event_type,
+    firm_id, case_id, user_id, event_type,
     entity_type, entity_id, new_value
   ) VALUES (
     v_profile.firm_id, v_assessment.case_id, auth.uid(),
@@ -1572,7 +1559,7 @@ BEGIN
 
   -- ── 7. Audit ──────────────────────────────────────────────────────────────
   INSERT INTO public.audit_events (
-    firm_id, case_id, actor_id, event_type,
+    firm_id, case_id, user_id, event_type,
     entity_type, entity_id, new_value
   ) VALUES (
     v_profile.firm_id, v_case_id, auth.uid(),
@@ -1599,6 +1586,28 @@ REVOKE EXECUTE ON FUNCTION public.fn_remove_cpi_evidence_link(UUID)
 GRANT  EXECUTE ON FUNCTION public.fn_remove_cpi_evidence_link(UUID)
   TO authenticated;
 
+-- ============================================================
+-- FOOTER
+-- ============================================================
+--
+-- Objects created or replaced by this migration:
+--   Policy:   cases_aal2                              — RESTRICTIVE AAL2 policy on public.cases (Section 6A)
+--   Function: fn_create_case                          — SECURITY DEFINER case creation RPC (Section 6B)
+--   Function: fn_update_case_details                  — SECURITY DEFINER non-status update RPC (Section 6C)
+--   Function: fn_transition_case_workflow_status      — SECURITY DEFINER workflow transition RPC (Section 6D)
+--   Function: fn_audit_case_changes (replaced)        — audit privacy fix: internal_note excluded (R2-10/R3)
+--   Function: fn_set_pi_case_classification           — effective-role authorization (Section 6E, R6/R7)
+--   Function: fn_record_cpi_readiness_response        — effective-role authorization (Section 6E, R6/R7)
+--   Function: fn_manage_cpi_decision_maker            — effective-role authorization (Section 6E, R6/R7)
+--   Function: fn_link_cpi_evidence                    — effective-role authorization (Section 6E, R6/R7)
+--   Function: fn_remove_cpi_evidence_link             — effective-role authorization (Section 6E, R6/R7)
+--
+-- No tables, enums, or seed rows created.
+-- Migrations 001–022 are not modified.
+-- COMMIT is the final executable SQL statement in this migration.
+--
+-- Status: DRAFT / UNACCEPTED / NOT APPLIED
+
 COMMIT;
 
 -- ============================================================
@@ -1611,7 +1620,8 @@ COMMIT;
 --
 -- R3-2: audit_events columns used: firm_id, case_id, user_id,
 --   event_type, entity_type, entity_id, description, old_value, new_value.
---   Columns NOT used: actor_id, old_values, new_values.
+--   No public.audit_events INSERT column named actor_id is used.
+--   JSON payload keys containing actor metadata are not table columns.
 --
 -- R3-3: fn_audit_case_changes starts from the exact Migration 002 definition.
 --   Only change: internal_note removed from v_material_changed detection and
