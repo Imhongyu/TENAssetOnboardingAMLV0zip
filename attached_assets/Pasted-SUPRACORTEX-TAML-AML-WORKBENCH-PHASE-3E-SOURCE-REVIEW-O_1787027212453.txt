@@ -1,0 +1,231 @@
+SUPRACORTEX / TAML AML WORKBENCH — PHASE 3E SOURCE REVIEW ONLY
+
+OFFICIAL ACCEPTED CHECKPOINT
+
+Tag:
+POST-PHASE-3D3-PASS
+
+Checkpoint commit:
+f1c1d21
+
+Migration 021 source commit:
+dccb486
+
+Phase 3D-3:
+COMPLETE / ACCEPTED
+
+Live acceptance:
+33 / 33 PASS
+
+Migrations 001–021:
+APPLIED / ACCEPTED / IMMUTABLE
+
+Next migration:
+022
+
+Migration 022 DOES NOT EXIST YET.
+
+============================================================
+TASK
+============================================================
+
+Perform PHASE 3E SOURCE REVIEW ONLY.
+
+DO NOT:
+
+- modify any file
+- create Migration 022
+- write SQL
+- change application code
+- update documentation
+- run Supabase deployment commands
+- modify live Supabase
+- create a commit or tag
+- delete or stage untracked files
+
+============================================================
+AUTHORITY HIERARCHY
+============================================================
+
+Use this order:
+
+1. Live Supabase for deployed schema/security truth
+2. Replit repository for application and migration truth
+3. docs/PROJECT_HANDOVER.md
+4. docs/MIGRATION_REGISTER.md
+5. docs/DEVELOPMENT_ROADMAP.md
+6. historical prompts or conversations only as non-authoritative guidance
+
+For this repository-only review, report anything that requires live Supabase
+confirmation rather than assuming it.
+
+============================================================
+CHECKPOINT VERIFICATION
+============================================================
+
+Run read-only Git checks and report:
+
+1. git rev-parse HEAD
+2. git rev-parse POST-PHASE-3D3-PASS^{commit}
+3. git status --short --untracked-files=all
+4. confirm whether HEAD is the accepted checkpoint
+5. confirm migrations 001–021 exist
+6. confirm Migration 022 does not exist
+
+Do not change branches, reset, checkout, clean or modify the repository.
+
+============================================================
+SOURCE REVIEW
+============================================================
+
+Read completely:
+
+- docs/PROJECT_HANDOVER.md
+- docs/MIGRATION_REGISTER.md
+- docs/DEVELOPMENT_ROADMAP.md
+- relevant application architecture/configuration files
+- current frontend routes/pages/components
+- current API/server routes
+- existing Supabase client utilities
+- existing authentication, AAL2 and role-handling code
+- current tests related to AML, PI, documents, cases and approvals
+
+Inspect migrations 019–021 only as necessary to understand the accepted
+backend interfaces. Do not edit them.
+
+============================================================
+RETURN THE FOLLOWING
+============================================================
+
+A. EXACT PHASE 3E SCOPE
+
+Quote or accurately reproduce the complete Phase 3E scope currently recorded
+in docs/DEVELOPMENT_ROADMAP.md.
+
+B. CURRENT APPLICATION ARCHITECTURE
+
+Report:
+
+- frontend framework and routing
+- backend/API structure
+- Supabase client pattern
+- authentication and AAL2 enforcement
+- current role handling
+- relevant AML/PI/document pages and components
+- existing test framework and commands
+
+C. ACCEPTED BACKEND INTERFACES AVAILABLE TO PHASE 3E
+
+Create a table covering the relevant accepted tables and RPCs from Migrations
+019–021, including:
+
+- interface name
+- purpose
+- permitted human role
+- whether it is read or write
+- expected application consumer
+- whether the UI currently uses it
+
+D. UI/API INTEGRATION GAP ANALYSIS
+
+Identify exactly what is missing between the current application and the
+accepted AML backend, including:
+
+- questionnaire responses and readiness
+- SOW/SOF
+- evidence linking
+- Refinitiv screening
+- potential-match resolution
+- human risk determination
+- case-level CDD follow-up
+- CDD option selection
+- Responsible Officer return/approval
+- management/compliance/senior-management attestations
+- append/supersede history
+- audit-safe display
+
+Label every item as:
+
+- ALREADY IMPLEMENTED
+- PARTIALLY IMPLEMENTED
+- NOT IMPLEMENTED
+- REQUIRES LIVE VERIFICATION
+
+E. SECURITY REVIEW FOR PHASE 3E
+
+Report how the application currently handles or fails to handle:
+
+- mandatory AAL2
+- same-firm tenant boundaries
+- ADMIN
+- COMPLIANCE_OFFICER
+- RESPONSIBLE_OFFICER
+- service_role restrictions
+- direct browser DML prohibition
+- use of SECURITY DEFINER RPCs
+- sensitive AML narrative display
+- audit-payload privacy
+- synthetic-data-only development controls
+
+F. PROPOSED PHASE 3E WORK BREAKDOWN
+
+Propose a small, testable implementation sequence, but do not implement it.
+
+Separate it into candidate subphases, for example:
+
+- 3E-1
+- 3E-2
+- 3E-3
+
+Only use those divisions if supported by the actual application architecture
+and roadmap.
+
+For each proposed subphase state:
+
+- objective
+- files likely affected
+- backend RPCs consumed
+- UI behavior
+- role restrictions
+- static tests
+- live tests
+- dependencies
+
+G. MIGRATION 022 ASSESSMENT
+
+State whether Phase 3E actually requires Migration 022.
+
+Do not assume that a new migration is required merely because 022 is the next
+number.
+
+Classify the result as:
+
+- NO MIGRATION EXPECTED
+- MIGRATION MAY BE REQUIRED
+- MIGRATION REQUIRED
+
+Provide repository-backed reasons.
+
+H. SOURCE QUESTIONS / BLOCKERS
+
+List every unresolved issue that requires:
+
+- TAML confirmation
+- product/design decision
+- live Supabase verification
+- security/privacy decision
+
+Preserve the five existing compliance holds without resolving them.
+
+I. FINAL CONFIRMATIONS
+
+Confirm:
+
+- no files modified
+- no SQL written
+- no Migration 022 created
+- no Supabase command run
+- no commit or tag created
+
+STOP after returning the Phase 3E source-review report.
+Do not implement anything.
