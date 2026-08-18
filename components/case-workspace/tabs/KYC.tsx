@@ -46,12 +46,142 @@ export function KYCTab({ caseId }: KYCTabProps = {}) {
 
 // ─── Live tab ─────────────────────────────────────────────────────────────────
 
+// ─── KYC-linked exception creation (Phase 3E-2) ───────────────────────────────
+
+interface KycExceptionPrefill {
+  category: string;
+  source_type: 'KYC_REQUIREMENT' | 'KYC_CONSISTENCY';
+  source_reference_code: string;
+  subject: string;
+  details: string;
+}
+
+function KYCExceptionCreateModal({
+  caseId,
+  prefill,
+  onClose,
+  onCreated,
+}: {
+  caseId: string;
+  prefill: KycExceptionPrefill;
+  onClose: () => void;
+  onCreated: () => void;
+}) {
+  const [step, setStep]     = useState<'form' | 'confirm'>('form');
+  const [form, setForm]     = useState(prefill);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError]   = useState('');
+
+  const input: React.CSSProperties = {
+    display: 'block', width: '100%', marginTop: 4, border: '1px solid #d8dfeb',
+    borderRadius: 6, padding: '8px 10px', fontSize: 12, color: '#162238', boxSizing: 'border-box',
+  };
+
+  const handleSubmit = async () => {
+    setSubmitting(true);
+    setError('');
+    try {
+      const res = await fetch(`/api/cases/${caseId}/exceptions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...form, confirmed: true }),
+      });
+      const data = await res.json();
+      if (!res.ok) { setError(data.error ?? 'Unable to create exception'); return; }
+      onCreated();
+      onClose();
+    } catch { setError('Network error. Please try again.'); }
+    finally { setSubmitting(false); }
+  };
+
+  return (
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
+      <div style={{ background: '#fff', borderRadius: 12, padding: 24, width: 460, maxWidth: '92vw', boxShadow: '0 8px 40px rgba(0,0,0,0.22)', maxHeight: '90vh', overflowY: 'auto' }}>
+        <div style={{ fontSize: 14, fontWeight: 700, color: '#162238', marginBottom: 4 }}>Create KYC Exception</div>
+        <div style={{ fontSize: 11, color: '#657086', marginBottom: 14, lineHeight: 1.5 }}>
+          Raise an exception for this KYC {form.source_type === 'KYC_REQUIREMENT' ? 'requirement gap' : 'consistency issue'}.
+          Review the prefilled details and confirm.
+        </div>
+
+        {step === 'form' ? (
+          <>
+            <label style={{ display: 'block', fontSize: 10, fontWeight: 600, color: '#4c5870', marginBottom: 8 }}>
+              Category
+              <select value={form.category} onChange={e => setForm(f => ({ ...f, category: e.target.value }))} style={input}>
+                <option value="MISSING_DOCUMENT">Missing Document</option>
+                <option value="MISSING_EVIDENCE">Missing Evidence</option>
+                <option value="INFORMATION_REQUEST">Information Request</option>
+                <option value="COMPLIANCE_CONCERN">Compliance Concern</option>
+                <option value="OTHER">Other</option>
+              </select>
+            </label>
+            <label style={{ display: 'block', fontSize: 10, fontWeight: 600, color: '#4c5870', marginBottom: 8 }}>
+              Source Type
+              <input readOnly value={form.source_type.replace(/_/g, ' ')} style={{ ...input, background: '#f5f7fb', color: '#657086' }} />
+            </label>
+            <label style={{ display: 'block', fontSize: 10, fontWeight: 600, color: '#4c5870', marginBottom: 8 }}>
+              Source Reference Code
+              <input readOnly value={form.source_reference_code} style={{ ...input, background: '#f5f7fb', color: '#657086', fontFamily: 'monospace', fontSize: 11 }} />
+            </label>
+            <label style={{ display: 'block', fontSize: 10, fontWeight: 600, color: '#4c5870', marginBottom: 8 }}>
+              Subject *
+              <input value={form.subject} onChange={e => setForm(f => ({ ...f, subject: e.target.value }))} style={input} />
+            </label>
+            <label style={{ display: 'block', fontSize: 10, fontWeight: 600, color: '#4c5870', marginBottom: 14 }}>
+              Details (optional)
+              <textarea value={form.details} onChange={e => setForm(f => ({ ...f, details: e.target.value }))} rows={3} style={{ ...input, resize: 'vertical', marginTop: 4 }} />
+            </label>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button
+                onClick={() => { if (!form.subject.trim()) { setError('Subject is required'); return; } setError(''); setStep('confirm'); }}
+                style={{ border: 'none', background: '#1268e6', color: '#fff', borderRadius: 6, padding: '7px 14px', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}
+              >Review & Confirm →</button>
+              <button onClick={onClose} style={{ border: 'none', background: '#eef2f7', color: '#4c5870', borderRadius: 6, padding: '7px 14px', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}>Cancel</button>
+            </div>
+            {error && <div style={{ fontSize: 11, color: '#b32626', marginTop: 8 }}>{error}</div>}
+          </>
+        ) : (
+          <>
+            <div style={{ fontSize: 11, color: '#a05000', fontWeight: 600, marginBottom: 8 }}>⚠ Confirm exception creation</div>
+            <div style={{ background: '#fff', border: '1px solid #d8dfeb', borderRadius: 8, padding: 12, marginBottom: 14 }}>
+              <div style={{ fontSize: 10, color: '#657086' }}>Category</div>
+              <div style={{ fontSize: 12, fontWeight: 600, color: '#162238', marginBottom: 5 }}>{form.category.replace(/_/g, ' ')}</div>
+              <div style={{ fontSize: 10, color: '#657086' }}>Source</div>
+              <div style={{ fontSize: 12, color: '#162238', marginBottom: 5 }}>{form.source_type.replace(/_/g, ' ')} · {form.source_reference_code}</div>
+              <div style={{ fontSize: 10, color: '#657086' }}>Subject</div>
+              <div style={{ fontSize: 12, color: '#162238' }}>{form.subject}</div>
+              {form.details && (
+                <>
+                  <div style={{ fontSize: 10, color: '#657086', marginTop: 5 }}>Details</div>
+                  <div style={{ fontSize: 12, color: '#162238' }}>{form.details}</div>
+                </>
+              )}
+            </div>
+            {error && <div style={{ fontSize: 11, color: '#b32626', marginBottom: 8 }}>{error}</div>}
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button onClick={handleSubmit} disabled={submitting}
+                style={{ border: 'none', background: submitting ? '#b3cff7' : '#1268e6', color: '#fff', borderRadius: 6, padding: '7px 14px', fontSize: 11, fontWeight: 600, cursor: submitting ? 'default' : 'pointer' }}>
+                {submitting ? 'Raising…' : 'Confirm — Raise Exception'}
+              </button>
+              <button onClick={() => setStep('form')} style={{ border: 'none', background: '#eef2f7', color: '#4c5870', borderRadius: 6, padding: '7px 14px', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}>← Back</button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ─── Live tab ─────────────────────────────────────────────────────────────────
+
 function KYCLiveTab({ caseId }: { caseId: string }) {
   const [completeness, setCompleteness] = useState<KycCompletenessResponse | null>(null);
   const [evidence, setEvidence]         = useState<KycEvidenceResponse[]>([]);
   const [loading, setLoading]           = useState(true);
   const [error, setError]               = useState<string | null>(null);
   const [showSuperseded, setShowSuperseded] = useState(false);
+  // KYC-linked exception creation (Phase 3E-2)
+  const [exceptionPrefill, setExceptionPrefill] = useState<KycExceptionPrefill | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -107,8 +237,37 @@ function KYCLiveTab({ caseId }: { caseId: string }) {
   const currentFacts    = evidence.filter(f => f.evidence_state === 'CURRENT');
   const supersededFacts = evidence.filter(f => f.evidence_state === 'SUPERSEDED');
 
+  const handleCreateExceptionForReq = (req: KycRequirementResult) => {
+    setExceptionPrefill({
+      category: 'MISSING_EVIDENCE',
+      source_type: 'KYC_REQUIREMENT',
+      source_reference_code: req.requirementCode,
+      subject: `KYC requirement gap: ${req.label}`,
+      details: `Status: ${req.status}. Requirement code: ${req.requirementCode}.`,
+    });
+  };
+
+  const handleCreateExceptionForConsistency = (rule: KycConsistencyResult) => {
+    setExceptionPrefill({
+      category: 'COMPLIANCE_CONCERN',
+      source_type: 'KYC_CONSISTENCY',
+      source_reference_code: rule.ruleCode,
+      subject: `KYC consistency issue: ${rule.label}`,
+      details: `Consistency status: ${rule.status}. Rule code: ${rule.ruleCode}.`,
+    });
+  };
+
   return (
     <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 14 }}>
+      {/* KYC exception creation modal (Phase 3E-2) */}
+      {exceptionPrefill && (
+        <KYCExceptionCreateModal
+          caseId={caseId}
+          prefill={exceptionPrefill}
+          onClose={() => setExceptionPrefill(null)}
+          onCreated={() => setExceptionPrefill(null)}
+        />
+      )}
 
       {/* ═══════════════════════════════════════════════════════════════════════
           SECTION 1 — DOCUMENTARY KYC STATUS
@@ -181,6 +340,7 @@ function KYCLiveTab({ caseId }: { caseId: string }) {
                     key={req.requirementCode}
                     req={req}
                     last={i === completeness.coverage.requirements.length - 1}
+                    onCreateException={handleCreateExceptionForReq}
                   />
                 ))}
               </tbody>
@@ -210,6 +370,7 @@ function KYCLiveTab({ caseId }: { caseId: string }) {
                     key={rule.ruleCode}
                     rule={rule}
                     last={i === completeness.consistency.rules.length - 1}
+                    onCreateException={handleCreateExceptionForConsistency}
                   />
                 ))}
               </tbody>
@@ -372,7 +533,16 @@ function SummaryCard({
 
 // ─── Requirement row ──────────────────────────────────────────────────────────
 
-function RequirementRow({ req, last }: { req: KycRequirementResult; last: boolean }) {
+const UNSATISFIED_REQ_STATUSES = new Set(['MISSING', 'SUPERSEDED_ONLY', 'STALE', 'FUTURE_DATED']);
+
+function RequirementRow({
+  req, last, onCreateException,
+}: {
+  req: KycRequirementResult;
+  last: boolean;
+  onCreateException?: (req: KycRequirementResult) => void;
+}) {
+  const isUnsatisfied = UNSATISFIED_REQ_STATUSES.has(req.status);
   return (
     <tr style={{ borderBottom: last ? 'none' : '1px solid #f0f3f8' }}>
       <td style={{ ...tdStyle, fontWeight: 600 }}>{req.label}</td>
@@ -405,13 +575,32 @@ function RequirementRow({ req, last }: { req: KycRequirementResult; last: boolea
       <td style={{ ...tdStyle, color: '#7a1a1a', fontSize: 10, fontStyle: req.followUpText ? 'normal' : 'italic' }}>
         {req.followUpText ?? <span style={{ color: '#aab4c4' }}>—</span>}
       </td>
+      {onCreateException && (
+        <td style={{ ...tdStyle }}>
+          {isUnsatisfied && (
+            <button
+              onClick={() => onCreateException(req)}
+              style={{ border: '1px solid #f5c6c6', background: '#fdf2f2', color: '#b32626', borderRadius: 5, padding: '2px 7px', fontSize: 9, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}
+            >
+              Create exception
+            </button>
+          )}
+        </td>
+      )}
     </tr>
   );
 }
 
 // ─── Consistency row ──────────────────────────────────────────────────────────
 
-function ConsistencyRow({ rule, last }: { rule: KycConsistencyResult; last: boolean }) {
+function ConsistencyRow({
+  rule, last, onCreateException,
+}: {
+  rule: KycConsistencyResult;
+  last: boolean;
+  onCreateException?: (rule: KycConsistencyResult) => void;
+}) {
+  const isIssue = (rule.status as string) === 'REVIEW_REQUIRED';
   return (
     <tr style={{ borderBottom: last ? 'none' : '1px solid #f0f3f8' }}>
       <td style={{ ...tdStyle, fontWeight: 600 }}>{rule.label}</td>
@@ -427,6 +616,18 @@ function ConsistencyRow({ rule, last }: { rule: KycConsistencyResult; last: bool
       <td style={tdStyle}>
         <ConsistencyBadge status={rule.status} />
       </td>
+      {onCreateException && (
+        <td style={tdStyle}>
+          {isIssue && (
+            <button
+              onClick={() => onCreateException(rule)}
+              style={{ border: '1px solid #f5c6c6', background: '#fdf2f2', color: '#b32626', borderRadius: 5, padding: '2px 7px', fontSize: 9, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}
+            >
+              Create exception
+            </button>
+          )}
+        </td>
+      )}
     </tr>
   );
 }

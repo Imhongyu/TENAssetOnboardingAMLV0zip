@@ -1,74 +1,101 @@
 'use client';
 /**
- * LiveExceptionsTab — Phase 3E-2
+ * LiveExceptionsTab — Phase 3E-2 (R1)
  *
  * Live case exceptions from case_exceptions + case_exception_events.
- * Exceptions are created via POST /api/cases/[id]/exceptions with
- * explicit human confirmation (confirmed: true).
- * Resolution and reopen via dedicated sub-routes.
+ * Uses fn_raise_case_exception via POST /api/cases/[id]/exceptions.
+ * Uses fn_add_case_exception_note via POST /api/cases/[id]/exceptions/[id]/events
+ * (event_type: NOTE_ADDED | FOLLOW_UP_RECORDED).
+ *
+ * SCHEMA REFERENCE (Migration 022)
+ * ─────────────────────────────────
+ * case_exceptions: category, source_type, source_reference_code, subject (SENSITIVE),
+ *   details (SENSITIVE), status ('OPEN'|'RESOLVED'), raised_as_role, raised_at
+ * case_exception_events: seq_no (canonical order), event_type, event_text (SENSITIVE),
+ *   acted_as_role, event_at, actor (profile)
  *
  * SECURITY
  * ────────
- * • subject and detail fields are SENSITIVE. They are displayed in the UI
- *   but are NOT sent to any logging endpoints.
- * • resolution_rationale is SENSITIVE — user input but never echoed to the
- *   console or generic log.
- * • Exception creation requires a two-step UI (details → confirm) to satisfy
- *   the "human must confirm" requirement.
+ * • subject, details, event_text: displayed in UI only; never sent to logs.
+ * • resolution_rationale: collected in UI; never echoed in logs or error bodies.
+ * • Exception creation requires two-step human confirm → confirmed:true.
  */
 
 import React, { useState, useEffect, useCallback } from 'react';
 
-interface ExceptionEvent {
+interface EventRow {
   id: string;
-  event_type: string;
-  created_at: string;
+  seq_no: number;
+  event_type: 'RAISED' | 'NOTE_ADDED' | 'FOLLOW_UP_RECORDED' | 'RESOLVED' | 'REOPENED';
+  acted_as_role: string;
+  event_at: string;
   actor?: { id: string; full_name: string; role: string } | null;
 }
 
-interface Exception {
+interface ExceptionRow {
   id: string;
-  exception_type: string;
-  source: string;
-  status: 'OPEN' | 'RESOLVED' | 'REOPENED' | string;
-  created_at: string;
-  updated_at: string;
+  category: string;
+  source_type: string;
+  source_reference_code: string | null;
+  status: 'OPEN' | 'RESOLVED' | string;
+  raised_as_role: string;
+  raised_at: string;
+  resolved_as_role?: string | null;
   resolved_at?: string | null;
   raised_by?: { id: string; full_name: string; role: string } | null;
   resolved_by?: { id: string; full_name: string; role: string } | null;
-  events: ExceptionEvent[];
-  // subject/detail are SENSITIVE display-only fields
-  subject?: string;
-  detail?: string | null;
+  events: EventRow[];
 }
 
-interface Props {
-  caseId: string;
-}
+interface Props { caseId: string; }
 
 const statusStyle: Record<string, React.CSSProperties> = {
   OPEN:     { background: '#fff0d5', color: '#a76300' },
   RESOLVED: { background: '#dff4e8', color: '#167641' },
-  REOPENED: { background: '#ffe8d5', color: '#a05000' },
+};
+
+const eventTypeLabel: Record<string, string> = {
+  RAISED:             'Exception raised',
+  NOTE_ADDED:         'Note added',
+  FOLLOW_UP_RECORDED: 'Follow-up recorded',
+  RESOLVED:           'Resolved',
+  REOPENED:           'Reopened',
+};
+
+const eventTypeDot: Record<string, string> = {
+  RAISED:             '#1268e6',
+  NOTE_ADDED:         '#657086',
+  FOLLOW_UP_RECORDED: '#a76300',
+  RESOLVED:           '#1e9f61',
+  REOPENED:           '#a05000',
 };
 
 export function LiveExceptionsTab({ caseId }: Props) {
-  const [exceptions, setExceptions]     = useState<Exception[]>([]);
+  const [exceptions, setExceptions]     = useState<ExceptionRow[]>([]);
   const [loading, setLoading]           = useState(true);
   const [error, setError]               = useState('');
   const [expanded, setExpanded]         = useState<string | null>(null);
+
+  // — Create flow (2-step) —
   const [showCreate, setShowCreate]     = useState(false);
-  // Phase 1 of 2-step create flow: fill in details
   const [createStep, setCreateStep]     = useState<'form' | 'confirm'>('form');
   const [createForm, setCreateForm]     = useState({
-    exception_type: 'KYC_GAP',
-    source: '',
+    category: 'COMPLIANCE_CONCERN',
+    source_type: 'MANUAL',
+    source_reference_code: '',
     subject: '',
-    detail: '',
+    details: '',
   });
   const [creating, setCreating]         = useState(false);
   const [createError, setCreateError]   = useState('');
-  // Resolve modal
+
+  // — Note / follow-up flow —
+  const [noteTarget, setNoteTarget]     = useState<{ id: string; type: 'NOTE_ADDED' | 'FOLLOW_UP_RECORDED' } | null>(null);
+  const [noteText, setNoteText]         = useState('');
+  const [addingNote, setAddingNote]     = useState(false);
+  const [noteError, setNoteError]       = useState('');
+
+  // — Resolve flow —
   const [resolvingId, setResolvingId]   = useState<string | null>(null);
   const [rationale, setRationale]       = useState('');
   const [resolving, setResolving]       = useState(false);
@@ -93,12 +120,9 @@ export function LiveExceptionsTab({ caseId }: Props) {
 
   const openCount = exceptions.filter(e => e.status === 'OPEN').length;
 
-  // ── Create ─────────────────────────────────────────────────────────────────
+  // ── Create ────────────────────────────────────────────────────────────────
+
   const handleCreate = async () => {
-    if (!createForm.source.trim() || !createForm.subject.trim()) {
-      setCreateError('Source and subject are required');
-      return;
-    }
     setCreating(true);
     setCreateError('');
     try {
@@ -106,31 +130,49 @@ export function LiveExceptionsTab({ caseId }: Props) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          ...createForm,
-          // Human-confirmation flag: only sent after the user explicitly confirms
-          confirmed: true,
+          category:              createForm.category,
+          source_type:           createForm.source_type,
+          source_reference_code: createForm.source_reference_code.trim() || null,
+          subject:               createForm.subject,
+          details:               createForm.details || null,
+          confirmed:             true, // human-confirmed after step 2
         }),
       });
       const data = await res.json();
-      if (!res.ok) {
-        setCreateError(data.error ?? 'Unable to create exception');
-        return;
-      }
+      if (!res.ok) { setCreateError(data.error ?? 'Unable to create exception'); return; }
       setShowCreate(false);
       setCreateStep('form');
-      setCreateForm({ exception_type: 'KYC_GAP', source: '', subject: '', detail: '' });
+      setCreateForm({ category: 'COMPLIANCE_CONCERN', source_type: 'MANUAL', source_reference_code: '', subject: '', details: '' });
       await load();
-    } catch {
-      setCreateError('Network error. Please try again.');
-    } finally {
-      setCreating(false);
-    }
+    } catch { setCreateError('Network error. Please try again.'); }
+    finally { setCreating(false); }
   };
 
-  // ── Resolve ────────────────────────────────────────────────────────────────
+  // ── Note / Follow-up ──────────────────────────────────────────────────────
+
+  const handleAddNote = async () => {
+    if (!noteTarget || !noteText.trim()) { setNoteError('Note text is required'); return; }
+    setAddingNote(true);
+    setNoteError('');
+    try {
+      const res = await fetch(`/api/cases/${caseId}/exceptions/${noteTarget.id}/events`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ event_type: noteTarget.type, event_text: noteText }),
+      });
+      const data = await res.json();
+      if (!res.ok) { setNoteError(data.error ?? 'Unable to add note'); return; }
+      setNoteTarget(null);
+      setNoteText('');
+      await load();
+    } catch { setNoteError('Network error. Please try again.'); }
+    finally { setAddingNote(false); }
+  };
+
+  // ── Resolve ───────────────────────────────────────────────────────────────
+
   const handleResolve = async () => {
-    if (!rationale.trim()) { setResolveError('Resolution rationale is required'); return; }
-    if (!resolvingId) return;
+    if (!resolvingId || !rationale.trim()) { setResolveError('Resolution rationale is required'); return; }
     setResolving(true);
     setResolveError('');
     try {
@@ -140,21 +182,16 @@ export function LiveExceptionsTab({ caseId }: Props) {
         body: JSON.stringify({ resolution_rationale: rationale }),
       });
       const data = await res.json();
-      if (!res.ok) {
-        setResolveError(data.error ?? 'Unable to resolve exception');
-        return;
-      }
+      if (!res.ok) { setResolveError(data.error ?? 'Unable to resolve exception'); return; }
       setResolvingId(null);
       setRationale('');
       await load();
-    } catch {
-      setResolveError('Network error. Please try again.');
-    } finally {
-      setResolving(false);
-    }
+    } catch { setResolveError('Network error. Please try again.'); }
+    finally { setResolving(false); }
   };
 
-  // ── Reopen ─────────────────────────────────────────────────────────────────
+  // ── Reopen ────────────────────────────────────────────────────────────────
+
   const handleReopen = async (exceptionId: string) => {
     try {
       await fetch(`/api/cases/${caseId}/exceptions/${exceptionId}/reopen`, { method: 'POST' });
@@ -169,12 +206,12 @@ export function LiveExceptionsTab({ caseId }: Props) {
     display: 'block', width: '100%', marginTop: 4, border: '1px solid #d8dfeb',
     borderRadius: 6, padding: '8px 10px', fontSize: 12, color: '#162238', boxSizing: 'border-box',
   };
+  const btn = (bg: string, color = '#fff'): React.CSSProperties => ({
+    border: 'none', background: bg, color, borderRadius: 6, padding: '5px 12px',
+    fontSize: 10, fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap',
+  });
 
-  if (loading) {
-    return (
-      <div style={{ padding: 20, color: '#657086', fontSize: 12 }}>Loading exceptions…</div>
-    );
-  }
+  if (loading) return <div style={{ padding: 20, color: '#657086', fontSize: 12 }}>Loading exceptions…</div>;
 
   return (
     <div style={{ padding: 16 }}>
@@ -184,8 +221,8 @@ export function LiveExceptionsTab({ caseId }: Props) {
           <div style={{ fontSize: 14, fontWeight: 700, color: '#162238' }}>Exceptions</div>
           <div style={{ fontSize: 11, color: '#657086', marginTop: 2 }}>
             {openCount > 0
-              ? `${openCount} open exception${openCount !== 1 ? 's' : ''} · ${exceptions.length} total`
-              : `${exceptions.length} exception${exceptions.length !== 1 ? 's' : ''} · none open`}
+              ? `${openCount} open · ${exceptions.length} total`
+              : `${exceptions.length} total · none open`}
           </div>
         </div>
         <button
@@ -197,120 +234,87 @@ export function LiveExceptionsTab({ caseId }: Props) {
       </div>
 
       {error && (
-        <div style={{ background: '#fdf2f2', border: '1px solid #f5c6c6', borderRadius: 7, padding: '8px 12px', marginBottom: 12, fontSize: 12, color: '#b32626' }}>
-          {error}
-        </div>
+        <div style={{ background: '#fdf2f2', border: '1px solid #f5c6c6', borderRadius: 7, padding: '8px 12px', marginBottom: 12, fontSize: 12, color: '#b32626' }}>{error}</div>
       )}
 
-      {/* Create panel — two-step: form → confirm */}
+      {/* Create panel — two-step form → confirm */}
       {showCreate && (
         <div style={{ border: '1px solid #b3d1f7', borderRadius: 10, padding: 14, marginBottom: 14, background: '#f0f6ff' }}>
           {createStep === 'form' ? (
             <>
               <div style={{ fontSize: 12, fontWeight: 700, color: '#162238', marginBottom: 10 }}>New Exception</div>
-              {createError && (
-                <div style={{ background: '#fdf2f2', border: '1px solid #f5c6c6', borderRadius: 6, padding: '6px 10px', marginBottom: 8, fontSize: 11, color: '#b32626' }}>
-                  {createError}
-                </div>
-              )}
+              {createError && <div style={{ background: '#fdf2f2', border: '1px solid #f5c6c6', borderRadius: 6, padding: '6px 10px', marginBottom: 8, fontSize: 11, color: '#b32626' }}>{createError}</div>}
               <label style={{ display: 'block', fontSize: 10, fontWeight: 600, color: '#4c5870', marginBottom: 8 }}>
-                Exception Type
-                <select
-                  value={createForm.exception_type}
-                  onChange={e => setCreateForm(f => ({ ...f, exception_type: e.target.value }))}
-                  style={input}
-                >
-                  <option value="KYC_GAP">KYC Gap</option>
-                  <option value="DOCUMENT_MISSING">Document Missing</option>
-                  <option value="DOCUMENT_EXPIRED">Document Expired</option>
-                  <option value="AML_FLAG">AML Flag</option>
-                  <option value="SUITABILITY_GAP">Suitability Gap</option>
+                Category
+                <select value={createForm.category} onChange={e => setCreateForm(f => ({ ...f, category: e.target.value }))} style={input}>
+                  <option value="MISSING_DOCUMENT">Missing Document</option>
+                  <option value="MISSING_EVIDENCE">Missing Evidence</option>
+                  <option value="INFORMATION_REQUEST">Information Request</option>
+                  <option value="COMPLIANCE_CONCERN">Compliance Concern</option>
                   <option value="OTHER">Other</option>
                 </select>
               </label>
               <label style={{ display: 'block', fontSize: 10, fontWeight: 600, color: '#4c5870', marginBottom: 8 }}>
-                Source *
-                <input
-                  value={createForm.source}
-                  onChange={e => setCreateForm(f => ({ ...f, source: e.target.value }))}
-                  placeholder="e.g. KYC Assessment – Section B"
-                  style={input}
-                />
+                Source Type
+                <select value={createForm.source_type} onChange={e => setCreateForm(f => ({ ...f, source_type: e.target.value, source_reference_code: '' }))} style={input}>
+                  <option value="MANUAL">Manual</option>
+                  <option value="KYC_REQUIREMENT">KYC Requirement</option>
+                  <option value="KYC_CONSISTENCY">KYC Consistency</option>
+                </select>
               </label>
+              {createForm.source_type !== 'MANUAL' && (
+                <label style={{ display: 'block', fontSize: 10, fontWeight: 600, color: '#4c5870', marginBottom: 8 }}>
+                  Source Reference Code *
+                  <input value={createForm.source_reference_code} onChange={e => setCreateForm(f => ({ ...f, source_reference_code: e.target.value }))} placeholder="e.g. KYC_REQ_001" style={input} />
+                </label>
+              )}
               <label style={{ display: 'block', fontSize: 10, fontWeight: 600, color: '#4c5870', marginBottom: 8 }}>
                 Subject *
-                <input
-                  value={createForm.subject}
-                  onChange={e => setCreateForm(f => ({ ...f, subject: e.target.value }))}
-                  placeholder="Brief description of the exception"
-                  style={input}
-                />
+                <input value={createForm.subject} onChange={e => setCreateForm(f => ({ ...f, subject: e.target.value }))} placeholder="Brief description" style={input} />
               </label>
               <label style={{ display: 'block', fontSize: 10, fontWeight: 600, color: '#4c5870', marginBottom: 10 }}>
-                Detail (optional)
-                <textarea
-                  value={createForm.detail}
-                  onChange={e => setCreateForm(f => ({ ...f, detail: e.target.value }))}
-                  rows={2}
-                  placeholder="Additional context or required actions"
-                  style={{ ...input, resize: 'vertical' }}
-                />
+                Details (optional)
+                <textarea value={createForm.details} onChange={e => setCreateForm(f => ({ ...f, details: e.target.value }))} rows={2} style={{ ...input, resize: 'vertical' }} />
               </label>
               <div style={{ display: 'flex', gap: 8 }}>
-                <button
-                  onClick={() => {
-                    if (!createForm.source.trim() || !createForm.subject.trim()) {
-                      setCreateError('Source and subject are required');
-                      return;
-                    }
-                    setCreateError('');
-                    setCreateStep('confirm');
-                  }}
-                  style={{ border: 'none', background: '#1268e6', color: '#fff', borderRadius: 7, padding: '7px 14px', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}
-                >
-                  Review & Confirm →
-                </button>
-                <button
-                  onClick={() => setShowCreate(false)}
-                  style={{ border: 'none', background: '#eef2f7', color: '#4c5870', borderRadius: 7, padding: '7px 14px', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}
-                >
-                  Cancel
-                </button>
+                <button onClick={() => {
+                  if (!createForm.subject.trim()) { setCreateError('Subject is required'); return; }
+                  if (createForm.source_type !== 'MANUAL' && !createForm.source_reference_code.trim()) { setCreateError('Source reference code is required for KYC source types'); return; }
+                  setCreateError(''); setCreateStep('confirm');
+                }} style={btn('#1268e6')}>Review & Confirm →</button>
+                <button onClick={() => setShowCreate(false)} style={btn('#eef2f7', '#4c5870')}>Cancel</button>
               </div>
             </>
           ) : (
             <>
               <div style={{ fontSize: 12, fontWeight: 700, color: '#a76300', marginBottom: 6 }}>⚠ Please confirm exception creation</div>
               <div style={{ fontSize: 11, color: '#657086', marginBottom: 12, lineHeight: 1.5 }}>
-                You are about to raise the following exception. This action is attributed to your account and recorded in the audit trail. Exceptions cannot be silently deleted.
+                This exception will be raised in your name and recorded in the audit trail. Review the details below before confirming.
               </div>
               <div style={{ background: '#fff', border: '1px solid #d8dfeb', borderRadius: 8, padding: 12, marginBottom: 12 }}>
-                <div style={{ fontSize: 10, color: '#657086' }}>Type</div>
-                <div style={{ fontSize: 12, fontWeight: 600, color: '#162238', marginBottom: 6 }}>{createForm.exception_type.replace(/_/g, ' ')}</div>
+                <div style={{ fontSize: 10, color: '#657086' }}>Category</div>
+                <div style={{ fontSize: 12, fontWeight: 600, color: '#162238', marginBottom: 6 }}>{createForm.category.replace(/_/g, ' ')}</div>
                 <div style={{ fontSize: 10, color: '#657086' }}>Source</div>
-                <div style={{ fontSize: 12, color: '#162238', marginBottom: 6 }}>{createForm.source}</div>
+                <div style={{ fontSize: 12, color: '#162238', marginBottom: 6 }}>
+                  {createForm.source_type.replace(/_/g, ' ')}
+                  {createForm.source_reference_code && ` · ${createForm.source_reference_code}`}
+                </div>
                 <div style={{ fontSize: 10, color: '#657086' }}>Subject</div>
                 <div style={{ fontSize: 12, color: '#162238' }}>{createForm.subject}</div>
+                {createForm.details && (
+                  <>
+                    <div style={{ fontSize: 10, color: '#657086', marginTop: 6 }}>Details</div>
+                    <div style={{ fontSize: 12, color: '#162238' }}>{createForm.details}</div>
+                  </>
+                )}
               </div>
-              {createError && (
-                <div style={{ background: '#fdf2f2', border: '1px solid #f5c6c6', borderRadius: 6, padding: '6px 10px', marginBottom: 8, fontSize: 11, color: '#b32626' }}>
-                  {createError}
-                </div>
-              )}
+              {createError && <div style={{ background: '#fdf2f2', border: '1px solid #f5c6c6', borderRadius: 6, padding: '6px 10px', marginBottom: 8, fontSize: 11, color: '#b32626' }}>{createError}</div>}
               <div style={{ display: 'flex', gap: 8 }}>
-                <button
-                  onClick={handleCreate}
-                  disabled={creating}
-                  style={{ border: 'none', background: creating ? '#b3cff7' : '#1268e6', color: '#fff', borderRadius: 7, padding: '7px 14px', fontSize: 11, fontWeight: 600, cursor: creating ? 'default' : 'pointer' }}
-                >
-                  {creating ? 'Creating…' : 'Confirm — Raise Exception'}
+                <button onClick={handleCreate} disabled={creating}
+                  style={btn(creating ? '#b3cff7' : '#1268e6')}>
+                  {creating ? 'Raising…' : 'Confirm — Raise Exception'}
                 </button>
-                <button
-                  onClick={() => setCreateStep('form')}
-                  style={{ border: 'none', background: '#eef2f7', color: '#4c5870', borderRadius: 7, padding: '7px 14px', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}
-                >
-                  ← Back
-                </button>
+                <button onClick={() => setCreateStep('form')} style={btn('#eef2f7', '#4c5870')}>← Back</button>
               </div>
             </>
           )}
@@ -319,118 +323,134 @@ export function LiveExceptionsTab({ caseId }: Props) {
 
       {/* Exception list */}
       {exceptions.length === 0 ? (
-        <div style={{ ...card, textAlign: 'center', color: '#9aabb8', fontSize: 12, padding: 24 }}>
-          No exceptions on this case.
-        </div>
+        <div style={{ ...card, textAlign: 'center', color: '#9aabb8', fontSize: 12, padding: 24 }}>No exceptions on this case.</div>
       ) : (
         exceptions.map(ex => (
-          <div key={ex.id} style={{ ...card, borderLeft: `4px solid ${ex.status === 'OPEN' ? '#e6a800' : ex.status === 'RESOLVED' ? '#1e9f61' : '#e67a00'}` }}>
+          <div key={ex.id} style={{ ...card, borderLeft: `4px solid ${ex.status === 'OPEN' ? '#e6a800' : '#1e9f61'}` }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 6 }}>
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                <span style={{
-                  ...(statusStyle[ex.status] ?? { background: '#eef2f7', color: '#4c5870' }),
-                  borderRadius: 4, padding: '2px 7px', fontSize: 9, fontWeight: 700,
-                }}>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <span style={{ ...(statusStyle[ex.status] ?? { background: '#eef2f7', color: '#4c5870' }), borderRadius: 4, padding: '2px 7px', fontSize: 9, fontWeight: 700 }}>
                   {ex.status}
                 </span>
-                <span style={{ fontSize: 10, color: '#657086', fontFamily: 'monospace' }}>
-                  {ex.exception_type.replace(/_/g, ' ')}
-                </span>
+                <span style={{ fontSize: 10, color: '#657086' }}>{ex.category.replace(/_/g, ' ')}</span>
+                <span style={{ fontSize: 10, color: '#9aabb8' }}>· {ex.source_type.replace(/_/g, ' ')}{ex.source_reference_code ? ` · ${ex.source_reference_code}` : ''}</span>
               </div>
-              <span style={{ fontSize: 10, color: '#9aabb8' }}>
-                {new Date(ex.created_at).toLocaleDateString('en-HK')}
+              <span style={{ fontSize: 10, color: '#9aabb8', flexShrink: 0 }}>
+                {new Date(ex.raised_at).toLocaleDateString('en-HK')}
               </span>
             </div>
-            <div style={{ fontSize: 12, fontWeight: 600, color: '#162238', marginBottom: 4 }}>
-              {ex.source}
-            </div>
             {ex.raised_by && (
-              <div style={{ fontSize: 10, color: '#657086', marginBottom: 8 }}>
+              <div style={{ fontSize: 10, color: '#657086', marginBottom: 6 }}>
                 Raised by {ex.raised_by.full_name}
+                {ex.raised_as_role && ` acting as ${ex.raised_as_role.replace(/_/g, ' ')}`}
                 {ex.resolved_by ? ` · Resolved by ${ex.resolved_by.full_name}` : ''}
               </div>
             )}
 
-            {/* Event count toggle */}
+            {/* Event timeline toggle */}
             <button
               onClick={() => setExpanded(expanded === ex.id ? null : ex.id)}
               style={{ border: 'none', background: 'none', color: '#1268e6', fontSize: 10, cursor: 'pointer', padding: 0, marginBottom: 8 }}
             >
-              {expanded === ex.id ? '▲ Hide history' : `▼ Show history (${ex.events?.length ?? 0})`}
+              {expanded === ex.id ? '▲ Hide timeline' : `▼ Timeline (${ex.events?.length ?? 0})`}
             </button>
 
-            {expanded === ex.id && ex.events?.length > 0 && (
+            {/* Event timeline ordered by seq_no */}
+            {expanded === ex.id && (
               <div style={{ borderTop: '1px solid #eef1f5', paddingTop: 8, marginBottom: 8 }}>
-                {ex.events.map(ev => (
-                  <div key={ev.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0', fontSize: 10, color: '#657086', borderBottom: '1px dashed #f0f2f6' }}>
-                    <span>{ev.event_type} {ev.actor ? `by ${ev.actor.full_name}` : ''}</span>
-                    <span>{new Date(ev.created_at).toLocaleDateString('en-HK')}</span>
-                  </div>
-                ))}
+                {(ex.events ?? []).length === 0 ? (
+                  <div style={{ fontSize: 10, color: '#9aabb8' }}>No events recorded.</div>
+                ) : (
+                  (ex.events ?? []).map(ev => (
+                    <div key={ev.id} style={{ display: 'flex', gap: 8, padding: '5px 0', borderBottom: '1px dashed #f0f2f6', alignItems: 'flex-start' }}>
+                      <div style={{ width: 6, height: 6, borderRadius: '50%', background: eventTypeDot[ev.event_type] ?? '#657086', marginTop: 4, flexShrink: 0 }} />
+                      <div style={{ flex: 1 }}>
+                        <div style={{ fontSize: 10, fontWeight: 600, color: '#162238' }}>
+                          {eventTypeLabel[ev.event_type] ?? ev.event_type}
+                          {ev.acted_as_role && <span style={{ color: '#657086', fontWeight: 400 }}> · {ev.acted_as_role.replace(/_/g, ' ')}</span>}
+                        </div>
+                        {ev.actor && (
+                          <div style={{ fontSize: 10, color: '#657086' }}>
+                            {ev.actor.full_name} · {new Date(ev.event_at).toLocaleString('en-HK')}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ))
+                )}
               </div>
             )}
 
             {/* Actions */}
-            <div style={{ display: 'flex', gap: 6 }}>
-              {ex.status === 'OPEN' && (
-                <button
-                  onClick={() => { setResolvingId(ex.id); setRationale(''); setResolveError(''); }}
-                  style={{ border: 'none', background: '#1e9f61', color: '#fff', borderRadius: 6, padding: '5px 12px', fontSize: 10, fontWeight: 600, cursor: 'pointer' }}
-                >
+            {ex.status === 'OPEN' && (
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <button onClick={() => { setNoteTarget({ id: ex.id, type: 'NOTE_ADDED' }); setNoteText(''); setNoteError(''); }} style={btn('#eef2f7', '#4c5870')}>
+                  Add Note
+                </button>
+                <button onClick={() => { setNoteTarget({ id: ex.id, type: 'FOLLOW_UP_RECORDED' }); setNoteText(''); setNoteError(''); }} style={btn('#fff0d5', '#a76300')}>
+                  Record Follow-Up
+                </button>
+                <button onClick={() => { setResolvingId(ex.id); setRationale(''); setResolveError(''); }} style={btn('#1e9f61')}>
                   Resolve
                 </button>
-              )}
-              {ex.status === 'RESOLVED' && (
-                <button
-                  onClick={() => handleReopen(ex.id)}
-                  style={{ border: 'none', background: '#eef2f7', color: '#4c5870', borderRadius: 6, padding: '5px 12px', fontSize: 10, fontWeight: 600, cursor: 'pointer' }}
-                >
-                  Reopen
-                </button>
-              )}
-            </div>
+              </div>
+            )}
+            {ex.status === 'RESOLVED' && (
+              <div style={{ display: 'flex', gap: 6 }}>
+                <button onClick={() => handleReopen(ex.id)} style={btn('#eef2f7', '#4c5870')}>Reopen</button>
+              </div>
+            )}
           </div>
         ))
       )}
 
-      {/* Resolve modal */}
-      {resolvingId && (
-        <div style={{
-          position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', display: 'flex',
-          alignItems: 'center', justifyContent: 'center', zIndex: 999
-        }}>
-          <div style={{ background: '#fff', borderRadius: 12, padding: 24, width: 400, maxWidth: '90vw', boxShadow: '0 8px 40px rgba(0,0,0,0.2)' }}>
-            <div style={{ fontSize: 14, fontWeight: 700, color: '#162238', marginBottom: 12 }}>Resolve Exception</div>
+      {/* Note / Follow-up modal */}
+      {noteTarget && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 999 }}>
+          <div style={{ background: '#fff', borderRadius: 12, padding: 24, width: 420, maxWidth: '90vw', boxShadow: '0 8px 40px rgba(0,0,0,0.2)' }}>
+            <div style={{ fontSize: 14, fontWeight: 700, color: '#162238', marginBottom: 12 }}>
+              {noteTarget.type === 'NOTE_ADDED' ? 'Add Note' : 'Record Follow-Up'}
+            </div>
             <div style={{ fontSize: 11, color: '#657086', marginBottom: 10, lineHeight: 1.5 }}>
-              Provide the resolution rationale. This is recorded in the audit trail.
+              {noteTarget.type === 'NOTE_ADDED'
+                ? 'Add an internal compliance note. The text is recorded in the event timeline.'
+                : 'Record a follow-up action. The text is recorded in the event timeline.'}
             </div>
             <label style={{ display: 'block', fontSize: 10, fontWeight: 600, color: '#4c5870', marginBottom: 8 }}>
-              Resolution Rationale *
+              {noteTarget.type === 'NOTE_ADDED' ? 'Note *' : 'Follow-Up Description *'}
               <textarea
-                value={rationale}
-                onChange={e => setRationale(e.target.value)}
+                value={noteText}
+                onChange={e => setNoteText(e.target.value)}
                 rows={4}
-                placeholder="Explain how this exception was addressed…"
+                placeholder={noteTarget.type === 'NOTE_ADDED' ? 'Enter compliance note…' : 'Describe follow-up action taken…'}
                 style={{ ...input, resize: 'vertical', marginTop: 4 }}
               />
             </label>
-            {resolveError && (
-              <div style={{ background: '#fdf2f2', border: '1px solid #f5c6c6', borderRadius: 6, padding: '6px 10px', marginBottom: 8, fontSize: 11, color: '#b32626' }}>
-                {resolveError}
-              </div>
-            )}
+            {noteError && <div style={{ background: '#fdf2f2', border: '1px solid #f5c6c6', borderRadius: 6, padding: '6px 10px', marginBottom: 8, fontSize: 11, color: '#b32626' }}>{noteError}</div>}
             <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-              <button
-                onClick={() => { setResolvingId(null); setRationale(''); }}
-                style={{ border: 'none', background: '#eef2f7', color: '#4c5870', borderRadius: 7, padding: '8px 14px', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}
-              >
-                Cancel
+              <button onClick={() => { setNoteTarget(null); setNoteText(''); }} style={btn('#eef2f7', '#4c5870')}>Cancel</button>
+              <button onClick={handleAddNote} disabled={addingNote} style={btn(addingNote ? '#b3cff7' : '#1268e6')}>
+                {addingNote ? 'Saving…' : 'Save'}
               </button>
-              <button
-                onClick={handleResolve}
-                disabled={resolving}
-                style={{ border: 'none', background: resolving ? '#b3cff7' : '#1268e6', color: '#fff', borderRadius: 7, padding: '8px 14px', fontSize: 11, fontWeight: 600, cursor: resolving ? 'default' : 'pointer' }}
-              >
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Resolve modal */}
+      {resolvingId && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 999 }}>
+          <div style={{ background: '#fff', borderRadius: 12, padding: 24, width: 420, maxWidth: '90vw', boxShadow: '0 8px 40px rgba(0,0,0,0.2)' }}>
+            <div style={{ fontSize: 14, fontWeight: 700, color: '#162238', marginBottom: 12 }}>Resolve Exception</div>
+            <div style={{ fontSize: 11, color: '#657086', marginBottom: 10, lineHeight: 1.5 }}>Provide the resolution rationale. This is recorded in the audit trail.</div>
+            <label style={{ display: 'block', fontSize: 10, fontWeight: 600, color: '#4c5870', marginBottom: 8 }}>
+              Resolution Rationale *
+              <textarea value={rationale} onChange={e => setRationale(e.target.value)} rows={4} placeholder="Explain how this exception was addressed…" style={{ ...input, resize: 'vertical', marginTop: 4 }} />
+            </label>
+            {resolveError && <div style={{ background: '#fdf2f2', border: '1px solid #f5c6c6', borderRadius: 6, padding: '6px 10px', marginBottom: 8, fontSize: 11, color: '#b32626' }}>{resolveError}</div>}
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+              <button onClick={() => { setResolvingId(null); setRationale(''); }} style={btn('#eef2f7', '#4c5870')}>Cancel</button>
+              <button onClick={handleResolve} disabled={resolving} style={btn(resolving ? '#b3cff7' : '#1268e6')}>
                 {resolving ? 'Saving…' : 'Confirm Resolution'}
               </button>
             </div>

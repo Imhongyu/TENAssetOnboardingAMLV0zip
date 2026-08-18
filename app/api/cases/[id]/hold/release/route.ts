@@ -2,7 +2,12 @@
  * POST /api/cases/[id]/hold/release
  *
  * Releases the active hold on a case via fn_release_case_hold (Migration 022).
- * Release reason is SENSITIVE and must not appear in logs or error responses.
+ *
+ * fn_release_case_hold parameters:
+ *   p_case_id        UUID
+ *   p_release_reason TEXT  — REQUIRED (TEXT, not nullable in the accepted RPC)
+ *
+ * release_reason is SENSITIVE — validated but never echoed in response or logs.
  *
  * PERMITTED ROLES
  * ───────────────
@@ -25,19 +30,11 @@ export async function POST(
     const supabase = await createClient();
 
     let actor;
-    try {
-      actor = await resolveActorContext(supabase);
-    } catch (e) {
-      if (e instanceof AuthError) return handleAuthError(e);
-      throw e;
-    }
+    try { actor = await resolveActorContext(supabase); }
+    catch (e) { if (e instanceof AuthError) return handleAuthError(e); throw e; }
 
-    try {
-      requireEffectiveRole(actor, 'ADMIN', 'COMPLIANCE_OFFICER');
-    } catch (e) {
-      if (e instanceof AuthError) return handleAuthError(e);
-      throw e;
-    }
+    try { requireEffectiveRole(actor, 'ADMIN', 'COMPLIANCE_OFFICER'); }
+    catch (e) { if (e instanceof AuthError) return handleAuthError(e); throw e; }
 
     // Verify case belongs to firm
     const { data: caseRow } = await supabase
@@ -46,22 +43,23 @@ export async function POST(
       .eq('id', id)
       .eq('firm_id', actor.firmId)
       .single();
-
     if (!caseRow) return NOT_FOUND('Case not found or access denied');
 
-    let body: Record<string, unknown> = {};
-    try {
-      body = await request.json();
-    } catch {
-      // release_reason may be optional depending on RPC design
+    let body: Record<string, unknown>;
+    try { body = await request.json(); }
+    catch { return INVALID_INPUT('Invalid request body'); }
+
+    // release_reason is SENSITIVE and REQUIRED by fn_release_case_hold — never echoed
+    const releaseReason = body.release_reason as string | undefined;
+    if (!releaseReason?.trim()) {
+      return INVALID_INPUT('release_reason is required');
     }
 
-    // release_reason is SENSITIVE — validated but never echoed in response/logs
-    const releaseReason = body.release_reason as string | undefined;
-
-    const { data: rpcResult, error: rpcError } = await (supabase as any).rpc('fn_release_case_hold', {
-      p_case_id:      id,
-      p_release_reason: releaseReason ?? null,
+    // Call fn_release_case_hold — SECURITY DEFINER (Migration 022)
+    // Parameters: p_case_id UUID, p_release_reason TEXT (required)
+    const { error: rpcError } = await (supabase as any).rpc('fn_release_case_hold', {
+      p_case_id:        id,
+      p_release_reason: releaseReason,
     });
 
     if (rpcError) {

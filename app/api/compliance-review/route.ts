@@ -1,17 +1,13 @@
 /**
  * GET /api/compliance-review
  *
- * Returns the compliance queue: cases with OPEN exceptions and/or active holds,
- * ordered by urgency. Data is live from case_exceptions + case_holds tables.
+ * Returns the compliance queue: cases with OPEN exceptions and/or active holds.
+ * case_holds has no explicit status column; active hold derived from released_at IS NULL.
  *
  * PERMITTED ROLES
  * ───────────────
- * ADMIN, COMPLIANCE_OFFICER, RESPONSIBLE_OFFICER (effective)
- * RELATIONSHIP_MANAGER: sees only their assigned cases (same-firm filter applied)
- *
- * Note: RM queue filtering is based on cases.assigned_to = actor.userId.
- * This is safe because (a) assigned_to is set only by the accepted RPCs,
- * (b) the RLS policy enforces firm isolation, and (c) the filter is server-derived.
+ * ADMIN, COMPLIANCE_OFFICER, RESPONSIBLE_OFFICER (effective) — full queue
+ * RELATIONSHIP_MANAGER (effective) — own assigned cases only
  */
 
 import { NextResponse } from 'next/server';
@@ -24,29 +20,25 @@ export async function GET() {
     const supabase = await createClient();
 
     let actor;
-    try {
-      actor = await resolveActorContext(supabase);
-    } catch (e) {
-      if (e instanceof AuthError) return handleAuthError(e);
-      throw e;
-    }
+    try { actor = await resolveActorContext(supabase); }
+    catch (e) { if (e instanceof AuthError) return handleAuthError(e); throw e; }
 
-    const hasAdminOrCo =
-      actor.effectiveRoles.includes('ADMIN') ||
-      actor.effectiveRoles.includes('COMPLIANCE_OFFICER');
-    const hasRo   = actor.effectiveRoles.includes('RESPONSIBLE_OFFICER');
-    const hasRm   = actor.effectiveRoles.includes('RELATIONSHIP_MANAGER');
-    const isViewer = actor.effectiveRoles.every(r => r === 'VIEWER');
+    const hasAdminOrCo = actor.effectiveRoles.includes('ADMIN') || actor.effectiveRoles.includes('COMPLIANCE_OFFICER');
+    const hasRo  = actor.effectiveRoles.includes('RESPONSIBLE_OFFICER');
+    const hasRm  = actor.effectiveRoles.includes('RELATIONSHIP_MANAGER');
+    const isViewerOnly = !hasAdminOrCo && !hasRo && !hasRm;
 
-    if (isViewer && !hasAdminOrCo && !hasRo && !hasRm) {
+    if (isViewerOnly) {
       return FORBIDDEN('Compliance queue requires ADMIN, CO, RO, or RM role');
     }
 
+    const rmOnly = hasRm && !hasAdminOrCo && !hasRo;
+
     // ── Cases with OPEN exceptions ────────────────────────────────────────────
-    let exceptionsQuery = supabase
+    let exceptionsQ = (supabase as any)
       .from('case_exceptions')
       .select(`
-        id, exception_type, source, status, created_at, updated_at,
+        id, category, source_type, source_reference_code, status, raised_at, raised_as_role,
         case_id,
         cases!inner(
           id, case_number, client_name, client_type, status,
@@ -55,25 +47,24 @@ export async function GET() {
         )
       `)
       .eq('status', 'OPEN')
-      .order('created_at', { ascending: true });
+      .order('raised_at', { ascending: true });
 
     // RM sees only their assigned cases
-    if (hasRm && !hasAdminOrCo && !hasRo) {
-      exceptionsQuery = exceptionsQuery.eq('cases.assigned_to', actor.userId);
+    if (rmOnly) {
+      exceptionsQ = exceptionsQ.eq('cases.assigned_to', actor.userId);
     }
 
-    const { data: openExceptions, error: excError } = await exceptionsQuery;
-
+    const { data: openExceptions, error: excError } = await exceptionsQ;
     if (excError) {
-      console.error('[api/compliance-review GET] exceptions query', excError.message);
+      console.error('[api/compliance-review GET] exceptions', excError.message);
       return NextResponse.json({ error: 'Unable to load compliance queue' }, { status: 500 });
     }
 
-    // ── Cases with ACTIVE holds ────────────────────────────────────────────────
-    let holdsQuery = supabase
+    // ── Cases with ACTIVE holds (released_at IS NULL) ─────────────────────────
+    let holdsQ = (supabase as any)
       .from('case_holds')
       .select(`
-        id, status, placed_at, created_at,
+        id, previous_status, placed_at, placed_as_role,
         case_id,
         placed_by:profiles!case_holds_placed_by_fkey(id, full_name, role),
         cases!inner(
@@ -82,41 +73,37 @@ export async function GET() {
           assignee:profiles!cases_assigned_to_fkey(id, full_name)
         )
       `)
-      .eq('status', 'ACTIVE')
+      .is('released_at', null)
       .order('placed_at', { ascending: true });
 
-    if (hasRm && !hasAdminOrCo && !hasRo) {
-      holdsQuery = holdsQuery.eq('cases.assigned_to', actor.userId);
+    if (rmOnly) {
+      holdsQ = holdsQ.eq('cases.assigned_to', actor.userId);
     }
 
-    const { data: activeHolds, error: holdError } = await holdsQuery;
-
+    const { data: activeHolds, error: holdError } = await holdsQ;
     if (holdError) {
-      console.error('[api/compliance-review GET] holds query', holdError.message);
+      console.error('[api/compliance-review GET] holds', holdError.message);
       return NextResponse.json({ error: 'Unable to load compliance queue' }, { status: 500 });
     }
 
-    // ── Summary stats ─────────────────────────────────────────────────────────
-    const openExceptionCount  = openExceptions?.length ?? 0;
-    const activeHoldCount     = activeHolds?.length ?? 0;
-
-    // Unique case IDs requiring attention
-    const exceptionCaseIds = new Set((openExceptions ?? []).map((e: any) => e.case_id));
-    const holdCaseIds      = new Set((activeHolds ?? []).map((h: any) => h.case_id));
-    const allCaseIds       = new Set([...exceptionCaseIds, ...holdCaseIds]);
+    const openExceptionCount = openExceptions?.length ?? 0;
+    const activeHoldCount    = activeHolds?.length ?? 0;
+    const exceptionCaseIds   = new Set((openExceptions ?? []).map((e: any) => e.case_id));
+    const holdCaseIds        = new Set((activeHolds ?? []).map((h: any) => h.case_id));
+    const allCaseIds         = new Set([...exceptionCaseIds, ...holdCaseIds]);
 
     return NextResponse.json({
-      openExceptions:   openExceptions  ?? [],
-      activeHolds:      activeHolds     ?? [],
+      openExceptions:  openExceptions ?? [],
+      activeHolds:     activeHolds    ?? [],
       summary: {
         casesRequiringAttention: allCaseIds.size,
         openExceptionCount,
         activeHoldCount,
       },
       actorRole: {
-        primaryRole:     actor.primaryRole,
-        effectiveRoles:  actor.effectiveRoles,
-        isRestrictedToAssigned: hasRm && !hasAdminOrCo && !hasRo,
+        primaryRole:    actor.primaryRole,
+        effectiveRoles: actor.effectiveRoles,
+        isRestrictedToAssigned: rmOnly,
       },
     });
   } catch (err) {

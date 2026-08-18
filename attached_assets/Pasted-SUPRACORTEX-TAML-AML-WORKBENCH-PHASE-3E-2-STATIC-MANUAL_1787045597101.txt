@@ -1,0 +1,403 @@
+SUPRACORTEX / TAML AML WORKBENCH
+PHASE 3E-2 — STATIC/MANUAL REVIEW REPAIR R1
+
+Migration 023 and the Phase 3E-2 implementation remain:
+
+DRAFT / UNACCEPTED / UNAPPLIED
+
+Do not deploy to Supabase.
+Do not create Migration 024.
+Do not edit migrations 001–022.
+Do not edit documentation.
+Do not commit, amend, reset or tag.
+Do not merely rewrite the report—inspect and repair the actual source.
+
+============================================================
+
+1. CANONICAL ACCEPTED RPC NAMES
+   ============================================================
+
+Search every application file modified or created for Phase 3E-2.
+
+The exact accepted Migration 022 RPC names are:
+
+* `fn_grant_profile_additional_role`
+* `fn_revoke_profile_additional_role`
+* `fn_raise_case_exception`
+* `fn_add_case_exception_note`
+* `fn_resolve_case_exception`
+* `fn_reopen_case_exception`
+* `fn_place_case_on_hold`
+* `fn_release_case_hold`
+
+There is no accepted RPC named:
+
+* `fn_grant_additional_role`
+* `fn_revoke_additional_role`
+* `fn_add_case_exception_event`
+
+Repair every incorrect call.
+
+The note/follow-up call must be:
+
+`fn_add_case_exception_note(exception_id, event_type, event_text)`
+
+where event_type is exactly:
+
+* `NOTE_ADDED`
+* `FOLLOW_UP_RECORDED`
+
+Add static checks proving:
+
+* all eight accepted RPC names are used where required;
+* the three nonexistent names occur zero times in executable application code.
+
+============================================================
+2. EFFECTIVE-ROLE AUTHORIZATION
+===============================
+
+The report states that additional-role administration uses an “ADMIN primary-role gate.” That violates the frozen architecture.
+
+Repair it so every admin additional-role route authorizes through:
+
+`requireEffectiveRole(actor, 'ADMIN')`
+
+An active additional ADMIN role must work even if the user’s primary role is not ADMIN.
+
+Audit all existing role-gated routes touched by Phase 3E-2.
+
+They must authorize against `effectiveRoles`, not only `profile.role`.
+
+Preserve existing business allowlists, except for explicitly approved RO read access.
+
+Add static checks proving:
+
+* no new or refactored Phase 3E-2 route makes authorization decisions from primary role alone;
+* additional ADMIN and CO roles are recognized;
+* standalone RO remains read-only;
+* a person holding CO and RO can perform separate actions in the appropriate database-derived capacity.
+
+============================================================
+3. DYNAMIC ROUTE PARAMETER SAFETY
+=================================
+
+Inspect the actual directory names.
+
+Do not use duplicate nested dynamic parameter names such as:
+
+`cases/[id]/exceptions/[id]/...`
+
+Use distinct names, for example:
+
+* `cases/[id]/exceptions/[exceptionId]/events`
+* `cases/[id]/exceptions/[exceptionId]/resolve`
+* `cases/[id]/exceptions/[exceptionId]/reopen`
+
+Ensure handlers correctly resolve:
+
+* case ID from `params.id`;
+* exception ID from `params.exceptionId`.
+
+Run the real Next.js build to catch routing conflicts.
+
+============================================================
+4. COMPLETE EXCEPTION UI
+========================
+
+The implementation report evidences create, resolve and reopen but does not evidence note or follow-up UI.
+
+The live Exceptions tab must provide:
+
+* raise exception;
+* add note;
+* record follow-up;
+* resolve;
+* reopen;
+* immutable event timeline ordered by `seq_no`;
+* actor name;
+* acting role;
+* OPEN/RESOLVED state;
+* source type/reference.
+
+Both `NOTE_ADDED` and `FOLLOW_UP_RECORDED` must be reachable through explicit human UI actions.
+
+Sensitive event text must not appear in logs, analytics, generic error responses or audit JSON added by this phase.
+
+============================================================
+5. COMPLETE HOLD UI
+===================
+
+APIs alone are insufficient.
+
+The live case UI must provide:
+
+* Place on Hold;
+* required hold reason;
+* optional linked exception;
+* active-hold display;
+* previous status;
+* placed-by and placed-as-role;
+* Release Hold;
+* required release reason;
+* historical holds.
+
+When an active hold exists:
+
+* case status is displayed as On Hold;
+* generic workflow status mutation is unavailable;
+* users are directed to Release Hold.
+
+Only effective ADMIN/CO may place or release holds.
+
+============================================================
+6. KYC HUMAN-CONFIRMED EXCEPTION FLOW
+=====================================
+
+Verify and, if missing, implement the accepted KYC integration.
+
+For an unsatisfied KYC requirement or consistency issue, authorized ADMIN/CO must see:
+
+“Create exception”
+
+Prefill:
+
+* `KYC_REQUIREMENT` + `requirementCode`; or
+* `KYC_CONSISTENCY` + `ruleCode`.
+
+The category, subject and details must remain visible/editable.
+
+Required sequence:
+
+1. User selects Create exception.
+2. Form opens with proposed values.
+3. User reviews/edits.
+4. Separate confirmation step.
+5. API receives `confirmed: true`.
+6. RPC is called under the human user JWT.
+
+No automatic exception creation is permitted.
+
+Add static checks that verify both the API confirmation gate and an actual UI confirmation path.
+
+============================================================
+7. ROLE ADMINISTRATION UI WIRING
+================================
+
+Confirm `RoleAdminView` is reachable through the live application navigation for effective ADMIN users.
+
+It must not merely exist as an unused component.
+
+It must display:
+
+* profile;
+* primary role;
+* active additional roles;
+* revoked-role history;
+* grant action;
+* revoke action.
+
+It must call the exact accepted profile-additional-role RPCs through the API.
+
+No general profile editing.
+
+============================================================
+8. RO READ-ONLY COMPLETION
+==========================
+
+Confirm the following read access recognizes effective RO:
+
+* case overview;
+* case audit;
+* documents/evidence metadata;
+* KYC completeness;
+* KYC evidence;
+* PI assessment read;
+* CPI assessment read;
+* minimum AML readiness.
+
+Do not add RO to write routes unless the same user independently holds an effective ADMIN or CO role.
+
+Confirm the AML-readiness API:
+
+* uses the current assessment for the case;
+* calls `fn_get_aml_phase3d3_readiness`;
+* exposes minimum non-sensitive readiness fields only;
+* is displayed through a compact read-only UI;
+* provides no final-decision submission.
+
+If the readiness component is currently missing from the live UI, implement it.
+
+============================================================
+9. GLOBAL DIRECT-DML AUDIT
+==========================
+
+Search the complete application, not only newly created routes, for:
+
+* `.from('cases').insert`
+* `.from('cases').update`
+* `.from('case_exceptions').insert/update/delete`
+* `.from('case_holds').insert/update/delete`
+* `.from('profile_additional_roles').insert/update/delete`
+
+Human business writes must use accepted RPCs.
+
+List every match, including benign comments or test files, and classify it.
+
+Executable application matches must be zero after repair.
+
+Search all new human-action routes for:
+
+* `createAdminClient`
+* `SERVICE_ROLE_KEY`
+* service-role client imports
+
+Executable matches must be zero.
+
+============================================================
+10. MIGRATION 023 MANUAL CHECKS
+===============================
+
+Review the SQL itself and report exact signatures for:
+
+* `fn_create_case`
+* `fn_update_case_details`
+* `fn_transition_case_workflow_status`
+
+Verify:
+
+* one BEGIN and one COMMIT;
+* zero tables;
+* zero enums;
+* zero seed rows;
+* restrictive AAL2 cases policy;
+* INSERT/UPDATE/DELETE revoked from PUBLIC, anon, authenticated and service_role;
+* authenticated SELECT preserved;
+* SECURITY DEFINER and `search_path=''`;
+* effective-role helper used;
+* active-profile and same-firm enforcement;
+* service_role cannot execute;
+* no DML re-grant;
+* terminal status rejection;
+* RM cannot set Ready for Approval;
+* existing case audit and case-number triggers remain functional.
+
+Report the policy’s effective INSERT/UPDATE `WITH CHECK` behavior. Do not simply assume it; verify PostgreSQL policy semantics and the exact SQL definition.
+
+============================================================
+11. EXPAND STATIC CHECK 023
+===========================
+
+Expand `scripts/static-check-023.ts` to cover these repairs, including:
+
+* exact accepted RPC call names;
+* absence of nonexistent RPC names;
+* effective ADMIN gate on additional-role APIs;
+* unique nested route parameters;
+* note and follow-up UI actions;
+* hold placement and release UI actions;
+* KYC UI confirmation flow;
+* live RoleAdminView navigation wiring;
+* read-only AML-readiness UI wiring;
+* global direct case DML absence;
+* service-role absence;
+* canonical Migration 021 and 022 hashes;
+* seven Migration 022 triggers;
+* zero Migration 024.
+
+Report checks honestly. Do not count comments as executable implementation evidence.
+
+============================================================
+12. REQUIRED LOCAL COMMANDS
+===========================
+
+Run:
+
+1. `npx tsx scripts/static-check-023.ts`
+2. `npx tsc --noEmit`
+3. `npm run build`
+4. `git diff --check`
+5. all relevant non-live existing static checks
+6. global searches required above
+
+`npm run build` must not be skipped as “not needed.”
+
+If it fails because an exact environment variable or live dependency is unavailable:
+
+* report the exact command;
+* exit code;
+* exact blocking error;
+* do not claim build success.
+
+Do not install new dependencies merely to make the check pass.
+
+============================================================
+13. REVIEW ARTIFACTS
+====================
+
+Create two untracked, uncommitted review copies at workspace root:
+
+1. Byte-for-byte SQL copy:
+
+`023_phase3e2_case_mutation_hardening.sql.txt`
+
+2. Full non-asset review diff:
+
+`phase3e2_review.diff.txt`
+
+The diff must compare the current working tree against:
+
+`POST-PHASE-3E1-PASS`
+
+Include all Phase 3E-2 migration, script, application, API, UI and type changes.
+
+Exclude:
+
+`attached_assets/**`
+
+Do not commit either review artifact.
+
+============================================================
+14. REQUIRED REPAIR REPORT
+==========================
+
+Return:
+
+A. Exact repaired file list
+B. Migration 023 exact line count
+C. Migration 023 exact byte count
+D. Migration 023 full SHA-256
+E. Exact three RPC signatures
+F. Exact RLS policy definition and effective WITH CHECK behavior
+G. Exact application RPC call inventory
+H. Confirmation nonexistent RPC names occur zero times in executable code
+I. Effective-role authorization audit
+J. Dynamic route directory/parameter audit
+K. Exception note/follow-up UI evidence
+L. Hold UI evidence
+M. KYC confirmation UI evidence
+N. RoleAdminView navigation evidence
+O. AML-readiness read-only UI evidence
+P. Global direct-DML search output
+Q. Service-role search output
+R. Expanded static-check total and full result
+S. `npx tsc --noEmit` result
+T. `npm run build` result
+U. `git diff --check` result
+V. `git diff --stat POST-PHASE-3E1-PASS` excluding assets
+W. `git diff --name-only POST-PHASE-3E1-PASS` excluding assets
+X. `git status --short --untracked-files=all`
+Y. Review-artifact paths, hashes and untracked status
+Z. Confirmation:
+
+* Migrations 001–022 unchanged
+* Migration 023 not applied
+* no Supabase command or connection
+* no documentation changes
+* no commit or tag
+* no Migration 024
+
+Final status must remain:
+
+`Phase 3E-2 and Migration 023 remain DRAFT / UNACCEPTED / UNAPPLIED.`
+
+STOP after repair, verification and report.

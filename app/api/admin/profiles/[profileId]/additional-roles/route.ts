@@ -3,24 +3,26 @@
  * POST /api/admin/profiles/[profileId]/additional-roles
  *
  * Read and grant additional roles for a profile.
- * Uses fn_grant_additional_role (Migration 022) for POST.
+ * Uses fn_grant_profile_additional_role (Migration 022) for POST.
  *
- * ADMIN-ONLY: primary role check (ADMIN) — not effective role, as per
- * accepted admin-route pattern.
+ * AUTHORIZATION
+ * ─────────────
+ * Effective ADMIN role required (primary ∪ additional).
+ * A user with additional ADMIN role (but non-ADMIN primary) must be permitted.
+ * Uses requireEffectiveRole(actor, 'ADMIN').
  *
- * The DB trigger trg_validate_profile_additional_role (Migration 022) enforces:
- *  • No role matching the primary role.
+ * The DB triggers enforce:
+ *  • No role matching the primary role (trg_validate_profile_additional_role).
  *  • No duplicate active grants.
- *  • Permitted role values only.
- * The DB trigger trg_prevent_role_duplication_on_primary_change (Migration 022)
- * enforces that a future primary-role change cannot duplicate an active additional role.
+ *  • No future primary-role change that would duplicate an active additional role
+ *    (trg_prevent_role_duplication_on_primary_change, Migration 022).
  */
 
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-import { resolveActorContext, AuthError } from '@/lib/auth/effective-role';
+import { resolveActorContext, requireEffectiveRole, AuthError } from '@/lib/auth/effective-role';
 import {
-  handleAuthError, rpcErrResponse, INVALID_INPUT, NOT_FOUND, FORBIDDEN, INTERNAL_ERROR,
+  handleAuthError, rpcErrResponse, INVALID_INPUT, NOT_FOUND, INTERNAL_ERROR,
 } from '@/lib/api/errors';
 
 // GET — list additional roles for a profile
@@ -33,19 +35,14 @@ export async function GET(
     const supabase = await createClient();
 
     let actor;
-    try {
-      actor = await resolveActorContext(supabase);
-    } catch (e) {
-      if (e instanceof AuthError) return handleAuthError(e);
-      throw e;
-    }
+    try { actor = await resolveActorContext(supabase); }
+    catch (e) { if (e instanceof AuthError) return handleAuthError(e); throw e; }
 
-    // ADMIN primary role required (not effective role — follows admin-route pattern)
-    if (actor.primaryRole !== 'ADMIN') {
-      return FORBIDDEN('ADMIN primary role required');
-    }
+    // Effective ADMIN role required (primary or additional)
+    try { requireEffectiveRole(actor, 'ADMIN'); }
+    catch (e) { if (e instanceof AuthError) return handleAuthError(e); throw e; }
 
-    // Verify target profile belongs to ADMIN's firm
+    // Verify target profile belongs to the same firm as the actor
     const { data: targetProfile, error: profileError } = await supabase
       .from('profiles')
       .select('id, full_name, role, firm_id, is_active')
@@ -97,31 +94,24 @@ export async function POST(
     const supabase = await createClient();
 
     let actor;
-    try {
-      actor = await resolveActorContext(supabase);
-    } catch (e) {
-      if (e instanceof AuthError) return handleAuthError(e);
-      throw e;
-    }
+    try { actor = await resolveActorContext(supabase); }
+    catch (e) { if (e instanceof AuthError) return handleAuthError(e); throw e; }
 
-    // ADMIN primary role required
-    if (actor.primaryRole !== 'ADMIN') {
-      return FORBIDDEN('ADMIN primary role required');
-    }
+    // Effective ADMIN role required (primary or additional)
+    try { requireEffectiveRole(actor, 'ADMIN'); }
+    catch (e) { if (e instanceof AuthError) return handleAuthError(e); throw e; }
 
     let body: Record<string, unknown>;
-    try {
-      body = await request.json();
-    } catch {
-      return INVALID_INPUT('Invalid request body');
-    }
+    try { body = await request.json(); }
+    catch { return INVALID_INPUT('Invalid request body'); }
 
     const role = body.role as string | undefined;
     if (!role) return INVALID_INPUT('role is required');
 
-    // Call fn_grant_additional_role — SECURITY DEFINER (Migration 022)
+    // Call fn_grant_profile_additional_role — SECURITY DEFINER (Migration 022)
+    // Parameters: p_profile_id UUID, p_role public.user_role
     const { data: rpcResult, error: rpcError } = await (supabase as any).rpc(
-      'fn_grant_additional_role',
+      'fn_grant_profile_additional_role',
       {
         p_profile_id: profileId,
         p_role:       role,
@@ -129,7 +119,7 @@ export async function POST(
     );
 
     if (rpcError || !rpcResult) {
-      return rpcErrResponse('fn_grant_additional_role', rpcError?.message);
+      return rpcErrResponse('fn_grant_profile_additional_role', rpcError?.message);
     }
 
     return NextResponse.json({ grantId: rpcResult }, { status: 201 });

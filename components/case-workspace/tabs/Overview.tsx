@@ -1,6 +1,7 @@
 'use client';
 import React, { useState } from 'react';
 import type { Case } from '@/types/database';
+import { LiveHoldPanel } from './LiveHoldPanel';
 
 // ── Shared types & styles ─────────────────────────────────────────────────────
 
@@ -295,6 +296,9 @@ function LiveOverview({ dbCase, onCaseUpdated }: LiveOverviewProps) {
           </div>
         )}
       </div>
+
+      {/* Hold Status — Place on Hold / Release Hold */}
+      <LiveHoldPanel caseId={dbCase.id} />
 
       {/* Assessment placeholder */}
       <div style={{ border: '1px dashed #d8dfeb', borderRadius: 8, padding: 16, textAlign: 'center', background: '#f9fbff' }}>

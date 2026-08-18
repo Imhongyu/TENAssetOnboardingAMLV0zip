@@ -2,17 +2,23 @@
  * GET  /api/cases/[id]/exceptions  — list exceptions for a case
  * POST /api/cases/[id]/exceptions  — create a new case exception
  *
- * Exceptions are created via fn_create_case_exception (Migration 022).
- * Human confirmation is required before calling this endpoint — the UI must
- * present a separate confirmation step before submitting; the API does not
- * silently auto-create exceptions from KYC gaps.
+ * Uses fn_raise_case_exception (Migration 022) for POST.
+ * Human confirmation required: POST body must include confirmed: true.
+ *
+ * SCHEMA REFERENCE (case_exceptions table, Migration 022)
+ * ──────────────────────────────────────────────────────
+ * category: 'MISSING_DOCUMENT' | 'MISSING_EVIDENCE' | 'INFORMATION_REQUEST' | 'COMPLIANCE_CONCERN' | 'OTHER'
+ * source_type: 'MANUAL' | 'KYC_REQUIREMENT' | 'KYC_CONSISTENCY'
+ * source_reference_code: TEXT (NULL for MANUAL; nonblank Phase 3B code for KYC_*)
+ * subject: TEXT (SENSITIVE — not logged)
+ * details: TEXT (SENSITIVE — not logged)
+ * status: 'OPEN' | 'RESOLVED'
+ * raised_as_role: 'ADMIN' | 'COMPLIANCE_OFFICER'
  *
  * PERMITTED ROLES
  * ───────────────
- * GET:  ADMIN, COMPLIANCE_OFFICER, RELATIONSHIP_MANAGER, RESPONSIBLE_OFFICER, VIEWER
+ * GET:  ADMIN, COMPLIANCE_OFFICER, RELATIONSHIP_MANAGER, RESPONSIBLE_OFFICER, VIEWER (effective)
  * POST: ADMIN, COMPLIANCE_OFFICER (effective)
- *
- * All effective roles (primary ∪ additional) are recognized.
  */
 
 import { NextRequest, NextResponse } from 'next/server';
@@ -32,12 +38,8 @@ export async function GET(
     const supabase = await createClient();
 
     let actor;
-    try {
-      actor = await resolveActorContext(supabase);
-    } catch (e) {
-      if (e instanceof AuthError) return handleAuthError(e);
-      throw e;
-    }
+    try { actor = await resolveActorContext(supabase); }
+    catch (e) { if (e instanceof AuthError) return handleAuthError(e); throw e; }
 
     // Verify case belongs to the actor's firm (defence-in-depth alongside RLS)
     const { data: caseRow } = await supabase
@@ -46,30 +48,36 @@ export async function GET(
       .eq('id', id)
       .eq('firm_id', actor.firmId)
       .single();
-
     if (!caseRow) return NOT_FOUND('Case not found or access denied');
 
     const { data: exceptions, error } = await supabase
       .from('case_exceptions')
       .select(`
-        id, exception_type, source, status,
-        created_at, updated_at, resolved_at, reopened_at,
+        id, category, source_type, source_reference_code, status,
+        raised_as_role, raised_at, resolved_as_role, resolved_at,
+        created_at, updated_at,
         raised_by:profiles!case_exceptions_raised_by_fkey(id, full_name, role),
         resolved_by:profiles!case_exceptions_resolved_by_fkey(id, full_name, role),
         events:case_exception_events(
-          id, event_type, created_at,
-          actor:profiles(id, full_name, role)
+          id, seq_no, event_type, event_at, acted_as_role,
+          actor:profiles!case_exception_events_actor_fkey(id, full_name, role)
         )
       `)
       .eq('case_id', id)
-      .order('created_at', { ascending: false });
+      .order('raised_at', { ascending: false });
 
     if (error) {
       console.error('[api/cases/:id/exceptions GET]', error.message);
       return NextResponse.json({ error: 'Unable to load exceptions' }, { status: 500 });
     }
 
-    return NextResponse.json({ exceptions: exceptions ?? [] });
+    // Sort each exception's events by seq_no ascending (canonical order)
+    const withSortedEvents = (exceptions ?? []).map((ex: any) => ({
+      ...ex,
+      events: (ex.events ?? []).sort((a: any, b: any) => (a.seq_no ?? 0) - (b.seq_no ?? 0)),
+    }));
+
+    return NextResponse.json({ exceptions: withSortedEvents });
   } catch (err) {
     console.error('[api/cases/:id/exceptions GET] unexpected', err);
     return INTERNAL_ERROR();
@@ -86,30 +94,19 @@ export async function POST(
     const supabase = await createClient();
 
     let actor;
-    try {
-      actor = await resolveActorContext(supabase);
-    } catch (e) {
-      if (e instanceof AuthError) return handleAuthError(e);
-      throw e;
-    }
+    try { actor = await resolveActorContext(supabase); }
+    catch (e) { if (e instanceof AuthError) return handleAuthError(e); throw e; }
 
     // ADMIN or CO effective role required for creation
-    try {
-      requireEffectiveRole(actor, 'ADMIN', 'COMPLIANCE_OFFICER');
-    } catch (e) {
-      if (e instanceof AuthError) return handleAuthError(e);
-      throw e;
-    }
+    try { requireEffectiveRole(actor, 'ADMIN', 'COMPLIANCE_OFFICER'); }
+    catch (e) { if (e instanceof AuthError) return handleAuthError(e); throw e; }
 
     let body: Record<string, unknown>;
-    try {
-      body = await request.json();
-    } catch {
-      return INVALID_INPUT('Invalid request body');
-    }
+    try { body = await request.json(); }
+    catch { return INVALID_INPUT('Invalid request body'); }
 
-    // Human-confirmed field: the UI must obtain explicit confirmation before submission.
-    // The presence of confirmed:true is required.
+    // Human-confirmed gate: UI must obtain explicit confirmation before submission.
+    // Automatic exception creation is NOT permitted; confirmed:true must come from user action.
     if (body.confirmed !== true) {
       return INVALID_INPUT(
         'Exception creation requires explicit human confirmation. ' +
@@ -117,32 +114,44 @@ export async function POST(
       );
     }
 
-    const exceptionType = body.exception_type as string | undefined;
-    const source       = body.source as string | undefined;
-    const subject      = body.subject as string | undefined;
-    const detail       = body.detail as string | undefined;
+    // Required fields for fn_raise_case_exception (Migration 022)
+    const category           = body.category as string | undefined;
+    const sourceType         = body.source_type as string | undefined;
+    const sourceReferenceCode = body.source_reference_code as string | undefined ?? null;
+    const subject            = body.subject as string | undefined;
+    const details            = body.details as string | undefined ?? null;
 
-    if (!exceptionType) return INVALID_INPUT('exception_type is required');
-    if (!source)        return INVALID_INPUT('source is required');
-    if (!subject?.trim()) return INVALID_INPUT('subject is required');
+    if (!category)          return INVALID_INPUT('category is required');
+    if (!sourceType)        return INVALID_INPUT('source_type is required');
+    if (!subject?.trim())   return INVALID_INPUT('subject is required');
 
-    // Call fn_create_case_exception — SECURITY DEFINER (Migration 022)
-    const { data: rpcResult, error: rpcError } = await (supabase as any).rpc('fn_create_case_exception', {
-      p_case_id:       id,
-      p_exception_type: exceptionType,
-      p_source:        source,
-      p_subject:       subject.trim(),
-      p_detail:        detail ?? null,
+    // MANUAL source_type must not have a reference code
+    if (sourceType === 'MANUAL' && sourceReferenceCode) {
+      return INVALID_INPUT('source_reference_code must be null for MANUAL source_type');
+    }
+    // KYC_* source_types must have a reference code
+    if ((sourceType === 'KYC_REQUIREMENT' || sourceType === 'KYC_CONSISTENCY') && !sourceReferenceCode) {
+      return INVALID_INPUT('source_reference_code is required for KYC_REQUIREMENT and KYC_CONSISTENCY source types');
+    }
+
+    // Call fn_raise_case_exception — SECURITY DEFINER (Migration 022)
+    const { data: rpcResult, error: rpcError } = await (supabase as any).rpc('fn_raise_case_exception', {
+      p_case_id:               id,
+      p_category:              category,
+      p_source_type:           sourceType,
+      p_source_reference_code: sourceReferenceCode,
+      p_subject:               subject.trim(),
+      p_details:               details,
     });
 
     if (rpcError || !rpcResult) {
-      return rpcErrResponse('fn_create_case_exception', rpcError?.message);
+      return rpcErrResponse('fn_raise_case_exception', rpcError?.message);
     }
 
     const { data: created, error: fetchError } = await supabase
       .from('case_exceptions')
       .select(`
-        id, exception_type, source, status, created_at,
+        id, category, source_type, source_reference_code, status, raised_as_role, raised_at, created_at,
         raised_by:profiles!case_exceptions_raised_by_fkey(id, full_name, role)
       `)
       .eq('id', rpcResult as string)
@@ -151,7 +160,6 @@ export async function POST(
     if (fetchError || !created) {
       return NextResponse.json({ exception: { id: rpcResult } }, { status: 201 });
     }
-
     return NextResponse.json({ exception: created }, { status: 201 });
   } catch (err) {
     console.error('[api/cases/:id/exceptions POST] unexpected', err);

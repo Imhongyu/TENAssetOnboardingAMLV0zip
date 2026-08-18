@@ -10,6 +10,7 @@ import { AMLAssessmentTab } from './tabs/AMLAssessment';
 import { FormsTab } from './tabs/Forms';
 import { LiveExceptionsTab } from './tabs/LiveExceptions';
 import { CaseAuditTrailTab } from './tabs/CaseAuditTrail';
+import { LiveAMLReadinessTab } from './tabs/LiveAMLReadinessTab';
 import { NotYetAssessedTab } from './tabs/NotYetAssessed';
 import type { Case } from '@/types/database';
 
@@ -88,6 +89,7 @@ export function CaseWorkspace({ dbCase }: CaseWorkspaceProps = {}) {
         case 'docs':       return <LiveDocumentsTab caseId={liveCase.id} />;
         case 'kyc':        return <KYCTab caseId={liveCase.id} />;
         case 'pi':         return <PIAssessmentTab caseId={liveCase.id} />;
+        case 'aml':        return <LiveAMLReadinessTab caseId={liveCase.id} />;
         case 'exceptions': return <LiveExceptionsTab caseId={liveCase.id} />;
         case 'caseaudit':  return <CaseAuditTrailTab caseId={liveCase.id} isLive={true} />;
         default:           return <NotYetAssessedTab tabLabel={TABS.find(t => t.id === activeTab)?.label ?? activeTab} />;

@@ -12,7 +12,8 @@ export type NavView =
   | 'reports'
   | 'audit'
   | 'security-audit'
-  | 'security-privacy';
+  | 'security-privacy'
+  | 'role-admin';
 
 interface NavItem {
   id: NavView;
@@ -34,6 +35,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'audit',            label: 'Audit Trail',        icon: '◷' },
   { id: 'security-audit',   label: 'Security Audit',     icon: '🔍', adminOnly: true, dividerBefore: true },
   { id: 'security-privacy', label: 'Security & Privacy', icon: '🔒', dividerBefore: false },
+  { id: 'role-admin',       label: 'Role Management',    icon: '👤', adminOnly: true, dividerBefore: false },
 ];
 
 interface SidebarProps {

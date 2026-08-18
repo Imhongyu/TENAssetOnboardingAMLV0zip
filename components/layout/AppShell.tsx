@@ -13,6 +13,7 @@ import { ReportsView } from '@/components/views/ReportsView';
 import { AuditView } from '@/components/views/AuditView';
 import { SecurityAuditView } from '@/components/views/SecurityAuditView';
 import { SecurityPrivacyView } from '@/components/views/SecurityPrivacyView';
+import { RoleAdminView } from '@/components/views/RoleAdminView';
 import { NewCaseModal } from '@/components/modals/NewCaseModal';
 import type { Profile } from '@/types/database';
 
@@ -37,6 +38,7 @@ export function AppShell({ profile, initialView = 'dashboard' }: AppShellProps) 
       case 'audit':            return <AuditView />;
       case 'security-audit':   return <SecurityAuditView />;
       case 'security-privacy': return <SecurityPrivacyView profile={profile} />;
+      case 'role-admin':       return <RoleAdminView />;
       default:                 return <Dashboard profile={profile} />;
     }
   };

@@ -1,12 +1,18 @@
 /**
- * GET  /api/cases/[id]/hold  — get current hold state
+ * GET  /api/cases/[id]/hold  — get current hold state and history
  * POST /api/cases/[id]/hold  — place case on hold via fn_place_case_on_hold (Migration 022)
  *
- * Hold reason is SENSITIVE and must not appear in logs or error responses.
+ * case_holds has no explicit status column; active hold is derived from released_at IS NULL.
+ * hold_reason is SENSITIVE and must not appear in logs or error responses.
+ *
+ * fn_place_case_on_hold parameters:
+ *   p_case_id      UUID
+ *   p_hold_reason  TEXT       — REQUIRED, SENSITIVE
+ *   p_exception_id UUID       — OPTIONAL, links hold to an open exception
  *
  * PERMITTED ROLES
  * ───────────────
- * GET:  ADMIN, COMPLIANCE_OFFICER, RELATIONSHIP_MANAGER, RESPONSIBLE_OFFICER, VIEWER
+ * GET:  ADMIN, COMPLIANCE_OFFICER, RELATIONSHIP_MANAGER, RESPONSIBLE_OFFICER, VIEWER (effective)
  * POST: ADMIN, COMPLIANCE_OFFICER (effective)
  */
 
@@ -27,12 +33,8 @@ export async function GET(
     const supabase = await createClient();
 
     let actor;
-    try {
-      actor = await resolveActorContext(supabase);
-    } catch (e) {
-      if (e instanceof AuthError) return handleAuthError(e);
-      throw e;
-    }
+    try { actor = await resolveActorContext(supabase); }
+    catch (e) { if (e instanceof AuthError) return handleAuthError(e); throw e; }
 
     // Verify case belongs to firm
     const { data: caseRow } = await supabase
@@ -41,13 +43,15 @@ export async function GET(
       .eq('id', id)
       .eq('firm_id', actor.firmId)
       .single();
-
     if (!caseRow) return NOT_FOUND('Case not found or access denied');
 
+    // Active hold: released_at IS NULL
     const { data: holds, error } = await supabase
       .from('case_holds')
       .select(`
-        id, status, placed_at, released_at, created_at,
+        id, previous_status, placed_at, placed_as_role,
+        released_at, released_as_role,
+        exception_id,
         placed_by:profiles!case_holds_placed_by_fkey(id, full_name, role),
         released_by:profiles!case_holds_released_by_fkey(id, full_name, role)
       `)
@@ -59,8 +63,17 @@ export async function GET(
       return NextResponse.json({ error: 'Unable to load hold state' }, { status: 500 });
     }
 
-    const activeHold = (holds ?? []).find(h => (h as any).status === 'ACTIVE') ?? null;
-    return NextResponse.json({ holds: holds ?? [], activeHold, caseStatus: caseRow.status });
+    const allHolds = holds ?? [];
+    // Active hold: the one where released_at IS NULL
+    const activeHold = allHolds.find((h: any) => h.released_at === null) ?? null;
+    const isOnHold = activeHold !== null;
+
+    return NextResponse.json({
+      isOnHold,
+      activeHold,
+      holds: allHolds,
+      caseStatus: caseRow.status,
+    });
   } catch (err) {
     console.error('[api/cases/:id/hold GET] unexpected', err);
     return INTERNAL_ERROR();
@@ -77,34 +90,27 @@ export async function POST(
     const supabase = await createClient();
 
     let actor;
-    try {
-      actor = await resolveActorContext(supabase);
-    } catch (e) {
-      if (e instanceof AuthError) return handleAuthError(e);
-      throw e;
-    }
+    try { actor = await resolveActorContext(supabase); }
+    catch (e) { if (e instanceof AuthError) return handleAuthError(e); throw e; }
 
-    try {
-      requireEffectiveRole(actor, 'ADMIN', 'COMPLIANCE_OFFICER');
-    } catch (e) {
-      if (e instanceof AuthError) return handleAuthError(e);
-      throw e;
-    }
+    try { requireEffectiveRole(actor, 'ADMIN', 'COMPLIANCE_OFFICER'); }
+    catch (e) { if (e instanceof AuthError) return handleAuthError(e); throw e; }
 
     let body: Record<string, unknown>;
-    try {
-      body = await request.json();
-    } catch {
-      return INVALID_INPUT('Invalid request body');
-    }
+    try { body = await request.json(); }
+    catch { return INVALID_INPUT('Invalid request body'); }
 
-    // hold_reason is SENSITIVE — required but never echoed in response or logs
-    const holdReason = body.hold_reason as string | undefined;
+    // hold_reason is SENSITIVE — REQUIRED; never echoed in response or logs
+    const holdReason   = body.hold_reason as string | undefined;
+    const exceptionId  = (body.exception_id as string | undefined) ?? null;
+
     if (!holdReason?.trim()) return INVALID_INPUT('hold_reason is required');
 
+    // Call fn_place_case_on_hold — SECURITY DEFINER (Migration 022)
     const { data: rpcResult, error: rpcError } = await (supabase as any).rpc('fn_place_case_on_hold', {
-      p_case_id:    id,
-      p_hold_reason: holdReason,
+      p_case_id:      id,
+      p_hold_reason:  holdReason,
+      p_exception_id: exceptionId,
     });
 
     if (rpcError) {
