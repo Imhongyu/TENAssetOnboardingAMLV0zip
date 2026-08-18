@@ -13,4 +13,4 @@
 - [Phase 3A — KYC Evidence Model](phase3a-kyc-evidence.md) — trigger option A (fail on type error), silent skip on no-mapping, DATE strict ISO only, CURRENT/SUPERSEDED derived at query time, untyped tables need `as any`.
 - [Phase 3C-2 CPI Readiness architecture](phase3c2-cpi-readiness.md) — evaluator bugs, document status vocab, evaluator design constraints.
 - [Phase 3D-1 — AML Questionnaire Foundation](phase3d1-aml-foundation.md) — 8 tables, 2 RPCs, NOT_APPLICABLE derived not stored, Q13 anomaly, F16 firm rule, 19 questions A–F.
-- [Phase 3E-2 — Case Mutation Hardening](phase3e2-mutation-hardening.md) — Migration 023 (681 lines, SHA 03217fb7): REVOKE INSERT/UPDATE on cases, AAL2 policy, 3 RPCs + fn_audit_case_changes (R2-10 privacy fix); R2 repair (12 items) complete; 145/145 checks pass.
+- [Phase 3E-2 — Case Mutation Hardening](phase3e2-mutation-hardening.md) — Migration 023 (755 lines, SHA a7abb358): 3 RPCs + fn_audit_case_changes inside BEGIN/COMMIT; R3 repair complete; 167/167 checks pass.
