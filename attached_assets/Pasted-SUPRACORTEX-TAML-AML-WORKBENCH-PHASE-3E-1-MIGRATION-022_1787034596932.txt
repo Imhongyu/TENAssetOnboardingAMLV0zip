@@ -1,0 +1,235 @@
+SUPRACORTEX / TAML AML WORKBENCH
+PHASE 3E-1 — MIGRATION 022 NARROW REPAIR R1–R5
+
+Repair the existing DRAFT Migration 022 following independent manual review.
+
+CURRENT FILE
+
+supabase/migrations/022_phase3e_exceptions_holds_multi_role_foundation.sql
+
+Current expected fingerprint before repair:
+
+- Lines: 2,432
+- Bytes: 103,967
+- SHA-256:
+  6ccc934079d6f73a2ccaa59e3301ea64255b041519ceae4d3cf8f540ec6e33e5
+
+Migration 022 remains DRAFT / UNACCEPTED / NOT APPLIED.
+
+Modify only:
+
+1. supabase/migrations/022_phase3e_exceptions_holds_multi_role_foundation.sql
+2. scripts/static-check-022.ts
+
+Do not modify migrations 001–021, application code, API routes, UI,
+documentation, generated types, dependencies or attached assets.
+
+Do not deploy, commit or tag.
+
+============================================================
+R1 — SERIALIZE AML APPROVAL AGAINST CASE HOLDS
+============================================================
+
+fn_trg_block_aml_approval_while_held currently performs only an EXISTS
+check. This permits a race between a new APPROVED decision and concurrent
+hold placement.
+
+For APPROVED only:
+
+1. Acquire the exact same transaction advisory-lock domain used by
+   fn_place_case_on_hold and fn_release_case_hold:
+
+   CASE_HOLD:<firm_id>:<case_id>
+
+2. Use NEW.firm_id and NEW.case_id.
+3. Acquire the lock before checking case_holds.
+4. After acquiring it, reject if an active hold exists.
+5. RETURNED_FOR_REMEDIATION must return without acquiring this approval
+   gate and must remain completely unchanged.
+6. Do not add automatic hold, release, resolution or downstream behavior.
+7. Do not otherwise change fn_record_aml_ro_final_decision.
+
+This must make approval and hold placement transactionally serializable:
+whichever obtains the CASE_HOLD lock first determines the valid order.
+
+============================================================
+R2 — ADDITIONAL-ROLE HISTORY IMMUTABILITY
+============================================================
+
+Repair fn_trg_validate_profile_additional_role and its trigger.
+
+1. Make the trigger fire on:
+
+   BEFORE INSERT OR UPDATE OR DELETE
+
+2. DELETE must always be rejected.
+3. Core grant fields remain immutable.
+4. An active grant may undergo exactly one transition:
+
+   revoked_by/revoked_at: both NULL
+   →
+   revoked_by/revoked_at: both populated
+
+5. Once OLD.revoked_at is non-null, reject every subsequent UPDATE,
+   including changes to revoked_by or revoked_at.
+6. Never permit reactivation.
+7. Regranting must continue to require a new row.
+8. Keep same-firm and active-profile validation.
+
+============================================================
+R3 — CASE-HOLD HISTORY IMMUTABILITY
+============================================================
+
+Repair fn_trg_validate_case_hold and its trigger.
+
+1. Make the trigger fire on:
+
+   BEFORE INSERT OR UPDATE OR DELETE
+
+2. DELETE must always be rejected.
+3. Core hold fields remain immutable.
+4. An active hold may undergo exactly one release transition in which all
+   four release fields become populated together.
+5. Once OLD.released_at is non-null, reject every subsequent UPDATE.
+6. Never permit a released hold to be reactivated.
+7. Preserve the existing release RPC order:
+
+   close hold
+   →
+   restore previous case status
+
+8. Do not introduce automatic releases.
+
+============================================================
+R4 — PRIMARY/ADDITIONAL-ROLE CONCURRENCY
+============================================================
+
+Create one shared advisory-lock domain for changes to a profile’s
+effective-role composition:
+
+PROFILE_EFFECTIVE_ROLE:<firm_id>:<profile_id>
+
+Use the same exact key in:
+
+- fn_grant_profile_additional_role
+- fn_revoke_profile_additional_role
+- fn_trg_validate_profile_additional_role when inserting/revoking
+- fn_trg_prevent_role_duplication_on_primary_change when the primary role
+  actually changes
+
+Requirements:
+
+1. Acquire the lock before evaluating primary/additional-role duplication.
+2. In the grant RPC, re-read and lock the target profile after obtaining
+   the advisory lock before checking its current primary role.
+3. In the revoke RPC, obtain the same advisory lock before locking and
+   revoking the active grant.
+4. The primary-role trigger must obtain the same lock before querying
+   active additional roles.
+5. Preserve the partial unique active-role index as structural fallback.
+6. Do not create another table or public RPC.
+
+This must prevent concurrent transactions from leaving the same role as
+both primary and active additional role.
+
+============================================================
+R5 — EXCEPTION HISTORY AND REOPEN UNIQUENESS
+============================================================
+
+A. Exception record protection
+
+1. Add details to the immutable core fields in
+   fn_trg_validate_case_exception.
+2. Make its trigger fire on:
+
+   BEFORE INSERT OR UPDATE OR DELETE
+
+3. DELETE must always be rejected.
+4. Preserve the permitted OPEN ↔ RESOLVED lifecycle through the existing
+   resolve/reopen RPCs.
+
+B. Reopen-source uniqueness
+
+In fn_reopen_case_exception:
+
+1. Fetch source_type and source_reference_code with the exception.
+2. Acquire the same case-level advisory-lock domain used when raising an
+   exception:
+
+   CASE_EXCEPTION:<firm_id>:<case_id>
+
+3. For a non-MANUAL exception, before changing it back to OPEN, explicitly
+   check for a different OPEN exception with the same:
+
+   firm_id
+   case_id
+   source_type
+   source_reference_code
+
+4. Reject with a clear deterministic error if such a row exists.
+5. Preserve the partial unique index as structural fallback.
+6. Continue using the exception-event advisory lock for event ordering.
+7. Do not create, resolve or reopen anything automatically.
+
+============================================================
+STATIC CHECKER EXPANSION
+============================================================
+
+Update scripts/static-check-022.ts to verify all repairs above.
+
+Add checks proving:
+
+1. The CASE_HOLD advisory key appears in place, release and APPROVED-gate
+   paths.
+2. RETURNED_FOR_REMEDIATION remains outside the active-hold rejection.
+3. Additional-role, exception and hold validation triggers include DELETE.
+4. Revoked role rows reject every later UPDATE.
+5. Released hold rows reject every later UPDATE.
+6. PROFILE_EFFECTIVE_ROLE advisory locking covers grant, revoke, insert
+   validation and primary-role change.
+7. The grant RPC re-reads/locks the target profile after synchronization.
+8. Exception details are immutable.
+9. Reopen acquires the CASE_EXCEPTION case-level lock.
+10. Reopen explicitly checks for a different active non-manual source
+    duplicate.
+11. Existing table, RPC, policy and function counts remain unchanged unless
+    comments alter only textual occurrence counts.
+12. Migration 021 retains its accepted SHA-256.
+13. The RO replacement still differs semantically from Migration 021 only
+    in its effective-role authorization check.
+14. Strict-return behavior remains unchanged.
+
+Also correct the exception-event error format from “%d” to a normal PL/pgSQL
+“%” placeholder if it is still present. This is message-only and must not
+change behavior.
+
+============================================================
+VERIFICATION
+============================================================
+
+Run:
+
+- npx tsc --noEmit
+- npx tsx scripts/static-check-022.ts
+- git diff --check
+
+Do not install a PostgreSQL parser or connect to Supabase.
+
+Return:
+
+1. repaired line and byte counts
+2. repaired SHA-256
+3. exact changes for R1–R5
+4. expanded static-check result
+5. TypeScript result
+6. git diff --check result
+7. git diff --stat and git diff --name-only
+8. git status --short --untracked-files=all
+9. confirmation migrations 001–021 are unchanged
+10. confirmation no application/docs/API/UI files changed
+11. confirmation Migration 022 was not applied
+12. confirmation no commit or tag was created
+
+Leave both files uncommitted and Migration 022 DRAFT / UNACCEPTED.
+
+STOP after the report.

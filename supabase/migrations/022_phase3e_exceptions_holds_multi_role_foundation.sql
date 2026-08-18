@@ -167,6 +167,14 @@ BEGIN
       RAISE EXCEPTION 'profile_additional_roles: target profile % does not belong to firm %', NEW.profile_id, NEW.firm_id;
     END IF;
 
+    -- Acquire effective-role advisory lock before duplication checks.
+    -- Guards against concurrent grant/revoke and primary-role changes on this profile.
+    PERFORM pg_catalog.pg_advisory_xact_lock(
+      pg_catalog.hashtextextended(
+        'PROFILE_EFFECTIVE_ROLE:' || NEW.firm_id::text || ':' || NEW.profile_id::text, 0
+      )
+    );
+
     -- Additional role cannot equal the profile's current primary role.
     IF v_target_role = NEW.role THEN
       RAISE EXCEPTION 'profile_additional_roles: additional role % cannot equal the profile''s current primary role', NEW.role;
@@ -193,6 +201,18 @@ BEGIN
 
   -- ── UPDATE: only permit setting the revocation fields ────────────────────
   IF TG_OP = 'UPDATE' THEN
+    -- Acquire effective-role advisory lock (revocation changes effective-role composition).
+    PERFORM pg_catalog.pg_advisory_xact_lock(
+      pg_catalog.hashtextextended(
+        'PROFILE_EFFECTIVE_ROLE:' || OLD.firm_id::text || ':' || OLD.profile_id::text, 0
+      )
+    );
+
+    -- Once revoked, the row is fully immutable — no further UPDATE is permitted.
+    IF OLD.revoked_at IS NOT NULL THEN
+      RAISE EXCEPTION 'profile_additional_roles: a revoked grant is immutable and cannot be updated';
+    END IF;
+
     -- Immutability: core fields cannot change.
     IF NEW.firm_id     IS DISTINCT FROM OLD.firm_id
     OR NEW.profile_id  IS DISTINCT FROM OLD.profile_id
@@ -231,7 +251,7 @@ REVOKE EXECUTE ON FUNCTION public.fn_trg_validate_profile_additional_role()
   FROM PUBLIC, anon, authenticated, service_role;
 
 CREATE TRIGGER trg_validate_profile_additional_role
-  BEFORE INSERT OR UPDATE ON public.profile_additional_roles
+  BEFORE INSERT OR UPDATE OR DELETE ON public.profile_additional_roles
   FOR EACH ROW EXECUTE FUNCTION public.fn_trg_validate_profile_additional_role();
 
 
@@ -249,6 +269,14 @@ BEGIN
   IF NEW.role IS NOT DISTINCT FROM OLD.role THEN
     RETURN NEW;
   END IF;
+
+  -- Acquire effective-role advisory lock before querying active additional roles.
+  -- Synchronise with concurrent grant/revoke operations on this profile.
+  PERFORM pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended(
+      'PROFILE_EFFECTIVE_ROLE:' || NEW.firm_id::text || ':' || NEW.id::text, 0
+    )
+  );
 
   -- Reject if the new primary role is already an active additional role for this profile.
   IF EXISTS (
@@ -437,11 +465,12 @@ BEGIN
     OR NEW.source_type IS DISTINCT FROM OLD.source_type
     OR NEW.source_reference_code IS DISTINCT FROM OLD.source_reference_code
     OR NEW.subject    IS DISTINCT FROM OLD.subject
+    OR NEW.details    IS DISTINCT FROM OLD.details
     OR NEW.raised_by  IS DISTINCT FROM OLD.raised_by
     OR NEW.raised_as_role IS DISTINCT FROM OLD.raised_as_role
     OR NEW.raised_at  IS DISTINCT FROM OLD.raised_at
     OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
-      RAISE EXCEPTION 'case_exceptions: immutable fields (firm, case, category, source, subject, raiser, timestamps) cannot be changed';
+      RAISE EXCEPTION 'case_exceptions: immutable fields (firm, case, category, source, subject, details, raiser, timestamps) cannot be changed';
     END IF;
 
     -- Validate resolved_by profile if resolution is being set.
@@ -464,7 +493,7 @@ REVOKE EXECUTE ON FUNCTION public.fn_trg_validate_case_exception()
   FROM PUBLIC, anon, authenticated, service_role;
 
 CREATE TRIGGER trg_validate_case_exception
-  BEFORE INSERT OR UPDATE ON public.case_exceptions
+  BEFORE INSERT OR UPDATE OR DELETE ON public.case_exceptions
   FOR EACH ROW EXECUTE FUNCTION public.fn_trg_validate_case_exception();
 
 
@@ -550,7 +579,7 @@ DECLARE
 BEGIN
   -- Append-only: reject UPDATE and DELETE.
   IF TG_OP IN ('UPDATE', 'DELETE') THEN
-    RAISE EXCEPTION 'case_exception_events: records are append-only and cannot be %d', TG_OP;
+    RAISE EXCEPTION 'case_exception_events: records are append-only and cannot be %', TG_OP;
   END IF;
 
   -- INSERT: validate exception belongs to stated firm.
@@ -734,6 +763,11 @@ BEGIN
   END IF;
 
   IF TG_OP = 'UPDATE' THEN
+    -- Once released, the hold row is fully immutable — no further UPDATE is permitted.
+    IF OLD.released_at IS NOT NULL THEN
+      RAISE EXCEPTION 'case_holds: a released hold is immutable and cannot be updated';
+    END IF;
+
     -- Immutable core fields.
     IF NEW.firm_id          IS DISTINCT FROM OLD.firm_id
     OR NEW.case_id          IS DISTINCT FROM OLD.case_id
@@ -767,7 +801,7 @@ REVOKE EXECUTE ON FUNCTION public.fn_trg_validate_case_hold()
   FROM PUBLIC, anon, authenticated, service_role;
 
 CREATE TRIGGER trg_validate_case_hold
-  BEFORE INSERT OR UPDATE ON public.case_holds
+  BEFORE INSERT OR UPDATE OR DELETE ON public.case_holds
   FOR EACH ROW EXECUTE FUNCTION public.fn_trg_validate_case_hold();
 
 
@@ -849,6 +883,15 @@ BEGIN
   IF NEW.decision <> 'APPROVED' THEN
     RETURN NEW;
   END IF;
+
+  -- Serialize APPROVED decisions against concurrent hold placement.
+  -- Acquire the same CASE_HOLD advisory lock used by fn_place_case_on_hold and
+  -- fn_release_case_hold — whichever transaction obtains the lock first wins.
+  PERFORM pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended(
+      'CASE_HOLD:' || NEW.firm_id::text || ':' || NEW.case_id::text, 0
+    )
+  );
 
   -- Reject APPROVED if the case has an active hold.
   IF EXISTS (
@@ -968,7 +1011,14 @@ BEGIN
     RAISE EXCEPTION 'fn_grant_profile_additional_role: ADMIN role required';
   END IF;
 
-  -- ── 4. Validate target profile ────────────────────────────────────────────
+  -- ── 4. Acquire effective-role advisory lock, then re-read target profile ──
+  -- Synchronise with concurrent grant/revoke and primary-role changes on this profile.
+  PERFORM pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended(
+      'PROFILE_EFFECTIVE_ROLE:' || v_profile.firm_id::text || ':' || p_profile_id::text, 0
+    )
+  );
+
   SELECT p.id, p.firm_id, p.role, p.is_active
     INTO v_target
     FROM public.profiles p
@@ -1082,7 +1132,14 @@ BEGIN
     RAISE EXCEPTION 'fn_revoke_profile_additional_role: target profile % belongs to a different firm', p_profile_id;
   END IF;
 
-  -- ── 5. Find and lock the active grant ─────────────────────────────────────
+  -- ── 5. Acquire effective-role advisory lock, then find and lock the grant ─
+  -- Synchronise with concurrent grant operations and primary-role changes.
+  PERFORM pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended(
+      'PROFILE_EFFECTIVE_ROLE:' || v_profile.firm_id::text || ':' || p_profile_id::text, 0
+    )
+  );
+
   SELECT par.id INTO v_grant_id
     FROM public.profile_additional_roles par
    WHERE par.profile_id  = p_profile_id
@@ -1597,7 +1654,7 @@ BEGIN
   END IF;
 
   -- ── 5. Validate exception (same firm, resolved) — row lock ───────────────
-  SELECT ce.id, ce.firm_id, ce.case_id, ce.status
+  SELECT ce.id, ce.firm_id, ce.case_id, ce.status, ce.source_type, ce.source_reference_code
     INTO v_exception
     FROM public.case_exceptions ce
    WHERE ce.id = p_exception_id AND ce.firm_id = v_profile.firm_id
@@ -1609,14 +1666,41 @@ BEGIN
     RAISE EXCEPTION 'fn_reopen_case_exception: exception % is not RESOLVED (status: %)', p_exception_id, v_exception.status;
   END IF;
 
-  -- ── 6. Advisory lock ──────────────────────────────────────────────────────
+  -- ── 6. Case-level advisory lock + non-MANUAL source duplicate check ───────
+  -- Acquire the same CASE_EXCEPTION case-level lock used by fn_raise_case_exception
+  -- to make reopening and concurrent raises on the same case serializable.
+  PERFORM pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended(
+      'CASE_EXCEPTION:' || v_profile.firm_id::text || ':' || v_exception.case_id::text, 0
+    )
+  );
+
+  -- For non-MANUAL exceptions, explicitly check that no other OPEN exception already
+  -- exists with the same source — the partial unique index covers INSERT; this guards reopen.
+  IF v_exception.source_type IS DISTINCT FROM 'MANUAL' THEN
+    IF EXISTS (
+      SELECT 1 FROM public.case_exceptions ce2
+       WHERE ce2.firm_id               = v_exception.firm_id
+         AND ce2.case_id               = v_exception.case_id
+         AND ce2.source_type           = v_exception.source_type
+         AND ce2.source_reference_code = v_exception.source_reference_code
+         AND ce2.status                = 'OPEN'
+         AND ce2.id                   <> p_exception_id
+    ) THEN
+      RAISE EXCEPTION
+        'fn_reopen_case_exception: cannot reopen — an OPEN exception with the same source already exists for this case (source_type=%, code=%)',
+        v_exception.source_type, v_exception.source_reference_code;
+    END IF;
+  END IF;
+
+  -- ── 7. Exception-event advisory lock (event ordering) ────────────────────
   PERFORM pg_catalog.pg_advisory_xact_lock(
     pg_catalog.hashtextextended(
       'CASE_EXCEPTION_EVENT:' || v_profile.firm_id::text || ':' || p_exception_id::text, 0
     )
   );
 
-  -- ── 7. Update exception — clear resolution fields, restore OPEN ───────────
+  -- ── 8. Update exception — clear resolution fields, restore OPEN ───────────
   UPDATE public.case_exceptions
      SET status           = 'OPEN',
          resolved_by      = NULL,
@@ -1624,7 +1708,7 @@ BEGIN
          resolved_at      = NULL
    WHERE id = p_exception_id;
 
-  -- ── 8. Insert REOPENED event — reopening_reason NOT in audit ─────────────
+  -- ── 9. Insert REOPENED event — reopening_reason NOT in audit ─────────────
   v_new_event_id := gen_random_uuid();
   INSERT INTO public.case_exception_events (
     id, firm_id, exception_id,
@@ -1636,7 +1720,7 @@ BEGIN
     auth.uid(), v_acting_role, clock_timestamp()
   );
 
-  -- ── 9. Audit event — identifiers only; reopening reason NOT logged ────────
+  -- ── 10. Audit event — identifiers only; reopening reason NOT logged ───────
   INSERT INTO public.audit_events (
     firm_id, case_id, user_id, event_type,
     entity_type, entity_id, description, new_value

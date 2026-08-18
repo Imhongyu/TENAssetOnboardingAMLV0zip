@@ -511,6 +511,140 @@ check(
   `7 triggers expected: found ${triggerCount}`
 );
 
+// ─── Section Q: R1–R5 repair verification ─────────────────────────────────────
+
+section('Q. R1–R5 repair checks');
+
+// Q1: CASE_HOLD advisory key in place, release AND approved-gate paths.
+// Expect at least 3 occurrences: fn_place_case_on_hold, fn_release_case_hold,
+// fn_trg_block_aml_approval_while_held.
+const caseHoldLockCount = countMatches(mig022, /'CASE_HOLD:'/g);
+check(
+  caseHoldLockCount >= 3,
+  `CASE_HOLD advisory key appears in place, release and APPROVED-gate (found ${caseHoldLockCount}, need ≥ 3)`
+);
+
+// Q2: RETURNED_FOR_REMEDIATION early-return precedes the CASE_HOLD lock acquisition.
+// In fn_trg_block_aml_approval_while_held: the IF NEW.decision <> 'APPROVED' RETURN NEW
+// must appear before 'CASE_HOLD:' so it short-circuits without acquiring the lock.
+const approvalTriggerBody = mig022.match(
+  /CREATE OR REPLACE FUNCTION public\.fn_trg_block_aml_approval_while_held[\s\S]*?\$\$;/
+)?.[0] ?? '';
+const remediationPos = approvalTriggerBody.indexOf("NEW.decision <> 'APPROVED'");
+const caseHoldLockPos = approvalTriggerBody.indexOf("'CASE_HOLD:'");
+check(
+  remediationPos >= 0 && caseHoldLockPos >= 0 && remediationPos < caseHoldLockPos,
+  'RETURNED_FOR_REMEDIATION early-return precedes CASE_HOLD advisory lock in approval trigger'
+);
+
+// Q3: All three history-table validation triggers fire on DELETE.
+check(
+  hasPattern(mig022, 'BEFORE INSERT OR UPDATE OR DELETE ON public.profile_additional_roles'),
+  'trg_validate_profile_additional_role fires on DELETE'
+);
+check(
+  hasPattern(mig022, 'BEFORE INSERT OR UPDATE OR DELETE ON public.case_exceptions'),
+  'trg_validate_case_exception fires on DELETE'
+);
+check(
+  hasPattern(mig022, 'BEFORE INSERT OR UPDATE OR DELETE ON public.case_holds'),
+  'trg_validate_case_hold fires on DELETE'
+);
+
+// Q4: Revoked-role row immutability — UPDATE rejected once OLD.revoked_at IS NOT NULL.
+check(
+  hasPattern(mig022, 'OLD.revoked_at IS NOT NULL') &&
+  hasPattern(mig022, 'a revoked grant is immutable and cannot be updated'),
+  'fn_trg_validate_profile_additional_role: revoked rows reject every subsequent UPDATE'
+);
+
+// Q5: Released-hold row immutability — UPDATE rejected once OLD.released_at IS NOT NULL.
+check(
+  hasPattern(mig022, 'OLD.released_at IS NOT NULL') &&
+  hasPattern(mig022, 'a released hold is immutable and cannot be updated'),
+  'fn_trg_validate_case_hold: released rows reject every subsequent UPDATE'
+);
+
+// Q6: PROFILE_EFFECTIVE_ROLE advisory locking appears in at least 4 places:
+//     fn_grant (RPC), fn_revoke (RPC), trg_validate INSERT path, trg_prevent primary change.
+const profileEffRoleLockCount = countMatches(mig022, /'PROFILE_EFFECTIVE_ROLE:'/g);
+check(
+  profileEffRoleLockCount >= 4,
+  `PROFILE_EFFECTIVE_ROLE advisory key appears in grant, revoke, trigger-insert and primary-change (found ${profileEffRoleLockCount}, need ≥ 4)`
+);
+
+// Q7: Grant RPC re-reads target profile AFTER acquiring the advisory lock.
+//     In fn_grant_profile_additional_role: PROFILE_EFFECTIVE_ROLE lock must precede
+//     the SELECT on public.profiles for the target.
+const grantRpcBody = mig022.match(
+  /CREATE OR REPLACE FUNCTION public\.fn_grant_profile_additional_role[\s\S]*?\$\$;/
+)?.[0] ?? '';
+const grantLockPos  = grantRpcBody.indexOf("'PROFILE_EFFECTIVE_ROLE:'");
+// Second SELECT on profiles (first is the caller's own profile; second is the target re-read).
+const firstProfileSelectPos  = grantRpcBody.indexOf('FROM public.profiles');
+const secondProfileSelectPos = grantRpcBody.indexOf('FROM public.profiles', firstProfileSelectPos + 1);
+check(
+  grantLockPos >= 0 && secondProfileSelectPos >= 0 && grantLockPos < secondProfileSelectPos,
+  'fn_grant_profile_additional_role: advisory lock acquired before target-profile re-read'
+);
+
+// Q8: Exception details field is included in the immutable-core-fields check.
+check(
+  hasPattern(mig022, 'NEW.details    IS DISTINCT FROM OLD.details') ||
+  hasPattern(mig022, 'NEW.details IS DISTINCT FROM OLD.details'),
+  'fn_trg_validate_case_exception: details field is immutable'
+);
+
+// Q9: fn_reopen_case_exception acquires the CASE_EXCEPTION case-level advisory lock.
+const reopenBody = mig022.match(
+  /CREATE OR REPLACE FUNCTION public\.fn_reopen_case_exception[\s\S]*?\$\$;/
+)?.[0] ?? '';
+check(
+  reopenBody.includes("'CASE_EXCEPTION:'"),
+  'fn_reopen_case_exception: acquires CASE_EXCEPTION case-level advisory lock'
+);
+
+// Q10: fn_reopen_case_exception explicitly checks for a different active non-MANUAL
+//      source duplicate before restoring OPEN status.
+check(
+  reopenBody.includes('source_type') &&
+  reopenBody.includes('source_reference_code') &&
+  reopenBody.includes("'OPEN'") &&
+  reopenBody.includes('ce2.id') &&
+  reopenBody.includes('MANUAL'),
+  'fn_reopen_case_exception: explicitly rejects reopen when duplicate OPEN non-MANUAL source exists'
+);
+
+// Q11: Table, RPC, policy, trigger counts remain unchanged (already verified in B, C, P).
+//      Confirm trigger count is still 7 even with three triggers now firing on DELETE.
+const triggerCountQ = countMatches(mig022, /^CREATE TRIGGER /mg);
+check(
+  triggerCountQ === 7,
+  `Q11: trigger count unchanged at 7 (found ${triggerCountQ})`
+);
+
+// Q12: Migration 021 SHA-256 still matches (confirmed by section A; re-assert here).
+if (mig021Exists) {
+  check(
+    sha256(mig021) === EXPECTED_021_SHA,
+    'Q12: Migration 021 SHA-256 unchanged after all repairs'
+  );
+}
+
+// Q13: fn_record_aml_ro_final_decision still uses fn_profile_has_effective_role
+//      for its authorization check (semantic difference from migration 021).
+check(
+  /fn_record_aml_ro_final_decision[\s\S]{0,3000}fn_profile_has_effective_role/.test(mig022),
+  'Q13: RO replacement retains fn_profile_has_effective_role authorization check'
+);
+
+// Q14: Strict-return behavior preserved — no gate added to RETURNED_FOR_REMEDIATION.
+check(
+  hasPattern(mig022, 'RETURNED_FOR_REMEDIATION: Requires active assessment') ||
+  hasPattern(mig022, 'No match-resolution, CDD-completion, or attestation gate'),
+  'Q14: strict-return RETURNED_FOR_REMEDIATION behavior preserved in RO replacement'
+);
+
 // ─── Final summary ────────────────────────────────────────────────────────────
 
 console.log('\n═══════════════════════════════════════════════════');
