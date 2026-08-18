@@ -39,7 +39,8 @@ import type {
 
 interface CPIAssessmentProps {
   caseId: string;
-  callerRole: string;
+  /** Effective-role write permission — passed from parent's PI assessment response. */
+  canWrite: boolean;
 }
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
@@ -205,7 +206,7 @@ const CPI_STATUS_LABEL: Record<string, string> = {
 
 export default function CPIAssessment({
   caseId,
-  callerRole,
+  canWrite,
 }: CPIAssessmentProps) {
   const [data, setData] = useState<CpiAssessmentListResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -228,7 +229,8 @@ export default function CPIAssessment({
   });
   const [editDmKey, setEditDmKey] = useState<string | null>(null);
 
-  const isWriter = ['ADMIN', 'COMPLIANCE_OFFICER'].includes(callerRole);
+  // R5: use server-computed effective-role permission — not primary-role string matching.
+  const isWriter = canWrite;
 
   // ── Fetch ─────────────────────────────────────────────────────────────────
   const fetchData = useCallback(async () => {

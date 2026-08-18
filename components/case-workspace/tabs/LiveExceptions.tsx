@@ -164,6 +164,8 @@ export function LiveExceptionsTab({ caseId }: Props) {
   // ── Create ────────────────────────────────────────────────────────────────
 
   const handleCreate = async () => {
+    // R5: fail-closed guard — effective role may have changed since the button rendered.
+    if (!canWriteException) return;
     setCreating(true);
     setCreateError('');
     try {

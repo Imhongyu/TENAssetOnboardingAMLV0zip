@@ -262,7 +262,15 @@ export interface CpiAssessmentListResponse {
   active_pi_classification_code: string | null;
   available_scopes: CpiScopeConfig[];
   assessments: CpiAssessmentDetail[];
+  /** Caller's primary role — preserved as display metadata only. Do not use for write gating. */
   caller_role: string;
+  /**
+   * Effective-role write permission computed server-side.
+   * True when the caller has ADMIN or COMPLIANCE_OFFICER as a primary or
+   * additional (effective) role.  Use this — not caller_role — to gate
+   * CPI write controls in the UI.  Server auth is always authoritative.
+   */
+  can_write: boolean;
   disclaimer: string;
 }
 

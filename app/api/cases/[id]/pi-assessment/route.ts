@@ -338,6 +338,10 @@ export async function GET(
     disclaimer:               PI_ASSESSMENT_DISCLAIMER,
     available_classifications: availableClassifications,
     caller_role:               actor.primaryRole,
+    // R5: effective-role write permission — true when caller has ADMIN or CO
+    // as a primary or additional (effective) role. Use this — not caller_role —
+    // to gate PI write controls in the UI.
+    can_write:                 actor.effectiveRoles.some(r => ['ADMIN', 'COMPLIANCE_OFFICER'].includes(r)),
   };
 
   return NextResponse.json(response);

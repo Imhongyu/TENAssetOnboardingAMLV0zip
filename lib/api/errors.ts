@@ -126,8 +126,12 @@ export function classifyRpcError(raw: string | undefined, rpcContext: string): C
 }
 
 /**
- * Creates an error response from an RPC error, logging the raw message
- * server-side without exposing it to the browser.
+ * Creates a safe error response from an RPC error.
+ *
+ * rawMessage is used ONLY for classification inside classifyRpcError — it is
+ * never logged and never forwarded to the browser.  For unexpected errors,
+ * only safe metadata ({ rpcName, code }) is written to the server log so that
+ * on-call engineers can correlate without exposing raw PostgreSQL internals.
  */
 export function rpcErrResponse(
   rpcName: string,
@@ -135,8 +139,10 @@ export function rpcErrResponse(
 ): NextResponse<ApiErrorBody> {
   const classified = classifyRpcError(rawMessage, rpcName);
   if (classified.code === 'INTERNAL_ERROR') {
-    // Log internally but never expose raw DB error to browser
-    console.error(`[${rpcName}] unexpected RPC error:`, rawMessage ?? '(no message)');
+    // R5: rawMessage is intentionally withheld from the log — it may contain
+    // sensitive PostgreSQL internals (table names, constraint values, etc.).
+    // Log only the safe, already-classified code and the RPC name.
+    console.error('[rpcErrResponse] unexpected error', { rpcName, code: classified.code });
   }
   return errResponse(classified.code, classified.message, classified.status);
 }

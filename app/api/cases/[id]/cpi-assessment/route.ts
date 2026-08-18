@@ -138,6 +138,11 @@ export async function GET(
   const availableScopes: CpiScopeConfig[] = (scopesResult.data ?? []) as CpiScopeConfig[];
   const activeAssessments: CpiAssessment[] = (assessmentsResult.data ?? []) as CpiAssessment[];
 
+  // R5: compute effective-role write permission once for both early-return and
+  // full response paths.  true when caller has ADMIN or CO as primary or
+  // additional (effective) role.
+  const canWriteCpi = actor.effectiveRoles.some(r => ['ADMIN', 'COMPLIANCE_OFFICER'].includes(r));
+
   if (!activeAssessments.length) {
     const response: CpiAssessmentListResponse = {
       case_id: caseId,
@@ -148,6 +153,7 @@ export async function GET(
       available_scopes: availableScopes,
       assessments: [],
       caller_role: actor.primaryRole,
+      can_write: canWriteCpi,
       disclaimer: CPI_READINESS_DISCLAIMER,
     };
     return NextResponse.json(response);
@@ -359,6 +365,7 @@ export async function GET(
     available_scopes: availableScopes,
     assessments: assessmentDetails,
     caller_role: actor.primaryRole,
+    can_write: canWriteCpi,
     disclaimer: CPI_READINESS_DISCLAIMER,
   };
 

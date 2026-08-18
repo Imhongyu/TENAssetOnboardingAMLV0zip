@@ -1093,10 +1093,95 @@ for (const [id, src, name] of rpcErrRoutes) {
     `${name} exposes raw rpcError.message directly in JSON response`);
 }
 
+// ── GROUP R5 — Phase 3E-2 Repair R5 checks ───────────────────────────────────
+console.log('\n── R5 — Phase 3E-2 Repair R5 (10 items) ────────────────────────────────────');
+
+// Load R5 file texts (most already in scope from R4 declarations)
+const errorsLib      = read('lib/api/errors.ts');
+const piTypesLib     = read('lib/pi/types.ts');
+const cpiTypesLib    = read('lib/pi/cpi-types.ts');
+const piAssessRoute  = read('app/api/cases/[id]/pi-assessment/route.ts');
+const cpiAssessRoute = read('app/api/cases/[id]/cpi-assessment/route.ts');
+const piAssessUI     = read('components/case-workspace/tabs/PIAssessment.tsx');
+const cpiAssessUI    = read('components/case-workspace/tabs/CPIAssessment.tsx');
+
+// ── R5-1: lib/api/errors.ts has no console.* that logs rawMessage ─────────────
+check('R5-1-errors-no-rawmessage-log',
+  !hasPattern(errorsLib, /console\.\w+\([^)]*rawMessage/),
+  'lib/api/errors.ts: no console.* call logs rawMessage',
+  'lib/api/errors.ts: console.* still logs rawMessage — privacy violation');
+
+// ── R5-2: rpcErrResponse logs only safe metadata (rpcName + code) ─────────────
+check('R5-2-rpc-err-safe-log',
+  hasPattern(errorsLib, /console\.error\([^)]*rpcName[^)]*code[^)]*\)/),
+  'rpcErrResponse logs only safe metadata { rpcName, code }',
+  'rpcErrResponse does not log safe metadata or still exposes raw message');
+
+// ── R5-3: handleCreate() opens with fail-closed canWriteException guard ────────
+// Extract the handleCreate function body (up to ~400 chars from definition)
+const handleCreateBlock = (() => {
+  const src = liveExceptionUI;
+  const start = src.indexOf('const handleCreate = async ()');
+  return start !== -1 ? src.slice(start, start + 400) : '';
+})();
+check('R5-3-handlecreate-fail-closed',
+  hasPattern(handleCreateBlock, /if\s*\(!canWriteException\)\s*return/),
+  'handleCreate() opens with fail-closed !canWriteException guard',
+  'handleCreate() missing fail-closed canWriteException guard at start');
+
+// ── R5-4: R4-1 check no longer relies on comment-only fallback ────────────────
+// The R4-1 check now must find the actual JSX guard (canWriteException && (...button)), not just a comment.
+// We verify by checking the JSX guard pattern is real — canWriteException gates button in live code.
+check('R5-4-exception-btn-actual-jsx-gate',
+  hasPattern(liveExceptionUI, /\{canWriteException\s*&&\s*\([\s\S]{0,500}\+\s*New Exception/),
+  'LiveExceptions New Exception button is gated by real JSX canWriteException guard (not comment only)',
+  'LiveExceptions New Exception button lacks real JSX canWriteException guard');
+
+// ── R5-5: PI assessment type includes can_write ────────────────────────────────
+check('R5-5-pi-type-can-write',
+  hasPattern(piTypesLib, /can_write\s*:\s*boolean/),
+  'PiAssessmentResponse type includes can_write: boolean',
+  'PiAssessmentResponse type missing can_write field');
+
+// ── R5-6: CPI assessment type includes can_write ──────────────────────────────
+check('R5-6-cpi-type-can-write',
+  hasPattern(cpiTypesLib, /can_write\s*:\s*boolean/),
+  'CpiAssessmentListResponse type includes can_write: boolean',
+  'CpiAssessmentListResponse type missing can_write field');
+
+// ── R5-7: PI assessment route sends can_write from effectiveRoles ─────────────
+check('R5-7-pi-route-can-write',
+  hasPattern(piAssessRoute, /can_write\s*:/) &&
+  hasPattern(piAssessRoute, /effectiveRoles.*ADMIN.*COMPLIANCE_OFFICER|ADMIN.*COMPLIANCE_OFFICER.*effectiveRoles/),
+  'PI assessment route includes can_write derived from effectiveRoles',
+  'PI assessment route missing can_write or not derived from effectiveRoles');
+
+// ── R5-8: CPI assessment route sends can_write from effectiveRoles ────────────
+check('R5-8-cpi-route-can-write',
+  hasPattern(cpiAssessRoute, /can_write\s*:/) &&
+  hasPattern(cpiAssessRoute, /effectiveRoles.*ADMIN.*COMPLIANCE_OFFICER|ADMIN.*COMPLIANCE_OFFICER.*effectiveRoles|canWriteCpi/),
+  'CPI assessment route includes can_write derived from effectiveRoles',
+  'CPI assessment route missing can_write or not derived from effectiveRoles');
+
+// ── R5-9: PI Assessment UI write gate uses data.can_write (not caller_role) ───
+check('R5-9-pi-ui-effective-role-gate',
+  hasPattern(piAssessUI, /data\.can_write/) &&
+  !hasPattern(piAssessUI, /CLASSIFICATION_WRITE_ROLES\.includes\(data\.caller_role\)/),
+  'PIAssessment write gate uses data.can_write (not CLASSIFICATION_WRITE_ROLES.includes(caller_role))',
+  'PIAssessment write gate still uses caller_role-based check instead of data.can_write');
+
+// ── R5-10: CPI Assessment component receives canWrite prop (not callerRole) ───
+check('R5-10-cpi-ui-effective-role-prop',
+  hasPattern(cpiAssessUI, /canWrite\s*:\s*boolean/) &&
+  hasPattern(cpiAssessUI, /isWriter\s*=\s*canWrite/) &&
+  !hasPattern(cpiAssessUI, /callerRole\s*:\s*string|includes\(callerRole\)/),
+  'CPIAssessment receives canWrite: boolean prop and uses it directly as isWriter',
+  'CPIAssessment still uses callerRole string prop for write gating');
+
 // ── Results ───────────────────────────────────────────────────────────────────
 
 console.log('\n\n======================================================================');
-console.log(`Phase 3E-2 (R4) static check complete: ${passed}/${passed + failed} passed, ${failed} failed\n`);
+console.log(`Phase 3E-2 (R5) static check complete: ${passed}/${passed + failed} passed, ${failed} failed\n`);
 
 results.forEach(r => {
   console.log(`  ${r.ok ? '✓' : '✗'} [${r.id}] ${r.msg}`);

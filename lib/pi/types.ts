@@ -266,8 +266,15 @@ export interface PiAssessmentResponse {
   disclaimer: string;
   /** Selectable classifications for this firm (UNDETERMINED excluded). Used to populate UI selector. */
   available_classifications: PiClassificationOption[];
-  /** Authenticated caller's role — used by UI to gate write controls. Server auth remains authoritative. */
+  /** Caller's primary role — preserved as display metadata only. Do not use for write gating. */
   caller_role: string;
+  /**
+   * Effective-role write permission computed server-side.
+   * True when the caller has ADMIN or COMPLIANCE_OFFICER as a primary or
+   * additional (effective) role.  Use this — not caller_role — to gate
+   * PI/CPI write controls in the UI.  Server auth is always authoritative.
+   */
+  can_write: boolean;
 }
 
 export const PI_ASSESSMENT_DISCLAIMER =

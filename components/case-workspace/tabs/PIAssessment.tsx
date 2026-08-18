@@ -857,8 +857,8 @@ export default function PIAssessment({ caseId }: Props) {
           </div>
         )}
 
-        {/* Write control — ADMIN / COMPLIANCE_OFFICER only */}
-        {CLASSIFICATION_WRITE_ROLES.includes(data.caller_role) && (
+        {/* Write control — effective ADMIN / CO only (server-computed) */}
+        {data.can_write && (
           <ClassificationControl
             caseId={caseId}
             options={data.available_classifications}
@@ -970,9 +970,10 @@ export default function PIAssessment({ caseId }: Props) {
       ) : null}
 
       {/* 7. CPI Assessment — Phase 3C-2 */}
+      {/* R5: pass effective-role write permission, not primary caller_role string */}
       <CPIAssessment
         caseId={caseId}
-        callerRole={data.caller_role}
+        canWrite={data.can_write}
       />
 
     </div>
