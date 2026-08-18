@@ -1,5 +1,5 @@
 'use client';
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Sidebar, type NavView } from '@/components/layout/Sidebar';
 import { Topbar } from '@/components/layout/Topbar';
 import { DemoBanner } from '@/components/layout/DemoBanner';
@@ -25,6 +25,21 @@ interface AppShellProps {
 export function AppShell({ profile, initialView = 'dashboard' }: AppShellProps) {
   const [activeView, setActiveView] = useState<NavView>(initialView as NavView);
   const [newCaseOpen, setNewCaseOpen] = useState(false);
+  // R2-7: fetch effective roles to determine admin nav visibility
+  const [effectiveIsAdmin, setEffectiveIsAdmin] = useState<boolean>(
+    profile?.role === 'ADMIN' // optimistic from primary role
+  );
+
+  useEffect(() => {
+    fetch('/api/auth/me')
+      .then(r => r.ok ? r.json() : null)
+      .then(d => {
+        if (d?.effectiveRoles) {
+          setEffectiveIsAdmin((d.effectiveRoles as string[]).includes('ADMIN'));
+        }
+      })
+      .catch(() => { /* keep optimistic value */ });
+  }, []);
 
   const renderView = () => {
     switch (activeView) {
@@ -45,7 +60,7 @@ export function AppShell({ profile, initialView = 'dashboard' }: AppShellProps) 
 
   return (
     <div style={{ display: 'flex', minHeight: '100vh', background: '#f5f7fb' }}>
-      <Sidebar activeView={activeView} onNavigate={setActiveView} profile={profile} />
+      <Sidebar activeView={activeView} onNavigate={setActiveView} profile={profile} effectiveIsAdmin={effectiveIsAdmin} />
 
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
         <DemoBanner />

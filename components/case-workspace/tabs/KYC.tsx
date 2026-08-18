@@ -238,8 +238,10 @@ function KYCLiveTab({ caseId }: { caseId: string }) {
   const supersededFacts = evidence.filter(f => f.evidence_state === 'SUPERSEDED');
 
   const handleCreateExceptionForReq = (req: KycRequirementResult) => {
+    // R2-8: DOCUMENT_PRESENT gaps → MISSING_DOCUMENT; all other gap types → MISSING_EVIDENCE
+    const category = req.kind === 'DOCUMENT_PRESENT' ? 'MISSING_DOCUMENT' : 'MISSING_EVIDENCE';
     setExceptionPrefill({
-      category: 'MISSING_EVIDENCE',
+      category,
       source_type: 'KYC_REQUIREMENT',
       source_reference_code: req.requirementCode,
       subject: `KYC requirement gap: ${req.label}`,
@@ -600,7 +602,8 @@ function ConsistencyRow({
   last: boolean;
   onCreateException?: (rule: KycConsistencyResult) => void;
 }) {
-  const isIssue = (rule.status as string) === 'REVIEW_REQUIRED';
+  // R2-8: CONFLICT is the correct status that signals a consistency anomaly requiring an exception
+  const isIssue = (rule.status as string) === 'CONFLICT';
   return (
     <tr style={{ borderBottom: last ? 'none' : '1px solid #f0f3f8' }}>
       <td style={{ ...tdStyle, fontWeight: 600 }}>{rule.label}</td>

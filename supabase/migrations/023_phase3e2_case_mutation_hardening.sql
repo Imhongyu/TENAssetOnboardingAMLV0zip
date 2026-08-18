@@ -545,3 +545,137 @@ GRANT EXECUTE ON FUNCTION public.fn_transition_case_workflow_status(UUID, public
 -- Status: DRAFT / UNACCEPTED / NOT APPLIED
 
 COMMIT;
+
+
+-- ============================================================
+-- R2-10: fn_audit_case_changes — audit privacy fix
+-- ============================================================
+--
+-- PROBLEM (discovered during R2 review):
+--   fn_audit_case_changes (Migration 002) includes internal_note in two places:
+--     1. v_material_changed detection — internal_note changes trigger CASE_UPDATED
+--     2. CASE_UPDATED old/new payloads — internal_note content written to audit log
+--
+--   internal_note is a SENSITIVE field (compliance officer notes, not a public audit
+--   field). It must not appear in audit payloads.
+--
+-- FIX: Replace fn_audit_case_changes here with a version that:
+--   • Excludes internal_note from v_material_changed detection
+--   • Excludes internal_note from CASE_UPDATED old/new payloads
+--   • Preserves all other behaviour exactly (CASE_CREATED, CASE_UPDATED, CASE_STATUS_CHANGED)
+--
+-- PostgreSQL CREATE OR REPLACE replaces the body in-place; the trigger
+-- attachment on the cases table (from Migration 002) remains valid.
+
+CREATE OR REPLACE FUNCTION public.fn_audit_case_changes()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_actor_id            UUID;
+  v_material_changed    BOOLEAN;
+  v_payload             JSONB;
+BEGIN
+  -- Resolve actor: prefer application-set local var; fall back to auth.uid()
+  BEGIN
+    v_actor_id := current_setting('app.current_user_id', TRUE)::UUID;
+  EXCEPTION WHEN OTHERS THEN
+    v_actor_id := auth.uid();
+  END;
+  IF v_actor_id IS NULL THEN
+    v_actor_id := auth.uid();
+  END IF;
+
+  -- ── CASE_CREATED ──────────────────────────────────────────────────────────
+  IF TG_OP = 'INSERT' THEN
+    INSERT INTO public.audit_events (
+      case_id, event_type, actor_id, new_values
+    ) VALUES (
+      NEW.id,
+      'CASE_CREATED',
+      v_actor_id,
+      jsonb_build_object(
+        'case_number', NEW.case_number,
+        'status',      NEW.status,
+        'client_type', NEW.client_type
+      )
+    );
+    RETURN NEW;
+  END IF;
+
+  -- ── UPDATE ────────────────────────────────────────────────────────────────
+  IF TG_OP = 'UPDATE' THEN
+
+    -- CASE_STATUS_CHANGED takes priority when status changes
+    IF OLD.status IS DISTINCT FROM NEW.status THEN
+      INSERT INTO public.audit_events (
+        case_id, event_type, actor_id, old_values, new_values
+      ) VALUES (
+        NEW.id,
+        'CASE_STATUS_CHANGED',
+        v_actor_id,
+        jsonb_build_object('status', OLD.status),
+        jsonb_build_object('status', NEW.status)
+      );
+      -- Do NOT also emit CASE_UPDATED for status-only transitions
+      RETURN NEW;
+    END IF;
+
+    -- Detect material field changes — internal_note EXCLUDED (privacy: R2-10)
+    v_material_changed := (
+      OLD.client_name        IS DISTINCT FROM NEW.client_name        OR
+      OLD.client_type        IS DISTINCT FROM NEW.client_type        OR
+      OLD.description        IS DISTINCT FROM NEW.description        OR
+      OLD.assigned_to        IS DISTINCT FROM NEW.assigned_to        OR
+      OLD.pi_classification  IS DISTINCT FROM NEW.pi_classification
+    );
+
+    IF v_material_changed THEN
+      INSERT INTO public.audit_events (
+        case_id, event_type, actor_id, old_values, new_values
+      ) VALUES (
+        NEW.id,
+        'CASE_UPDATED',
+        v_actor_id,
+        -- internal_note EXCLUDED from old_values (privacy: R2-10)
+        jsonb_strip_nulls(jsonb_build_object(
+          'client_name',       CASE WHEN OLD.client_name       IS DISTINCT FROM NEW.client_name       THEN OLD.client_name       END,
+          'client_type',       CASE WHEN OLD.client_type       IS DISTINCT FROM NEW.client_type       THEN OLD.client_type       END,
+          'description',       CASE WHEN OLD.description       IS DISTINCT FROM NEW.description       THEN OLD.description       END,
+          'assigned_to',       CASE WHEN OLD.assigned_to       IS DISTINCT FROM NEW.assigned_to       THEN OLD.assigned_to       END,
+          'pi_classification', CASE WHEN OLD.pi_classification IS DISTINCT FROM NEW.pi_classification THEN OLD.pi_classification END
+        )),
+        -- internal_note EXCLUDED from new_values (privacy: R2-10)
+        jsonb_strip_nulls(jsonb_build_object(
+          'client_name',       CASE WHEN OLD.client_name       IS DISTINCT FROM NEW.client_name       THEN NEW.client_name       END,
+          'client_type',       CASE WHEN OLD.client_type       IS DISTINCT FROM NEW.client_type       THEN NEW.client_type       END,
+          'description',       CASE WHEN OLD.description       IS DISTINCT FROM NEW.description       THEN NEW.description       END,
+          'assigned_to',       CASE WHEN OLD.assigned_to       IS DISTINCT FROM NEW.assigned_to       THEN NEW.assigned_to       END,
+          'pi_classification', CASE WHEN OLD.pi_classification IS DISTINCT FROM NEW.pi_classification THEN NEW.pi_classification END
+        ))
+      );
+    END IF;
+
+    RETURN NEW;
+  END IF;
+
+  RETURN NULL;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.fn_audit_case_changes() FROM PUBLIC, anon, service_role;
+GRANT  EXECUTE ON FUNCTION public.fn_audit_case_changes() TO authenticated;
+
+-- ============================================================
+-- R2-10 FOOTER
+-- ============================================================
+--
+-- Objects modified by R2-10:
+--   Function: fn_audit_case_changes — privacy fix; internal_note excluded from
+--             material-change detection and from CASE_UPDATED old/new payloads.
+--
+-- Objects NOT modified:
+--   Trigger: tr_audit_case_changes (Migration 002) — still valid; trigger
+--            attachment survives function body replacement in PostgreSQL.

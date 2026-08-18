@@ -50,16 +50,19 @@ export async function GET(
       .single();
     if (!caseRow) return NOT_FOUND('Case not found or access denied');
 
+    // R2-2: updated_at does not exist on case_exceptions — removed.
+    // subject and details are SENSITIVE — selected but never logged.
+    // event_text is SENSITIVE — selected for display only, never logged.
     const { data: exceptions, error } = await supabase
       .from('case_exceptions')
       .select(`
         id, category, source_type, source_reference_code, status,
+        subject, details,
         raised_as_role, raised_at, resolved_as_role, resolved_at,
-        created_at, updated_at,
         raised_by:profiles!case_exceptions_raised_by_fkey(id, full_name, role),
         resolved_by:profiles!case_exceptions_resolved_by_fkey(id, full_name, role),
         events:case_exception_events(
-          id, seq_no, event_type, event_at, acted_as_role,
+          id, seq_no, event_type, event_text, event_at, acted_as_role,
           actor:profiles!case_exception_events_actor_fkey(id, full_name, role)
         )
       `)

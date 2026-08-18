@@ -123,9 +123,16 @@ function AdditionalRoleManager({ profileId, profileName }: { profileId: string; 
 
   const handleRevoke = async (role: string) => {
     try {
-      await fetch(`/api/admin/profiles/${profileId}/additional-roles/${role}`, { method: 'DELETE' });
+      const res = await fetch(`/api/admin/profiles/${profileId}/additional-roles/${role}`, { method: 'DELETE' });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        setGrantError(d.error ?? 'Unable to revoke role');
+        return;
+      }
       await load();
-    } catch { /* ignore */ }
+    } catch {
+      setGrantError('Network error — unable to revoke role');
+    }
   };
 
   if (loading) return <div style={{ padding: 12, color: '#657086', fontSize: 12 }}>Loading…</div>;

@@ -31,6 +31,8 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient }              from '@/lib/supabase/server';
+import { resolveActorContext, AuthError } from '@/lib/auth/effective-role';
+import { handleAuthError, FORBIDDEN }     from '@/lib/api/errors';
 import { evaluatePiMonetary }        from '@/lib/pi/monetary';
 import {
   PI_ASSESSMENT_DISCLAIMER,
@@ -58,40 +60,21 @@ export async function GET(
   const { id: caseId } = await params;
 
   // ── 1. Auth ────────────────────────────────────────────────────────────────
+  // ── Auth (effective-role aware — R2-6) ────────────────────────────────────
   const supabase = await createClient();
-  const { data: { user }, error: userError } = await supabase.auth.getUser();
-  if (userError || !user) {
-    return NextResponse.json({ error: 'Unauthorised' }, { status: 401 });
+  let actor;
+  try { actor = await resolveActorContext(supabase); }
+  catch (e) { if (e instanceof AuthError) return handleAuthError(e); throw e; }
+  if (!actor.effectiveRoles.some(r => (PERMITTED_ROLES as readonly string[]).includes(r))) {
+    return FORBIDDEN();
   }
 
-  // ── 2. Profile ─────────────────────────────────────────────────────────────
-  const { data: profile, error: profileError } = await supabase
-    .from('profiles')
-    .select('id, firm_id, role, is_active')
-    .eq('id', user.id)
-    .single();
-
-  if (profileError || !profile?.firm_id || !profile.is_active) {
-    return NextResponse.json({ error: 'Profile not found or inactive' }, { status: 403 });
-  }
-
-  // ── 3. Role ────────────────────────────────────────────────────────────────
-  if (!PERMITTED_ROLES.includes(profile.role as typeof PERMITTED_ROLES[number])) {
-    return NextResponse.json({ error: 'Insufficient permissions' }, { status: 403 });
-  }
-
-  // ── 4. AAL2 ───────────────────────────────────────────────────────────────
-  const { data: aalData, error: aalError } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-  if (aalError || aalData?.currentLevel !== 'aal2') {
-    return NextResponse.json({ error: 'MFA verification required' }, { status: 403 });
-  }
-
-  // ── 5. Case belongs to firm ────────────────────────────────────────────────
+  // ── Case belongs to firm ───────────────────────────────────────────────────
   const { data: caseRow, error: caseError } = await supabase
     .from('cases')
     .select('id, firm_id')
     .eq('id', caseId)
-    .eq('firm_id', profile.firm_id)
+    .eq('firm_id', actor.firmId)
     .single();
 
   if (caseError || !caseRow) {
@@ -117,7 +100,7 @@ export async function GET(
         pi_classification_config!inner(label, pi_tier)
       `)
       .eq('case_id', caseId)
-      .eq('firm_id', profile.firm_id)
+      .eq('firm_id', actor.firmId)
       .is('superseded_at', null)
       .maybeSingle(),
 
@@ -128,14 +111,14 @@ export async function GET(
         id, firm_threshold_hkd, is_active,
         pi_regulatory_baselines!inner(client_tier, test_route, threshold_hkd)
       `)
-      .eq('firm_id', profile.firm_id)
+      .eq('firm_id', actor.firmId)
       .eq('is_active', true),
 
     // Active firm evidence policy
     supabase
       .from('pi_evidence_policy_config')
       .select('policy_code, policy_value_months, policy_value_boolean, policy_mode')
-      .eq('firm_id', profile.firm_id)
+      .eq('firm_id', actor.firmId)
       .eq('is_active', true),
 
     // All PI financial evidence for this case
@@ -149,7 +132,7 @@ export async function GET(
         created_at
       `)
       .eq('case_id', caseId)
-      .eq('firm_id', profile.firm_id)
+      .eq('firm_id', actor.firmId)
       .order('created_at', { ascending: false }),
 
     // Active eligibility assessments for this case's evidence
@@ -160,7 +143,7 @@ export async function GET(
         is_qualifying, eligibility_basis,
         assessed_by, assessed_at
       `)
-      .eq('firm_id', profile.firm_id)
+      .eq('firm_id', actor.firmId)
       .is('superseded_at', null),
 
     // Active FX conversions for this case's evidence
@@ -171,7 +154,7 @@ export async function GET(
         hkd_equivalent, fx_rate, fx_rate_source, fx_rate_date,
         converted_by, converted_at
       `)
-      .eq('firm_id', profile.firm_id)
+      .eq('firm_id', actor.firmId)
       .is('superseded_at', null),
 
     // Latest extraction ID per document (for CURRENT/SUPERSEDED derivation)
@@ -186,7 +169,7 @@ export async function GET(
           .from('documents')
           .select('id')
           .eq('case_id', caseId)
-          .eq('firm_id', profile.firm_id)
+          .eq('firm_id', actor.firmId)
         ).data?.map((d: { id: string }) => d.id) ?? [],
       )
       .order('version', { ascending: false }),
@@ -195,7 +178,7 @@ export async function GET(
     supabase
       .from('pi_classification_config')
       .select('classification_code, label, pi_tier')
-      .eq('firm_id', profile.firm_id)
+      .eq('firm_id', actor.firmId)
       .eq('is_active', true)
       .neq('classification_code', 'UNDETERMINED')
       .order('label', { ascending: true }),
@@ -354,7 +337,7 @@ export async function GET(
     thresholds,
     disclaimer:               PI_ASSESSMENT_DISCLAIMER,
     available_classifications: availableClassifications,
-    caller_role:               profile.role,
+    caller_role:               actor.primaryRole,
   };
 
   return NextResponse.json(response);

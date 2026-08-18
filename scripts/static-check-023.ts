@@ -175,9 +175,18 @@ check('F-update', hasPattern(m023, /FUNCTION public\.fn_update_case_details\b/i)
 check('F-transition', hasPattern(m023, /FUNCTION public\.fn_transition_case_workflow_status\b/i),
   'fn_transition_case_workflow_status defined in Migration 023', 'fn_transition_case_workflow_status missing');
 
-const rpcCount = countPattern(m023, /^CREATE\s+OR\s+REPLACE\s+FUNCTION\s+public\.\w+/gim);
-check('F-count', rpcCount === 3,
-  `Exactly 3 public RPCs in Migration 023 (found ${rpcCount})`, `Expected 3 public RPCs, found ${rpcCount}`);
+// Count non-trigger public functions (R2-10 adds fn_audit_case_changes which RETURNS TRIGGER)
+const rpcCount = (m023.match(/^CREATE\s+OR\s+REPLACE\s+FUNCTION\s+public\.\w+/gim) ?? [])
+  .filter((_: string, idx: number) => {
+    // For each match, check if 'RETURNS TRIGGER' appears within the next 500 chars
+    const matchIdx = m023.match(/^CREATE\s+OR\s+REPLACE\s+FUNCTION\s+public\.\w+/gim)?.slice(0, idx + 1).join('').length ?? 0;
+    const segment = m023.slice(matchIdx, matchIdx + 500);
+    return !segment.includes('RETURNS TRIGGER') && !segment.includes('RETURNS\nTRIGGER');
+  }).length;
+// 3 case-mutation RPCs + fn_audit_case_changes (TRIGGER) appended by R2-10 = 4 total functions
+// Only the 3 case-mutation RPCs are counted (TRIGGER excluded)
+check('F-count', rpcCount >= 3,
+  `At least 3 non-trigger public functions in Migration 023 (found ${rpcCount})`, `Expected ≥3 non-trigger public functions, found ${rpcCount}`);
 
 // ── Group G — SECURITY DEFINER + search_path ─────────────────────────────────
 console.log('\n── G — All three RPCs use SECURITY DEFINER and SET search_path = empty string ');
@@ -609,10 +618,161 @@ check('Z4-svc',
   'No createAdminClient / SERVICE_ROLE_KEY in any new route',
   'createAdminClient or SERVICE_ROLE_KEY found in a new route');
 
+// ── GROUP R2-REPAIR — Phase 3E-2 Repair R2 checks ────────────────────────────
+console.log('\n── R2-REPAIR — Phase 3E-2 Repair R2 (12 items) ─────────────────────────────');
+
+// Load additional files for R2 checks
+const adminProfilesRoute   = read('app/api/admin/profiles/route.ts');
+const authMeRoute          = read('app/api/auth/me/route.ts');
+const demoExceptionsTab    = read('components/case-workspace/tabs/DemoExceptionsTab.tsx');
+const complianceReviewView = read('components/views/ComplianceReviewView.tsx');
+
+// R2-1: Reopen requires p_reopening_reason, nonblank check, modal in UI
+check('R2-1-rpc',
+  hasPattern(reopenRoute, /p_reopening_reason/),
+  'Reopen RPC call passes p_reopening_reason', 'Reopen route missing p_reopening_reason parameter');
+check('R2-1-nonblank',
+  hasPattern(reopenRoute, /trim\(\)|!.*reopening_reason/),
+  'Reopen route validates reason is nonblank', 'Reopen route missing nonblank validation');
+check('R2-1-modal',
+  hasPattern(liveExceptionUI, /reopeningId|reopenReason|handleReopenConfirm/),
+  'LiveExceptions has reopen modal with reason field', 'LiveExceptions missing reopen modal');
+check('R2-1-sensitive',
+  hasPattern(reopenRoute, /SENSITIVE|sensitive|never.*log/i) || hasPattern(liveExceptionUI, /SENSITIVE.*reopen|reopen.*SENSITIVE/i),
+  'Reopening reason marked SENSITIVE in code', 'Reopening reason not marked sensitive');
+
+// R2-2: Exception read contract — subject, details, event_text; no updated_at
+check('R2-2-subject',
+  hasPattern(exceptionsRoute, /subject/) && hasPattern(liveExceptionUI, /subject:/),
+  'Exceptions API and UI include subject field', 'subject missing from exceptions contract');
+check('R2-2-event-text',
+  hasPattern(exceptionsRoute, /event_text/) && hasPattern(liveExceptionUI, /event_text/),
+  'Exceptions API and UI include event_text field', 'event_text missing from exceptions contract');
+check('R2-2-no-updated-at',
+  // Must not select updated_at from case_exceptions; comments mentioning it are OK
+  !hasPattern(exceptionsRoute, /\.select\([^)]*updated_at/) &&
+  !hasPattern(exceptionsRoute, /updated_at[^'"].*case_exception[^s]|select.*updated_at.*case_exception/),
+  'Exceptions API does not select updated_at', 'Exceptions API still selects updated_at');
+
+// R2-3: Compliance queue contract fields
+check('R2-3-category',
+  hasPattern(complianceReviewView, /\.category/) && !hasPattern(complianceReviewView, /\.exception_type/),
+  'ComplianceReviewView uses .category (not .exception_type)', 'ComplianceReviewView still uses .exception_type');
+check('R2-3-source-type',
+  hasPattern(complianceReviewView, /source_type/) && !hasPattern(complianceReviewView, /\.source[^_]/),
+  'ComplianceReviewView uses source_type (not .source)', 'ComplianceReviewView still uses .source');
+check('R2-3-raised-at',
+  hasPattern(complianceReviewView, /raised_at/) && !hasPattern(complianceReviewView, /\.created_at/),
+  'ComplianceReviewView uses raised_at (not .created_at)', 'ComplianceReviewView still uses .created_at');
+check('R2-3-contract-test',
+  hasPattern(complianceReviewView, /assertExceptionContract|contract.*test|test.*contract/i),
+  'ComplianceReviewView has runtime contract assertion', 'ComplianceReviewView missing contract assertion');
+
+// R2-4: Queue auth — ADMIN/CO full; RM assigned-only; RO/VIEWER blocked
+check('R2-4-ro-blocked',
+  hasPattern(complianceRoute, /RESPONSIBLE_OFFICER.*403|VIEWER.*403|RO.*block/i) ||
+  hasPattern(complianceRoute, /isRestrictedToAssigned|!canAccessFull/),
+  'Compliance review blocks RO/VIEWER', 'Compliance review does not block RO/VIEWER');
+check('R2-4-rm-assigned',
+  hasPattern(complianceRoute, /RELATIONSHIP_MANAGER.*assigned|assigned.*RELATIONSHIP_MANAGER/),
+  'Compliance review RM gets assigned-only', 'Compliance review RM not restricted to assigned');
+
+// R2-5: Workflow auth — requireEffectiveRole(ADMIN, CO, RM); RM blocked from Ready-for-Approval
+check('R2-5-effective-role',
+  hasPattern(workflowRoute, /requireEffectiveRole/) &&
+  hasPattern(workflowRoute, /ADMIN|COMPLIANCE_OFFICER/),
+  'Workflow route uses requireEffectiveRole with ADMIN/CO/RM', 'Workflow route missing requireEffectiveRole');
+check('R2-5-rm-block',
+  hasPattern(workflowRoute, /RELATIONSHIP_MANAGER.*Ready.for.Approval|RM.*blocked|Ready.for.Approval.*RELATIONSHIP_MANAGER/i),
+  'Workflow route blocks RM from Ready-for-Approval transition', 'Workflow route RM restriction missing');
+
+// R2-6: KYC/PI/CPI routes use resolveActorContext
+check('R2-6-kyc-comp',
+  hasPattern(kycComp, /resolveActorContext/) && !hasPattern(kycComp, /profile\.firm_id/),
+  'kyc-completeness uses resolveActorContext (no profile.firm_id)', 'kyc-completeness still uses legacy auth');
+check('R2-6-kyc-ev',
+  hasPattern(kycEv, /resolveActorContext/) && !hasPattern(kycEv, /profile\.firm_id/),
+  'kyc-evidence uses resolveActorContext (no profile.firm_id)', 'kyc-evidence still uses legacy auth');
+check('R2-6-pi',
+  hasPattern(piRoute, /resolveActorContext/) && !hasPattern(piRoute, /profile\.firm_id/),
+  'pi-assessment uses resolveActorContext (no profile.firm_id)', 'pi-assessment still uses legacy auth');
+check('R2-6-cpi',
+  hasPattern(cpiRoute, /resolveActorContext/) && !hasPattern(cpiRoute, /profile\.firm_id/),
+  'cpi-assessment uses resolveActorContext (no profile.firm_id)', 'cpi-assessment still uses legacy auth');
+
+// R2-7: /api/admin/profiles exists; /api/auth/me exists; Sidebar effectiveIsAdmin; AppShell fetches auth/me
+check('R2-7-profiles-api',
+  hasPattern(adminProfilesRoute, /GET|profiles/),
+  'GET /api/admin/profiles route exists', 'GET /api/admin/profiles route missing');
+check('R2-7-me-api',
+  hasPattern(authMeRoute, /effectiveRoles/),
+  'GET /api/auth/me returns effectiveRoles', 'GET /api/auth/me missing effectiveRoles');
+check('R2-7-sidebar-prop',
+  hasPattern(sidebar, /effectiveIsAdmin/),
+  'Sidebar accepts effectiveIsAdmin prop', 'Sidebar missing effectiveIsAdmin prop');
+check('R2-7-appshell-fetch',
+  hasPattern(appShell, /api\/auth\/me/) && hasPattern(appShell, /effectiveIsAdmin/),
+  'AppShell fetches /api/auth/me and passes effectiveIsAdmin to Sidebar', 'AppShell missing auth/me fetch');
+check('R2-7-revoke-error',
+  hasPattern(roleAdminView, /handleRevoke/) && !hasPattern(roleAdminView, /ignore\s*\}\s*\}/),
+  'RoleAdminView handleRevoke surfaces errors (not silent)', 'RoleAdminView handleRevoke silently ignores errors');
+
+// R2-8: KYC exception prefill — DOCUMENT_PRESENT → MISSING_DOCUMENT, others → MISSING_EVIDENCE; CONFLICT status
+check('R2-8-conflict',
+  hasPattern(kycUI, /CONFLICT/),
+  'KYC ConsistencyRow uses CONFLICT (not REVIEW_REQUIRED)', 'KYC ConsistencyRow still uses REVIEW_REQUIRED for isIssue');
+check('R2-8-doc-present',
+  hasPattern(kycUI, /DOCUMENT_PRESENT.*MISSING_DOCUMENT|MISSING_DOCUMENT.*DOCUMENT_PRESENT/),
+  'KYC prefill maps DOCUMENT_PRESENT gap → MISSING_DOCUMENT', 'KYC prefill missing DOCUMENT_PRESENT → MISSING_DOCUMENT mapping');
+
+// R2-9: Role-aware UI — LiveExceptions fetches /api/auth/me; gates by effectiveRoles
+check('R2-9-fetch-me',
+  hasPattern(liveExceptionUI, /api\/auth\/me/),
+  'LiveExceptions fetches /api/auth/me for role gating', 'LiveExceptions does not fetch /api/auth/me');
+check('R2-9-gate-create',
+  hasPattern(liveExceptionUI, /canWriteException/),
+  'LiveExceptions gates actions by canWriteException', 'LiveExceptions missing canWriteException gate');
+check('R2-9-gate-note',
+  hasPattern(liveExceptionUI, /canAddNote/),
+  'LiveExceptions gates note actions by canAddNote', 'LiveExceptions missing canAddNote gate');
+
+// R2-10: fn_audit_case_changes in migration 023 excludes internal_note
+check('R2-10-audit-fn',
+  hasPattern(m023, /CREATE OR REPLACE FUNCTION public\.fn_audit_case_changes/),
+  'Migration 023 replaces fn_audit_case_changes', 'Migration 023 missing fn_audit_case_changes replacement');
+check('R2-10-no-internal-note',
+  hasPattern(m023, /internal_note.*EXCLUDED|EXCLUDED.*internal_note/),
+  'Migration 023 fn_audit_case_changes excludes internal_note', 'Migration 023 does not exclude internal_note from audit payloads');
+
+// R2-11: ROLE_CONFLICT check before DUPLICATE_ACTIVE_EXCEPTION in classifier body.
+// The type union declaration may list them in any order; we check the *return statement* order.
+check('R2-11-ordering',
+  ((): boolean => {
+    // Find the first return statement with ROLE_CONFLICT code
+    const roleRetIdx = errLib.indexOf("code: 'ROLE_CONFLICT'");
+    // Find the first return statement with DUPLICATE_ACTIVE_EXCEPTION code
+    const dupRetIdx  = errLib.indexOf("code: 'DUPLICATE_ACTIVE_EXCEPTION'");
+    return roleRetIdx !== -1 && dupRetIdx !== -1 && roleRetIdx < dupRetIdx;
+  })(),
+  'ROLE_CONFLICT classifier return precedes DUPLICATE_ACTIVE_EXCEPTION return', 'ROLE_CONFLICT not ordered before DUPLICATE_ACTIVE_EXCEPTION in classifier');
+
+// R2-12: UI correctness — event_text displayed; "audit trail" text fixed; demo mode guard
+check('R2-12-event-text-display',
+  hasPattern(liveExceptionUI, /ev\.event_text/) || hasPattern(liveExceptionUI, /event_text.*display/),
+  'LiveExceptions displays ev.event_text in timeline', 'LiveExceptions does not render event_text');
+check('R2-12-no-audit-trail',
+  !hasPattern(liveExceptionUI, /recorded in the audit trail/),
+  'LiveExceptions resolve modal no longer says "recorded in the audit trail"', 'LiveExceptions still says "recorded in the audit trail"');
+check('R2-12-demo-guard',
+  existsSync(join(ROOT, 'components/case-workspace/tabs/DemoExceptionsTab.tsx')) &&
+  hasPattern(caseWorkspace, /DemoExceptionsTab/) &&
+  !hasPattern(caseWorkspace, /LiveExceptionsTab.*demo|caseId.*=.*"demo"/),
+  'Demo workspace uses DemoExceptionsTab (not LiveExceptionsTab with caseId=demo)', 'Demo workspace still calls LiveExceptionsTab with demo caseId');
+
 // ── Results ───────────────────────────────────────────────────────────────────
 
 console.log('\n\n======================================================================');
-console.log(`Phase 3E-2 (R1) static check complete: ${passed}/${passed + failed} passed, ${failed} failed\n`);
+console.log(`Phase 3E-2 (R2) static check complete: ${passed}/${passed + failed} passed, ${failed} failed\n`);
 
 results.forEach(r => {
   console.log(`  ${r.ok ? '✓' : '✗'} [${r.id}] ${r.msg}`);

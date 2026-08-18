@@ -98,12 +98,20 @@ export async function resolveActorContext(supabase?: Awaited<ReturnType<typeof c
 
   // ── 4. Fetch active additional roles (after AAL2 is confirmed) ────────────
   // Only active grants (revoked_at IS NULL) for the same profile.
-  const { data: additionalRoleRows } = await (client as any)
+  // FAIL CLOSED: if the additional-role query fails, we cannot safely determine
+  // the actor's effective permissions. Throw rather than silently defaulting to
+  // primary-role-only — this prevents privilege escalation via a broken query.
+  const { data: additionalRoleRows, error: additionalRolesError } = await (client as any)
     .from('profile_additional_roles')
     .select('role')
     .eq('profile_id', profile.id)
     .eq('firm_id', profile.firm_id)
     .is('revoked_at', null);
+
+  if (additionalRolesError) {
+    // Fail closed: cannot safely resolve effective roles without this query.
+    throw new AuthError('PROFILE_INACTIVE', 'Unable to resolve effective role context');
+  }
 
   const additionalRoles: UserRole[] = (additionalRoleRows ?? []).map(
     (r: { role: string }) => r.role as UserRole

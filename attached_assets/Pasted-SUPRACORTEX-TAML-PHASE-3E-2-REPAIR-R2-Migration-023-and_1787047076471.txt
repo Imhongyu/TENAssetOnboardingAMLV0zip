@@ -1,0 +1,126 @@
+SUPRACORTEX / TAML — PHASE 3E-2 REPAIR R2
+
+Migration 023 and Phase 3E-2 remain DRAFT / UNACCEPTED / UNAPPLIED.
+
+Do not deploy to Supabase.
+Do not create Migration 024.
+Do not edit Migrations 001–022.
+Do not update documentation.
+Do not create, amend, reset or tag any commit.
+
+First report exactly:
+
+git rev-parse HEAD
+git rev-parse POST-PHASE-3E1-PASS^{commit}
+git log --oneline --decorate POST-PHASE-3E1-PASS..HEAD
+git status --short --untracked-files=all
+
+Repair the following:
+
+R2-1 Exception reopening
+- Use exact RPC argument p_reopening_reason.
+- Require a nonblank reopening_reason in the API.
+- Add a human modal/form that collects and confirms the reason.
+- Treat reopening_reason as sensitive: no audit payload, log or error echo.
+
+R2-2 Exception read contract
+- Remove nonexistent case_exceptions.updated_at.
+- Select and return subject and details.
+- Select case_exception_events.event_text.
+- Preserve canonical event ordering by seq_no.
+- Display subject, details and event_text only in the intended case UI.
+- Never log these fields.
+
+R2-3 Compliance queue contract
+- Align ComplianceReviewView exactly with API fields:
+  category, source_type, source_reference_code, raised_at.
+- Eliminate exception_type/source/created_at mismatches.
+- Add tests that validate the API response contract used by the UI.
+
+R2-4 Queue authorization
+- Full queue: effective ADMIN or COMPLIANCE_OFFICER only.
+- Effective RM: assigned cases only.
+- Standalone RESPONSIBLE_OFFICER and VIEWER: no compliance queue.
+- A person holding RO plus ADMIN/CO remains permitted through ADMIN/CO.
+
+R2-5 Workflow authorization
+- Add requireEffectiveRole(actor, ADMIN, COMPLIANCE_OFFICER,
+  RELATIONSHIP_MANAGER) in the workflow-status route.
+- Enforce the RM Ready-for-Approval restriction at the application layer
+  as well as in the database.
+- VIEWER and standalone RO must be rejected.
+
+R2-6 Effective-role conversion
+- Refactor every Phase 3E-2-modified KYC, PI and CPI role gate to use
+  resolveActorContext/effectiveRoles.
+- Preserve existing method-specific permissions:
+  read permissions must not imply write permissions.
+- Additional-role users must behave identically to primary-role users
+  holding the same role.
+- resolveActorContext must fail closed if the additional-role query fails.
+
+R2-7 Role administration
+- Add a real GET /api/admin/profiles endpoint, or change the UI to a real
+  appropriately protected endpoint.
+- It must require effective ADMIN, AAL2 and same-firm access.
+- Role Management navigation must use effective ADMIN, not primary role only.
+- Handle and display grant/revoke HTTP failures.
+
+R2-8 KYC exception prefill
+- Individual consistency exception action: rule.status === 'CONFLICT'.
+- Do not compare an individual rule to REVIEW_REQUIRED.
+- DOCUMENT_PRESENT gap → MISSING_DOCUMENT.
+- Other unsatisfied evidence/freshness gaps → MISSING_EVIDENCE.
+- Keep explicit two-step human confirmation.
+- Do not create exceptions automatically.
+
+R2-9 Role-aware UI
+- Show only permitted workflow destinations and mutation controls.
+- ADMIN/CO: exception create/resolve/reopen and hold actions.
+- RM: permitted note/follow-up actions and permitted workflow actions only.
+- VIEWER and standalone RO: read-only.
+- Display the deterministic acting role for each human action.
+- No capacity picker.
+
+R2-10 Audit privacy
+- Print and manually review the exact repository definition of
+  fn_audit_case_changes.
+- Prove that internal_note is excluded from CASE_CREATED and CASE_UPDATED
+  audit payloads.
+- If it is not excluded, replace the function in Migration 023; do not edit
+  its accepted historical migration.
+- Add static checks for both INSERT and UPDATE audit privacy.
+
+R2-11 Error handling
+- Classify role conflicts before generic duplicate-exception matching.
+- Do not log raw unexpected PostgreSQL messages.
+- Keep browser responses generic and typed.
+
+R2-12 UI correctness
+- Display event_text in the exception timeline.
+- Correct the inaccurate statement that resolution rationale is stored in
+  the generic audit trail.
+- Preserve demo mode; do not call /api/cases/demo/... from mock screens.
+
+Verification required:
+- Updated static checker with semantic checks for every repair above.
+- npx tsx scripts/static-check-023.ts
+- npx tsc --noEmit
+- npm run build
+- git diff --check
+- Confirm no direct DML on cases, case_exceptions, case_holds or
+  profile_additional_roles.
+- Confirm no service-role client in Phase 3E-2 routes.
+- Confirm Migrations 021 and 022 hashes remain unchanged.
+- Confirm Migration 023 remains unapplied.
+- Confirm no commit or tag created.
+
+Evidence package:
+- Include a complete tag-relative diff.
+- Ordinary git diff does not include untracked files.
+- Explicitly include the full contents/diffs of every untracked source file,
+  especially LiveHoldPanel.tsx and LiveAMLReadinessTab.tsx.
+- Report exact line count, byte count and SHA-256 for Migration 023.
+- Report exact final git status and HEAD history.
+
+STOP after the R2 implementation and evidence report.

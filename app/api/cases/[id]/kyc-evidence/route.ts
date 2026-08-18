@@ -32,6 +32,8 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { resolveActorContext, AuthError } from '@/lib/auth/effective-role';
+import { handleAuthError, FORBIDDEN } from '@/lib/api/errors';
 import type { KycEvidenceResponse } from '@/types/database';
 
 const PERMITTED_ROLES = ['ADMIN', 'COMPLIANCE_OFFICER', 'RELATIONSHIP_MANAGER', 'RESPONSIBLE_OFFICER', 'VIEWER'] as const;
@@ -42,42 +44,21 @@ export async function GET(
 ) {
   const { id: caseId } = await params;
 
-  // ── 1. Auth ────────────────────────────────────────────────────────────────
+  // ── Auth (effective-role aware — R2-6) ────────────────────────────────────
   const supabase = await createClient();
-  const { data: { user }, error: userError } = await supabase.auth.getUser();
-  if (userError || !user) {
-    return NextResponse.json({ error: 'Unauthorised' }, { status: 401 });
+  let actor;
+  try { actor = await resolveActorContext(supabase); }
+  catch (e) { if (e instanceof AuthError) return handleAuthError(e); throw e; }
+  if (!actor.effectiveRoles.some(r => (PERMITTED_ROLES as readonly string[]).includes(r))) {
+    return FORBIDDEN();
   }
 
-  // ── 2. Profile ─────────────────────────────────────────────────────────────
-  const { data: profile, error: profileError } = await supabase
-    .from('profiles')
-    .select('id, firm_id, role, is_active')
-    .eq('id', user.id)
-    .single();
-
-  if (profileError || !profile?.firm_id || !profile.is_active) {
-    return NextResponse.json({ error: 'Profile not found or inactive' }, { status: 403 });
-  }
-
-  // ── 3. Role ────────────────────────────────────────────────────────────────
-  if (!PERMITTED_ROLES.includes(profile.role as typeof PERMITTED_ROLES[number])) {
-    return NextResponse.json({ error: 'Insufficient permissions' }, { status: 403 });
-  }
-
-  // ── 4. AAL2 ───────────────────────────────────────────────────────────────
-  const { data: aalData, error: aalError } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-  if (aalError || aalData?.currentLevel !== 'aal2') {
-    return NextResponse.json({ error: 'MFA verification required' }, { status: 403 });
-  }
-
-  // ── 5. Case belongs to firm ────────────────────────────────────────────────
-  // RLS on cases also enforces this; explicit filter is defence-in-depth.
+  // ── Case belongs to firm ───────────────────────────────────────────────────
   const { data: caseRow, error: caseError } = await supabase
     .from('cases')
     .select('id, firm_id')
     .eq('id', caseId)
-    .eq('firm_id', profile.firm_id)
+    .eq('firm_id', actor.firmId)
     .single();
 
   if (caseError || !caseRow) {
@@ -98,7 +79,7 @@ export async function GET(
       'verified_by, verified_at, created_at'
     )
     .eq('case_id', caseId)
-    .eq('firm_id', profile.firm_id)
+    .eq('firm_id', actor.firmId)
     .order('canonical_key', { ascending: true })
     .order('source_extraction_version', { ascending: false });
 
@@ -122,7 +103,7 @@ export async function GET(
     .from('document_extractions')
     .select('id, document_id, version')
     .in('document_id', docIds)
-    .eq('firm_id', profile.firm_id)
+    .eq('firm_id', actor.firmId)
     .order('version', { ascending: false });
 
   if (extError) {
@@ -149,7 +130,7 @@ export async function GET(
       .from('profiles')
       .select('id, full_name')
       .in('id', verifierIds)
-      .eq('firm_id', profile.firm_id);
+      .eq('firm_id', actor.firmId);
 
     for (const p of (profileRows ?? [])) {
       verifierNames[p.id as string] = p.full_name as string;

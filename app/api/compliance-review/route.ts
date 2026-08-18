@@ -4,10 +4,14 @@
  * Returns the compliance queue: cases with OPEN exceptions and/or active holds.
  * case_holds has no explicit status column; active hold derived from released_at IS NULL.
  *
- * PERMITTED ROLES
- * ───────────────
- * ADMIN, COMPLIANCE_OFFICER, RESPONSIBLE_OFFICER (effective) — full queue
- * RELATIONSHIP_MANAGER (effective) — own assigned cases only
+ * PERMITTED ROLES (R2-4)
+ * ───────────────────────
+ * ADMIN, COMPLIANCE_OFFICER (effective) — full queue.
+ * RELATIONSHIP_MANAGER (effective)      — own assigned cases only.
+ * RESPONSIBLE_OFFICER (standalone)      — NO access to compliance queue.
+ * VIEWER (standalone)                   — NO access to compliance queue.
+ *
+ * A person holding RO plus ADMIN/CO remains permitted through their ADMIN/CO effective role.
  */
 
 import { NextResponse } from 'next/server';
@@ -23,16 +27,18 @@ export async function GET() {
     try { actor = await resolveActorContext(supabase); }
     catch (e) { if (e instanceof AuthError) return handleAuthError(e); throw e; }
 
-    const hasAdminOrCo = actor.effectiveRoles.includes('ADMIN') || actor.effectiveRoles.includes('COMPLIANCE_OFFICER');
-    const hasRo  = actor.effectiveRoles.includes('RESPONSIBLE_OFFICER');
+    const hasAdminOrCo = actor.effectiveRoles.includes('ADMIN') ||
+                         actor.effectiveRoles.includes('COMPLIANCE_OFFICER');
     const hasRm  = actor.effectiveRoles.includes('RELATIONSHIP_MANAGER');
-    const isViewerOnly = !hasAdminOrCo && !hasRo && !hasRm;
 
-    if (isViewerOnly) {
-      return FORBIDDEN('Compliance queue requires ADMIN, CO, RO, or RM role');
+    // R2-4: RESPONSIBLE_OFFICER and VIEWER (standalone) have no compliance queue access.
+    // A person with RO + ADMIN/CO is permitted via ADMIN/CO. A person with only RO is not.
+    if (!hasAdminOrCo && !hasRm) {
+      return FORBIDDEN('Compliance queue requires ADMIN, COMPLIANCE_OFFICER, or RELATIONSHIP_MANAGER effective role');
     }
 
-    const rmOnly = hasRm && !hasAdminOrCo && !hasRo;
+    // RM-only: sees assigned cases only
+    const rmOnly = hasRm && !hasAdminOrCo;
 
     // ── Cases with OPEN exceptions ────────────────────────────────────────────
     let exceptionsQ = (supabase as any)
@@ -49,14 +55,13 @@ export async function GET() {
       .eq('status', 'OPEN')
       .order('raised_at', { ascending: true });
 
-    // RM sees only their assigned cases
     if (rmOnly) {
       exceptionsQ = exceptionsQ.eq('cases.assigned_to', actor.userId);
     }
 
     const { data: openExceptions, error: excError } = await exceptionsQ;
     if (excError) {
-      console.error('[api/compliance-review GET] exceptions', excError.message);
+      console.error('[api/compliance-review GET] exceptions query failed');
       return NextResponse.json({ error: 'Unable to load compliance queue' }, { status: 500 });
     }
 
@@ -82,7 +87,7 @@ export async function GET() {
 
     const { data: activeHolds, error: holdError } = await holdsQ;
     if (holdError) {
-      console.error('[api/compliance-review GET] holds', holdError.message);
+      console.error('[api/compliance-review GET] holds query failed');
       return NextResponse.json({ error: 'Unable to load compliance queue' }, { status: 500 });
     }
 
@@ -101,13 +106,13 @@ export async function GET() {
         activeHoldCount,
       },
       actorRole: {
-        primaryRole:    actor.primaryRole,
-        effectiveRoles: actor.effectiveRoles,
+        primaryRole:            actor.primaryRole,
+        effectiveRoles:         actor.effectiveRoles,
         isRestrictedToAssigned: rmOnly,
       },
     });
   } catch (err) {
-    console.error('[api/compliance-review GET] unexpected', err);
+    console.error('[api/compliance-review GET] unexpected error');
     return INTERNAL_ERROR();
   }
 }

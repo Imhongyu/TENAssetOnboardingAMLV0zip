@@ -42,10 +42,13 @@ interface SidebarProps {
   activeView: NavView;
   onNavigate: (view: NavView) => void;
   profile?: Profile | null;
+  /** R2-7: true if the actor holds ADMIN as a primary OR additional effective role */
+  effectiveIsAdmin?: boolean;
 }
 
-export function Sidebar({ activeView, onNavigate, profile }: SidebarProps) {
-  const isAdmin = profile?.role === 'ADMIN';
+export function Sidebar({ activeView, onNavigate, profile, effectiveIsAdmin }: SidebarProps) {
+  // R2-7: use effectiveIsAdmin (primary ∪ additional) rather than primaryRole === 'ADMIN'
+  const isAdmin = effectiveIsAdmin ?? (profile?.role === 'ADMIN');
   const initials = profile?.full_name
     ? profile.full_name
         .split(' ')

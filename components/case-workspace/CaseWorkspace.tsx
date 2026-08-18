@@ -9,6 +9,7 @@ import { RiskProfileTab } from './tabs/RiskProfile';
 import { AMLAssessmentTab } from './tabs/AMLAssessment';
 import { FormsTab } from './tabs/Forms';
 import { LiveExceptionsTab } from './tabs/LiveExceptions';
+import { DemoExceptionsTab } from './tabs/DemoExceptionsTab';
 import { CaseAuditTrailTab } from './tabs/CaseAuditTrail';
 import { LiveAMLReadinessTab } from './tabs/LiveAMLReadinessTab';
 import { NotYetAssessedTab } from './tabs/NotYetAssessed';
@@ -104,7 +105,7 @@ export function CaseWorkspace({ dbCase }: CaseWorkspaceProps = {}) {
       case 'risk':        return <RiskProfileTab />;
       case 'aml':         return <AMLAssessmentTab />;
       case 'forms':       return <FormsTab />;
-      case 'exceptions':  return <LiveExceptionsTab caseId="demo" />;
+      case 'exceptions':  return <DemoExceptionsTab />;
       case 'caseaudit':   return <CaseAuditTrailTab />;
       default:            return <OverviewTab />;
     }

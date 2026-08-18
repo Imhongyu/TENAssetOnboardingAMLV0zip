@@ -3,6 +3,11 @@
  *
  * Reopens a resolved case exception via fn_reopen_case_exception (Migration 022).
  *
+ * R2-1: reopening_reason is REQUIRED (nonblank) and SENSITIVE.
+ * - Exact RPC argument: p_reopening_reason (not p_reason).
+ * - API enforces nonblank before calling RPC.
+ * - reopening_reason is never logged, echoed, or included in error bodies.
+ *
  * PERMITTED ROLES
  * ───────────────
  * ADMIN, COMPLIANCE_OFFICER (effective)
@@ -48,18 +53,28 @@ export async function POST(
 
     if (!exceptionRow) return NOT_FOUND('Exception not found or access denied');
 
+    // Parse body — reopening_reason is REQUIRED and SENSITIVE
     let body: Record<string, unknown> = {};
     try {
       body = await request.json();
     } catch {
-      // reopen may not require a body
+      return INVALID_INPUT('Request body is required');
     }
 
-    const reason = body.reason as string | undefined;
+    const reopeningReason = typeof body.reopening_reason === 'string'
+      ? body.reopening_reason.trim()
+      : '';
 
+    // Enforce nonblank at application layer (DB also enforces via fn_reopen_case_exception)
+    if (!reopeningReason) {
+      return INVALID_INPUT('reopening_reason is required and must be nonblank');
+    }
+
+    // Call fn_reopen_case_exception — SECURITY DEFINER (Migration 022)
+    // p_reopening_reason is SENSITIVE: not logged, not echoed
     const { error: rpcError } = await (supabase as any).rpc('fn_reopen_case_exception', {
-      p_exception_id: exceptionId,
-      p_reason:       reason ?? null,
+      p_exception_id:    exceptionId,
+      p_reopening_reason: reopeningReason,
     });
 
     if (rpcError) {
@@ -68,7 +83,7 @@ export async function POST(
 
     return NextResponse.json({ reopened: true });
   } catch (err) {
-    console.error('[api/cases/:id/exceptions/:exceptionId/reopen POST] unexpected', err);
+    console.error('[api/cases/:id/exceptions/:exceptionId/reopen POST] unexpected error');
     return INTERNAL_ERROR();
   }
 }

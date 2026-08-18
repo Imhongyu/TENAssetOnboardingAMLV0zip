@@ -1,11 +1,13 @@
 'use client';
 /**
- * LiveExceptionsTab — Phase 3E-2 (R1)
+ * LiveExceptionsTab — Phase 3E-2 (R2)
  *
  * Live case exceptions from case_exceptions + case_exception_events.
  * Uses fn_raise_case_exception via POST /api/cases/[id]/exceptions.
  * Uses fn_add_case_exception_note via POST /api/cases/[id]/exceptions/[id]/events
  * (event_type: NOTE_ADDED | FOLLOW_UP_RECORDED).
+ * Uses fn_reopen_case_exception via POST /api/cases/[id]/exceptions/[id]/reopen
+ * (requires p_reopening_reason — non-blank, SENSITIVE).
  *
  * SCHEMA REFERENCE (Migration 022)
  * ─────────────────────────────────
@@ -17,26 +19,37 @@
  * SECURITY
  * ────────
  * • subject, details, event_text: displayed in UI only; never sent to logs.
- * • resolution_rationale: collected in UI; never echoed in logs or error bodies.
+ * • resolution_rationale, reopening_reason: collected in UI; never echoed in logs.
  * • Exception creation requires two-step human confirm → confirmed:true.
+ *
+ * ROLE-AWARE GATING (R2-9)
+ * ────────────────────────
+ * ADMIN / CO:  create, resolve, reopen + note / follow-up
+ * RM:          note / follow-up only (no raise / resolve / reopen)
+ * RO / VIEWER: read-only
  */
 
 import React, { useState, useEffect, useCallback } from 'react';
 
+/** R2-2: event_text now included — SENSITIVE, display only */
 interface EventRow {
   id: string;
   seq_no: number;
   event_type: 'RAISED' | 'NOTE_ADDED' | 'FOLLOW_UP_RECORDED' | 'RESOLVED' | 'REOPENED';
+  event_text: string | null;  // SENSITIVE — display only, never log
   acted_as_role: string;
   event_at: string;
   actor?: { id: string; full_name: string; role: string } | null;
 }
 
+/** R2-2: subject / details added per API contract */
 interface ExceptionRow {
   id: string;
   category: string;
   source_type: string;
   source_reference_code: string | null;
+  subject: string;             // SENSITIVE — display only
+  details: string | null;      // SENSITIVE — display only
   status: 'OPEN' | 'RESOLVED' | string;
   raised_as_role: string;
   raised_at: string;
@@ -45,6 +58,13 @@ interface ExceptionRow {
   raised_by?: { id: string; full_name: string; role: string } | null;
   resolved_by?: { id: string; full_name: string; role: string } | null;
   events: EventRow[];
+}
+
+/** R2-9: effective-role information for UI gating */
+interface ActorInfo {
+  effectiveRoles: string[];
+  primaryRole: string;
+  fullName: string;
 }
 
 interface Props { caseId: string; }
@@ -76,6 +96,11 @@ export function LiveExceptionsTab({ caseId }: Props) {
   const [error, setError]               = useState('');
   const [expanded, setExpanded]         = useState<string | null>(null);
 
+  // R2-9: actor effective-role gating
+  const [actor, setActor]               = useState<ActorInfo | null>(null);
+  const canWriteException = actor?.effectiveRoles.some(r => ['ADMIN','COMPLIANCE_OFFICER'].includes(r)) ?? false;
+  const canAddNote        = actor?.effectiveRoles.some(r => ['ADMIN','COMPLIANCE_OFFICER','RELATIONSHIP_MANAGER'].includes(r)) ?? false;
+
   // — Create flow (2-step) —
   const [showCreate, setShowCreate]     = useState(false);
   const [createStep, setCreateStep]     = useState<'form' | 'confirm'>('form');
@@ -100,6 +125,12 @@ export function LiveExceptionsTab({ caseId }: Props) {
   const [rationale, setRationale]       = useState('');
   const [resolving, setResolving]       = useState(false);
   const [resolveError, setResolveError] = useState('');
+
+  // — Reopen flow (R2-1: modal + required reason) —
+  const [reopeningId, setReopeningId]   = useState<string | null>(null);
+  const [reopenReason, setReopenReason] = useState('');
+  const [reopenError, setReopenError]   = useState('');
+  const [reopening, setReopening]       = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -192,12 +223,36 @@ export function LiveExceptionsTab({ caseId }: Props) {
 
   // ── Reopen ────────────────────────────────────────────────────────────────
 
-  const handleReopen = async (exceptionId: string) => {
+  const handleReopenConfirm = async () => {
+    if (!reopeningId) return;
+    if (!reopenReason.trim()) { setReopenError('Reopening reason is required'); return; }
+    setReopening(true);
+    setReopenError('');
     try {
-      await fetch(`/api/cases/${caseId}/exceptions/${exceptionId}/reopen`, { method: 'POST' });
+      const res = await fetch(`/api/cases/${caseId}/exceptions/${reopeningId}/reopen`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reopening_reason: reopenReason }),
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        setReopenError(d.error ?? 'Unable to reopen exception');
+        return;
+      }
+      setReopeningId(null);
+      setReopenReason('');
       await load();
-    } catch { /* ignore */ }
+    } catch { setReopenError('Network error. Please try again.'); }
+    finally { setReopening(false); }
   };
+
+  // R2-9: load actor info for role-aware gating
+  useEffect(() => {
+    fetch('/api/auth/me')
+      .then(r => r.ok ? r.json() : null)
+      .then(d => { if (d?.effectiveRoles) setActor(d as ActorInfo); })
+      .catch(() => { /* stay null — gates remain closed */ });
+  }, []);
 
   const card: React.CSSProperties = {
     border: '1px solid #e1e6ef', borderRadius: 10, padding: 14, marginBottom: 10, background: '#fff',
@@ -289,7 +344,7 @@ export function LiveExceptionsTab({ caseId }: Props) {
             <>
               <div style={{ fontSize: 12, fontWeight: 700, color: '#a76300', marginBottom: 6 }}>⚠ Please confirm exception creation</div>
               <div style={{ fontSize: 11, color: '#657086', marginBottom: 12, lineHeight: 1.5 }}>
-                This exception will be raised in your name and recorded in the audit trail. Review the details below before confirming.
+                This exception will be raised in your name. The subject and details are stored in the exception record and visible in the event timeline. Review the details below before confirming.
               </div>
               <div style={{ background: '#fff', border: '1px solid #d8dfeb', borderRadius: 8, padding: 12, marginBottom: 12 }}>
                 <div style={{ fontSize: 10, color: '#657086' }}>Category</div>
@@ -374,6 +429,12 @@ export function LiveExceptionsTab({ caseId }: Props) {
                             {ev.actor.full_name} · {new Date(ev.event_at).toLocaleString('en-HK')}
                           </div>
                         )}
+                        {/* R2-12: display event_text */}
+                        {ev.event_text && (
+                          <div style={{ fontSize: 11, color: '#4c5870', marginTop: 3, lineHeight: 1.4, borderLeft: '2px solid #e1e6ef', paddingLeft: 6, fontStyle: 'italic' }}>
+                            {ev.event_text}
+                          </div>
+                        )}
                       </div>
                     </div>
                   ))
@@ -381,23 +442,31 @@ export function LiveExceptionsTab({ caseId }: Props) {
               </div>
             )}
 
-            {/* Actions */}
+            {/* Actions (R2-9: role-gated) */}
             {ex.status === 'OPEN' && (
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                <button onClick={() => { setNoteTarget({ id: ex.id, type: 'NOTE_ADDED' }); setNoteText(''); setNoteError(''); }} style={btn('#eef2f7', '#4c5870')}>
-                  Add Note
-                </button>
-                <button onClick={() => { setNoteTarget({ id: ex.id, type: 'FOLLOW_UP_RECORDED' }); setNoteText(''); setNoteError(''); }} style={btn('#fff0d5', '#a76300')}>
-                  Record Follow-Up
-                </button>
-                <button onClick={() => { setResolvingId(ex.id); setRationale(''); setResolveError(''); }} style={btn('#1e9f61')}>
+                {canAddNote && (
+                  <button onClick={() => { setNoteTarget({ id: ex.id, type: 'NOTE_ADDED' }); setNoteText(''); setNoteError(''); }} style={btn('#eef2f7', '#4c5870')}>
+                    Add Note
+                  </button>
+                )}
+                {canAddNote && (
+                  <button onClick={() => { setNoteTarget({ id: ex.id, type: 'FOLLOW_UP_RECORDED' }); setNoteText(''); setNoteError(''); }} style={btn('#fff0d5', '#a76300')}>
+                    Record Follow-Up
+                  </button>
+                )}
+                {canWriteException && (
+                  <button onClick={() => { setResolvingId(ex.id); setRationale(''); setResolveError(''); }} style={btn('#1e9f61')}>
                   Resolve
                 </button>
+                )}
               </div>
             )}
             {ex.status === 'RESOLVED' && (
               <div style={{ display: 'flex', gap: 6 }}>
-                <button onClick={() => handleReopen(ex.id)} style={btn('#eef2f7', '#4c5870')}>Reopen</button>
+                {canWriteException && (
+                  <button onClick={() => { setReopeningId(ex.id); setReopenReason(''); setReopenError(''); }} style={btn('#eef2f7', '#4c5870')}>Reopen</button>
+                )}
               </div>
             )}
           </div>
@@ -437,12 +506,45 @@ export function LiveExceptionsTab({ caseId }: Props) {
         </div>
       )}
 
+
+      {/* Reopen modal (R2-1: requires reopening_reason, SENSITIVE) */}
+      {reopeningId && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 999 }}>
+          <div style={{ background: '#fff', borderRadius: 12, padding: 24, width: 420, maxWidth: '90vw', boxShadow: '0 8px 40px rgba(0,0,0,0.2)' }}>
+            <div style={{ fontSize: 14, fontWeight: 700, color: '#162238', marginBottom: 12 }}>Reopen Exception</div>
+            <div style={{ fontSize: 11, color: '#657086', marginBottom: 10, lineHeight: 1.5 }}>
+              Provide the reason for reopening. This is stored in the exception record and visible in the event timeline.
+            </div>
+            <label style={{ display: 'block', fontSize: 10, fontWeight: 600, color: '#4c5870', marginBottom: 8 }}>
+              Reopening Reason *
+              <textarea
+                value={reopenReason}
+                onChange={e => setReopenReason(e.target.value)}
+                rows={4}
+                placeholder="Explain why this exception is being reopened…"
+                style={{ display: 'block', width: '100%', marginTop: 4, border: '1px solid #d8dfeb', borderRadius: 6, padding: '8px 10px', fontSize: 12, color: '#162238', boxSizing: 'border-box', resize: 'vertical' }}
+              />
+            </label>
+            {reopenError && (
+              <div style={{ background: '#fdf2f2', border: '1px solid #f5c6c6', borderRadius: 6, padding: '6px 10px', marginBottom: 8, fontSize: 11, color: '#b32626' }}>
+                {reopenError}
+              </div>
+            )}
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+              <button onClick={() => { setReopeningId(null); setReopenReason(''); setReopenError(''); }} style={{ border: 'none', background: '#eef2f7', color: '#4c5870', borderRadius: 6, padding: '5px 12px', fontSize: 11, cursor: 'pointer', fontWeight: 500 }}>Cancel</button>
+              <button onClick={handleReopenConfirm} disabled={reopening} style={{ border: 'none', background: reopening ? '#b3cff7' : '#e67a00', color: '#fff', borderRadius: 6, padding: '5px 12px', fontSize: 11, cursor: 'pointer', fontWeight: 700 }}>
+                {reopening ? 'Saving…' : 'Confirm Reopen'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {/* Resolve modal */}
       {resolvingId && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 999 }}>
           <div style={{ background: '#fff', borderRadius: 12, padding: 24, width: 420, maxWidth: '90vw', boxShadow: '0 8px 40px rgba(0,0,0,0.2)' }}>
             <div style={{ fontSize: 14, fontWeight: 700, color: '#162238', marginBottom: 12 }}>Resolve Exception</div>
-            <div style={{ fontSize: 11, color: '#657086', marginBottom: 10, lineHeight: 1.5 }}>Provide the resolution rationale. This is recorded in the audit trail.</div>
+            <div style={{ fontSize: 11, color: '#657086', marginBottom: 10, lineHeight: 1.5 }}>Provide the resolution rationale. This is stored in the exception record and visible in the event timeline.</div>
             <label style={{ display: 'block', fontSize: 10, fontWeight: 600, color: '#4c5870', marginBottom: 8 }}>
               Resolution Rationale *
               <textarea value={rationale} onChange={e => setRationale(e.target.value)} rows={4} placeholder="Explain how this exception was addressed…" style={{ ...input, resize: 'vertical', marginTop: 4 }} />

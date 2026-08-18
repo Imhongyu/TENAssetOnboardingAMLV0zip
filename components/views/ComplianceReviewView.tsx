@@ -1,9 +1,13 @@
 'use client';
 /**
- * ComplianceReviewView — Phase 3E-2
+ * ComplianceReviewView — Phase 3E-2 (R2-3)
  *
  * Live compliance queue from /api/compliance-review.
  * Shows cases with OPEN exceptions and active holds.
+ *
+ * R2-3: Interface aligned exactly with API response fields:
+ *   category, source_type, source_reference_code, raised_at
+ *   (exception_type, source, created_at removed — do not exist on API response)
  *
  * SECURITY
  * ────────
@@ -22,20 +26,25 @@ interface CaseStub {
   assignee?: { id: string; full_name: string } | null;
 }
 
+/** Aligned with API response fields from GET /api/compliance-review */
 interface OpenException {
   id: string;
-  exception_type: string;
-  source: string;
+  /** exception_type does not exist — use category */
+  category: string;
+  source_type: string;
+  source_reference_code: string | null;
   status: string;
-  created_at: string;
+  raised_at: string;
+  raised_as_role: string;
   case_id: string;
   cases: CaseStub;
 }
 
 interface ActiveHold {
   id: string;
-  status: string;
+  previous_status: string | null;
   placed_at: string;
+  placed_as_role: string;
   case_id: string;
   placed_by?: { id: string; full_name: string; role: string } | null;
   cases: CaseStub;
@@ -75,6 +84,18 @@ function StatusBadge({ status }: { status: string }) {
   );
 }
 
+/** R2-3: API response contract test (runtime validation in development) */
+function assertExceptionContract(ex: unknown): void {
+  if (process.env.NODE_ENV !== 'production') {
+    const e = ex as Record<string, unknown>;
+    const required = ['id', 'category', 'source_type', 'raised_at', 'case_id', 'cases'];
+    const missing = required.filter(k => !(k in e));
+    const illegal = ['exception_type', 'source', 'created_at'].filter(k => k in e);
+    if (missing.length > 0) console.warn('[ComplianceReviewView] exception missing fields:', missing);
+    if (illegal.length > 0) console.warn('[ComplianceReviewView] exception has unexpected legacy fields:', illegal);
+  }
+}
+
 export function ComplianceReviewView() {
   const [data, setData]       = useState<ComplianceData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -91,7 +112,10 @@ export function ComplianceReviewView() {
         setError(d.error ?? 'Unable to load compliance queue');
         return;
       }
-      setData(await res.json());
+      const json = await res.json();
+      // R2-3: validate API response contract
+      (json.openExceptions ?? []).forEach(assertExceptionContract);
+      setData(json);
     } catch {
       setError('Network error. Please refresh.');
     } finally {
@@ -192,12 +216,20 @@ export function ComplianceReviewView() {
                       <span style={{ background: '#fff0d5', color: '#a76300', borderRadius: 4, padding: '2px 7px', fontSize: 9, fontWeight: 700 }}>
                         EXCEPTION
                       </span>
+                      {/* R2-3: use category (not exception_type) */}
                       <span style={{ fontSize: 10, color: '#657086', fontFamily: 'monospace' }}>
-                        {ex.exception_type.replace(/_/g, ' ')}
+                        {ex.category.replace(/_/g, ' ')}
                       </span>
+                      {ex.source_type && (
+                        <span style={{ fontSize: 10, color: '#9aabb8' }}>
+                          · {ex.source_type.replace(/_/g, ' ')}
+                          {ex.source_reference_code ? ` · ${ex.source_reference_code}` : ''}
+                        </span>
+                      )}
                     </div>
+                    {/* R2-3: use raised_at (not created_at) */}
                     <span style={{ fontSize: 10, color: '#9aabb8' }}>
-                      {new Date(ex.created_at).toLocaleDateString('en-HK')}
+                      {new Date(ex.raised_at).toLocaleDateString('en-HK')}
                     </span>
                   </div>
                   <div style={{ fontSize: 13, fontWeight: 700, color: '#162238', marginBottom: 4 }}>
@@ -213,9 +245,6 @@ export function ComplianceReviewView() {
                         · {caseData.assignee.full_name}
                       </span>
                     )}
-                  </div>
-                  <div style={{ fontSize: 11, color: '#657086', marginBottom: 10 }}>
-                    Source: {ex.source}
                   </div>
                   <div style={{ display: 'flex', gap: 8 }}>
                     <a
@@ -249,6 +278,9 @@ export function ComplianceReviewView() {
                       <span style={{ background: '#ffe8d5', color: '#a05000', borderRadius: 4, padding: '2px 7px', fontSize: 9, fontWeight: 700 }}>
                         ON HOLD
                       </span>
+                      {hold.previous_status && (
+                        <span style={{ fontSize: 10, color: '#9aabb8' }}>was: {hold.previous_status}</span>
+                      )}
                     </div>
                     <span style={{ fontSize: 10, color: '#9aabb8' }}>
                       Placed {new Date(hold.placed_at).toLocaleDateString('en-HK')}
@@ -268,7 +300,7 @@ export function ComplianceReviewView() {
                     )}
                     {hold.placed_by && (
                       <span style={{ fontSize: 10, color: '#657086' }}>
-                        · hold by {hold.placed_by.full_name}
+                        · hold by {hold.placed_by.full_name} ({hold.placed_as_role.replace(/_/g, ' ')})
                       </span>
                     )}
                   </div>

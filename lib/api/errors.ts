@@ -104,17 +104,18 @@ export function classifyRpcError(raw: string | undefined, rpcContext: string): C
   if (msg.includes('On Hold') || msg.includes('active hold') || msg.includes('fn_place_case_on_hold') || msg.includes('fn_release_case_hold')) {
     return { code: 'ACTIVE_HOLD', message: 'Case has an active hold — use the hold workflow', status: 409 };
   }
-  // Duplicate exception
-  if (msg.includes('duplicate') || msg.includes('OPEN exception') || msg.includes('active exception')) {
+  // Role conflict — classified BEFORE duplicate-exception to avoid mis-routing
+  // "duplicate" from role messages being caught by the exception matcher below.
+  if (msg.includes('role conflict') || msg.includes('primary role') || msg.includes('already holds') || msg.includes('duplicate grant') || msg.includes('duplicate role')) {
+    return { code: 'ROLE_CONFLICT', message: 'Role conflict — this role is already active or conflicts with the primary role', status: 409 };
+  }
+  // Duplicate exception (checked after ROLE_CONFLICT to avoid ambiguous "duplicate" hits)
+  if (msg.includes('OPEN exception') || msg.includes('active exception') || msg.includes('duplicate exception')) {
     return { code: 'DUPLICATE_ACTIVE_EXCEPTION', message: 'An open exception for this source already exists', status: 409 };
   }
   // Transition / workflow errors
   if (msg.includes('terminal') || msg.includes('transition') || msg.includes('already in status') || msg.includes('fn_record_aml_ro_final_decision')) {
     return { code: 'INVALID_TRANSITION', message: 'This status transition is not permitted', status: 409 };
-  }
-  // Role conflict
-  if (msg.includes('role conflict') || msg.includes('primary role') || msg.includes('duplicate') || msg.includes('already holds')) {
-    return { code: 'ROLE_CONFLICT', message: 'Role conflict — this role is already active or conflicts with the primary role', status: 409 };
   }
   // Input validation
   if (msg.includes('must be nonblank') || msg.includes('invalid') || msg.includes('disallowed') || msg.includes('unknown') || msg.includes('empty')) {

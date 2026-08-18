@@ -32,6 +32,8 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient }              from '@/lib/supabase/server';
+import { resolveActorContext, requireEffectiveRole, AuthError } from '@/lib/auth/effective-role';
+import { handleAuthError, FORBIDDEN }                           from '@/lib/api/errors';
 import { evaluateCpiReadiness, isDecisionMakerInformationComplete } from '@/lib/pi/cpi-evaluator';
 import {
   CPI_READINESS_DISCLAIMER,
@@ -64,36 +66,19 @@ export async function GET(
   const supabase = await createClient();
 
   // ── Auth ──────────────────────────────────────────────────────────────────
-  const { data: { user }, error: userError } = await supabase.auth.getUser();
-  if (userError || !user) {
-    return NextResponse.json({ error: 'Unauthorised' }, { status: 401 });
+  // ── Auth (effective-role aware — R2-6) ────────────────────────────────────
+  let actor;
+  try { actor = await resolveActorContext(supabase); }
+  catch (e) { if (e instanceof AuthError) return handleAuthError(e); throw e; }
+  if (!actor.effectiveRoles.some(r => (ALL_ROLES as readonly string[]).includes(r))) {
+    return FORBIDDEN();
   }
 
-  const { data: profile, error: profileError } = await supabase
-    .from('profiles')
-    .select('id, firm_id, role, is_active')
-    .eq('id', user.id)
-    .single();
-
-  if (profileError || !profile?.firm_id || !profile.is_active) {
-    return NextResponse.json({ error: 'Profile not found or inactive' }, { status: 403 });
-  }
-
-  if (!ALL_ROLES.includes(profile.role as typeof ALL_ROLES[number])) {
-    return NextResponse.json({ error: 'Insufficient permissions' }, { status: 403 });
-  }
-
-  const { data: aalData, error: aalError } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-  if (aalError || aalData?.currentLevel !== 'aal2') {
-    return NextResponse.json({ error: 'MFA verification required' }, { status: 403 });
-  }
-
-  // ── Case ownership ────────────────────────────────────────────────────────
   const { data: caseRow, error: caseError } = await supabase
     .from('cases')
     .select('id, firm_id')
     .eq('id', caseId)
-    .eq('firm_id', profile.firm_id)
+    .eq('firm_id', actor.firmId)
     .single();
 
   if (caseError || !caseRow) {
@@ -108,7 +93,7 @@ export async function GET(
     .from('pi_case_classifications')
     .select('id, classification_code, classification_config_id')
     .eq('case_id', caseId)
-    .eq('firm_id', profile.firm_id)
+    .eq('firm_id', actor.firmId)
     .is('superseded_at', null)
     .maybeSingle();
 
@@ -137,7 +122,7 @@ export async function GET(
     supabase
       .from('cpi_scope_config')
       .select('id, firm_id, scope_code, label, product_scope_description, market_scope_description, sort_order, is_active, created_at')
-      .eq('firm_id', profile.firm_id)
+      .eq('firm_id', actor.firmId)
       .eq('is_active', true)
       .order('sort_order', { ascending: true }),
 
@@ -145,7 +130,7 @@ export async function GET(
       .from('cpi_assessments')
       .select('*')
       .eq('case_id', caseId)
-      .eq('firm_id', profile.firm_id)
+      .eq('firm_id', actor.firmId)
       .is('superseded_at', null)
       .order('created_at', { ascending: true }),
   ]);
@@ -162,7 +147,7 @@ export async function GET(
       active_pi_classification_code: activeClassificationCode,
       available_scopes: availableScopes,
       assessments: [],
-      caller_role: profile.role,
+      caller_role: actor.primaryRole,
       disclaimer: CPI_READINESS_DISCLAIMER,
     };
     return NextResponse.json(response);
@@ -189,7 +174,7 @@ export async function GET(
       .from('cpi_readiness_item_config')
       .select('*')
       .in('questionnaire_version_id', activeAssessments.map((a) => a.questionnaire_version_id))
-      .eq('firm_id', profile.firm_id)
+      .eq('firm_id', actor.firmId)
       .eq('is_active', true)
       .order('area', { ascending: true })
       .order('sort_order', { ascending: true }),
@@ -199,7 +184,7 @@ export async function GET(
       .from('cpi_readiness_responses')
       .select('*')
       .in('cpi_assessment_id', assessmentIds)
-      .eq('firm_id', profile.firm_id)
+      .eq('firm_id', actor.firmId)
       .is('superseded_at', null),
 
     // Active decision makers
@@ -207,7 +192,7 @@ export async function GET(
       .from('cpi_decision_makers')
       .select('*')
       .in('cpi_assessment_id', assessmentIds)
-      .eq('firm_id', profile.firm_id)
+      .eq('firm_id', actor.firmId)
       .is('superseded_at', null),
 
     // Evidence links (all — including removed; UI shows state)
@@ -215,7 +200,7 @@ export async function GET(
       .from('cpi_evidence_links')
       .select('*')
       .in('cpi_assessment_id', assessmentIds)
-      .eq('firm_id', profile.firm_id),
+      .eq('firm_id', actor.firmId),
   ]);
 
   const versionsMap = new Map<string, CpiQuestionnaireVersion>();
@@ -373,7 +358,7 @@ export async function GET(
     active_pi_classification_code: activeClassificationCode,
     available_scopes: availableScopes,
     assessments: assessmentDetails,
-    caller_role: profile.role,
+    caller_role: actor.primaryRole,
     disclaimer: CPI_READINESS_DISCLAIMER,
   };
 
@@ -389,39 +374,18 @@ export async function POST(
   const { id: caseId } = await params;
   const supabase = await createClient();
 
-  // ── Auth ──────────────────────────────────────────────────────────────────
-  const { data: { user }, error: userError } = await supabase.auth.getUser();
-  if (userError || !user) {
-    return NextResponse.json({ error: 'Unauthorised' }, { status: 401 });
-  }
-
-  const { data: profile, error: profileError } = await supabase
-    .from('profiles')
-    .select('id, firm_id, role, is_active')
-    .eq('id', user.id)
-    .single();
-
-  if (profileError || !profile?.firm_id || !profile.is_active) {
-    return NextResponse.json({ error: 'Profile not found or inactive' }, { status: 403 });
-  }
-
-  if (!WRITE_ROLES.includes(profile.role as typeof WRITE_ROLES[number])) {
-    return NextResponse.json(
-      { error: 'Insufficient permissions — ADMIN or COMPLIANCE_OFFICER required' },
-      { status: 403 },
-    );
-  }
-
-  const { data: aalData, error: aalError } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-  if (aalError || aalData?.currentLevel !== 'aal2') {
-    return NextResponse.json({ error: 'MFA verification required' }, { status: 403 });
-  }
+  // ── Auth (effective-role aware — R2-6) ────────────────────────────────────
+  let actorPost;
+  try { actorPost = await resolveActorContext(supabase); }
+  catch (e) { if (e instanceof AuthError) return handleAuthError(e); throw e; }
+  try { requireEffectiveRole(actorPost, 'ADMIN', 'COMPLIANCE_OFFICER'); }
+  catch (e) { if (e instanceof AuthError) return handleAuthError(e); throw e; }
 
   const { data: caseRow, error: caseError } = await supabase
     .from('cases')
     .select('id, firm_id')
     .eq('id', caseId)
-    .eq('firm_id', profile.firm_id)
+    .eq('firm_id', actorPost.firmId)
     .single();
 
   if (caseError || !caseRow) {
