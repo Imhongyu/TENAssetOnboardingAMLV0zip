@@ -1,9 +1,9 @@
 diff --git a/scripts/static-check-023.ts b/scripts/static-check-023.ts
 new file mode 100644
-index 0000000..e25829e
+index 0000000..c39a4f0
 --- /dev/null
 +++ b/scripts/static-check-023.ts
-@@ -0,0 +1,1195 @@
+@@ -0,0 +1,1307 @@
 +/**
 + * scripts/static-check-023.ts
 + *
@@ -1184,10 +1184,122 @@ index 0000000..e25829e
 +  'CPIAssessment receives canWrite: boolean prop and uses it directly as isWriter',
 +  'CPIAssessment still uses callerRole string prop for write gating');
 +
++// ── GROUP R6 — Effective-role authorization for PI/CPI write RPCs ─────────────
++console.log('\n── R6 — Effective-role PI/CPI write RPCs in Migration 023 (37 checks) ─────');
++
++// Helper: extract a complete SECURITY DEFINER function block from SQL source.
++// Extracts from "CREATE OR REPLACE FUNCTION public.<name>(" to the first "\n$$;"
++// that follows, giving the full body as a self-contained string.
++function extractSqlFnBlock(src: string, fnName: string): string {
++  const marker = `CREATE OR REPLACE FUNCTION public.${fnName}(`;
++  const start = src.indexOf(marker);
++  if (start === -1) return '';
++  const endToken = '\n$$;';
++  const end = src.indexOf(endToken, start);
++  return end !== -1 ? src.slice(start, end + endToken.length) : src.slice(start);
++}
++
++// The five target functions; sig is the exact string used in REVOKE/GRANT lines.
++const R6_FUNCTIONS: ReadonlyArray<{ name: string; sig: string }> = [
++  {
++    name: 'fn_set_pi_case_classification',
++    sig:  'fn_set_pi_case_classification(UUID, TEXT, TEXT)',
++  },
++  {
++    name: 'fn_record_cpi_readiness_response',
++    sig:  'fn_record_cpi_readiness_response(UUID, UUID, TEXT, TEXT)',
++  },
++  {
++    name: 'fn_manage_cpi_decision_maker',
++    sig:  'fn_manage_cpi_decision_maker(TEXT,UUID,UUID,TEXT,TEXT,TEXT,TEXT,TEXT,NUMERIC,TEXT,TEXT,TEXT)',
++  },
++  {
++    name: 'fn_link_cpi_evidence',
++    sig:  'fn_link_cpi_evidence(UUID, UUID, TEXT, UUID, TEXT)',
++  },
++  {
++    name: 'fn_remove_cpi_evidence_link',
++    sig:  'fn_remove_cpi_evidence_link(UUID)',
++  },
++];
++
++// R6-1: Exactly five replacement definitions exist in Migration 023.
++const r6DefCount = R6_FUNCTIONS.filter(
++  f => m023.includes(`CREATE OR REPLACE FUNCTION public.${f.name}(`)
++).length;
++check('R6-1-five-defs',
++  r6DefCount === 5,
++  `Migration 023 contains exactly 5 R6 replacement function definitions (found ${r6DefCount})`,
++  `Migration 023 does not contain exactly 5 R6 replacement definitions (found ${r6DefCount})`);
++
++// R6-2: All five replacements appear before COMMIT.
++const r6CommitPos = m023.lastIndexOf('COMMIT;');
++check('R6-2-all-before-commit',
++  R6_FUNCTIONS.every(f => {
++    const pos = m023.indexOf(`CREATE OR REPLACE FUNCTION public.${f.name}(`);
++    return pos !== -1 && pos < r6CommitPos;
++  }),
++  'All five R6 function definitions appear before COMMIT',
++  'At least one R6 function definition is missing or appears after COMMIT');
++
++// R6-3 to R6-9: Per-function checks — effective-role helper calls, no primary-role
++// guard, SECURITY DEFINER, SET search_path, REVOKE, GRANT.
++for (const { name, sig } of R6_FUNCTIONS) {
++  const body = extractSqlFnBlock(m023, name);
++  const short = name.replace(/_/g, '-');
++
++  // R6-3: fn_profile_has_effective_role called for ADMIN
++  check(`R6-3-admin-helper-${short}`,
++    hasPattern(body, /fn_profile_has_effective_role[\s\S]{0,200}'ADMIN'::public\.user_role/),
++    `${name}: fn_profile_has_effective_role called for ADMIN`,
++    `${name}: fn_profile_has_effective_role NOT called for ADMIN`);
++
++  // R6-4: fn_profile_has_effective_role called for COMPLIANCE_OFFICER
++  check(`R6-4-co-helper-${short}`,
++    hasPattern(body, /fn_profile_has_effective_role[\s\S]{0,200}'COMPLIANCE_OFFICER'::public\.user_role/),
++    `${name}: fn_profile_has_effective_role called for COMPLIANCE_OFFICER`,
++    `${name}: fn_profile_has_effective_role NOT called for COMPLIANCE_OFFICER`);
++
++  // R6-5: Primary-role-only NOT IN guard removed
++  check(`R6-5-no-primary-role-${short}`,
++    !hasPattern(body, /v_profile\.role\s+NOT\s+IN/),
++    `${name}: no primary-role-only NOT IN authorization guard`,
++    `${name}: still contains primary-role-only NOT IN guard`);
++
++  // R6-6: SECURITY DEFINER retained
++  check(`R6-6-sec-definer-${short}`,
++    hasPattern(body, /SECURITY\s+DEFINER/),
++    `${name}: SECURITY DEFINER retained`,
++    `${name}: SECURITY DEFINER missing from replacement`);
++
++  // R6-7: SET search_path = '' retained
++  check(`R6-7-search-path-${short}`,
++    hasPattern(body, /SET search_path\s*=\s*''/),
++    `${name}: SET search_path = '' retained`,
++    `${name}: SET search_path = '' missing from replacement`);
++
++  // R6-8: REVOKE EXECUTE from PUBLIC, anon, service_role present in Migration 023
++  // Strategy: find the REVOKE line for this exact function name and check the FROM clause.
++  const revokeIdx = m023.indexOf(`REVOKE EXECUTE ON FUNCTION public.${sig.split('(')[0]}(`);
++  const revokeSlice = revokeIdx !== -1
++    ? m023.slice(revokeIdx, revokeIdx + 600)
++    : '';
++  check(`R6-8-revoke-${short}`,
++    hasPattern(revokeSlice, /FROM PUBLIC, anon, service_role/),
++    `${name}: REVOKE EXECUTE from PUBLIC, anon, service_role present`,
++    `${name}: REVOKE EXECUTE from PUBLIC, anon, service_role missing or incorrect`);
++
++  // R6-9: GRANT EXECUTE to authenticated (only) present after the REVOKE
++  check(`R6-9-grant-${short}`,
++    hasPattern(revokeSlice, /GRANT\s+EXECUTE ON FUNCTION[\s\S]{0,150}TO authenticated/),
++    `${name}: GRANT EXECUTE to authenticated present`,
++    `${name}: GRANT EXECUTE to authenticated missing or incorrect`);
++}
++
 +// ── Results ───────────────────────────────────────────────────────────────────
 +
 +console.log('\n\n======================================================================');
-+console.log(`Phase 3E-2 (R5) static check complete: ${passed}/${passed + failed} passed, ${failed} failed\n`);
++console.log(`Phase 3E-2 (R6) static check complete: ${passed}/${passed + failed} passed, ${failed} failed\n`);
 +
 +results.forEach(r => {
 +  console.log(`  ${r.ok ? '✓' : '✗'} [${r.id}] ${r.msg}`);
@@ -1201,10 +1313,10 @@ index 0000000..e25829e
 +}
 diff --git a/supabase/migrations/023_phase3e2_case_mutation_hardening.sql b/supabase/migrations/023_phase3e2_case_mutation_hardening.sql
 new file mode 100644
-index 0000000..4bf4b3e
+index 0000000..e58d4bb
 --- /dev/null
 +++ b/supabase/migrations/023_phase3e2_case_mutation_hardening.sql
-@@ -0,0 +1,755 @@
+@@ -0,0 +1,1630 @@
 +-- ============================================================
 +-- Migration 023 — Phase 3E-2: Case Mutation Hardening
 +-- ============================================================
@@ -1930,6 +2042,881 @@ index 0000000..4bf4b3e
 +-- COMMIT is the final executable SQL statement in this migration (R3-1).
 +--
 +-- Status: DRAFT / UNACCEPTED / NOT APPLIED
++
++-- ============================================================
++-- SECTION 6E — Effective-role authorization for PI/CPI write RPCs
++-- ============================================================
++--
++-- R6: Five accepted PI/CPI write RPCs (Migrations 012, 014, 016, 017)
++-- authorized using only v_profile.role (primary role). A user whose
++-- primary role is RELATIONSHIP_MANAGER but who holds ADMIN or
++-- COMPLIANCE_OFFICER as an active additional role was accepted by
++-- the application layer (requireEffectiveRole) but rejected here.
++--
++-- Fix: replace the primary-role-only IF check in each function with
++-- calls to public.fn_profile_has_effective_role (Migration 022,
++-- SECTION 7). Every other line of each function is reproduced
++-- verbatim from its latest accepted definition. No other behavior
++-- is changed.
++--
++-- Sources:
++--   fn_set_pi_case_classification      — Migration 012
++--   fn_record_cpi_readiness_response   — Migration 014
++--   fn_manage_cpi_decision_maker       — Migration 016
++--   fn_link_cpi_evidence               — Migration 017
++--   fn_remove_cpi_evidence_link        — Migration 014
++-- ============================================================
++
++-- ── 6E-1. fn_set_pi_case_classification ──────────────────────────────────────
++-- Source: Migration 012 (latest accepted definition).
++-- R6 change: step 4 primary-role IF replaced with effective-role helper.
++
++CREATE OR REPLACE FUNCTION public.fn_set_pi_case_classification(
++  p_case_id             UUID,
++  p_classification_code TEXT,
++  p_note                TEXT DEFAULT NULL
++)
++RETURNS JSONB
++LANGUAGE plpgsql
++SECURITY DEFINER
++SET search_path = ''
++AS $$
++DECLARE
++  v_user_id       UUID;
++  v_profile       RECORD;
++  v_aal           TEXT;
++  v_case          RECORD;
++  v_config        RECORD;
++  v_old_id        UUID;
++  v_new_id        UUID;
++  v_now           TIMESTAMPTZ;
++BEGIN
++  v_now := now();
++
++  -- ── 1. Authenticated caller ────────────────────────────────────────────────
++  v_user_id := auth.uid();
++  IF v_user_id IS NULL THEN
++    RAISE EXCEPTION 'fn_set_pi_case_classification: unauthenticated call'
++      USING ERRCODE = 'insufficient_privilege';
++  END IF;
++
++  -- ── 2. Active profile ──────────────────────────────────────────────────────
++  SELECT id, firm_id, role, is_active INTO v_profile
++  FROM public.profiles WHERE id = v_user_id;
++  IF NOT FOUND OR NOT v_profile.is_active THEN
++    RAISE EXCEPTION 'fn_set_pi_case_classification: no active profile for caller'
++      USING ERRCODE = 'insufficient_privilege';
++  END IF;
++
++  -- ── 3. AAL2 ───────────────────────────────────────────────────────────────
++  v_aal := (auth.jwt() ->> 'aal');
++  IF v_aal IS DISTINCT FROM 'aal2' THEN
++    RAISE EXCEPTION 'fn_set_pi_case_classification: AAL2 MFA verification required'
++      USING ERRCODE = 'insufficient_privilege';
++  END IF;
++
++  -- ── 4. Effective-role authorization ───────────────────────────────────────
++  -- R6: v_profile.id and v_profile.firm_id populated in step 2.
++  -- Checks primary role AND active additional roles.
++  IF NOT (
++    public.fn_profile_has_effective_role(
++      v_profile.id,
++      v_profile.firm_id,
++      'ADMIN'::public.user_role
++    )
++    OR
++    public.fn_profile_has_effective_role(
++      v_profile.id,
++      v_profile.firm_id,
++      'COMPLIANCE_OFFICER'::public.user_role
++    )
++  ) THEN
++    RAISE EXCEPTION 'fn_set_pi_case_classification: ADMIN or COMPLIANCE_OFFICER effective role required'
++      USING ERRCODE = 'insufficient_privilege';
++  END IF;
++
++  -- ── 5. Case belongs to caller's firm ──────────────────────────────────────
++  SELECT id, firm_id INTO v_case
++  FROM public.cases
++  WHERE id = p_case_id AND firm_id = v_profile.firm_id;
++  IF NOT FOUND THEN
++    RAISE EXCEPTION 'fn_set_pi_case_classification: case not found or does not belong to caller firm'
++      USING ERRCODE = 'insufficient_privilege';
++  END IF;
++
++  -- ── 6. Classification code must exist and be active for this firm ──────────
++  SELECT id, classification_code INTO v_config
++  FROM public.pi_classification_config
++  WHERE firm_id = v_profile.firm_id
++    AND classification_code = p_classification_code
++    AND is_active = true;
++  IF NOT FOUND THEN
++    RAISE EXCEPTION 'fn_set_pi_case_classification: classification_code ''%'' not found or inactive for this firm',
++      p_classification_code;
++  END IF;
++
++  -- ── 7. Acquire advisory lock (covers first-record case) ───────────────────
++  -- Lock key: deterministic from action + firm + case
++  PERFORM pg_advisory_xact_lock(
++    hashtext('PI_CLASSIFICATION:' || v_profile.firm_id::TEXT)::BIGINT,
++    hashtext(p_case_id::TEXT)::BIGINT
++  );
++
++  -- ── 8. Supersede existing active classification if present ─────────────────
++  v_new_id := gen_random_uuid();
++
++  SELECT id INTO v_old_id
++  FROM public.pi_case_classifications
++  WHERE firm_id = v_profile.firm_id
++    AND case_id = p_case_id
++    AND superseded_at IS NULL
++  FOR UPDATE;                          -- row-level lock on existing active row
++
++  IF FOUND AND v_old_id IS NOT NULL THEN
++    -- Step 1: remove from partial unique index BEFORE inserting new row
++    UPDATE public.pi_case_classifications
++    SET superseded_at = v_now,
++        superseded_by = v_new_id
++    WHERE id = v_old_id;
++  END IF;
++
++  -- ── 9. Insert new active classification ───────────────────────────────────
++  INSERT INTO public.pi_case_classifications (
++    id, firm_id, case_id, classification_config_id, classification_code,
++    selected_by, selected_at, note, superseded_at, superseded_by, created_at
++  ) VALUES (
++    v_new_id, v_profile.firm_id, p_case_id, v_config.id, v_config.classification_code,
++    v_user_id, v_now, p_note, NULL, NULL, v_now
++  );
++
++  -- ── 10. Audit event ────────────────────────────────────────────────────────
++  -- Safe fields only: case_id, classification codes, actor_id
++  -- No financial values, no note content
++  INSERT INTO public.audit_events (
++    firm_id, case_id, user_id, event_type, entity_type, entity_id,
++    description, new_value, created_at
++  ) VALUES (
++    v_profile.firm_id, p_case_id, v_user_id,
++    'PI_CASE_CLASSIFICATION_SET',
++    'PI_CLASSIFICATION', v_new_id::TEXT,
++    'PI case classification set to ' || v_config.classification_code,
++    jsonb_build_object(
++      'case_id',                p_case_id,
++      'new_classification_code', v_config.classification_code,
++      'old_classification_id',   v_old_id,
++      'actor_id',                v_user_id
++    ),
++    v_now
++  );
++
++  RETURN jsonb_build_object(
++    'ok',                  true,
++    'pi_classification_id', v_new_id,
++    'classification_code', v_config.classification_code
++  );
++END;
++$$;
++
++REVOKE EXECUTE ON FUNCTION public.fn_set_pi_case_classification(UUID, TEXT, TEXT)
++  FROM PUBLIC, anon, service_role;
++GRANT EXECUTE ON FUNCTION public.fn_set_pi_case_classification(UUID, TEXT, TEXT)
++  TO authenticated;
++
++-- ── 6E-2. fn_record_cpi_readiness_response ───────────────────────────────────
++-- Source: Migration 014 (latest accepted definition).
++-- R6 change: step 3 primary-role IF replaced with effective-role helper.
++
++CREATE OR REPLACE FUNCTION public.fn_record_cpi_readiness_response(
++  p_cpi_assessment_id  UUID,
++  p_config_item_id     UUID,
++  p_response_status    TEXT,   -- 'ANSWERED' | 'NOT_APPLICABLE'
++  p_response_value     TEXT DEFAULT NULL
++)
++  RETURNS UUID
++  LANGUAGE plpgsql
++  SECURITY DEFINER
++  SET search_path = ''
++AS $$
++DECLARE
++  v_profile     RECORD;
++  v_assessment  RECORD;
++  v_config_item RECORD;
++  v_new_id      UUID;
++BEGIN
++  -- ── 1–3. Auth / AAL2 / Role ───────────────────────────────────────────────
++  SELECT p.id, p.firm_id, p.role, p.is_active
++    INTO v_profile
++    FROM public.profiles p
++   WHERE p.id = auth.uid() AND p.is_active = TRUE;
++  IF NOT FOUND THEN
++    RAISE EXCEPTION 'fn_record_cpi_readiness_response: not authenticated or profile inactive';
++  END IF;
++  IF (SELECT (auth.jwt() -> 'aal')::text) IS DISTINCT FROM '"aal2"' THEN
++    RAISE EXCEPTION 'fn_record_cpi_readiness_response: AAL2 MFA required';
++  END IF;
++  -- R6: Effective-role authorization — v_profile.id and v_profile.firm_id
++  -- populated above; checks primary role AND active additional roles.
++  IF NOT (
++    public.fn_profile_has_effective_role(
++      v_profile.id,
++      v_profile.firm_id,
++      'ADMIN'::public.user_role
++    )
++    OR
++    public.fn_profile_has_effective_role(
++      v_profile.id,
++      v_profile.firm_id,
++      'COMPLIANCE_OFFICER'::public.user_role
++    )
++  ) THEN
++    RAISE EXCEPTION 'fn_record_cpi_readiness_response: ADMIN or COMPLIANCE_OFFICER effective role required';
++  END IF;
++
++  -- ── 4. Fetch assessment (must be active, same firm) ───────────────────────
++  SELECT id, firm_id, case_id, questionnaire_version_id, assessment_key,
++         scope_code_snapshot, superseded_at
++    INTO v_assessment
++    FROM public.cpi_assessments
++   WHERE id = p_cpi_assessment_id
++     AND firm_id = v_profile.firm_id;
++
++  IF NOT FOUND THEN
++    RAISE EXCEPTION 'fn_record_cpi_readiness_response: assessment not found or belongs to different firm';
++  END IF;
++  IF v_assessment.superseded_at IS NOT NULL THEN
++    RAISE EXCEPTION 'fn_record_cpi_readiness_response: assessment is superseded; cannot add responses';
++  END IF;
++
++  -- ── 5. Advisory lock ──────────────────────────────────────────────────────
++  PERFORM pg_catalog.pg_advisory_xact_lock(
++    pg_catalog.hashtextextended(
++      'CPI_RESPONSE:' || v_profile.firm_id::text || ':' ||
++      p_cpi_assessment_id::text || ':' || p_config_item_id::text,
++      0
++    )
++  );
++
++  -- ── 6. Fetch config item (must be active, same firm, same version) ─────────
++  SELECT id, firm_id, questionnaire_version_id, item_code, area,
++         response_type, is_required, allow_not_applicable, is_active
++    INTO v_config_item
++    FROM public.cpi_readiness_item_config
++   WHERE id = p_config_item_id;
++
++  IF NOT FOUND THEN
++    RAISE EXCEPTION 'fn_record_cpi_readiness_response: config_item_id not found';
++  END IF;
++  IF v_config_item.firm_id <> v_profile.firm_id THEN
++    RAISE EXCEPTION 'fn_record_cpi_readiness_response: config item belongs to different firm';
++  END IF;
++  IF v_config_item.questionnaire_version_id <> v_assessment.questionnaire_version_id THEN
++    RAISE EXCEPTION 'fn_record_cpi_readiness_response: config item version does not match assessment questionnaire version';
++  END IF;
++  IF NOT v_config_item.is_active THEN
++    RAISE EXCEPTION 'fn_record_cpi_readiness_response: config item is inactive';
++  END IF;
++
++  -- ── 7. Validate response_status ───────────────────────────────────────────
++  IF p_response_status NOT IN ('ANSWERED', 'NOT_APPLICABLE') THEN
++    RAISE EXCEPTION 'fn_record_cpi_readiness_response: response_status must be ANSWERED or NOT_APPLICABLE; got ''%''',
++      p_response_status;
++  END IF;
++
++  -- ── 8. Validate NOT_APPLICABLE gate ───────────────────────────────────────
++  IF p_response_status = 'NOT_APPLICABLE' AND NOT v_config_item.allow_not_applicable THEN
++    RAISE EXCEPTION 'fn_record_cpi_readiness_response: NOT_APPLICABLE is not permitted for item ''%''',
++      v_config_item.item_code;
++  END IF;
++
++  -- ── 9. Validate response_value per response_type ──────────────────────────
++  IF p_response_status = 'NOT_APPLICABLE' THEN
++    IF p_response_value IS NOT NULL THEN
++      RAISE EXCEPTION 'fn_record_cpi_readiness_response: response_value must be NULL when response_status = NOT_APPLICABLE';
++    END IF;
++  ELSIF p_response_status = 'ANSWERED' THEN
++    CASE v_config_item.response_type
++      WHEN 'YES_NO' THEN
++        IF p_response_value NOT IN ('YES', 'NO') THEN
++          RAISE EXCEPTION 'fn_record_cpi_readiness_response: YES_NO item requires response_value of ''YES'' or ''NO''; got ''%''',
++            p_response_value;
++        END IF;
++      WHEN 'TEXT' THEN
++        IF p_response_value IS NULL OR length(trim(p_response_value)) = 0 THEN
++          RAISE EXCEPTION 'fn_record_cpi_readiness_response: TEXT item requires non-empty response_value';
++        END IF;
++      WHEN 'EVIDENCE_REFERENCE' THEN
++        IF p_response_value IS NOT NULL THEN
++          RAISE EXCEPTION 'fn_record_cpi_readiness_response: EVIDENCE_REFERENCE item must have NULL response_value; completeness is derived from active evidence links';
++        END IF;
++    END CASE;
++  END IF;
++
++  -- ── 10. Supersede previous active response (if any) ───────────────────────
++  UPDATE public.cpi_readiness_responses
++     SET superseded_at = now()
++   WHERE firm_id = v_profile.firm_id
++     AND cpi_assessment_id = p_cpi_assessment_id
++     AND config_item_id = p_config_item_id
++     AND superseded_at IS NULL;
++
++  -- ── 11. Insert new response ───────────────────────────────────────────────
++  INSERT INTO public.cpi_readiness_responses (
++    firm_id, cpi_assessment_id, config_item_id,
++    item_code_snapshot, area_snapshot,
++    response_status, response_value,
++    responded_by
++  ) VALUES (
++    v_profile.firm_id, p_cpi_assessment_id, p_config_item_id,
++    v_config_item.item_code, v_config_item.area,
++    p_response_status, p_response_value,
++    auth.uid()
++  )
++  RETURNING id INTO v_new_id;
++
++  -- ── 12. Audit (response_value NOT logged) ─────────────────────────────────
++  INSERT INTO public.audit_events (
++    firm_id, case_id, actor_id, event_type,
++    entity_type, entity_id, new_value
++  ) VALUES (
++    v_profile.firm_id, v_assessment.case_id, auth.uid(),
++    'CPI_READINESS_RESPONSE_RECORDED',
++    'CPI_READINESS_RESPONSE', v_new_id::TEXT,
++    jsonb_build_object(
++      'response_id',       v_new_id,
++      'assessment_id',     p_cpi_assessment_id,
++      'config_item_id',    p_config_item_id,
++      'item_code',         v_config_item.item_code,
++      'area',              v_config_item.area,
++      'response_status',   p_response_status
++      -- response_value NOT included
++    )
++  );
++
++  RETURN v_new_id;
++END;
++$$;
++
++REVOKE EXECUTE ON FUNCTION public.fn_record_cpi_readiness_response(UUID, UUID, TEXT, TEXT)
++  FROM PUBLIC, anon, service_role;
++GRANT  EXECUTE ON FUNCTION public.fn_record_cpi_readiness_response(UUID, UUID, TEXT, TEXT)
++  TO authenticated;
++
++-- ── 6E-3. fn_manage_cpi_decision_maker ───────────────────────────────────────
++-- Source: Migration 016 (latest accepted definition; supersedes Migration 014).
++-- R6 change: step 3 primary-role IF replaced with effective-role helper.
++
++CREATE OR REPLACE FUNCTION public.fn_manage_cpi_decision_maker(
++  p_operation                           TEXT,    -- 'ADD_NEW' | 'REVISE' | 'REMOVE'
++  p_cpi_assessment_id                   UUID,
++  p_decision_maker_key                  UUID     DEFAULT NULL,
++  p_person_reference                    TEXT     DEFAULT NULL,
++  p_role_title                          TEXT     DEFAULT NULL,
++  p_responsibility_description          TEXT     DEFAULT NULL,
++  p_investment_experience_summary       TEXT     DEFAULT NULL,
++  p_financial_sector_experience_summary TEXT     DEFAULT NULL,
++  p_experience_duration_years           NUMERIC  DEFAULT NULL,
++  p_academic_qualifications_summary     TEXT     DEFAULT NULL,
++  p_professional_qualifications_summary TEXT     DEFAULT NULL,
++  p_products_markets_in_scope           TEXT     DEFAULT NULL
++)
++  RETURNS UUID    -- returns new row id (NULL for REMOVE)
++  LANGUAGE plpgsql
++  SECURITY DEFINER
++  SET search_path = ''
++AS $$
++DECLARE
++  v_profile         RECORD;
++  v_assessment      RECORD;
++  v_existing        RECORD;
++  v_maker_key       UUID;
++  v_new_id          UUID;
++  v_audit_event     TEXT;
++  v_entity_id       TEXT;   -- FIX: replaces COALESCE(v_new_id, v_existing.id)
++BEGIN
++  -- ── 1–3. Auth / AAL2 / Role ───────────────────────────────────────────────
++  SELECT p.id, p.firm_id, p.role, p.is_active
++    INTO v_profile
++    FROM public.profiles p
++   WHERE p.id = auth.uid() AND p.is_active = TRUE;
++  IF NOT FOUND THEN
++    RAISE EXCEPTION 'fn_manage_cpi_decision_maker: not authenticated or profile inactive';
++  END IF;
++  IF (SELECT (auth.jwt() -> 'aal')::text) IS DISTINCT FROM '"aal2"' THEN
++    RAISE EXCEPTION 'fn_manage_cpi_decision_maker: AAL2 MFA required';
++  END IF;
++  -- R6: Effective-role authorization — v_profile.id and v_profile.firm_id
++  -- populated above; checks primary role AND active additional roles.
++  IF NOT (
++    public.fn_profile_has_effective_role(
++      v_profile.id,
++      v_profile.firm_id,
++      'ADMIN'::public.user_role
++    )
++    OR
++    public.fn_profile_has_effective_role(
++      v_profile.id,
++      v_profile.firm_id,
++      'COMPLIANCE_OFFICER'::public.user_role
++    )
++  ) THEN
++    RAISE EXCEPTION 'fn_manage_cpi_decision_maker: ADMIN or COMPLIANCE_OFFICER effective role required';
++  END IF;
++
++  -- ── 4. Validate operation ─────────────────────────────────────────────────
++  IF p_operation NOT IN ('ADD_NEW', 'REVISE', 'REMOVE') THEN
++    RAISE EXCEPTION 'fn_manage_cpi_decision_maker: p_operation must be ADD_NEW, REVISE, or REMOVE; got ''%''', p_operation;
++  END IF;
++
++  -- ── 5. Fetch assessment ───────────────────────────────────────────────────
++  SELECT id, firm_id, case_id, superseded_at, assessment_key
++    INTO v_assessment
++    FROM public.cpi_assessments
++   WHERE id = p_cpi_assessment_id
++     AND firm_id = v_profile.firm_id;
++
++  IF NOT FOUND THEN
++    RAISE EXCEPTION 'fn_manage_cpi_decision_maker: assessment not found or belongs to different firm';
++  END IF;
++  IF v_assessment.superseded_at IS NOT NULL THEN
++    RAISE EXCEPTION 'fn_manage_cpi_decision_maker: assessment is superseded; cannot modify decision makers';
++  END IF;
++
++  -- ── 6. Advisory lock ──────────────────────────────────────────────────────
++  PERFORM pg_catalog.pg_advisory_xact_lock(
++    pg_catalog.hashtextextended(
++      'CPI_DECISION_MAKER:' || v_profile.firm_id::text || ':' ||
++      p_cpi_assessment_id::text,
++      0
++    )
++  );
++
++  -- ── 7. Operation-specific logic ───────────────────────────────────────────
++  IF p_operation = 'ADD_NEW' THEN
++    -- Required fields for new person
++    IF p_person_reference IS NULL OR length(trim(p_person_reference)) = 0 THEN
++      RAISE EXCEPTION 'fn_manage_cpi_decision_maker: ADD_NEW requires person_reference';
++    END IF;
++    IF p_role_title IS NULL OR length(trim(p_role_title)) = 0 THEN
++      RAISE EXCEPTION 'fn_manage_cpi_decision_maker: ADD_NEW requires role_title';
++    END IF;
++
++    v_maker_key := gen_random_uuid();   -- new stable key for this person
++
++    INSERT INTO public.cpi_decision_makers (
++      firm_id, cpi_assessment_id, decision_maker_key,
++      person_reference, role_title, responsibility_description,
++      investment_experience_summary, financial_sector_experience_summary,
++      experience_duration_years,
++      academic_qualifications_summary, professional_qualifications_summary,
++      products_markets_in_scope, added_by
++    ) VALUES (
++      v_profile.firm_id, p_cpi_assessment_id, v_maker_key,
++      trim(p_person_reference), trim(p_role_title), p_responsibility_description,
++      p_investment_experience_summary, p_financial_sector_experience_summary,
++      p_experience_duration_years,
++      p_academic_qualifications_summary, p_professional_qualifications_summary,
++      p_products_markets_in_scope, auth.uid()
++    )
++    RETURNING id INTO v_new_id;
++
++    v_audit_event := 'CPI_DECISION_MAKER_ADDED';
++    -- FIX: set entity_id from the newly inserted row; v_existing never assigned here
++    v_entity_id   := v_new_id::TEXT;
++
++  ELSIF p_operation IN ('REVISE', 'REMOVE') THEN
++    IF p_decision_maker_key IS NULL THEN
++      RAISE EXCEPTION 'fn_manage_cpi_decision_maker: REVISE/REMOVE requires p_decision_maker_key';
++    END IF;
++
++    -- Fetch and lock existing active row for this key
++    SELECT * INTO v_existing
++      FROM public.cpi_decision_makers
++     WHERE firm_id = v_profile.firm_id
++       AND cpi_assessment_id = p_cpi_assessment_id
++       AND decision_maker_key = p_decision_maker_key
++       AND superseded_at IS NULL
++     FOR UPDATE;
++
++    IF NOT FOUND THEN
++      RAISE EXCEPTION 'fn_manage_cpi_decision_maker: no active decision maker found for key %', p_decision_maker_key;
++    END IF;
++
++    -- Supersede existing row
++    UPDATE public.cpi_decision_makers
++       SET superseded_at = now()
++     WHERE id = v_existing.id;
++
++    v_maker_key := p_decision_maker_key;  -- same key
++
++    IF p_operation = 'REVISE' THEN
++      IF p_person_reference IS NULL OR length(trim(p_person_reference)) = 0 THEN
++        RAISE EXCEPTION 'fn_manage_cpi_decision_maker: REVISE requires person_reference';
++      END IF;
++      IF p_role_title IS NULL OR length(trim(p_role_title)) = 0 THEN
++        RAISE EXCEPTION 'fn_manage_cpi_decision_maker: REVISE requires role_title';
++      END IF;
++
++      INSERT INTO public.cpi_decision_makers (
++        firm_id, cpi_assessment_id, decision_maker_key,
++        person_reference, role_title, responsibility_description,
++        investment_experience_summary, financial_sector_experience_summary,
++        experience_duration_years,
++        academic_qualifications_summary, professional_qualifications_summary,
++        products_markets_in_scope, added_by
++      ) VALUES (
++        v_profile.firm_id, p_cpi_assessment_id, v_maker_key,
++        trim(p_person_reference), trim(p_role_title), p_responsibility_description,
++        p_investment_experience_summary, p_financial_sector_experience_summary,
++        p_experience_duration_years,
++        p_academic_qualifications_summary, p_professional_qualifications_summary,
++        p_products_markets_in_scope, auth.uid()
++      )
++      RETURNING id INTO v_new_id;
++
++      v_audit_event := 'CPI_DECISION_MAKER_REVISED';
++      -- FIX: entity_id = newly inserted revision row
++      v_entity_id   := v_new_id::TEXT;
++
++    ELSE
++      -- REMOVE: no new row; v_new_id remains NULL
++      v_new_id := NULL;
++      v_audit_event := 'CPI_DECISION_MAKER_REMOVED';
++      -- FIX: entity_id = the superseded (removed) row; v_existing IS assigned here
++      v_entity_id   := v_existing.id::TEXT;
++    END IF;
++  END IF;
++
++  -- ── 8. Audit (no biographical fields) ────────────────────────────────────
++  -- FIX: v_entity_id replaces COALESCE(v_new_id::TEXT, v_existing.id::TEXT).
++  --      v_existing is only safe to reference in the REVISE/REMOVE branch;
++  --      using it in common code caused "record not assigned yet" for ADD_NEW.
++  -- NO biographical fields: person_reference, role, experience, qualifications.
++  INSERT INTO public.audit_events (
++    firm_id, case_id, user_id, event_type,
++    entity_type, entity_id,
++    description, new_value
++  ) VALUES (
++    v_profile.firm_id, v_assessment.case_id, auth.uid(),
++    v_audit_event,
++    'CPI_DECISION_MAKER', v_entity_id,
++    'CPI decision maker ' || p_operation || ' on assessment ' || p_cpi_assessment_id,
++    jsonb_build_object(
++      'decision_maker_key',  v_maker_key,
++      'assessment_id',       p_cpi_assessment_id,
++      'operation',           p_operation
++      -- NO biographical fields: person_reference, role, experience, qualifications
++    )
++  );
++
++  RETURN v_new_id;
++END;
++$$;
++
++REVOKE EXECUTE ON FUNCTION public.fn_manage_cpi_decision_maker(TEXT,UUID,UUID,TEXT,TEXT,TEXT,TEXT,TEXT,NUMERIC,TEXT,TEXT,TEXT)
++  FROM PUBLIC, anon, service_role;
++GRANT  EXECUTE ON FUNCTION public.fn_manage_cpi_decision_maker(TEXT,UUID,UUID,TEXT,TEXT,TEXT,TEXT,TEXT,NUMERIC,TEXT,TEXT,TEXT)
++  TO authenticated;
++
++-- ── 6E-4. fn_link_cpi_evidence ───────────────────────────────────────────────
++-- Source: Migration 017 (latest accepted definition; supersedes Migration 014).
++-- R6 change: step 3 primary-role IF replaced with effective-role helper.
++
++CREATE OR REPLACE FUNCTION public.fn_link_cpi_evidence(
++  p_cpi_assessment_id  UUID,
++  p_config_item_id     UUID,
++  p_source_type        TEXT,    -- 'DOCUMENT' | 'KYC_FACT' | 'PI_EVIDENCE'
++  p_source_id          UUID,
++  p_link_note          TEXT DEFAULT NULL
++)
++  RETURNS UUID
++  LANGUAGE plpgsql
++  SECURITY DEFINER
++  SET search_path = ''
++AS $$
++DECLARE
++  v_profile     RECORD;
++  v_assessment  RECORD;
++  v_config_item RECORD;
++  v_new_id      UUID;
++  v_doc_id      UUID := NULL;
++  v_kyc_id      UUID := NULL;
++  v_pi_id       UUID := NULL;
++BEGIN
++  -- ── 1–3. Auth / AAL2 / Role ───────────────────────────────────────────────
++  SELECT p.id, p.firm_id, p.role, p.is_active
++    INTO v_profile
++    FROM public.profiles p
++   WHERE p.id = auth.uid() AND p.is_active = TRUE;
++  IF NOT FOUND THEN
++    RAISE EXCEPTION 'fn_link_cpi_evidence: not authenticated or profile inactive';
++  END IF;
++  IF (SELECT (auth.jwt() -> 'aal')::text) IS DISTINCT FROM '"aal2"' THEN
++    RAISE EXCEPTION 'fn_link_cpi_evidence: AAL2 MFA required';
++  END IF;
++  -- R6: Effective-role authorization — v_profile.id and v_profile.firm_id
++  -- populated above; checks primary role AND active additional roles.
++  IF NOT (
++    public.fn_profile_has_effective_role(
++      v_profile.id,
++      v_profile.firm_id,
++      'ADMIN'::public.user_role
++    )
++    OR
++    public.fn_profile_has_effective_role(
++      v_profile.id,
++      v_profile.firm_id,
++      'COMPLIANCE_OFFICER'::public.user_role
++    )
++  ) THEN
++    RAISE EXCEPTION 'fn_link_cpi_evidence: ADMIN or COMPLIANCE_OFFICER effective role required';
++  END IF;
++
++  -- ── 4. Validate source_type ───────────────────────────────────────────────
++  IF p_source_type NOT IN ('DOCUMENT', 'KYC_FACT', 'PI_EVIDENCE') THEN
++    RAISE EXCEPTION 'fn_link_cpi_evidence: source_type must be DOCUMENT, KYC_FACT, or PI_EVIDENCE; got ''%''', p_source_type;
++  END IF;
++
++  -- ── 5. Fetch assessment ───────────────────────────────────────────────────
++  SELECT id, firm_id, case_id, superseded_at
++    INTO v_assessment
++    FROM public.cpi_assessments
++   WHERE id = p_cpi_assessment_id
++     AND firm_id = v_profile.firm_id;
++
++  IF NOT FOUND THEN
++    RAISE EXCEPTION 'fn_link_cpi_evidence: assessment not found or belongs to different firm';
++  END IF;
++  IF v_assessment.superseded_at IS NOT NULL THEN
++    RAISE EXCEPTION 'fn_link_cpi_evidence: assessment is superseded; cannot add evidence links';
++  END IF;
++
++  -- ── 6. Advisory lock ──────────────────────────────────────────────────────
++  -- Single BIGINT lock scoped to (firm, assessment, config item).
++  PERFORM pg_catalog.pg_advisory_xact_lock(
++    pg_catalog.hashtextextended(
++      'CPI_EVIDENCE_LINK:' || v_profile.firm_id::text || ':' ||
++      p_cpi_assessment_id::text || ':' || p_config_item_id::text,
++      0
++    )
++  );
++
++  -- ── 7. Validate config item ───────────────────────────────────────────────
++  SELECT id, firm_id, item_code, area, response_type, is_active
++    INTO v_config_item
++    FROM public.cpi_readiness_item_config
++   WHERE id = p_config_item_id;
++
++  IF NOT FOUND THEN
++    RAISE EXCEPTION 'fn_link_cpi_evidence: config_item_id not found';
++  END IF;
++  IF v_config_item.firm_id <> v_profile.firm_id THEN
++    RAISE EXCEPTION 'fn_link_cpi_evidence: config item belongs to different firm';
++  END IF;
++
++  -- ── 8. Validate source exists and belongs to same firm ────────────────────
++  CASE p_source_type
++    WHEN 'DOCUMENT' THEN
++      IF NOT EXISTS (
++        SELECT 1 FROM public.documents
++         WHERE id = p_source_id AND firm_id = v_profile.firm_id
++      ) THEN
++        RAISE EXCEPTION 'fn_link_cpi_evidence: DOCUMENT % not found for this firm', p_source_id;
++      END IF;
++      v_doc_id := p_source_id;
++
++    WHEN 'KYC_FACT' THEN
++      IF NOT EXISTS (
++        SELECT 1 FROM public.kyc_evidence_facts
++         WHERE id = p_source_id AND firm_id = v_profile.firm_id
++      ) THEN
++        RAISE EXCEPTION 'fn_link_cpi_evidence: KYC_FACT % not found for this firm', p_source_id;
++      END IF;
++      v_kyc_id := p_source_id;
++
++    WHEN 'PI_EVIDENCE' THEN
++      IF NOT EXISTS (
++        SELECT 1 FROM public.pi_financial_evidence
++         WHERE id = p_source_id AND firm_id = v_profile.firm_id
++      ) THEN
++        RAISE EXCEPTION 'fn_link_cpi_evidence: PI_EVIDENCE % not found for this firm', p_source_id;
++      END IF;
++      v_pi_id := p_source_id;
++  END CASE;
++
++  -- ── 8b. Duplicate-active-link check ──────────────────────────────────────
++  -- After the advisory lock is held: check that this exact source record
++  -- is not already actively linked to this assessment item.
++  -- Removed historical links (removed_at IS NOT NULL) do NOT block a re-link.
++  -- The partial unique indexes (Migration 017) are the final concurrency fence.
++  IF EXISTS (
++    SELECT 1
++      FROM public.cpi_evidence_links
++     WHERE firm_id           = v_profile.firm_id
++       AND cpi_assessment_id = p_cpi_assessment_id
++       AND config_item_id    = p_config_item_id
++       AND source_type       = p_source_type
++       AND (
++             (p_source_type = 'DOCUMENT'     AND source_document_id              = p_source_id)
++          OR (p_source_type = 'KYC_FACT'     AND source_kyc_evidence_fact_id     = p_source_id)
++          OR (p_source_type = 'PI_EVIDENCE'  AND source_pi_financial_evidence_id  = p_source_id)
++         )
++       AND removed_at IS NULL
++  ) THEN
++    RAISE EXCEPTION
++      'fn_link_cpi_evidence: this evidence source is already actively linked to this CPI assessment item';
++  END IF;
++
++  -- ── 9. Insert link ────────────────────────────────────────────────────────
++  INSERT INTO public.cpi_evidence_links (
++    firm_id, cpi_assessment_id, config_item_id,
++    source_type,
++    source_document_id, source_kyc_evidence_fact_id, source_pi_financial_evidence_id,
++    link_note, linked_by
++  ) VALUES (
++    v_profile.firm_id, p_cpi_assessment_id, p_config_item_id,
++    p_source_type,
++    v_doc_id, v_kyc_id, v_pi_id,
++    p_link_note, auth.uid()
++  )
++  RETURNING id INTO v_new_id;
++
++  -- ── 10. Audit (link_note NOT logged) ──────────────────────────────────────
++  -- link_note NOT included per audit privacy policy.
++  INSERT INTO public.audit_events (
++    firm_id, case_id, user_id, event_type,
++    entity_type, entity_id,
++    description, new_value
++  ) VALUES (
++    v_profile.firm_id, v_assessment.case_id, auth.uid(),
++    'CPI_EVIDENCE_LINKED',
++    'CPI_EVIDENCE_LINK', v_new_id::TEXT,
++    'CPI evidence linked to item ' || v_config_item.item_code,
++    jsonb_build_object(
++      'evidence_link_id',   v_new_id,
++      'assessment_id',      p_cpi_assessment_id,
++      'config_item_id',     p_config_item_id,
++      'item_code',          v_config_item.item_code,
++      'source_type',        p_source_type,
++      'source_id',          p_source_id
++      -- link_note NOT included
++    )
++  );
++
++  RETURN v_new_id;
++END;
++$$;
++
++REVOKE EXECUTE ON FUNCTION public.fn_link_cpi_evidence(UUID, UUID, TEXT, UUID, TEXT)
++  FROM PUBLIC, anon, service_role;
++GRANT  EXECUTE ON FUNCTION public.fn_link_cpi_evidence(UUID, UUID, TEXT, UUID, TEXT)
++  TO authenticated;
++
++-- ── 6E-5. fn_remove_cpi_evidence_link ────────────────────────────────────────
++-- Source: Migration 014 (latest accepted definition).
++-- R6 change: step 3 primary-role IF replaced with effective-role helper.
++
++CREATE OR REPLACE FUNCTION public.fn_remove_cpi_evidence_link(
++  p_cpi_evidence_link_id  UUID
++)
++  RETURNS VOID
++  LANGUAGE plpgsql
++  SECURITY DEFINER
++  SET search_path = ''
++AS $$
++DECLARE
++  v_profile  RECORD;
++  v_link     RECORD;
++  v_case_id  UUID;
++BEGIN
++  -- ── 1–3. Auth / AAL2 / Role ───────────────────────────────────────────────
++  SELECT p.id, p.firm_id, p.role, p.is_active
++    INTO v_profile
++    FROM public.profiles p
++   WHERE p.id = auth.uid() AND p.is_active = TRUE;
++  IF NOT FOUND THEN
++    RAISE EXCEPTION 'fn_remove_cpi_evidence_link: not authenticated or profile inactive';
++  END IF;
++  IF (SELECT (auth.jwt() -> 'aal')::text) IS DISTINCT FROM '"aal2"' THEN
++    RAISE EXCEPTION 'fn_remove_cpi_evidence_link: AAL2 MFA required';
++  END IF;
++  -- R6: Effective-role authorization — v_profile.id and v_profile.firm_id
++  -- populated above; checks primary role AND active additional roles.
++  IF NOT (
++    public.fn_profile_has_effective_role(
++      v_profile.id,
++      v_profile.firm_id,
++      'ADMIN'::public.user_role
++    )
++    OR
++    public.fn_profile_has_effective_role(
++      v_profile.id,
++      v_profile.firm_id,
++      'COMPLIANCE_OFFICER'::public.user_role
++    )
++  ) THEN
++    RAISE EXCEPTION 'fn_remove_cpi_evidence_link: ADMIN or COMPLIANCE_OFFICER effective role required';
++  END IF;
++
++  -- ── 4. Fetch link ─────────────────────────────────────────────────────────
++  SELECT l.*, c.firm_id AS assessment_firm_id, c.case_id
++    INTO v_link
++    FROM public.cpi_evidence_links l
++    JOIN public.cpi_assessments c ON c.id = l.cpi_assessment_id
++   WHERE l.id = p_cpi_evidence_link_id
++     AND l.firm_id = v_profile.firm_id
++   FOR UPDATE;
++
++  IF NOT FOUND THEN
++    RAISE EXCEPTION 'fn_remove_cpi_evidence_link: link not found or belongs to different firm';
++  END IF;
++  IF v_link.removed_at IS NOT NULL THEN
++    RAISE EXCEPTION 'fn_remove_cpi_evidence_link: link is already removed';
++  END IF;
++
++  v_case_id := v_link.case_id;
++
++  -- ── 5. Advisory lock ──────────────────────────────────────────────────────
++  PERFORM pg_catalog.pg_advisory_xact_lock(
++    pg_catalog.hashtextextended(
++      'CPI_EVIDENCE_LINK:' || v_profile.firm_id::text || ':' ||
++      v_link.cpi_assessment_id::text || ':' || v_link.config_item_id::text,
++      0
++    )
++  );
++
++  -- ── 6. Soft-delete ────────────────────────────────────────────────────────
++  UPDATE public.cpi_evidence_links
++     SET removed_at = now(), removed_by = auth.uid()
++   WHERE id = p_cpi_evidence_link_id;
++
++  -- ── 7. Audit ──────────────────────────────────────────────────────────────
++  INSERT INTO public.audit_events (
++    firm_id, case_id, actor_id, event_type,
++    entity_type, entity_id, new_value
++  ) VALUES (
++    v_profile.firm_id, v_case_id, auth.uid(),
++    'CPI_EVIDENCE_UNLINKED',
++    'CPI_EVIDENCE_LINK', p_cpi_evidence_link_id::TEXT,
++    jsonb_build_object(
++      'evidence_link_id',   p_cpi_evidence_link_id,
++      'assessment_id',      v_link.cpi_assessment_id,
++      'config_item_id',     v_link.config_item_id,
++      'source_type',        v_link.source_type,
++      'source_id',          COALESCE(
++        v_link.source_document_id,
++        v_link.source_kyc_evidence_fact_id,
++        v_link.source_pi_financial_evidence_id
++      )
++      -- link_note NOT included
++    )
++  );
++END;
++$$;
++
++REVOKE EXECUTE ON FUNCTION public.fn_remove_cpi_evidence_link(UUID)
++  FROM PUBLIC, anon, service_role;
++GRANT  EXECUTE ON FUNCTION public.fn_remove_cpi_evidence_link(UUID)
++  TO authenticated;
 +
 +COMMIT;
 +
