@@ -1,0 +1,501 @@
+SUPRACORTEX / TAML AML WORKBENCH — PHASE 3E-2 SOURCE REVIEW ONLY
+
+This task is a strictly read-only repository and architecture-source review.
+
+Do not modify any file.
+Do not create Migration 023.
+Do not write SQL.
+Do not modify Supabase.
+Do not create application code, API routes, UI components, tests, documentation, commits, or tags.
+Do not install dependencies.
+Do not commit uploaded assets.
+
+Return the complete source-review report in the Replit Agent response only.
+
+============================================================
+
+1. OFFICIAL ACCEPTED CHECKPOINT
+   ============================================================
+
+Official checkpoint:
+
+* Tag: `POST-PHASE-3E1-PASS`
+* Commit: `d3932601c95d29a79abbe6fd7fd34d43ab2ce404`
+* Tag object: `33f4804bd4633bbef62b1bad5374b3314861f7bd`
+
+Accepted migrations:
+
+* Migrations 001–022: APPLIED / ACCEPTED / IMMUTABLE
+* Next available migration number: 023
+* Migration 023 does not exist and must not be created
+
+Migration 022:
+
+* File:
+  `supabase/migrations/022_phase3e_exceptions_holds_multi_role_foundation.sql`
+* Lines: 2,552
+* Bytes: 109,613
+* SHA-256:
+  `b04c7c9dc116c13b9400a2ed984f30de7a7f7d28e9b3933c58b829e91ec3e119`
+* Static acceptance: 115/115 PASS
+* Live structural/security acceptance: 28/28 PASS
+* Live functional acceptance: 27/27 PASS
+* Rollback verification: PASS
+* No residual synthetic data
+
+Migration 021 SHA-256:
+
+`7e821268c66066ee812b1daaa08c02e9453eb59077e5a4daeda2e92aedbcfda3`
+
+============================================================
+2. FROZEN BUSINESS REQUIREMENTS
+===============================
+
+Treat these as approved requirements, not open questions:
+
+1. TAML is a small firm of approximately ten people.
+2. One person may hold multiple effective roles.
+3. Effective roles are the union of:
+
+   * the primary role in `profiles.role`; and
+   * active additional roles in `profile_additional_roles`.
+4. The same person may act as COMPLIANCE_OFFICER and RESPONSIBLE_OFFICER.
+5. The same person may perform different workflow actions, but each action must remain separately attributed to the role/capacity in which it was performed.
+6. The Responsible Officer makes the final AML decision.
+7. Same-person CO/RO operation must not bypass any workflow step, readiness gate, attestation, hold, or audit requirement.
+8. Refinitiv remains the only screening provider.
+9. AI remains advisory only.
+10. Human decisions and responsibility must remain explicit.
+11. Synthetic data only until the production privacy/security/UAT gate is passed.
+
+============================================================
+3. CHECKPOINT AND WORKTREE VERIFICATION
+=======================================
+
+Run and report exactly:
+
+* `git rev-parse HEAD`
+* `git rev-parse POST-PHASE-3E1-PASS^{commit}`
+* `git rev-parse POST-PHASE-3E1-PASS`
+* `git status --short --untracked-files=all`
+* `git log --oneline --decorate -12`
+* `git log --oneline --decorate POST-PHASE-3E1-PASS..HEAD`
+* `git diff --name-status POST-PHASE-3E1-PASS..HEAD`
+* `git diff --stat POST-PHASE-3E1-PASS..HEAD`
+* `wc -l -c supabase/migrations/022_phase3e_exceptions_holds_multi_role_foundation.sql`
+* `sha256sum supabase/migrations/022_phase3e_exceptions_holds_multi_role_foundation.sql`
+* `sha256sum supabase/migrations/021_aml_screening_risk_cdd_ro_approval_foundation.sql`
+* confirmation whether any `supabase/migrations/023*` file exists
+
+Classify every change after the accepted tag as one of:
+
+* application/code change
+* documentation change
+* migration change
+* generated file
+* platform/uploaded asset only
+* untracked local file
+
+If HEAD differs from the accepted tagged commit, inspect and report the exact difference. Do not change or reset anything.
+
+============================================================
+4. AUTHORITATIVE FILE REVIEW
+============================
+
+Read the current repository files directly. Do not rely on conversations or old reports where the repository can answer the question.
+
+At minimum, inspect:
+
+* `docs/PROJECT_HANDOVER.md`
+* `docs/MIGRATION_REGISTER.md`
+* `docs/DEVELOPMENT_ROADMAP.md`
+* `supabase/migrations/001_v1_phase1.sql`
+* `supabase/migrations/004_add_ready_for_approval_status.sql`
+* relevant AML migrations 018–022
+* `types/database.ts`
+* `proxy.ts`
+* `lib/supabase/server.ts`
+* `lib/supabase/admin.ts`
+* `app/api/cases/route.ts`
+* `app/api/cases/[id]/route.ts`
+* every profile-related API route
+* every KYC completeness/evidence route
+* every AML-related route, if any
+* every exception/hold/additional-role route, if any
+* case workspace tab registration and routing
+* `components/case-workspace/tabs/Exceptions.tsx`
+* AML assessment components
+* compliance-review components/views
+* case overview/status-editing components
+* profile/user administration components
+* `package.json`
+* relevant scripts under `scripts/`
+
+Use `rg` to find all repository references to:
+
+* `UserRole`
+* `profile.role`
+* `RESPONSIBLE_OFFICER`
+* `COMPLIANCE_OFFICER`
+* `profile_additional_roles`
+* `fn_profile_has_effective_role`
+* `fn_grant_profile_additional_role`
+* `fn_revoke_profile_additional_role`
+* `case_exceptions`
+* `case_exception_events`
+* `case_holds`
+* `fn_raise_case_exception`
+* `fn_add_case_exception_note`
+* `fn_resolve_case_exception`
+* `fn_reopen_case_exception`
+* `fn_place_case_on_hold`
+* `fn_release_case_hold`
+* `fn_record_aml_ro_final_decision`
+* `On Hold`
+* `Ready for Approval`
+* `Approved`
+* `PATCH`
+* `kyc-completeness`
+* `requirementCode`
+* `ruleCode`
+* `sourceDocumentIds`
+* `sourceEvidenceIds`
+
+============================================================
+5. REQUIRED SOURCE-REVIEW REPORT
+================================
+
+Produce the following sections.
+
+A. CHECKPOINT INTEGRITY
+
+Report:
+
+* whether HEAD equals the accepted tagged commit;
+* whether tracked files are clean;
+* every untracked file;
+* whether Migration 022 matches its accepted metrics and hash;
+* whether Migration 021 matches its accepted hash;
+* whether Migration 023 is absent;
+* whether Migrations 001–022 remain unchanged after acceptance.
+
+B. CURRENT APPLICATION ROLE MODEL
+
+Report the exact current application-level role model:
+
+* `UserRole` TypeScript definition;
+* every permitted role value;
+* whether RESPONSIBLE_OFFICER is included;
+* whether the application understands additional roles;
+* whether authorization checks use only `profile.role`;
+* whether any centralized effective-role resolver exists;
+* every explicit role allowlist used by case, AML, KYC, PI, CPI, profile, document, and audit routes;
+* which read endpoints would reject an RO user;
+* which write endpoints would incorrectly authorize or reject a multi-role user;
+* how the current UI displays a user’s role;
+* whether one person can currently select or switch acting capacity.
+
+Include exact file paths and line references.
+
+C. PROFILE AND ADDITIONAL-ROLE ADMINISTRATION
+
+Report:
+
+* every current profile read/write API;
+* whether the UI can create users or profiles;
+* whether the UI can change primary roles;
+* whether any route directly updates `public.profiles`;
+* whether Migration 022’s direct UPDATE revocation affects existing application behavior;
+* whether APIs exist for granting or revoking additional roles;
+* whether `profile_additional_roles` is read anywhere;
+* whether an Admin UI for additional roles exists;
+* exact database RPC signatures and authorization for role grant/revoke;
+* exact RLS/privilege model for `profile_additional_roles`;
+* whether any generated types need future updating.
+
+D. CASE STATUS AND HOLD COMPATIBILITY
+
+Trace every current case-status mutation path from UI to API to Supabase.
+
+Report:
+
+* all valid case statuses;
+* every UI control capable of changing status;
+* every API route capable of changing status;
+* whether the route uses direct table UPDATE or a narrow RPC;
+* exact role gate at the application layer;
+* exact AAL2 gate at the application layer;
+* table privileges and RLS governing direct case UPDATE;
+* whether authenticated users can directly update cases;
+* whether service_role can directly update cases;
+* whether `On Hold` can still be entered without `fn_place_case_on_hold`;
+* whether an active hold prevents leaving `On Hold`;
+* whether direct status changes to `Approved` or `Rejected` are possible without an RO decision;
+* whether any role, including VIEWER or RELATIONSHIP_MANAGER, can currently change case status;
+* whether current application behavior conflicts with Migration 022 triggers;
+* whether the existing API properly surfaces trigger/RPC errors.
+
+Pay special attention to possible bypass of:
+
+* hold reason;
+* hold history;
+* RO approval;
+* AAL2;
+* role authorization;
+* audit attribution.
+
+Do not propose a repair yet. Establish the exact source facts.
+
+E. MIGRATION 022 DATABASE INTERFACE INVENTORY
+
+For each of the following, report exact columns, constraints, indexes, triggers, RLS policies, grants and purpose:
+
+* `profile_additional_roles`
+* `case_exceptions`
+* `case_exception_events`
+* `case_holds`
+
+List exact signatures, parameters, return types and authorized effective roles for:
+
+* `fn_profile_has_effective_role`
+* `fn_grant_profile_additional_role`
+* `fn_revoke_profile_additional_role`
+* `fn_raise_case_exception`
+* `fn_add_case_exception_note`
+* `fn_resolve_case_exception`
+* `fn_reopen_case_exception`
+* `fn_place_case_on_hold`
+* `fn_release_case_hold`
+* replacement `fn_record_aml_ro_final_decision`
+
+Also report:
+
+* acting-role precedence;
+* immutable fields/history;
+* source uniqueness;
+* hold constraints;
+* advisory-lock domains;
+* approval/hold serialization;
+* strict-return behavior;
+* audit-event types and privacy exclusions.
+
+F. CURRENT EXCEPTIONS AND COMPLIANCE-REVIEW UI
+
+Report:
+
+* current `Exceptions` case tab behavior;
+* current compliance-review dashboard/view behavior;
+* whether either uses live database data;
+* all hardcoded/mock content;
+* available case workspace routing/link patterns;
+* current loading, empty, error and permission-state component patterns;
+* current modal/form/dialog patterns suitable for human actions;
+* whether there is an existing event-history/timeline component;
+* whether audit-trail components can be reused safely;
+* whether sensitive exception text might accidentally enter browser logs, analytics, notifications or audit payloads.
+
+G. KYC COMPLETENESS INTEGRATION SOURCE
+
+Inspect the current KYC completeness response contract.
+
+Report exact fields for:
+
+* coverage status;
+* requirement gaps;
+* consistency conflicts;
+* `requirementCode`;
+* `ruleCode`;
+* `sourceDocumentIds`;
+* `sourceEvidenceIds`;
+* follow-up text;
+* freshness and evidence statuses.
+
+Determine from source:
+
+* which identifiers are stable enough to anchor an exception;
+* whether results are persisted or recalculated;
+* whether sensitive evidence values are returned;
+* whether an automatically detected gap can disappear on the next evaluation;
+* whether any existing process automatically creates persistent exceptions;
+* whether deterministic gaps and human-raised exceptions are currently distinguished.
+
+Do not decide yet whether exception creation should be automatic or human-confirmed. Identify the exact choice requiring design approval.
+
+H. AML / RO APPLICATION INTEGRATION RELEVANT TO PHASE 3E-2
+
+Report:
+
+* whether AML assessment UI is live or placeholder;
+* every implemented AML API route;
+* whether screening, risk determination, CDD follow-up and RO approval are usable from the application;
+* whether the RO can read required KYC/AML data through existing APIs;
+* whether RESPONSIBLE_OFFICER appears in existing read allowlists;
+* whether the application has management/compliance/RO attestation controls;
+* whether same-person CO/RO workflow steps can be separately displayed;
+* whether any application action can bypass the database RO decision RPC;
+* which parts are relevant to Phase 3E-2 and which may belong to a later AML UI phase.
+
+Do not silently expand Phase 3E-2 to implement all Phase 3D AML UI unless the authoritative roadmap explicitly requires it.
+
+I. API AND SECURITY PATTERNS
+
+Document the exact current pattern for:
+
+* session authentication;
+* AAL2 verification;
+* active-profile lookup;
+* same-firm resolution;
+* application role gates;
+* user-JWT Supabase client;
+* service-role client;
+* RPC invocation;
+* error mapping;
+* audit-event reads;
+* sensitive-data response handling.
+
+Identify the safest existing route(s) to use as implementation references.
+
+Report any inconsistencies between older case/profile routes and newer hardened AML/KYC/PI/CPI routes.
+
+J. TEST AND ACCEPTANCE INFRASTRUCTURE
+
+Report:
+
+* configured test runners and scripts;
+* relevant TypeScript/static-check commands;
+* reusable API or evaluator test patterns;
+* whether browser/UI tests exist;
+* whether a local Supabase/PostgreSQL test environment exists;
+* which Phase 3E-2 behavior can be tested statically;
+* which behavior will require manual Supabase live acceptance;
+* how synthetic data and rollback were handled previously;
+* whether testing can verify the same person acting as CO and RO.
+
+Do not create tests.
+
+K. APPLICATION COMPATIBILITY RISKS CAUSED BY MIGRATION 022
+
+Produce an evidence-based table with:
+
+* risk;
+* exact source evidence;
+* affected file/path;
+* current behavior;
+* potential user impact;
+* classification.
+
+At minimum assess:
+
+* direct `profiles` UPDATE now revoked;
+* application unaware of additional roles;
+* missing RO TypeScript role;
+* RO excluded from read APIs;
+* direct case-status updates versus hold RPCs;
+* direct `Approved` status versus RO approval;
+* placeholder Exceptions UI;
+* placeholder compliance-review queue;
+* absence of additional-role administration;
+* error handling for trigger-rejected status changes.
+
+Classify each as:
+
+* CONFIRMED COMPATIBILITY BREAK
+* CONFIRMED SECURITY GAP
+* CONFIRMED MISSING FEATURE
+* POTENTIAL RISK — NEEDS DESIGN
+* NO ISSUE FOUND
+
+L. MIGRATION 023 NECESSITY ASSESSMENT
+
+Do not create or design Migration 023.
+
+Classify each Phase 3E-2 requirement as:
+
+* APPLICATION-ONLY
+* REQUIRES DATABASE CHANGE
+* UNCLEAR / REQUIRES DESIGN DECISION
+
+Specifically assess whether the accepted Migration 022 interface is already sufficient for:
+
+* additional-role administration;
+* exception lifecycle;
+* exception history;
+* case holds;
+* compliance-review queue;
+* KYC-gap linking;
+* same-person CO/RO attribution;
+* RO final decision;
+* direct case-status hardening;
+* profile mutation through narrow RPCs.
+
+If a database change appears necessary, identify only the exact source-backed gap. Do not invent tables, columns, enums, RPCs or Migration 023 scope.
+
+M. UNRESOLVED DESIGN QUESTIONS
+
+List only questions that materially affect Phase 3E-2 architecture.
+
+At minimum consider:
+
+1. Should KYC deterministic gaps create exceptions automatically or require a human confirmation?
+2. Which effective roles may raise, note, resolve and reopen exceptions in the application?
+3. Which effective roles may place and release holds?
+4. Should the same person choose an acting capacity, or should deterministic role precedence remain automatic?
+5. Who may administer additional roles?
+6. Should RO users have read access to all KYC/AML information required for their decision?
+7. Should direct case status changes to `On Hold` be removed from the generic case editor?
+8. Should direct transition to `Approved` require an accepted RO decision?
+9. Should `Rejected` remain a generic case status or require a dedicated human-decision workflow?
+10. Does Phase 3E-2 include only exceptions/holds/multi-role UI, or also AML/RO UI integration?
+11. Is a new narrow case-update RPC and direct case UPDATE revocation required?
+12. Are additional profile-edit RPCs needed after Migration 022 revoked direct profile UPDATE?
+
+Clearly distinguish:
+
+* SOURCE-CONFIRMED
+* LIVE-ACCEPTED BASELINE
+* APPLICATION GAP
+* SECURITY GAP
+* REQUIRES BUSINESS DECISION
+* DEFERRED / OUT OF PHASE
+
+============================================================
+6. REPORTING RULES
+==================
+
+For every material statement:
+
+* cite the exact repository file;
+* include line numbers where practical;
+* quote only the minimum relevant code;
+* distinguish repository facts from inference;
+* distinguish accepted live results from facts not reverified live;
+* identify contradictions between documentation and code;
+* let repository/live truth override old reports or conversations.
+
+Do not claim a feature exists merely because a database table or RPC exists.
+
+Do not treat placeholders or mock UI as implemented functionality.
+
+Do not propose final architecture in this source-review task.
+
+============================================================
+7. FINAL REQUIRED OUTPUT
+========================
+
+End with:
+
+1. A concise source-review conclusion.
+2. A table of confirmed application gaps.
+3. A table of confirmed security/compatibility gaps.
+4. A table showing APPLICATION-ONLY vs possible database-change requirements.
+5. The unresolved questions requiring design approval.
+6. A recommended boundary for the next architecture session, without freezing or implementing it.
+7. Explicit confirmations that:
+
+   * no files were changed;
+   * Migration 023 was not created;
+   * Supabase was not modified or contacted;
+   * no commit or tag was created;
+   * Phase 3E-2 remains SOURCE REVIEW ONLY / NOT DESIGN-FROZEN.
+
+STOP after the source-review report.
