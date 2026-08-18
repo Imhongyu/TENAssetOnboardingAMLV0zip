@@ -1,0 +1,133 @@
+SUPRACORTEX AML WORKBENCH — PHASE 3D-3 FINAL DOCUMENTATION AND CHECKPOINT
+
+Perform documentation and Git checkpoint work only.
+
+DO NOT:
+- edit Migration 021
+- edit accepted migrations 001–020
+- run or apply any Supabase migration
+- modify live Supabase
+- commit uploaded specification assets, CSV exports, or download copies
+- create Migration 022
+
+CANONICAL MIGRATION 021
+
+Path:
+supabase/migrations/021_aml_screening_risk_cdd_ro_approval_foundation.sql
+
+Expected:
+- 4,956 lines
+- 232,942 bytes
+- SHA-256:
+  7e821268c66066ee812b1daaa08c02e9453eb59077e5a4daeda2e92aedbcfda3
+
+First verify all three values. If any value differs, STOP without
+editing or committing anything.
+
+ACCEPTED RESULTS
+
+Migration 021 deployment:
+- APPLIED successfully to live Supabase
+- Supabase execution result: Success. No rows returned
+
+Static/manual review:
+- PASS
+- Source-locked at the canonical SHA-256 above
+
+Live structural/security acceptance:
+- 17 / 17 PASS
+
+Live functional acceptance:
+- 16 / 16 PASS
+
+Combined live acceptance:
+- 33 / 33 PASS
+
+Functional acceptance confirmed:
+- AAL2 enforcement
+- 17/17 applicable corporate questionnaire responses
+- firm-rule-controlled F16 preserved
+- Refinitiv-only screening
+- Q2 presumptive HIGH separated from human HIGH determination
+- 10 HIGH CDD instances: 8 REQUIRED + 2 CONDITIONAL
+- Responsible Officer-only final decision authority
+- strict RETURNED_FOR_REMEDIATION behaviour
+- questionnaire snapshot currency
+- append/supersede risk history
+- potential-match human-resolution lifecycle
+- confirmed-match approval hold
+- screening append/supersede history
+- CDD option state machine
+- monotonic option event ordering
+- REQUIRED and CONDITIONAL CDD completion
+- management, compliance and senior-management attestations
+- duplicate approval prevention
+- post-approval mutation prevention
+- audit-payload privacy
+- complete self-rollback with no persistent synthetic test data
+
+DOCUMENTATION
+
+Update only as necessary:
+
+1. docs/PROJECT_HANDOVER.md
+2. docs/MIGRATION_REGISTER.md
+3. docs/DEVELOPMENT_ROADMAP.md
+
+Record:
+
+- Phase 3D-3: COMPLETE / ACCEPTED
+- Migration 021: APPLIED / ACCEPTED / IMMUTABLE
+- Migrations 001–021: APPLIED / ACCEPTED / IMMUTABLE
+- Next migration: 022
+- Migration 022 does not exist yet
+- Live acceptance: 33/33 PASS
+  - 17 structural/security
+  - 16 functional
+- Functional testing used synthetic data and rolled back completely
+- Responsible Officer is TAML’s final approver
+- Refinitiv is the only current name-search provider
+- AI remains advisory only
+- human decision authority remains explicit
+
+Preserve these unresolved production-governance holds:
+
+1. Q13 HIGH-trigger direction
+2. TRUST applicability to AML Sections C/D
+3. whether March 2023 Annex D remains operative
+4. final production confirmation of all 19 CDD labels and 9 options
+5. broader real-data production security/privacy/UAT gate
+
+GIT CHECKPOINT
+
+- Preserve unrelated working-tree changes.
+- Do not add untracked uploaded assets, CSVs, or root download copies.
+- Stage only:
+  - the canonical Migration 021 file
+  - the three documentation files actually changed
+- Run git diff --check.
+- Show the staged file list and staged diff stat.
+- Commit with:
+
+  Accept Phase 3D-3 AML screening risk CDD and RO approval
+
+- Create annotated tag:
+
+  POST-PHASE-3D3-PASS
+
+- Tag the new checkpoint commit.
+
+FINAL REPORT
+
+Return:
+
+1. verified Migration 021 line count, byte count and SHA-256
+2. documentation files changed
+3. git diff --check result
+4. exact committed-file list
+5. checkpoint commit hash
+6. tag name and tagged commit hash
+7. final git status
+8. confirmation that Migration 021 was not modified
+9. confirmation that no Supabase command was run
+10. confirmation that Migration 022 was not created
