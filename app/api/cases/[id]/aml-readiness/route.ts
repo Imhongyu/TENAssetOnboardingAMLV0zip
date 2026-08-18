@@ -69,7 +69,8 @@ export async function GET(
       .maybeSingle();
 
     if (assessError) {
-      console.error('[api/cases/:id/aml-readiness] assessment lookup', assessError.message);
+      // R4: structured log only — no raw PostgreSQL message
+      console.error('[api/cases/:id/aml-readiness] assessment lookup failed', { code: (assessError as any).code });
       return NextResponse.json({ error: 'Unable to load AML assessment' }, { status: 500 });
     }
 
@@ -101,7 +102,8 @@ export async function GET(
       readiness,
     });
   } catch (err) {
-    console.error('[api/cases/:id/aml-readiness GET] unexpected', err);
+    // R4: structured log only
+    console.error('[api/cases/:id/aml-readiness GET] unexpected', { name: err instanceof Error ? err.name : typeof err });
     return INTERNAL_ERROR();
   }
 }

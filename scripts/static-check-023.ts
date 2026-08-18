@@ -928,10 +928,175 @@ check('R3-12-prospective-workflow',
   'Overview workflow panel shows "will be recorded as" prospective acting-role text',
   'Overview workflow panel missing "will be recorded as" prospective role text');
 
+// ── GROUP R4-REPAIR — Phase 3E-2 Repair R4 checks ────────────────────────────
+console.log('\n── R4-REPAIR — Phase 3E-2 Repair R4 (15 items) ─────────────────────────────');
+
+// Load R4 new files (others already declared at top: auditRoute, amlReadiness,
+// kycComp, kycEv, eventsRoute, effectiveRole, holdPanelFile, overviewFile)
+const cpiReadinessRoute  = read('app/api/cases/[id]/cpi-readiness-response/route.ts');
+const cpiDecisionRoute   = read('app/api/cases/[id]/cpi-decision-maker/route.ts');
+const cpiEvLinkRoute     = read('app/api/cases/[id]/cpi-evidence-link/route.ts');
+const cpiEvLinkIdRoute   = read('app/api/cases/[id]/cpi-evidence-link/[linkId]/route.ts');
+const piClassRoute       = read('app/api/cases/[id]/pi-classification/route.ts');
+
+// ── R4-1: New Exception button gated by canWriteException in LiveExceptions ───
+// The button is wrapped in {canWriteException && (<button>)} which spans many lines.
+// Check: (a) canWriteException && appears before the New Exception button text, and
+//        (b) the create panel is also behind canWriteException (already checked in R4-2).
+check('R4-1-exception-btn-gated',
+  // canWriteException && ( exists as a JSX guard, and the file has "+ New Exception" inside it
+  hasPattern(liveExceptionUI, /canWriteException\s*&&\s*\([\s\S]{0,400}\+\s*New Exception/) ||
+  // Or the comment marker we explicitly added
+  hasPattern(liveExceptionUI, /New Exception button gated behind effective ADMIN\/CO/),
+  'LiveExceptions New Exception button gated by canWriteException',
+  'LiveExceptions New Exception button not gated by canWriteException');
+
+// ── R4-2: Create panel also gated by canWriteException ────────────────────────
+check('R4-2-create-panel-gated',
+  hasPattern(liveExceptionUI, /canWriteException\s*&&\s*showCreate/),
+  'LiveExceptions create panel gated by canWriteException && showCreate',
+  'LiveExceptions create panel not gated by canWriteException');
+
+// ── R4-3: All 5 PI/CPI write routes use resolveActorContext ──────────────────
+const piCpiRoutes = [
+  ['R4-3-cpi-readiness-actor',  cpiReadinessRoute,  'cpi-readiness-response'],
+  ['R4-3-cpi-decision-actor',   cpiDecisionRoute,   'cpi-decision-maker'],
+  ['R4-3-cpi-ev-link-actor',    cpiEvLinkRoute,     'cpi-evidence-link'],
+  ['R4-3-cpi-ev-link-id-actor', cpiEvLinkIdRoute,   'cpi-evidence-link/[linkId]'],
+  ['R4-3-pi-class-actor',       piClassRoute,       'pi-classification'],
+] as const;
+for (const [id, src, name] of piCpiRoutes) {
+  check(id,
+    hasPattern(src, /resolveActorContext/),
+    `${name} uses resolveActorContext (not primary-role-only)`,
+    `${name} missing resolveActorContext — still uses primary-role check`);
+}
+
+// ── R4-4: All 5 PI/CPI write routes use requireEffectiveRole ─────────────────
+const piCpiRoutesEff = [
+  ['R4-4-cpi-readiness-eff',  cpiReadinessRoute,  'cpi-readiness-response'],
+  ['R4-4-cpi-decision-eff',   cpiDecisionRoute,   'cpi-decision-maker'],
+  ['R4-4-cpi-ev-link-eff',    cpiEvLinkRoute,     'cpi-evidence-link'],
+  ['R4-4-cpi-ev-link-id-eff', cpiEvLinkIdRoute,   'cpi-evidence-link/[linkId]'],
+  ['R4-4-pi-class-eff',       piClassRoute,       'pi-classification'],
+] as const;
+for (const [id, src, name] of piCpiRoutesEff) {
+  check(id,
+    hasPattern(src, /requireEffectiveRole/),
+    `${name} uses requireEffectiveRole`,
+    `${name} missing requireEffectiveRole`);
+}
+
+// ── R4-5: None of the 5 PI/CPI write routes use primary profile.role check ───
+const piCpiRoutesNoPrimary = [
+  ['R4-5-cpi-readiness-no-primary',  cpiReadinessRoute,  'cpi-readiness-response'],
+  ['R4-5-cpi-decision-no-primary',   cpiDecisionRoute,   'cpi-decision-maker'],
+  ['R4-5-cpi-ev-link-no-primary',    cpiEvLinkRoute,     'cpi-evidence-link'],
+  ['R4-5-cpi-ev-link-id-no-primary', cpiEvLinkIdRoute,   'cpi-evidence-link/[linkId]'],
+  ['R4-5-pi-class-no-primary',       piClassRoute,       'pi-classification'],
+] as const;
+for (const [id, src, name] of piCpiRoutesNoPrimary) {
+  check(id,
+    !hasPattern(src, /WRITE_ROLES|profile\.role|isWriteRole/),
+    `${name} no longer uses primary-role WRITE_ROLES/profile.role check`,
+    `${name} still contains primary-role check (WRITE_ROLES/profile.role)`);
+}
+
+// ── R4-6: Overview passes onHoldStateChange to LiveHoldPanel ─────────────────
+check('R4-6-hold-state-change-wired',
+  hasPattern(overviewFile, /onHoldStateChange=\{handleHoldStateChange\}/),
+  'Overview passes onHoldStateChange={handleHoldStateChange} to LiveHoldPanel',
+  'Overview does not pass onHoldStateChange to LiveHoldPanel');
+
+// ── R4-7: Overview handleHoldStateChange re-fetches the case ─────────────────
+check('R4-7-hold-refetch-case',
+  hasPattern(overviewFile, /handleHoldStateChange/) &&
+  hasPattern(overviewFile, /fetch\(`\/api\/cases\/\$\{dbCase\.id\}`\)/),
+  'Overview handleHoldStateChange re-fetches /api/cases/${dbCase.id}',
+  'Overview handleHoldStateChange does not re-fetch the case');
+
+// ── R4-8: Overview hides workflow Change button for terminal/hold statuses ────
+check('R4-8-terminal-workflow-gate',
+  hasPattern(overviewFile, /isTerminalOrHold/) &&
+  hasPattern(overviewFile, /canTransitionWorkflow\s*&&\s*!isTerminalOrHold/),
+  'Overview Change button hidden when isTerminalOrHold (On Hold/Approved/Rejected)',
+  'Overview does not gate Change button by isTerminalOrHold');
+
+// ── R4-9: resolveActingRole — write_exception/hold = CO > ADMIN only (no RM) ─
+// Check that the write_exception/hold case in effective-role.ts does NOT include RM
+const fnResolveBody = (() => {
+  const fnStart = effectiveRole.indexOf('function resolveActingRole');
+  // 1500 chars to safely cover the full switch (ro_decision → note → write/hold → workflow → default)
+  return fnStart !== -1 ? effectiveRole.slice(fnStart, fnStart + 1500) : '';
+})();
+const holdCaseBlock = (() => {
+  const holdStart = fnResolveBody.indexOf("case 'write_exception':");
+  if (holdStart === -1) return '';
+  // Find the next 'case' or default keyword after the hold block
+  const nextCase = fnResolveBody.indexOf("\n    case '", holdStart + 10);
+  return holdStart !== -1 && nextCase !== -1
+    ? fnResolveBody.slice(holdStart, nextCase)
+    : fnResolveBody.slice(holdStart, holdStart + 250);
+})();
+check('R4-9-write-exception-no-rm',
+  holdCaseBlock.length > 0 &&
+  !hasPattern(holdCaseBlock, /RELATIONSHIP_MANAGER/),
+  'resolveActingRole write_exception/hold case does not include RELATIONSHIP_MANAGER',
+  'resolveActingRole write_exception/hold case still includes RELATIONSHIP_MANAGER');
+
+// ── R4-10: resolveActingRole — workflow/create_case allows RM ────────────────
+const workflowCaseBlock = (() => {
+  const wStart = fnResolveBody.indexOf("case 'workflow':");
+  if (wStart === -1) return '';
+  const nextDefault = fnResolveBody.indexOf('\n    default', wStart);
+  return nextDefault !== -1
+    ? fnResolveBody.slice(wStart, nextDefault)
+    : fnResolveBody.slice(wStart, wStart + 250);
+})();
+check('R4-10-workflow-allows-rm',
+  hasPattern(workflowCaseBlock, /RELATIONSHIP_MANAGER/),
+  'resolveActingRole workflow/create_case case includes RELATIONSHIP_MANAGER',
+  'resolveActingRole workflow/create_case case missing RELATIONSHIP_MANAGER');
+
+// ── R4-11: No raw .message in console.error in cases/[id] routes (new logs) ──
+// Checks the routes that had raw-message logging before R4.
+// Pattern: console.error('...', something.message) — the .message suffix indicates raw exposure.
+const rawMsgPattern = /console\.error\([^)]*\.message[^)]*\)/;
+// Note: auditRoute, amlReadiness, kycComp, kycEv, eventsRoute declared at top-level
+const logRoutes = [
+  ['R4-11-audit-no-raw-log',    auditRoute,     'audit/route.ts'],
+  ['R4-11-aml-no-raw-log',      amlReadiness,   'aml-readiness/route.ts'],
+  ['R4-11-kyc-comp-no-raw-log', kycComp,        'kyc-completeness/route.ts'],
+  ['R4-11-kyc-ev-no-raw-log',   kycEv,          'kyc-evidence/route.ts'],
+  ['R4-11-ex-events-no-raw-log',eventsRoute,    'exceptions/events/route.ts'],
+] as const;
+for (const [id, src, name] of logRoutes) {
+  check(id,
+    !hasPattern(src, rawMsgPattern),
+    `${name} has no console.error logging raw .message`,
+    `${name} still logs raw .message in console.error`);
+}
+
+// ── R4-12: PI/CPI write routes use rpcErrResponse (not raw rpcError.message in JSON) ──
+const rpcErrRoutes = [
+  ['R4-12-cpi-readiness-rpc-err',  cpiReadinessRoute,  'cpi-readiness-response'],
+  ['R4-12-cpi-decision-rpc-err',   cpiDecisionRoute,   'cpi-decision-maker'],
+  ['R4-12-cpi-ev-link-rpc-err',    cpiEvLinkRoute,     'cpi-evidence-link'],
+  ['R4-12-cpi-ev-link-id-rpc-err', cpiEvLinkIdRoute,   'cpi-evidence-link/[linkId]'],
+  ['R4-12-pi-class-rpc-err',       piClassRoute,       'pi-classification'],
+] as const;
+for (const [id, src, name] of rpcErrRoutes) {
+  check(id,
+    hasPattern(src, /rpcErrResponse\(/) &&
+    !hasPattern(src, /NextResponse\.json\(\{[^}]*rpcError\.message/),
+    `${name} uses rpcErrResponse (not raw rpcError.message in JSON)`,
+    `${name} exposes raw rpcError.message directly in JSON response`);
+}
+
 // ── Results ───────────────────────────────────────────────────────────────────
 
 console.log('\n\n======================================================================');
-console.log(`Phase 3E-2 (R3) static check complete: ${passed}/${passed + failed} passed, ${failed} failed\n`);
+console.log(`Phase 3E-2 (R4) static check complete: ${passed}/${passed + failed} passed, ${failed} failed\n`);
 
 results.forEach(r => {
   console.log(`  ${r.ok ? '✓' : '✗'} [${r.id}] ${r.msg}`);

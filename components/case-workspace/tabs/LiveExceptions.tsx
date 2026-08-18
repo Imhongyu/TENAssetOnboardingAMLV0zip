@@ -290,20 +290,23 @@ export function LiveExceptionsTab({ caseId }: Props) {
               : `${exceptions.length} total · none open`}
           </div>
         </div>
-        <button
-          onClick={() => { setShowCreate(v => !v); setCreateStep('form'); setCreateError(''); }}
-          style={{ border: 'none', background: '#1268e6', color: '#fff', borderRadius: 7, padding: '7px 14px', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}
-        >
-          + New Exception
-        </button>
+        {/* R4: New Exception button gated behind effective ADMIN/CO authority */}
+        {canWriteException && (
+          <button
+            onClick={() => { setShowCreate(v => !v); setCreateStep('form'); setCreateError(''); }}
+            style={{ border: 'none', background: '#1268e6', color: '#fff', borderRadius: 7, padding: '7px 14px', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}
+          >
+            + New Exception
+          </button>
+        )}
       </div>
 
       {error && (
         <div style={{ background: '#fdf2f2', border: '1px solid #f5c6c6', borderRadius: 7, padding: '8px 12px', marginBottom: 12, fontSize: 12, color: '#b32626' }}>{error}</div>
       )}
 
-      {/* Create panel — two-step form → confirm */}
-      {showCreate && (
+      {/* Create panel — two-step form → confirm (R4: gated behind ADMIN/CO) */}
+      {canWriteException && showCreate && (
         <div style={{ border: '1px solid #b3d1f7', borderRadius: 10, padding: 14, marginBottom: 14, background: '#f0f6ff' }}>
           {createStep === 'form' ? (
             <>

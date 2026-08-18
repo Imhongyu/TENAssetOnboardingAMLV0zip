@@ -5,79 +5,57 @@
  * Calls fn_remove_cpi_evidence_link (SECURITY DEFINER).
  *
  * TRUST MODEL: user-JWT only; no service-role client.
- * PERMITTED ROLES: ADMIN, COMPLIANCE_OFFICER only.
+ * PERMITTED ROLES: ADMIN, COMPLIANCE_OFFICER only (effective).
  * PRIVACY: link_note NOT returned in success payload or audit events.
  */
 
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient }              from '@/lib/supabase/server';
-
-const WRITE_ROLES = ['ADMIN', 'COMPLIANCE_OFFICER'] as const;
+import { resolveActorContext, requireEffectiveRole, AuthError } from '@/lib/auth/effective-role';
+import { handleAuthError, rpcErrResponse, INVALID_INPUT, NOT_FOUND, INTERNAL_ERROR } from '@/lib/api/errors';
 
 export async function DELETE(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string; linkId: string }> },
 ) {
-  const { id: caseId, linkId } = await params;
-  const supabase = await createClient();
+  try {
+    const { id: caseId, linkId } = await params;
+    const supabase = await createClient();
 
-  // ── Auth ──────────────────────────────────────────────────────────────────
-  const { data: { user }, error: userError } = await supabase.auth.getUser();
-  if (userError || !user) {
-    return NextResponse.json({ error: 'Unauthorised' }, { status: 401 });
-  }
+    // ── Auth ──────────────────────────────────────────────────────────────────
+    let actor;
+    try { actor = await resolveActorContext(supabase); }
+    catch (e) { if (e instanceof AuthError) return handleAuthError(e); throw e; }
 
-  const { data: profile, error: profileError } = await supabase
-    .from('profiles')
-    .select('id, firm_id, role, is_active')
-    .eq('id', user.id)
-    .single();
+    try { requireEffectiveRole(actor, 'ADMIN', 'COMPLIANCE_OFFICER'); }
+    catch (e) { if (e instanceof AuthError) return handleAuthError(e); throw e; }
 
-  if (profileError || !profile?.firm_id || !profile.is_active) {
-    return NextResponse.json({ error: 'Profile not found or inactive' }, { status: 403 });
-  }
+    // Case ownership pre-check (not strictly required since RPC enforces firm_id,
+    // but provides a clearer 404 to the caller)
+    const { data: caseRow } = await supabase
+      .from('cases')
+      .select('id, firm_id')
+      .eq('id', caseId)
+      .eq('firm_id', actor.firmId)
+      .single();
+    if (!caseRow) return NOT_FOUND('Case not found or access denied');
 
-  if (!WRITE_ROLES.includes(profile.role as typeof WRITE_ROLES[number])) {
-    return NextResponse.json(
-      { error: 'Insufficient permissions — ADMIN or COMPLIANCE_OFFICER required' },
-      { status: 403 },
+    if (!linkId || !linkId.trim()) return INVALID_INPUT('linkId path parameter is required');
+
+    // ── Call RPC ──────────────────────────────────────────────────────────────
+    const { error: rpcError } = await supabase.rpc(
+      'fn_remove_cpi_evidence_link',
+      { p_cpi_evidence_link_id: linkId.trim() },
     );
+
+    if (rpcError) return rpcErrResponse('fn_remove_cpi_evidence_link', rpcError.message);
+
+    return NextResponse.json({
+      success: true,
+      cpi_evidence_link_id: linkId.trim(),
+    });
+  } catch (err) {
+    console.error('[cpi-evidence-link DELETE] unexpected', { name: err instanceof Error ? err.name : typeof err });
+    return INTERNAL_ERROR();
   }
-
-  const { data: aalData, error: aalError } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-  if (aalError || aalData?.currentLevel !== 'aal2') {
-    return NextResponse.json({ error: 'MFA verification required' }, { status: 403 });
-  }
-
-  // Case ownership pre-check (not strictly required since RPC enforces firm_id,
-  // but provides a clearer 404 to the caller)
-  const { data: caseRow, error: caseError } = await supabase
-    .from('cases')
-    .select('id, firm_id')
-    .eq('id', caseId)
-    .eq('firm_id', profile.firm_id)
-    .single();
-
-  if (caseError || !caseRow) {
-    return NextResponse.json({ error: 'Case not found' }, { status: 404 });
-  }
-
-  if (!linkId || !linkId.trim()) {
-    return NextResponse.json({ error: 'linkId path parameter is required' }, { status: 400 });
-  }
-
-  // ── Call RPC ──────────────────────────────────────────────────────────────
-  const { error: rpcError } = await supabase.rpc(
-    'fn_remove_cpi_evidence_link',
-    { p_cpi_evidence_link_id: linkId.trim() },
-  );
-
-  if (rpcError) {
-    return NextResponse.json({ error: rpcError.message ?? 'Evidence link removal failed' }, { status: 400 });
-  }
-
-  return NextResponse.json({
-    success: true,
-    cpi_evidence_link_id: linkId.trim(),
-  });
 }

@@ -79,7 +79,8 @@ export async function POST(
 
     return NextResponse.json({ event: { id: rpcResult } }, { status: 201 });
   } catch (err) {
-    console.error('[api/cases/:id/exceptions/:exceptionId/events POST] unexpected', err);
+    // R4: structured log only — no raw error body
+    console.error('[api/cases/:id/exceptions/:exceptionId/events POST] unexpected', { name: err instanceof Error ? err.name : typeof err });
     return INTERNAL_ERROR();
   }
 }

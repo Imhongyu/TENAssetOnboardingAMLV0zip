@@ -1,5 +1,5 @@
 'use client';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import type { Case } from '@/types/database';
 import { LiveHoldPanel } from './LiveHoldPanel';
 
@@ -104,8 +104,36 @@ function LiveOverview({ dbCase, onCaseUpdated }: LiveOverviewProps) {
   /** R3-8: Prospective acting role for workflow transitions. CO > ADMIN > RM. */
   const actingRoleForWorkflow = deriveActingRole(effectiveRoles, WORKFLOW_PRECEDENCE);
 
+  /**
+   * R4: Called by LiveHoldPanel after hold placement or release.
+   * Re-fetches the authoritative case record so parent state and workflow
+   * controls reflect the new status (e.g. "On Hold" ↔ previous status).
+   * setShowWorkflow(false) fires via the isTerminalOrHold useEffect below.
+   */
+  const handleHoldStateChange = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/cases/${dbCase.id}`);
+      if (!res.ok) return;
+      const payload = await res.json();
+      if (payload.case) onCaseUpdated({ ...dbCase, ...payload.case });
+    } catch { /* parent state will self-correct on next render */ }
+  }, [dbCase, onCaseUpdated]);
+
   // Workflow-status section
   const [showWorkflow, setShowWorkflow] = useState(false);
+
+  /**
+   * R4: Terminal / hold statuses — generic workflow mutation is hidden.
+   *   On Hold:  managed by the hold workflow (LiveHoldPanel).
+   *   Approved / Rejected: terminal — no further generic transitions permitted.
+   */
+  const TERMINAL_STATUSES = ['On Hold', 'Approved', 'Rejected'] as const;
+  const isTerminalOrHold = (TERMINAL_STATUSES as readonly string[]).includes(dbCase.status);
+
+  // Close a stale workflow panel when the case moves to a terminal/hold state.
+  useEffect(() => {
+    if (isTerminalOrHold && showWorkflow) setShowWorkflow(false);
+  }, [isTerminalOrHold, showWorkflow]);
   const [newStatus, setNewStatus] = useState<string>(dbCase.status);
   const [transitioning, setTransitioning] = useState(false);
   const [transitionError, setTransitionError] = useState('');
@@ -303,13 +331,20 @@ function LiveOverview({ dbCase, onCaseUpdated }: LiveOverviewProps) {
           <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
             <span style={{ fontSize: 11, color: '#162238', fontWeight: 600 }}>{dbCase.status}</span>
             {/* R3-7: Change button only for ADMIN / CO / RM */}
-            {canTransitionWorkflow && (
+            {/* R4: Hidden when current status is On Hold / Approved / Rejected */}
+            {canTransitionWorkflow && !isTerminalOrHold && (
               <button
                 onClick={() => { setShowWorkflow(v => !v); setNewStatus(dbCase.status); setTransitionError(''); }}
                 style={{ border: 'none', background: showWorkflow ? '#eef2f7' : 'transparent', color: '#1268e6', borderRadius: 5, padding: '3px 8px', fontSize: 10, cursor: 'pointer', fontWeight: 600 }}
               >
                 {showWorkflow ? 'Cancel' : '⇄ Change'}
               </button>
+            )}
+            {/* R4: Explanatory note when status is terminal or on hold */}
+            {isTerminalOrHold && (
+              <span style={{ fontSize: 10, color: '#9aabb8', fontStyle: 'italic' }}>
+                {dbCase.status === 'On Hold' ? 'Release hold to transition' : 'Terminal — no further transitions'}
+              </span>
             )}
           </div>
         </div>
@@ -357,8 +392,13 @@ function LiveOverview({ dbCase, onCaseUpdated }: LiveOverviewProps) {
         )}
       </div>
 
-      {/* Hold Status — passes effectiveRoles to avoid double-fetch */}
-      <LiveHoldPanel caseId={dbCase.id} effectiveRoles={effectiveRoles} />
+      {/* Hold Status — passes effectiveRoles to avoid double-fetch.
+          R4: onHoldStateChange re-fetches the authoritative case and updates parent state. */}
+      <LiveHoldPanel
+        caseId={dbCase.id}
+        effectiveRoles={effectiveRoles}
+        onHoldStateChange={handleHoldStateChange}
+      />
 
       {/* Assessment placeholder */}
       <div style={{ border: '1px dashed #d8dfeb', borderRadius: 8, padding: 16, textAlign: 'center', background: '#f9fbff' }}>

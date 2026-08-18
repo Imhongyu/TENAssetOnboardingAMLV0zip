@@ -84,7 +84,8 @@ export async function GET(
     .order('source_extraction_version', { ascending: false });
 
   if (factsError) {
-    console.error('[kyc-evidence] facts fetch error:', (factsError as any).message);
+    // R4: structured log only — no raw PostgreSQL message
+    console.error('[kyc-evidence] facts fetch failed', { code: (factsError as any).code });
     return NextResponse.json({ error: 'Failed to load evidence' }, { status: 500 });
   }
 
@@ -107,7 +108,8 @@ export async function GET(
     .order('version', { ascending: false });
 
   if (extError) {
-    console.error('[kyc-evidence] extractions fetch error:', extError.message);
+    // R4: structured log only
+    console.error('[kyc-evidence] extractions fetch failed', { code: (extError as any).code });
     return NextResponse.json({ error: 'Failed to resolve evidence state' }, { status: 500 });
   }
 

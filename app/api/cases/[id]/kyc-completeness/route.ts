@@ -146,13 +146,15 @@ export async function GET(
         { status: 503 }
       );
     }
-    console.error('[kyc-completeness] requirement rules fetch error:', msg);
+    // R4: structured log only — no raw PostgreSQL message
+    console.error('[kyc-completeness] requirement rules fetch failed', { code: (reqRulesRes.error as any).code });
     return NextResponse.json({ error: 'Failed to load requirement rules' }, { status: 500 });
   }
 
   if (consRulesRes.error) {
     const msg = (consRulesRes.error as any).message ?? '';
-    console.error('[kyc-completeness] consistency rules fetch error:', msg);
+    // R4: structured log only
+    console.error('[kyc-completeness] consistency rules fetch failed', { code: (consRulesRes.error as any).code });
     return NextResponse.json({ error: 'Failed to load consistency rules' }, { status: 500 });
   }
 
@@ -171,7 +173,8 @@ export async function GET(
     .eq('firm_id', firmId);
 
   if (docError) {
-    console.error('[kyc-completeness] documents fetch error:', (docError as any).message);
+    // R4: structured log only
+    console.error('[kyc-completeness] documents fetch failed', { code: (docError as any).code });
     return NextResponse.json({ error: 'Failed to load case documents' }, { status: 500 });
   }
 
@@ -197,7 +200,8 @@ export async function GET(
     .order('id', { ascending: true });
 
   if (factsError) {
-    console.error('[kyc-completeness] evidence facts fetch error:', (factsError as any).message);
+    // R4: structured log only
+    console.error('[kyc-completeness] evidence facts fetch failed', { code: (factsError as any).code });
     return NextResponse.json({ error: 'Failed to load evidence facts' }, { status: 500 });
   }
 
@@ -220,7 +224,8 @@ export async function GET(
       .order('version', { ascending: false });
 
     if (extError) {
-      console.error('[kyc-completeness] extractions fetch error:', (extError as any).message);
+      // R4: structured log only
+      console.error('[kyc-completeness] extractions fetch failed', { code: (extError as any).code });
       return NextResponse.json({ error: 'Failed to resolve evidence state' }, { status: 500 });
     }
 

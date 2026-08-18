@@ -177,9 +177,14 @@ export function resolveActingRole(
       return null;
     case 'write_exception':
     case 'hold':
+      // CO → ADMIN only — RM cannot raise exceptions or place/release holds.
+      // Matches fn_raise_case_exception and fn_place/release_case_hold precedence.
+      if (e.includes('COMPLIANCE_OFFICER')) return 'COMPLIANCE_OFFICER';
+      if (e.includes('ADMIN')) return 'ADMIN';
+      return null;
     case 'workflow':
     case 'create_case':
-      // CO → ADMIN
+      // CO → ADMIN → RM
       if (e.includes('COMPLIANCE_OFFICER')) return 'COMPLIANCE_OFFICER';
       if (e.includes('ADMIN')) return 'ADMIN';
       if (e.includes('RELATIONSHIP_MANAGER')) return 'RELATIONSHIP_MANAGER';

@@ -55,13 +55,15 @@ export async function GET(
       .order('created_at', { ascending: false });
 
     if (error) {
-      console.error('[api/cases/:id/audit]', error.message);
+      // R4: structured log only — no raw PostgreSQL message
+      console.error('[api/cases/:id/audit] query failed', { code: (error as any).code });
       return NextResponse.json({ error: 'Unable to load audit trail' }, { status: 500 });
     }
 
     return NextResponse.json({ events: events ?? [] });
   } catch (err) {
-    console.error('[api/cases/:id/audit] unexpected', err);
+    // R4: structured log only — no raw error body
+    console.error('[api/cases/:id/audit] unexpected', { name: err instanceof Error ? err.name : typeof err });
     return INTERNAL_ERROR();
   }
 }
