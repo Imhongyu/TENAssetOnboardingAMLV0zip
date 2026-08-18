@@ -1,0 +1,191 @@
+SUPRACORTEX / TAML — MIGRATION 021 FINAL NARROW REPAIR
+
+Work only on:
+
+supabase/migrations/021_aml_screening_risk_cdd_ro_approval_foundation.sql
+
+Current reviewed artifact:
+
+SHA-256:
+cc091450cc7293d4efe642954ab1fc57c5f03cc83b1d651024081c92d54d93aa
+
+Lines:
+4,921
+
+Migration 021 remains DRAFT / UNACCEPTED / NOT APPLIED.
+
+STRICT CONSTRAINTS
+
+1. Do not modify migrations 001–020.
+2. Do not modify application code.
+3. Do not apply Migration 021 to Supabase.
+4. Do not run supabase db push, migration up, or equivalent.
+5. Do not create, amend, reset, or tag any Git commit.
+6. Do not change the accepted strict RETURNED_FOR_REMEDIATION behavior.
+7. Make only the narrow repairs below.
+
+============================================================
+R26 — FIX CDD OPTION EVENT ORDERING
+============================================================
+
+Function:
+
+public.fn_record_aml_cdd_option_selection
+
+Current defect:
+
+The function determines option state using:
+
+ORDER BY event_at DESC
+
+but new aml_cdd_requirement_events rows use the event_at DEFAULT now().
+
+PostgreSQL now() is the transaction-start timestamp. A transaction that
+started earlier but executes later can therefore insert an earlier event_at
+timestamp, causing subsequent calls to reconstruct the wrong selected/
+deselected state.
+
+Required repair:
+
+1. Keep the existing assessment-first FOR SHARE lock.
+2. Keep the existing AML_CDD_INSTANCE advisory lock.
+3. Continue to perform the option-state check only after acquiring those locks.
+4. Retrieve both event_type and event_at for the latest event for the exact:
+   - firm
+   - CDD instance
+   - option
+5. Calculate a new option-event timestamp after acquiring the advisory lock,
+   using clock_timestamp().
+6. Guarantee that the new timestamp is strictly greater than the previous
+   option-event timestamp. If necessary, use the previous timestamp plus one
+   microsecond.
+7. Explicitly provide event_at when inserting OPTION_SELECTED or
+   OPTION_DESELECTED.
+8. Add a deterministic secondary ordering field as a defensive tie-breaker.
+9. Do not change the option transition rules:
+   - OPTION_SELECTED rejected if already selected
+   - OPTION_DESELECTED rejected unless currently selected
+   - terminal instance states remain rejected
+10. Do not add new tables or duplicate option configuration.
+
+The serialized mutation order and the event ordering must now agree even when
+transactions begin in a different order from their execution order.
+
+============================================================
+R27 — SQL HEADER / FOOTER ACCURACY
+============================================================
+
+1. Replace the stale footer:
+
+END OF MIGRATION 021 (SECOND REPAIR — R12–R20)
+
+with a neutral statement such as:
+
+END OF MIGRATION 021 — DRAFT / UNACCEPTED
+
+2. Remove the footer statement:
+
+No Git commit or tag created.
+
+Git procedural history must not be recorded inside the migration.
+
+3. Retain this canonical status wording in the SQL:
+
+Migration 021 remains DRAFT / UNACCEPTED.
+Repository checkpoint status is tracked outside this SQL file.
+
+4. Remove all transient Git hashes except the accepted Phase 3D-2 baseline
+reference.
+
+5. Ensure the header/footer accurately describe R21–R27 and do not claim that
+the migration has passed review.
+
+============================================================
+STRICT RETURN — MUST REMAIN UNCHANGED
+============================================================
+
+RETURNED_FOR_REMEDIATION must continue to require only:
+
+- active assessment
+- current finalized Refinitiv screening
+- current non-superseded human risk determination
+- RESPONSIBLE_OFFICER actor
+
+It must not require:
+
+- cleared potential matches
+- absence of confirmed match
+- CDD completion
+- conditional CDD resolution
+- management approval attestation
+- compliance review attestation
+- senior-management attestation
+
+It must cause no automatic rejection, case closure, filing, reporting, or
+other downstream action.
+
+============================================================
+VERIFICATION
+============================================================
+
+After editing, verify:
+
+1. SQL outer syntax parses successfully.
+2. Exactly 9 Migration 021 tables remain.
+3. Exactly 22 functions remain:
+   - 9 trigger functions
+   - 12 human-write RPCs
+   - 1 read-only readiness RPC
+4. All 22 functions remain SECURITY DEFINER with search_path=''.
+5. All 9 assessment-first child mutation locks remain present.
+6. questionnaire_response_snapshot remains JSONB NOT NULL.
+7. Refinitiv remains the only screening provider.
+8. No Q13 rule is introduced.
+9. TRUST remains a compliance hold.
+10. No sensitive fields are added to audit payloads.
+11. service_role remains unable to execute human-write RPCs.
+12. The option-event timestamp is explicitly inserted and strictly monotonic
+    for each option under the advisory lock.
+13. Strict return behavior remains exactly unchanged.
+
+============================================================
+REPORTING — USE ACTUAL COMMAND OUTPUT
+============================================================
+
+Return the exact output of:
+
+git rev-parse HEAD
+
+git status --short --untracked-files=all
+
+git diff --name-only HEAD
+
+git ls-files --others --exclude-standard
+
+git diff --stat HEAD -- \
+supabase/migrations/021_aml_screening_risk_cdd_ro_approval_foundation.sql
+
+wc -l -c \
+supabase/migrations/021_aml_screening_risk_cdd_ro_approval_foundation.sql
+
+sha256sum \
+supabase/migrations/021_aml_screening_risk_cdd_ro_approval_foundation.sql
+
+Important:
+
+- Do not claim git diff lists untracked files.
+- Do not give conflicting HEAD values.
+- Do not count words appearing only in comments as executable implementation.
+- Clearly distinguish tracked modifications from untracked files.
+- Do not commit or deploy anything.
+
+Return:
+
+A. Exact path
+B. Line and byte counts
+C. SHA-256
+D. Exact Git outputs
+E. Concise R26–R27 implementation explanation
+F. Results of verification checks 1–13
+G. Explicit confirmation that Migration 021 remains unapplied
+H. Explicit confirmation that no commit/tag was created

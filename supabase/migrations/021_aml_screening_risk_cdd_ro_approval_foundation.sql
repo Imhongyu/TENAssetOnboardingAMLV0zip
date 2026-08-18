@@ -154,6 +154,14 @@
 -- R25: Transient Git commit hashes removed from header/footer. Status phrase:
 --      "Migration 021 remains DRAFT / UNACCEPTED. Repository checkpoint status
 --      is tracked outside this SQL file."
+-- R26: fn_record_aml_cdd_option_selection: option-event timestamp now computed
+--      with clock_timestamp() after the advisory lock; guaranteed strictly
+--      greater than the previous option-event timestamp (prev + 1 µs if needed).
+--      event_at explicitly provided in INSERT; seq_no BIGSERIAL NOT NULL added to
+--      aml_cdd_requirement_events as deterministic tie-breaker; ORDER BY updated
+--      to event_at DESC, seq_no DESC in the per-option state machine query.
+-- R27: Footer title updated to END OF MIGRATION 021 — DRAFT / UNACCEPTED;
+--      Git procedural notes removed from footer; header/footer now describe R21–R27.
 --
 -- RESPONSIBLE OFFICER AUTHORIZATION
 -- ────────────────────────────────────
@@ -1142,6 +1150,8 @@ CREATE TRIGGER trg_validate_aml_cdd_req_instance
 --     configured options from aml_cdd_requirement_options (Migration 020).
 -- R10: action_notes stores action-specific notes per event (immutable history).
 --      action_notes is SENSITIVE: excluded from all audit payloads.
+-- R26: seq_no BIGSERIAL NOT NULL added as deterministic tie-breaker for option-event
+--      ordering. ORDER BY event_at DESC, seq_no DESC used in per-option state machine.
 -- SENSITIVE: CDD labels, action_notes, does_not_apply_rationale NOT in audit.
 
 CREATE TABLE public.aml_cdd_requirement_events (
@@ -1175,11 +1185,15 @@ CREATE TABLE public.aml_cdd_requirement_events (
   action_notes                    TEXT         NULL,
 
   event_actor                     UUID         NOT NULL REFERENCES public.profiles(id) ON DELETE RESTRICT,
+  -- R26: Deterministic monotonic tie-breaker. BIGSERIAL guarantees strict insertion
+  -- order independent of transaction-start time, preventing event_at ties from
+  -- producing ambiguous option-state reconstruction.
+  seq_no                          BIGSERIAL    NOT NULL,
   event_at                        TIMESTAMPTZ  NOT NULL DEFAULT now()
 );
 
 CREATE INDEX aml_cdd_req_events_instance_idx
-  ON public.aml_cdd_requirement_events (firm_id, aml_cdd_requirement_instance_id, event_at DESC);
+  ON public.aml_cdd_requirement_events (firm_id, aml_cdd_requirement_instance_id, event_at DESC, seq_no DESC);
 
 COMMENT ON TABLE public.aml_cdd_requirement_events IS
   'Append-only event log for CDD requirement actions. CDD labels and rationale NOT stored '
@@ -3398,6 +3412,7 @@ DECLARE
   v_inst             RECORD;
   v_assessment_lock  RECORD;
   v_option           RECORD;
+  v_new_event_at     TIMESTAMPTZ;   -- R26: monotonic event timestamp computed under advisory lock
 BEGIN
   -- ── 1. Auth ───────────────────────────────────────────────────────────────
   SELECT p.id, p.firm_id, p.role, p.is_active
@@ -3510,16 +3525,20 @@ BEGIN
     RAISE EXCEPTION 'fn_record_aml_cdd_option_selection: option % is not active', p_option_id;
   END IF;
 
-  -- ── 7b. R17: Per-option state machine ─────────────────────────────────────
+  -- ── 7b. R17: Per-option state machine; R26: fetch event_at for monotonic stamp ─
   DECLARE
-    v_last_option_event TEXT;
+    v_last_option_event  TEXT;
+    v_last_event_at      TIMESTAMPTZ;
   BEGIN
-    SELECT e.event_type INTO v_last_option_event
+    -- R26: Retrieve both event_type and event_at for the latest option event.
+    -- Secondary ORDER BY seq_no DESC is the deterministic tie-breaker (BIGSERIAL,
+    -- so seq_no always reflects true insertion order regardless of event_at ties).
+    SELECT e.event_type, e.event_at INTO v_last_option_event, v_last_event_at
       FROM public.aml_cdd_requirement_events e
      WHERE e.firm_id = v_profile.firm_id
        AND e.aml_cdd_requirement_instance_id = p_cdd_instance_id
        AND e.cdd_requirement_option_id = p_option_id
-     ORDER BY e.event_at DESC
+     ORDER BY e.event_at DESC, e.seq_no DESC
      LIMIT 1;
 
     IF p_action_type = 'OPTION_SELECTED' THEN
@@ -3535,17 +3554,31 @@ BEGIN
           p_option_id;
       END IF;
     END IF;
+
+    -- R26: Compute the new event_at using clock_timestamp() (real wall-clock time,
+    -- not transaction-start time). The advisory lock acquired in step 5 serializes
+    -- concurrent writers for the same instance+option pair, so v_last_event_at is
+    -- the committed maximum for this option. If clock_timestamp() is not strictly
+    -- greater (e.g. two mutations in the same microsecond), advance by 1 µs to
+    -- guarantee strict monotonicity across serialized mutations.
+    v_new_event_at := clock_timestamp();
+    IF v_last_event_at IS NOT NULL AND v_new_event_at <= v_last_event_at THEN
+      v_new_event_at := v_last_event_at + interval '1 microsecond';
+    END IF;
   END;
 
   -- ── 8. Append option event — option_code_snapshot stored for reference ────
   -- R6: option label NOT stored here to avoid hardcoding; use option_code_snapshot
   --     as the stable reference. Labels can be looked up from aml_cdd_requirement_options.
+  -- R26: event_at explicitly provided using the strictly monotonic v_new_event_at
+  --      computed under the advisory lock; never relies on DEFAULT now() for option
+  --      events so serialized-mutation order and event ordering always agree.
   INSERT INTO public.aml_cdd_requirement_events (
     firm_id, aml_cdd_requirement_instance_id,
-    event_type, cdd_requirement_option_id, option_code_snapshot, event_actor
+    event_type, cdd_requirement_option_id, option_code_snapshot, event_actor, event_at
   ) VALUES (
     v_profile.firm_id, p_cdd_instance_id,
-    p_action_type, p_option_id, v_option.option_code, auth.uid()
+    p_action_type, p_option_id, v_option.option_code, auth.uid(), v_new_event_at
   );
 
   -- ── 9. Audit event — option label/details NOT logged ─────────────────────
@@ -4804,7 +4837,7 @@ GRANT EXECUTE ON FUNCTION public.fn_get_aml_phase3d3_readiness(UUID)
 
 
 -- ============================================================
--- END OF MIGRATION 021 (SECOND REPAIR — R12–R20)
+-- END OF MIGRATION 021 — DRAFT / UNACCEPTED
 -- ============================================================
 --
 -- SUMMARY
@@ -4827,6 +4860,7 @@ GRANT EXECUTE ON FUNCTION public.fn_get_aml_phase3d3_readiness(UUID)
 --   aml_cdd_requirement_events      — append-only CDD action log
 --                                     R6: + cdd_requirement_option_id FK, option_code_snapshot,
 --                                         action_notes, OPTION_SELECTED/OPTION_DESELECTED event_types
+--                                     R26: + seq_no BIGSERIAL NOT NULL (deterministic tie-breaker)
 --   aml_cdd_evidence_links          — evidence for CDD instances, soft-delete
 --   aml_ro_final_decisions          — immutable RO decisions, 3 attestation columns
 --                                     R1: aml_risk_determination_id NOT NULL (both decisions)
@@ -4875,6 +4909,7 @@ GRANT EXECUTE ON FUNCTION public.fn_get_aml_phase3d3_readiness(UUID)
 --   fn_record_aml_cdd_option_selection(UUID,TEXT,UUID)   [NEW]
 --     R6: OPTION_SELECTED/OPTION_DESELECTED; validates option belongs to instance's config
 --     R21: assessment FOR SHARE before advisory lock; redundant EXISTS removed
+--     R26: event_at monotonic via clock_timestamp() under advisory lock; seq_no tie-breaker
 --   fn_link_aml_cdd_evidence(UUID,TEXT,UUID,UUID,UUID,TEXT)
 --     R21: assessment FOR SHARE before advisory lock; redundant EXISTS removed
 --   fn_remove_aml_cdd_evidence_link(UUID)
@@ -4914,7 +4949,7 @@ GRANT EXECUTE ON FUNCTION public.fn_get_aml_phase3d3_readiness(UUID)
 -- Not applied to Supabase.
 -- No application UI changed.
 -- No real data used.
--- No Git commit or tag created.
+-- Migration 021 remains DRAFT / UNACCEPTED. Repository checkpoint status is tracked outside this SQL file.
 -- DO NOT APPLY without manual review.
 -- ============================================================
 
