@@ -1,0 +1,69 @@
+SUPRACORTEX / TAML AML WORKBENCH
+PHASE 3E-1 — MIGRATION 022 COMMENT-ACCURACY CLEANUP R7
+
+Perform one comment-only accuracy repair.
+
+Current Migration 022 baseline:
+
+- Lines: 2,548
+- Bytes: 109,339
+- SHA-256:
+  0c3e998a5584b3d56c31a55ded598faed9d12299da3599c884c6aa5ef9ec45ef
+
+Modify only:
+
+1. supabase/migrations/022_phase3e_exceptions_holds_multi_role_foundation.sql
+2. scripts/static-check-022.ts
+
+Do not change executable SQL behavior.
+
+The comment near Section 17 currently states:
+
+“Database-owner / service-role administrative SQL continues to operate normally”
+
+This contradicts the executable statement:
+
+REVOKE UPDATE ON TABLE public.profiles
+  FROM PUBLIC, anon, authenticated, service_role;
+
+Replace the inaccurate comment with wording that states:
+
+- database-owner/manual administrative SQL continues to work
+- service_role no longer has direct UPDATE privilege on public.profiles
+- service_role bypassing RLS does not override a missing table privilege
+- initial provisioning requiring profile mutation must be performed by the
+  database owner or a future dedicated narrow RPC
+
+Do not change the REVOKE statement.
+
+Add one static check confirming:
+
+1. The inaccurate “Database-owner / service-role” statement is absent.
+2. The migration accurately states that service_role cannot directly UPDATE
+   public.profiles.
+3. All previous 113 checks remain passing.
+
+Expected total: 114 checks, assuming one additional combined accuracy check.
+
+Run:
+
+- npx tsc --noEmit
+- npx tsx scripts/static-check-022.ts
+- git diff --check
+
+Return:
+
+1. final line and byte counts
+2. final SHA-256
+3. exact comment change
+4. complete static-check result
+5. TypeScript and git diff --check results
+6. git diff --stat, name-only and status
+7. confirmation executable SQL behavior was unchanged
+8. confirmation migrations 001–021 were unchanged
+9. confirmation Migration 022 was not applied
+10. confirmation no commit or tag was created
+
+Leave Migration 022 DRAFT / UNACCEPTED and uncommitted.
+
+STOP after the report.

@@ -739,6 +739,25 @@ check(
   'R6 integrity: RO strict-return RETURNED_FOR_REMEDIATION behavior preserved'
 );
 
+// ─── Section R7: Comment accuracy cleanup ────────────────────────────────────
+
+section('R7. Comment-accuracy cleanup (R7)');
+
+// R7-1: The inaccurate "Database-owner / service-role administrative SQL
+//        continues to operate normally" phrase must be absent.
+check(
+  !hasPattern(mig022, 'Database-owner / service-role administrative SQL continues to operate normally'),
+  'R7: Inaccurate "Database-owner / service-role … operates normally" comment removed'
+);
+
+// R7-2: The migration now explicitly documents that service_role cannot
+//        directly UPDATE public.profiles.  Match on a substring that is
+//        guaranteed to appear on a single line (hasPattern uses String.includes).
+check(
+  hasPattern(mig022, 'no longer holds a direct UPDATE privilege on public.profiles'),
+  'R7: Migration accurately states service_role cannot directly UPDATE public.profiles'
+);
+
 // ─── Final summary ────────────────────────────────────────────────────────────
 
 console.log('\n═══════════════════════════════════════════════════');

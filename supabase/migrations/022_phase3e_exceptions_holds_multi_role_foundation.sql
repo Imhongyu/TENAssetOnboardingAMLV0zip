@@ -2472,8 +2472,12 @@ GRANT EXECUTE ON FUNCTION public.fn_record_aml_ro_final_decision(UUID, TEXT, BOO
 -- (display name, preferences, etc.) must use a dedicated narrow RPC; that work
 -- is deferred to a later migration.
 --
--- Database-owner / service-role administrative SQL continues to operate normally
--- for initial profile provisioning and operational tasks that bypass RLS.
+-- Database-owner administrative SQL continues to operate normally.  service_role
+-- no longer holds a direct UPDATE privilege on public.profiles; bypassing RLS
+-- does not override a missing table-level privilege, so service_role cannot
+-- directly UPDATE profiles either.  Any initial provisioning or operational
+-- task that requires profile mutation must be performed by the database owner
+-- or a future dedicated narrow RPC.
 --
 -- No column-level UPDATE grants are introduced as a replacement.
 
