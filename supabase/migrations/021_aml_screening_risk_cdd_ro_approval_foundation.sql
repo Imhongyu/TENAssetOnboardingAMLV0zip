@@ -5,7 +5,7 @@
 -- ============================================================
 --
 -- BASELINE: POST-PHASE-3D2-PASS (commit bc6b20c)
--- Provisional second repair: commit 8d9b485 — PROVISIONAL AND UNACCEPTED.
+-- Migration 021 remains DRAFT / UNACCEPTED. Repository checkpoint status is tracked outside this SQL file.
 -- This file must pass static verification before acceptance.
 -- Migrations 001–020 are APPLIED and IMMUTABLE.
 -- DO NOT APPLY without manual review.
@@ -120,7 +120,7 @@
 --      level; match re-fetched FOR UPDATE after lock.
 -- R15: Approved anchors frozen. Evidence, match-resolve, CDD action/option/
 --      evidence RPCs reject mutation when APPROVED references the anchor.
--- R16: aml_risk_determinations gains questionnaire_response_snapshot JSONB NULL.
+-- R16: aml_risk_determinations gains questionnaire_response_snapshot JSONB NOT NULL.
 --      fn_finalize_aml_risk_determination persists sorted {r,q} UUID pairs.
 --      fn_record_aml_ro_final_decision and fn_get_aml_phase3d3_readiness require
 --      exact snapshot equality; mismatch requires a new determination.
@@ -132,8 +132,28 @@
 --      explicitly rejects duplicate APPROVED before hitting the unique index.
 -- R19: All CDD action/option/evidence RPCs verify parent assessment active.
 --      All screening evidence RPCs verify parent assessment active.
--- R20: Header/footer updated; commit 8d9b485 marked provisional and unaccepted;
+-- R20: Header/footer accuracy; provisional commit references removed from this file;
 --      false TRUST assumption comment and double-count comment removed.
+-- R21: All 9 child mutation RPCs acquire a SELECT ... FOR SHARE lock on the parent
+--      assessment row BEFORE any child advisory or row lock. Lock order:
+--      assessment FOR SHARE → child advisory lock → child row FOR UPDATE → APPROVED
+--      check → mutation. Serializes with fn_record_aml_ro_final_decision which
+--      acquires assessment FOR UPDATE. Active-assessment EXISTS checks removed from
+--      the 7 RPCs that had them (check now performed under the FOR SHARE lock).
+-- R22: Active-assessment guard explicitly added to fn_record_aml_screening_match
+--      and fn_finalize_aml_screening_record via the R21 FOR SHARE lock mechanism.
+-- R23: questionnaire_response_snapshot changed JSONB NULL → JSONB NOT NULL.
+--      fn_finalize_aml_risk_determination must always provide the computed snapshot.
+--      Fail-closed equality in fn_record_aml_ro_final_decision and readiness RPC
+--      is unchanged; snapshot is now guaranteed non-NULL at determination time.
+-- R24: RETURNED_FOR_REMEDIATION comments corrected in fn_record_aml_ro_final_decision
+--      header and body to state exact preconditions and exclusions precisely:
+--      requires active assessment + current finalized screening + current determination
+--      + RO actor; does NOT require cleared matches, completed CDD, or attestations;
+--      causes no automatic downstream action.
+-- R25: Transient Git commit hashes removed from header/footer. Status phrase:
+--      "Migration 021 remains DRAFT / UNACCEPTED. Repository checkpoint status
+--      is tracked outside this SQL file."
 --
 -- RESPONSIBLE OFFICER AUTHORIZATION
 -- ────────────────────────────────────
@@ -165,7 +185,7 @@
 --   • firm-membership PERMISSIVE SELECT on all 9 tables
 --   • REVOKE INSERT/UPDATE/DELETE/TRUNCATE FROM authenticated + service_role on all 9 tables
 --   • Advisory locks: pg_catalog.pg_advisory_xact_lock
---   • Row locks: SELECT ... FOR UPDATE on assessment + relevant anchor rows
+--   • Row locks: SELECT ... FOR SHARE on assessment (child RPCs); FOR UPDATE on assessment (RO decision + save); FOR UPDATE on relevant anchor rows
 --
 -- AUDIT EVENTS
 -- ─────────────
@@ -189,7 +209,7 @@
 --
 -- NOT APPLIED. Supabase not changed.
 -- DO NOT APPLY without manual review.
--- Provisional commit 8d9b485 is UNACCEPTED. Static verification required.
+-- Migration 021 remains DRAFT / UNACCEPTED. Repository checkpoint status is tracked outside this SQL file.
 -- ============================================================
 
 -- ============================================================
@@ -797,7 +817,7 @@ CREATE TABLE public.aml_risk_determinations (
   -- R16: Sorted array of {r: response_uuid, q: question_config_uuid} pairs
   -- captured at determination time. Enables exact equality comparison at RO
   -- approval and in readiness. Contains UUIDs only — NOT sensitive answer values.
-  questionnaire_response_snapshot JSONB     NULL,
+  questionnaire_response_snapshot JSONB     NOT NULL,
 
   created_at                   TIMESTAMPTZ  NOT NULL DEFAULT now(),
 
@@ -1805,9 +1825,10 @@ CREATE OR REPLACE FUNCTION public.fn_finalize_aml_screening_record(
   SET search_path = ''
 AS $$
 DECLARE
-  v_profile     RECORD;
-  v_record      RECORD;
-  v_match_count INT;
+  v_profile          RECORD;
+  v_record           RECORD;
+  v_assessment_lock  RECORD;
+  v_match_count      INT;
 BEGIN
   -- ── 1. Auth ───────────────────────────────────────────────────────────────
   SELECT p.id, p.firm_id, p.role, p.is_active
@@ -1826,6 +1847,24 @@ BEGIN
   -- ── 3. Role ───────────────────────────────────────────────────────────────
   IF v_profile.role NOT IN ('ADMIN', 'COMPLIANCE_OFFICER') THEN
     RAISE EXCEPTION 'fn_finalize_aml_screening_record: ADMIN or COMPLIANCE_OFFICER role required';
+  END IF;
+
+  -- ── 3b. R21/R22: Lock parent assessment FOR SHARE before screening advisory lock ──
+  -- Lock order: assessment row → screening advisory → screening row.
+  -- Serializes with fn_record_aml_ro_final_decision which acquires assessment FOR UPDATE.
+  -- Active-assessment guard (R22) is enforced under this lock — concurrency-safe.
+  SELECT a.id, a.superseded_at INTO v_assessment_lock
+    FROM public.aml_assessments a
+    JOIN public.aml_screening_records sr ON sr.aml_assessment_id = a.id
+   WHERE sr.id = p_aml_screening_record_id AND sr.firm_id = v_profile.firm_id
+     AND a.firm_id = v_profile.firm_id
+   FOR SHARE OF a;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'fn_finalize_aml_screening_record: screening record not found, belongs to different firm, or parent assessment not accessible';
+  END IF;
+  IF v_assessment_lock.superseded_at IS NOT NULL THEN
+    RAISE EXCEPTION 'fn_finalize_aml_screening_record: parent assessment is superseded';
   END IF;
 
   -- ── 4. Advisory lock ─────────────────────────────────────────────────────
@@ -1934,9 +1973,10 @@ CREATE OR REPLACE FUNCTION public.fn_record_aml_screening_match(
   SET search_path = ''
 AS $$
 DECLARE
-  v_profile RECORD;
-  v_record  RECORD;
-  v_new_id  UUID;
+  v_profile          RECORD;
+  v_record           RECORD;
+  v_assessment_lock  RECORD;
+  v_new_id           UUID;
 BEGIN
   -- ── 1. Auth ───────────────────────────────────────────────────────────────
   SELECT p.id, p.firm_id, p.role, p.is_active
@@ -1960,6 +2000,24 @@ BEGIN
   -- ── 4. Validate match_reference ───────────────────────────────────────────
   IF p_match_reference IS NULL OR length(trim(p_match_reference)) = 0 THEN
     RAISE EXCEPTION 'fn_record_aml_screening_match: match_reference must not be blank';
+  END IF;
+
+  -- ── 4b. R21/R22: Lock parent assessment FOR SHARE before screening-match advisory lock ──
+  -- Lock order: assessment row → screening advisory → screening row.
+  -- Serializes with fn_record_aml_ro_final_decision which acquires assessment FOR UPDATE.
+  -- Active-assessment guard (R22) is enforced under this lock — concurrency-safe.
+  SELECT a.id, a.superseded_at INTO v_assessment_lock
+    FROM public.aml_assessments a
+    JOIN public.aml_screening_records sr ON sr.aml_assessment_id = a.id
+   WHERE sr.id = p_aml_screening_record_id AND sr.firm_id = v_profile.firm_id
+     AND a.firm_id = v_profile.firm_id
+   FOR SHARE OF a;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'fn_record_aml_screening_match: screening record not found, belongs to different firm, or parent assessment not accessible';
+  END IF;
+  IF v_assessment_lock.superseded_at IS NOT NULL THEN
+    RAISE EXCEPTION 'fn_record_aml_screening_match: parent assessment is superseded';
   END IF;
 
   -- ── 5. Advisory lock (screening-match namespace) ──────────────────────────
@@ -2072,11 +2130,12 @@ CREATE OR REPLACE FUNCTION public.fn_resolve_aml_screening_match(
   SET search_path = ''
 AS $$
 DECLARE
-  v_profile   RECORD;
-  v_match     RECORD;
-  v_screening RECORD;
-  v_case_id   UUID;
-  v_asmt_id   UUID;
+  v_profile          RECORD;
+  v_match            RECORD;
+  v_screening        RECORD;
+  v_assessment_lock  RECORD;
+  v_case_id          UUID;
+  v_asmt_id          UUID;
 BEGIN
   -- ── 1. Auth ───────────────────────────────────────────────────────────────
   SELECT p.id, p.firm_id, p.role, p.is_active
@@ -2116,6 +2175,23 @@ BEGIN
 
   IF NOT FOUND THEN
     RAISE EXCEPTION 'fn_resolve_aml_screening_match: match not found or belongs to different firm';
+  END IF;
+
+  -- ── 5b. R21: Lock parent assessment FOR SHARE before screening advisory lock ──
+  -- Lock order: assessment row → screening-match advisory → match row → screening row.
+  -- Serializes with fn_record_aml_ro_final_decision which acquires assessment FOR UPDATE.
+  SELECT a.id, a.superseded_at INTO v_assessment_lock
+    FROM public.aml_assessments a
+    JOIN public.aml_screening_records sr ON sr.aml_assessment_id = a.id
+   WHERE sr.id = v_match.aml_screening_record_id AND sr.firm_id = v_profile.firm_id
+     AND a.firm_id = v_profile.firm_id
+   FOR SHARE OF a;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'fn_resolve_aml_screening_match: parent assessment not found or not accessible';
+  END IF;
+  IF v_assessment_lock.superseded_at IS NOT NULL THEN
+    RAISE EXCEPTION 'fn_resolve_aml_screening_match: parent assessment is superseded';
   END IF;
 
   -- ── 6. R14: Acquire screening-record-level advisory lock ───────────────────
@@ -2166,14 +2242,7 @@ BEGIN
   v_case_id := v_screening.case_id;
   v_asmt_id := v_screening.aml_assessment_id;
 
-  -- ── 9. R14: Validate parent assessment is active ──────────────────────────
-  IF NOT EXISTS (
-    SELECT 1 FROM public.aml_assessments a
-     WHERE a.id = v_asmt_id AND a.firm_id = v_profile.firm_id
-       AND a.superseded_at IS NULL
-  ) THEN
-    RAISE EXCEPTION 'fn_resolve_aml_screening_match: parent assessment is superseded';
-  END IF;
+  -- ── 9. (R21: assessment-active check is performed under FOR SHARE lock in step 5b.)
 
   -- ── 10. R7/R15: Reject if screening record has an APPROVED RO decision ─────
   IF EXISTS (
@@ -2249,14 +2318,15 @@ CREATE OR REPLACE FUNCTION public.fn_link_aml_screening_evidence(
   SET search_path = ''
 AS $$
 DECLARE
-  v_profile      RECORD;
-  v_record       RECORD;
-  v_source_count INT;
-  v_source_type  TEXT;
-  v_new_id       UUID;
-  v_doc          RECORD;
-  v_kyc_fact     RECORD;
-  v_pi_fact      RECORD;
+  v_profile          RECORD;
+  v_record           RECORD;
+  v_assessment_lock  RECORD;
+  v_source_count     INT;
+  v_source_type      TEXT;
+  v_new_id           UUID;
+  v_doc              RECORD;
+  v_kyc_fact         RECORD;
+  v_pi_fact          RECORD;
 BEGIN
   -- ── 1. Auth ───────────────────────────────────────────────────────────────
   SELECT p.id, p.firm_id, p.role, p.is_active
@@ -2292,6 +2362,23 @@ BEGIN
       v_source_count;
   END IF;
 
+  -- ── 5b. R21: Lock parent assessment FOR SHARE before screening evidence advisory lock ──
+  -- Lock order: assessment row → screening-evlink advisory → screening row.
+  -- Serializes with fn_record_aml_ro_final_decision which acquires assessment FOR UPDATE.
+  SELECT a.id, a.superseded_at INTO v_assessment_lock
+    FROM public.aml_assessments a
+    JOIN public.aml_screening_records sr ON sr.aml_assessment_id = a.id
+   WHERE sr.id = p_aml_screening_record_id AND sr.firm_id = v_profile.firm_id
+     AND a.firm_id = v_profile.firm_id
+   FOR SHARE OF a;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'fn_link_aml_screening_evidence: screening record not found, belongs to different firm, or parent assessment not accessible';
+  END IF;
+  IF v_assessment_lock.superseded_at IS NOT NULL THEN
+    RAISE EXCEPTION 'fn_link_aml_screening_evidence: parent assessment is superseded';
+  END IF;
+
   -- ── 6. Validate screening record (active, same firm) — row lock ───────────
   PERFORM pg_catalog.pg_advisory_xact_lock(
     pg_catalog.hashtextextended(
@@ -2311,15 +2398,7 @@ BEGIN
   IF v_record.superseded_at IS NOT NULL THEN
     RAISE EXCEPTION 'fn_link_aml_screening_evidence: screening record is superseded';
   END IF;
-
-  -- R19: Parent assessment must be active.
-  IF NOT EXISTS (
-    SELECT 1 FROM public.aml_assessments a
-     WHERE a.id = v_record.aml_assessment_id AND a.firm_id = v_profile.firm_id
-       AND a.superseded_at IS NULL
-  ) THEN
-    RAISE EXCEPTION 'fn_link_aml_screening_evidence: parent assessment is superseded';
-  END IF;
+  -- (R21: assessment-active check performed under FOR SHARE lock above.)
 
   -- R15: Reject if APPROVED RO decision references this screening record.
   IF EXISTS (
@@ -2457,9 +2536,10 @@ CREATE OR REPLACE FUNCTION public.fn_remove_aml_screening_evidence_link(
   SET search_path = ''
 AS $$
 DECLARE
-  v_profile    RECORD;
-  v_link       RECORD;
-  v_source_type TEXT;
+  v_profile          RECORD;
+  v_link             RECORD;
+  v_assessment_lock  RECORD;
+  v_source_type      TEXT;
 BEGIN
   -- ── 1. Auth ───────────────────────────────────────────────────────────────
   SELECT p.id, p.firm_id, p.role, p.is_active
@@ -2478,6 +2558,25 @@ BEGIN
   -- ── 3. Role ───────────────────────────────────────────────────────────────
   IF v_profile.role NOT IN ('ADMIN', 'COMPLIANCE_OFFICER') THEN
     RAISE EXCEPTION 'fn_remove_aml_screening_evidence_link: ADMIN or COMPLIANCE_OFFICER role required';
+  END IF;
+
+  -- ── 3b. R21: Lock parent assessment FOR SHARE before screening evidence advisory lock ──
+  -- Lock order: assessment row → screening-evlink advisory → link+screening row.
+  -- Serializes with fn_record_aml_ro_final_decision which acquires assessment FOR UPDATE.
+  SELECT a.id, a.superseded_at INTO v_assessment_lock
+    FROM public.aml_assessments a
+    JOIN public.aml_screening_records sr ON sr.aml_assessment_id = a.id
+    JOIN public.aml_screening_evidence_links l ON l.aml_screening_record_id = sr.id
+   WHERE l.id = p_evidence_link_id AND l.firm_id = v_profile.firm_id
+     AND sr.firm_id = v_profile.firm_id
+     AND a.firm_id = v_profile.firm_id
+   FOR SHARE OF a;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'fn_remove_aml_screening_evidence_link: link not found, belongs to different firm, or parent assessment not accessible';
+  END IF;
+  IF v_assessment_lock.superseded_at IS NOT NULL THEN
+    RAISE EXCEPTION 'fn_remove_aml_screening_evidence_link: parent assessment is superseded';
   END IF;
 
   -- ── 4. Fetch link + parent record ─────────────────────────────────────────
@@ -2505,15 +2604,7 @@ BEGIN
   IF v_link.record_superseded_at IS NOT NULL THEN
     RAISE EXCEPTION 'fn_remove_aml_screening_evidence_link: cannot modify evidence links of a superseded screening record';
   END IF;
-
-  -- R19: Parent assessment must be active.
-  IF NOT EXISTS (
-    SELECT 1 FROM public.aml_assessments a
-     WHERE a.id = v_link.aml_assessment_id AND a.firm_id = v_profile.firm_id
-       AND a.superseded_at IS NULL
-  ) THEN
-    RAISE EXCEPTION 'fn_remove_aml_screening_evidence_link: parent assessment is superseded';
-  END IF;
+  -- (R21: assessment-active check performed under FOR SHARE lock above.)
 
   -- R15: Reject if APPROVED RO decision references this screening record.
   IF EXISTS (
@@ -3062,10 +3153,11 @@ CREATE OR REPLACE FUNCTION public.fn_record_aml_cdd_requirement_action(
   SET search_path = ''
 AS $$
 DECLARE
-  v_profile  RECORD;
-  v_inst     RECORD;
-  v_evt_type TEXT;
-  v_evt_id   UUID;
+  v_profile          RECORD;
+  v_inst             RECORD;
+  v_assessment_lock  RECORD;
+  v_evt_type         TEXT;
+  v_evt_id           UUID;
 BEGIN
   -- ── 1. Auth ───────────────────────────────────────────────────────────────
   SELECT p.id, p.firm_id, p.role, p.is_active
@@ -3089,6 +3181,23 @@ BEGIN
   -- ── 4. Validate action_type ───────────────────────────────────────────────
   IF p_action_type NOT IN ('APPLIES', 'DOES_NOT_APPLY', 'COMPLETED', 'OPTIONAL_NOT_USED') THEN
     RAISE EXCEPTION 'fn_record_aml_cdd_requirement_action: invalid p_action_type ''%''', p_action_type;
+  END IF;
+
+  -- ── 4b. R21: Lock parent assessment FOR SHARE before CDD instance advisory lock ──
+  -- Lock order: assessment row → CDD-instance advisory → CDD instance row.
+  -- Serializes with fn_record_aml_ro_final_decision which acquires assessment FOR UPDATE.
+  SELECT a.id, a.superseded_at INTO v_assessment_lock
+    FROM public.aml_assessments a
+    JOIN public.aml_cdd_requirement_instances ci ON ci.aml_assessment_id = a.id
+   WHERE ci.id = p_cdd_instance_id AND ci.firm_id = v_profile.firm_id
+     AND a.firm_id = v_profile.firm_id
+   FOR SHARE OF a;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'fn_record_aml_cdd_requirement_action: CDD instance not found, belongs to different firm, or parent assessment not accessible';
+  END IF;
+  IF v_assessment_lock.superseded_at IS NOT NULL THEN
+    RAISE EXCEPTION 'fn_record_aml_cdd_requirement_action: parent assessment is superseded';
   END IF;
 
   -- ── 5. Advisory lock ──────────────────────────────────────────────────────
@@ -3118,15 +3227,7 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'fn_record_aml_cdd_requirement_action: parent risk determination is superseded; use the current determination''s CDD instances';
   END IF;
-
-  -- R19: Parent assessment must be active.
-  IF NOT EXISTS (
-    SELECT 1 FROM public.aml_assessments a
-     WHERE a.id = v_inst.aml_assessment_id AND a.firm_id = v_profile.firm_id
-       AND a.superseded_at IS NULL
-  ) THEN
-    RAISE EXCEPTION 'fn_record_aml_cdd_requirement_action: parent assessment is superseded';
-  END IF;
+  -- (R21: assessment-active check performed under FOR SHARE lock above.)
 
   -- R15: Reject if APPROVED RO decision references the parent determination.
   IF EXISTS (
@@ -3293,9 +3394,10 @@ CREATE OR REPLACE FUNCTION public.fn_record_aml_cdd_option_selection(
   SET search_path = ''
 AS $$
 DECLARE
-  v_profile    RECORD;
-  v_inst       RECORD;
-  v_option     RECORD;
+  v_profile          RECORD;
+  v_inst             RECORD;
+  v_assessment_lock  RECORD;
+  v_option           RECORD;
 BEGIN
   -- ── 1. Auth ───────────────────────────────────────────────────────────────
   SELECT p.id, p.firm_id, p.role, p.is_active
@@ -3323,6 +3425,23 @@ BEGIN
 
   IF p_option_id IS NULL THEN
     RAISE EXCEPTION 'fn_record_aml_cdd_option_selection: p_option_id must not be NULL';
+  END IF;
+
+  -- ── 4b. R21: Lock parent assessment FOR SHARE before CDD instance advisory lock ──
+  -- Lock order: assessment row → CDD-instance advisory → CDD instance row.
+  -- Serializes with fn_record_aml_ro_final_decision which acquires assessment FOR UPDATE.
+  SELECT a.id, a.superseded_at INTO v_assessment_lock
+    FROM public.aml_assessments a
+    JOIN public.aml_cdd_requirement_instances ci ON ci.aml_assessment_id = a.id
+   WHERE ci.id = p_cdd_instance_id AND ci.firm_id = v_profile.firm_id
+     AND a.firm_id = v_profile.firm_id
+   FOR SHARE OF a;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'fn_record_aml_cdd_option_selection: CDD instance not found, belongs to different firm, or parent assessment not accessible';
+  END IF;
+  IF v_assessment_lock.superseded_at IS NOT NULL THEN
+    RAISE EXCEPTION 'fn_record_aml_cdd_option_selection: parent assessment is superseded';
   END IF;
 
   -- ── 5. Advisory lock ──────────────────────────────────────────────────────
@@ -3353,15 +3472,7 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'fn_record_aml_cdd_option_selection: parent risk determination is superseded; use the current determination''s CDD instances';
   END IF;
-
-  -- R19: Parent assessment must be active.
-  IF NOT EXISTS (
-    SELECT 1 FROM public.aml_assessments a
-     WHERE a.id = v_inst.aml_assessment_id AND a.firm_id = v_profile.firm_id
-       AND a.superseded_at IS NULL
-  ) THEN
-    RAISE EXCEPTION 'fn_record_aml_cdd_option_selection: parent assessment is superseded';
-  END IF;
+  -- (R21: assessment-active check performed under FOR SHARE lock above.)
 
   -- R15: Reject if APPROVED RO decision references the parent determination.
   IF EXISTS (
@@ -3487,14 +3598,15 @@ CREATE OR REPLACE FUNCTION public.fn_link_aml_cdd_evidence(
   SET search_path = ''
 AS $$
 DECLARE
-  v_profile      RECORD;
-  v_inst         RECORD;
-  v_source_count INT;
-  v_source_type  TEXT;
-  v_new_id       UUID;
-  v_doc          RECORD;
-  v_kyc_fact     RECORD;
-  v_pi_fact      RECORD;
+  v_profile          RECORD;
+  v_inst             RECORD;
+  v_assessment_lock  RECORD;
+  v_source_count     INT;
+  v_source_type      TEXT;
+  v_new_id           UUID;
+  v_doc              RECORD;
+  v_kyc_fact         RECORD;
+  v_pi_fact          RECORD;
 BEGIN
   -- ── 1. Auth ───────────────────────────────────────────────────────────────
   SELECT p.id, p.firm_id, p.role, p.is_active
@@ -3530,6 +3642,23 @@ BEGIN
       v_source_count;
   END IF;
 
+  -- ── 5b. R21: Lock parent assessment FOR SHARE before CDD evidence advisory lock ──
+  -- Lock order: assessment row → CDD-evlink advisory → CDD instance row.
+  -- Serializes with fn_record_aml_ro_final_decision which acquires assessment FOR UPDATE.
+  SELECT a.id, a.superseded_at INTO v_assessment_lock
+    FROM public.aml_assessments a
+    JOIN public.aml_cdd_requirement_instances ci ON ci.aml_assessment_id = a.id
+   WHERE ci.id = p_cdd_instance_id AND ci.firm_id = v_profile.firm_id
+     AND a.firm_id = v_profile.firm_id
+   FOR SHARE OF a;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'fn_link_aml_cdd_evidence: CDD instance not found, belongs to different firm, or parent assessment not accessible';
+  END IF;
+  IF v_assessment_lock.superseded_at IS NOT NULL THEN
+    RAISE EXCEPTION 'fn_link_aml_cdd_evidence: parent assessment is superseded';
+  END IF;
+
   -- ── 6. Advisory lock + validate CDD instance ─────────────────────────────
   PERFORM pg_catalog.pg_advisory_xact_lock(
     pg_catalog.hashtextextended(
@@ -3554,15 +3683,7 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'fn_link_aml_cdd_evidence: parent risk determination is superseded';
   END IF;
-
-  -- R19: Parent assessment must be active.
-  IF NOT EXISTS (
-    SELECT 1 FROM public.aml_assessments a
-     WHERE a.id = v_inst.aml_assessment_id AND a.firm_id = v_profile.firm_id
-       AND a.superseded_at IS NULL
-  ) THEN
-    RAISE EXCEPTION 'fn_link_aml_cdd_evidence: parent assessment is superseded';
-  END IF;
+  -- (R21: assessment-active check performed under FOR SHARE lock above.)
 
   -- R15: Reject if APPROVED RO decision references the parent determination.
   IF EXISTS (
@@ -3700,9 +3821,10 @@ CREATE OR REPLACE FUNCTION public.fn_remove_aml_cdd_evidence_link(
   SET search_path = ''
 AS $$
 DECLARE
-  v_profile     RECORD;
-  v_link        RECORD;
-  v_source_type TEXT;
+  v_profile          RECORD;
+  v_link             RECORD;
+  v_assessment_lock  RECORD;
+  v_source_type      TEXT;
 BEGIN
   -- ── 1. Auth ───────────────────────────────────────────────────────────────
   SELECT p.id, p.firm_id, p.role, p.is_active
@@ -3721,6 +3843,25 @@ BEGIN
   -- ── 3. Role ───────────────────────────────────────────────────────────────
   IF v_profile.role NOT IN ('ADMIN', 'COMPLIANCE_OFFICER') THEN
     RAISE EXCEPTION 'fn_remove_aml_cdd_evidence_link: ADMIN or COMPLIANCE_OFFICER role required';
+  END IF;
+
+  -- ── 3b. R21: Lock parent assessment FOR SHARE before CDD evidence advisory lock ──
+  -- Lock order: assessment row → CDD-evlink advisory → link+instance row.
+  -- Serializes with fn_record_aml_ro_final_decision which acquires assessment FOR UPDATE.
+  SELECT a.id, a.superseded_at INTO v_assessment_lock
+    FROM public.aml_assessments a
+    JOIN public.aml_cdd_requirement_instances ci ON ci.aml_assessment_id = a.id
+    JOIN public.aml_cdd_evidence_links l ON l.aml_cdd_requirement_instance_id = ci.id
+   WHERE l.id = p_evidence_link_id AND l.firm_id = v_profile.firm_id
+     AND ci.firm_id = v_profile.firm_id
+     AND a.firm_id = v_profile.firm_id
+   FOR SHARE OF a;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'fn_remove_aml_cdd_evidence_link: link not found, belongs to different firm, or parent assessment not accessible';
+  END IF;
+  IF v_assessment_lock.superseded_at IS NOT NULL THEN
+    RAISE EXCEPTION 'fn_remove_aml_cdd_evidence_link: parent assessment is superseded';
   END IF;
 
   -- ── 4. Fetch link + parent instance + parent determination ────────────────
@@ -3750,15 +3891,7 @@ BEGIN
   IF v_link.determination_superseded_at IS NOT NULL THEN
     RAISE EXCEPTION 'fn_remove_aml_cdd_evidence_link: cannot modify evidence links of a superseded risk determination';
   END IF;
-
-  -- R19: Parent assessment must be active.
-  IF NOT EXISTS (
-    SELECT 1 FROM public.aml_assessments a
-     WHERE a.id = v_link.aml_assessment_id AND a.firm_id = v_profile.firm_id
-       AND a.superseded_at IS NULL
-  ) THEN
-    RAISE EXCEPTION 'fn_remove_aml_cdd_evidence_link: parent assessment is superseded';
-  END IF;
+  -- (R21: assessment-active check performed under FOR SHARE lock above.)
 
   -- R15: Reject if APPROVED RO decision references the parent determination.
   IF EXISTS (
@@ -3839,9 +3972,12 @@ GRANT EXECUTE ON FUNCTION public.fn_remove_aml_cdd_evidence_link(UUID)
 --   12. compliance_review_attested = true
 --   13. For HIGH risk: senior_mgmt_approval_attested = true
 --
--- RETURNED_FOR_REMEDIATION can be recorded without screening/CDD/questionnaire gates,
--- but still requires a current risk determination (R1) and both attestations.
--- No automatic rejection, case closure, or downstream regulatory action.
+-- RETURNED_FOR_REMEDIATION requires: active assessment (superseded_at IS NULL),
+-- current finalized screening (superseded_at IS NULL AND finalized_at IS NOT NULL),
+-- current non-superseded risk determination (R1), and RESPONSIBLE_OFFICER actor.
+-- Does NOT require: all matches cleared, no CONFIRMED_MATCH, completed CDD,
+-- resolved conditional CDD, or any attestation value.
+-- Causes no automatic downstream action (no rejection, no case closure).
 -- Remarks are SENSITIVE and must not appear in audit payloads.
 -- Audit events INSERT directly into public.audit_events.
 
@@ -4167,9 +4303,9 @@ BEGIN
 
   END IF; -- end APPROVED gates
 
-  -- RETURNED_FOR_REMEDIATION: No screening/CDD/questionnaire gates.
-  -- Attestations are enforced at table level by CHECK constraint.
-  -- The screening record is still recorded for auditability.
+  -- RETURNED_FOR_REMEDIATION: Requires active assessment + current finalized screening.
+  -- No match-resolution, CDD-completion, or attestation gate.
+  -- The screening record is required (FK NOT NULL) and must be current and finalized.
   IF p_decision = 'RETURNED_FOR_REMEDIATION' THEN
     -- Fetch current finalized screening if available (required for FK — must be NOT NULL).
     -- If no finalized screening, reject: the FK is NOT NULL.
@@ -4713,15 +4849,20 @@ GRANT EXECUTE ON FUNCTION public.fn_get_aml_phase3d3_readiness(UUID)
 --     R10: + p_supersession_reason (required when superseding)
 --   fn_finalize_aml_screening_record(UUID)
 --     R2: + NO_HIT/POTENTIAL_MATCH match count validation
+--     R21/R22: assessment FOR SHARE before advisory lock; active-assessment guard added
 --   fn_record_aml_screening_match(UUID,TEXT)
 --     R2: now records on DRAFT records; rejects finalized
 --     R7: rejects if approved RO decision exists for screening
+--     R21/R22: assessment FOR SHARE before advisory lock; active-assessment guard added
 --   fn_resolve_aml_screening_match(UUID,TEXT,TEXT)
 --     R3: + p_rationale (required); stored in event, never in audit
 --     R7: rejects if approved RO decision exists for screening
 --     R8: resolution type removed from audit payload
+--     R21: assessment FOR SHARE before advisory lock; redundant EXISTS removed
 --   fn_link_aml_screening_evidence(UUID,TEXT,UUID,UUID,UUID,TEXT)
+--     R21: assessment FOR SHARE before advisory lock; redundant EXISTS removed
 --   fn_remove_aml_screening_evidence_link(UUID)
+--     R21: assessment FOR SHARE before advisory lock; redundant EXISTS removed
 --   fn_finalize_aml_risk_determination(UUID,TEXT,TEXT,TEXT,TEXT)
 --     R4: + questionnaire completeness gate (canonical Phase 3D-1 schema)
 --     R4: fails closed if version_code empty
@@ -4730,10 +4871,14 @@ GRANT EXECUTE ON FUNCTION public.fn_get_aml_phase3d3_readiness(UUID)
 --     R10: + supersession_reason required when superseding
 --   fn_record_aml_cdd_requirement_action(UUID,TEXT,TEXT,TEXT)
 --     R10: no longer overwrites instance.notes; notes → event.action_notes
+--     R21: assessment FOR SHARE before advisory lock; redundant EXISTS removed
 --   fn_record_aml_cdd_option_selection(UUID,TEXT,UUID)   [NEW]
 --     R6: OPTION_SELECTED/OPTION_DESELECTED; validates option belongs to instance's config
+--     R21: assessment FOR SHARE before advisory lock; redundant EXISTS removed
 --   fn_link_aml_cdd_evidence(UUID,TEXT,UUID,UUID,UUID,TEXT)
+--     R21: assessment FOR SHARE before advisory lock; redundant EXISTS removed
 --   fn_remove_aml_cdd_evidence_link(UUID)
+--     R21: assessment FOR SHARE before advisory lock; redundant EXISTS removed
 --   fn_record_aml_ro_final_decision(UUID,TEXT,BOOL,BOOL,BOOL,TEXT)
 --     R1: determination required for both decision types; NULL path removed
 --     R2: POTENTIAL_MATCH zero-match check (Gate 2)
