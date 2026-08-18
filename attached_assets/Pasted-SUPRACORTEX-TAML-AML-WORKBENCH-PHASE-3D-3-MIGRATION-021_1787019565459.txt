@@ -1,0 +1,338 @@
+SUPRACORTEX / TAML AML WORKBENCH
+PHASE 3D-3 — MIGRATION 021 SECOND REPAIR
+
+Work only from the current repository version:
+
+supabase/migrations/021_aml_screening_risk_cdd_ro_approval_foundation.sql
+
+Expected current fingerprint:
+SHA-256:
+3dc168a9bc39fc3894f583d493c98e735fc1dd8816936b1d8fa3bc81dd32399f
+
+Expected current line count:
+4315
+
+The current file is provisionally committed at:
+8d9b485
+
+Do not reconstruct Migration 021 from an earlier conversation, report or
+older SQL file.
+
+AUTHORITY
+
+1. Live Supabase for existing deployed objects
+2. Current Replit repository
+3. Accepted project documentation
+4. This repair specification
+
+Migrations 001–020 are applied, accepted and immutable.
+
+STRICT PROHIBITIONS
+
+- Do not modify migrations 001–020.
+- Do not create Migration 022.
+- Do not apply Migration 021 to Supabase.
+- Do not run supabase db push or migration up.
+- Do not commit, amend, reset, revert or tag Git.
+- Do not modify application UI or API code.
+- Do not use real client data.
+- Do not introduce Q13 logic.
+- Do not choose TRUST Section C/D applicability.
+- Do not change Refinitiv to another provider.
+- Do not change the human-only decision model.
+- Do not give service_role access to human-write RPCs.
+
+RETAIN ALL CORRECT EXISTING CONTROLS
+
+- Refinitiv only.
+- Human risk determination remains separate from presumptive HIGH.
+- No numerical AML score.
+- Potential hits require human resolution.
+- Confirmed matches create a compliance hold but no automatic action.
+- REQUIRED / CONDITIONAL / OPTIONAL CDD behaviour.
+- OPTIONAL CDD never blocks approval.
+- RESPONSIBLE_OFFICER is the only final-decision role.
+- Three distinct approval attestation columns.
+- AAL2, same-firm RLS and no browser DML.
+- SECURITY DEFINER with search_path=''.
+- Sensitive content excluded from audit payloads.
+- Evidence never automatically completes CDD.
+- AI remains advisory only.
+- Append/supersede history.
+
+STRICT RETURN — NOW SOURCE-LOCKED
+
+RETURNED_FOR_REMEDIATION must:
+
+- require an active assessment;
+- require the current finalized Refinitiv screening record;
+- require the current non-superseded human risk determination;
+- be recorded by RESPONSIBLE_OFFICER only;
+- reference the exact screening and determination used;
+- be immutable after insertion.
+
+RETURNED_FOR_REMEDIATION may be recorded while:
+
+- potential matches remain pending or confirmed;
+- REQUIRED CDD remains incomplete;
+- CONDITIONAL applicability remains unresolved;
+- applicable CONDITIONAL CDD remains incomplete.
+
+Management, compliance and senior-management approval attestations are
+not mandatory for RETURNED_FOR_REMEDIATION.
+
+It must not automatically reject or close the case, reject the client,
+submit a regulatory report or trigger any external action.
+
+REQUIRED REPAIRS
+
+R12 — TRUST APPLICABILITY HOLD MUST FAIL CLOSED
+
+The current SQL explicitly assumes:
+
+“TRUST: only ALL questions apply”
+
+Remove that assumption everywhere.
+
+Do not treat TRUST as CORPORATE_ONLY, INDIVIDUAL_ONLY or ALL-only.
+
+Until TAML confirms Sections C/D applicability:
+
+- fn_finalize_aml_risk_determination must reject a TRUST assessment with
+  an explicit compliance-hold exception before recording a determination;
+- fn_record_aml_ro_final_decision must reject APPROVED for TRUST;
+- fn_get_aml_phase3d3_readiness must return false for TRUST and include a
+  non-sensitive hold code such as TRUST_QUESTIONNAIRE_APPLICABILITY_UNCONFIRMED.
+
+Do not change Q13 rules.
+
+R13 — IMPLEMENT REAL CDD CONFIG COUNT EQUALITY
+
+The existing RO code incorrectly counts aml_cdd_requirement_instances
+twice and calls the second count “applicable config”.
+
+Replace this with a genuine configuration-derived expected count.
+
+For the current assessment and current determination:
+
+- derive the active risk-category configuration from human_category and
+  questionnaire_version_id;
+- count active applicable rows in aml_cdd_requirement_config using the
+  accepted client-applicability rules;
+- require expected count > 0;
+- count actual instances belonging to the current determination;
+- require actual count = expected count.
+
+Implement the same canonical logic in:
+
+- fn_finalize_aml_risk_determination;
+- fn_record_aml_ro_final_decision for APPROVED;
+- fn_get_aml_phase3d3_readiness.
+
+Readiness must expose only non-sensitive expected/actual counts and a
+count-equality gate.
+
+Do not hardcode 10, 5, 4 or 19 in workflow logic.
+
+R14 — CORRECT MATCH-RESOLUTION LIFECYCLE
+
+fn_resolve_aml_screening_match must require that the parent screening:
+
+- belongs to the same firm;
+- belongs to an active assessment;
+- is current: superseded_at IS NULL;
+- is finalized: finalized_at IS NOT NULL;
+- has no APPROVED RO decision referencing it.
+
+A match must not be resolved on a draft or superseded screening record.
+
+Use a screening-level advisory lock compatible with the RO approval and
+match-recording lock namespace. Re-fetch and revalidate the parent after
+acquiring the lock.
+
+Do not require a confirmed match at screening finalization.
+
+Correct lifecycle:
+
+1. create draft screening;
+2. add one or more potential-match rows;
+3. finalize screening;
+4. resolve each match as CLEARED_FALSE_POSITIVE or CONFIRMED_MATCH;
+5. RO may approve only when none remain pending and none are confirmed.
+
+R15 — FREEZE EXACT APPROVED ANCHORS
+
+Once an APPROVED decision references a screening record, reject:
+
+- new screening evidence links on that record;
+- removal of screening evidence links from that record;
+- new or changed match activity on that record.
+
+Once an APPROVED decision references a risk determination, reject:
+
+- CDD requirement actions for its instances;
+- CDD option selections/deselections;
+- new CDD evidence links;
+- removal of CDD evidence links.
+
+Corrections remain possible only through the existing supersession model:
+
+- supersede the screening and/or determination;
+- work on the successor anchors;
+- obtain a new RO decision for the successor combination.
+
+Do not rewrite or delete historical approved content.
+
+R16 — QUESTIONNAIRE STATE MUST REMAIN TIED TO DETERMINATION
+
+Questionnaire completeness alone is insufficient.
+
+Inspect the accepted Migration 019 response schema and use its canonical
+append/supersede mechanism.
+
+At determination time, persist a non-sensitive deterministic snapshot of
+the exact active required-applicable response-row set supporting the
+determination.
+
+Preferred approach:
+
+- sorted active response UUIDs together with their question-config UUIDs;
+- no answer values or narrative content in the snapshot or audit payload.
+
+At APPROVED decision time and in readiness:
+
+- recompute the current active required-applicable response-row set;
+- require exact equality with the determination snapshot;
+- fail closed if any supporting response has been replaced, added,
+  removed or otherwise superseded;
+- require a new superseding human risk determination after response
+  changes.
+
+Do not hash or log sensitive answer content unless an already accepted
+canonical mechanism explicitly requires it.
+
+R17 — CDD OPTION STATE MACHINE
+
+Keep the option event history, but enforce valid per-option transitions.
+
+Under the existing CDD-instance advisory lock:
+
+- OPTION_SELECTED is permitted only if that option is not currently selected;
+- OPTION_DESELECTED is permitted only if that option is currently selected;
+- reject duplicate selection;
+- reject deselection without an active selection;
+- reject option activity after the requirement reaches a terminal
+  completion state;
+- reject option activity when the assessment or parent determination is
+  superseded;
+- reject option activity after APPROVED references the parent determination.
+
+Do not invent single-select versus multi-select exclusivity. Multiple
+different options may remain selected unless configuration already says
+otherwise.
+
+Option activity remains informational and must not automatically complete
+CDD or block OPTIONAL readiness.
+
+R18 — EXISTING APPROVAL GATE
+
+After resolving the current screening and determination anchors:
+
+- fn_get_aml_phase3d3_readiness must detect an existing APPROVED decision
+  for that exact anchor combination;
+- overall_ready_for_ro_approval must then be false;
+- return a non-sensitive has_current_approval boolean.
+
+fn_record_aml_ro_final_decision must explicitly reject another APPROVED
+decision for the same current screening/determination combination before
+relying on the unique-index exception.
+
+A successor screening or determination may undergo a new approval.
+
+R19 — ASSESSMENT AND APPROVAL IMMUTABILITY
+
+All CDD action, option and evidence RPCs must verify:
+
+- assessment is active;
+- parent determination is current;
+- no APPROVED decision references that determination.
+
+All screening evidence and match RPCs must verify:
+
+- assessment is active;
+- parent screening is current;
+- no APPROVED decision references that screening.
+
+Do not permit sanctioned RPCs to mutate superseded or approved history.
+
+R20 — REPORT AND COMMENT ACCURACY
+
+Regenerate the implementation report directly from the repaired SQL.
+
+Remove or correct false claims, including:
+
+- trigger-level finalized-screening immutability that is not implemented;
+- exact CDD configuration count checks that count instances twice;
+- risk-determination screening gates that do not exist;
+- terminal-state evidence guards that do not exist;
+- confirmed-match requirements that contradict the actual compliance hold;
+- missing existing-approval gates;
+- incorrect RPC signatures;
+- references to source_documents when the SQL uses public.documents;
+- statements that no Git commit exists.
+
+Update the migration header/footer so it does not claim that no Git
+commit exists. Describe commit 8d9b485 as provisional and unaccepted.
+
+STATIC VERIFICATION REQUIRED
+
+After repair, run static checks proving:
+
+1. Only Migration 021 changed.
+2. Migrations 001–020 have no diff.
+3. Exactly nine Migration 021 tables still exist.
+4. All nine tables have RLS enabled.
+5. All nine tables retain restrictive AAL2 policies.
+6. No authenticated browser INSERT/UPDATE/DELETE policies exist.
+7. All human-write RPCs revoke service_role.
+8. All functions use SECURITY DEFINER and search_path=''.
+9. TRUST does not receive an invented questionnaire applicability rule.
+10. RO and readiness query aml_cdd_requirement_config for expected count.
+11. RO and readiness compare expected config count with actual instances.
+12. Draft and superseded matches cannot be resolved.
+13. Approved screening evidence cannot be changed.
+14. Approved determination CDD state/evidence/options cannot be changed.
+15. Questionnaire-response changes invalidate approval readiness.
+16. Invalid option transition sequences are rejected.
+17. Existing approval makes current-anchor readiness false.
+18. RETURNED_FOR_REMEDIATION follows the strict-return rules above.
+19. OPTIONAL CDD does not block approval.
+20. CONFIRMED_MATCH blocks approval without automatic downstream action.
+21. No Q13 trigger was added.
+22. Sensitive fields remain absent from audit payloads.
+23. No fn_log_security_event call was introduced.
+24. No Supabase deployment occurred.
+25. No Git commit, amend, reset or tag occurred during this repair.
+
+DELIVERABLES
+
+Return:
+
+A. Exact file path
+B. Exact new line count
+C. Exact SHA-256
+D. git diff --stat for Migration 021
+E. Full git diff for Migration 021, or make the complete repaired file
+   directly downloadable
+F. Static verification results for checks 1–25
+G. Updated implementation report based on actual SQL
+H. Explicit confirmation:
+   - migrations 001–020 unchanged
+   - Migration 021 not applied
+   - no application code changed
+   - no commit or tag created during this repair
+
+STOP after producing the repaired Migration 021 and report.
+
+Do not deploy it.
+Do not proceed to live acceptance testing.
