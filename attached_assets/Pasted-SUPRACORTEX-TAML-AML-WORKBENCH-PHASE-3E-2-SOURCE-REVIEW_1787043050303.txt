@@ -1,0 +1,218 @@
+SUPRACORTEX / TAML AML WORKBENCH
+PHASE 3E-2 — SOURCE REVIEW FACTUAL CORRECTION R1
+
+READ-ONLY SOURCE REVIEW ONLY.
+
+Do not edit any file.
+Do not create Migration 023.
+Do not modify Supabase.
+Do not commit or tag anything.
+Do not implement application, API, UI, SQL, tests, or documentation.
+
+OFFICIAL ACCEPTED CHECKPOINT
+
+Tag:
+POST-PHASE-3E1-PASS
+
+Checkpoint commit:
+d3932601c95d29a79abbe6fd7fd34d43ab2ce404
+
+Migration 022 canonical SHA-256:
+b04c7c9dc116c13b9400a2ed984f30de7a7f7d28e9b3933c58b829e91ec3e119
+
+Migrations 001–022 are APPLIED / ACCEPTED / IMMUTABLE.
+
+PURPOSE
+
+The previous Phase 3E-2 source-review report contains material factual errors about accepted Migration 022.
+
+Re-read the actual repository Migration 022 and produce a complete corrected replacement report. Do not produce only an errata addendum: the replacement report must be internally consistent and must contain no superseded assertions.
+
+MANDATORY CORRECTIONS TO VERIFY FROM SOURCE
+
+1. CASE STATUS / HOLD TRIGGERS
+
+Migration 022 contains:
+
+* `public.fn_trg_enforce_hold_on_case_status()`
+* `trg_enforce_hold_on_case_status`
+* `BEFORE UPDATE ON public.cases`
+
+Its behavior must be reported accurately:
+
+* Entering `On Hold` requires an active `case_holds` row.
+* A direct UPDATE to `On Hold` without an active hold is rejected.
+* Leaving `On Hold` while an active hold remains is rejected.
+* The place-hold RPC inserts the hold before changing case status.
+* The release-hold RPC releases the hold before restoring status.
+
+Therefore, remove every assertion that Migration 022 has no trigger on `public.cases`, that a direct PATCH successfully creates a phantom hold, or that an active hold can be bypassed by directly leaving `On Hold`.
+
+The application still has a genuine compatibility problem:
+
+* The generic status dropdown wrongly offers `On Hold`.
+* Its PATCH request will be rejected by the existing trigger.
+* The API currently returns an opaque generic HTTP 500 instead of an actionable hold-workflow message.
+* The UI must remove `On Hold` from generic editing and use the hold RPC.
+
+Also inventory accurately:
+
+* `public.fn_trg_block_aml_approval_while_held()`
+* `trg_block_aml_approval_while_held`
+* its `CASE_HOLD:<firm_id>:<case_id>` serialization
+* APPROVED RO decisions are blocked while an active hold exists
+* RETURNED_FOR_REMEDIATION remains permitted
+
+2. EXCEPTION EVENT TYPES
+
+The exact accepted values are:
+
+* `RAISED`
+* `NOTE_ADDED`
+* `FOLLOW_UP_RECORDED`
+* `RESOLVED`
+* `REOPENED`
+
+Do not report `NOTE` as an event type.
+
+3. NOTE / FOLLOW-UP RPC
+
+The exact signature is:
+
+`fn_add_case_exception_note(UUID, TEXT, TEXT) RETURNS UUID`
+
+Parameters represent:
+
+* exception ID
+* event type
+* event text
+
+Permitted effective roles are:
+
+* ADMIN
+* COMPLIANCE_OFFICER
+* RELATIONSHIP_MANAGER
+
+The event type must be `NOTE_ADDED` or `FOLLOW_UP_RECORDED`.
+
+Acting-role precedence is:
+
+COMPLIANCE_OFFICER → ADMIN → RELATIONSHIP_MANAGER
+
+4. HOLD RPC SIGNATURES
+
+The exact place-hold signature is:
+
+`fn_place_case_on_hold(UUID, TEXT, UUID) RETURNS UUID`
+
+Parameters are:
+
+* case ID
+* hold reason
+* optional exception ID
+
+There is no caller-supplied `p_previous_status`. The RPC reads and preserves the current case status itself.
+
+The exact release-hold signature is:
+
+`fn_release_case_hold(UUID, TEXT) RETURNS UUID`
+
+Parameters are:
+
+* case ID
+* release reason
+
+It does not accept a hold ID.
+
+5. RO FINAL DECISION RETURN TYPE
+
+`fn_record_aml_ro_final_decision(...)` returns `UUID`, not `JSONB`.
+
+6. AUDIT EVENT NAMES
+
+The accepted hold audit event names are:
+
+* `HOLD_PLACED`
+* `HOLD_RELEASED`
+
+Do not report `CASE_HOLD_PLACED` or `CASE_HOLD_RELEASED`.
+
+Verify every other audit event name directly from the SQL before reporting it.
+
+7. ADVISORY LOCK DOMAINS
+
+Report the full accepted keys, including firm ID where present:
+
+* `PROFILE_EFFECTIVE_ROLE:<firm_id>:<profile_id>`
+* `CASE_EXCEPTION:<firm_id>:<case_id>`
+* `CASE_EXCEPTION_EVENT:<firm_id>:<exception_id>`
+* `CASE_HOLD:<firm_id>:<case_id>`
+
+8. DIRECT CASE STATUS RISK
+
+Retain the genuine findings:
+
+* The current PATCH route lacks an effective-role authorization check.
+* It lacks an active-profile check.
+* It lacks AAL2 enforcement.
+* Authenticated users retain direct `UPDATE` privilege on `public.cases`.
+* Direct `Approved` remains capable of bypassing the formal RO decision workflow.
+* Direct `Rejected` remains an uncontrolled terminal transition.
+* Application-only removal of dropdown values does not fully close direct Supabase/PostgREST mutation while authenticated table UPDATE remains granted.
+
+Clearly distinguish these genuine risks from the false `On Hold` bypass finding.
+
+9. CAPACITY SELECTION
+
+Migration 022’s accepted simple model derives the acting role deterministically within each RPC. It does not accept a caller-selected capacity.
+
+Treat that as the current LIVE-ACCEPTED BASELINE, not an unresolved prerequisite for Phase 3E-2.
+
+For the initial TAML implementation:
+
+* Do not propose a capacity picker.
+* Display the acting capacity that the RPC will use.
+* Preserve separate actions and attribution even where the same person holds CO and RO roles.
+* A capacity picker may be recorded only as a possible future enhancement requiring separate design approval.
+
+10. MIGRATION 023 ASSESSMENT
+
+Correct the assessment as follows:
+
+* No new hold-enforcement trigger is required; Migration 022 already provides it.
+* Exceptions, holds, additional-role administration and the existing RO-decision RPC remain application-integration work.
+* A possible Migration 023 is relevant only for remaining database hardening, particularly direct generic `cases` UPDATE and uncontrolled `Approved`/`Rejected` transitions.
+* Do not design or create Migration 023 in this task.
+* Do not conclude that application-only dropdown removal closes the database authorization gap.
+
+REQUIRED REPLACEMENT REPORT
+
+Return:
+
+A. Checkpoint and repository integrity
+B. Correct application role/effective-role findings
+C. Correct case PATCH security analysis
+D. Complete Migration 022 trigger inventory
+E. Correct Migration 022 table and RPC inventory
+F. Correct event types, audit names, return types and lock domains
+G. Corrected exception/hold UI gaps
+H. Corrected AML/RO integration gaps
+I. Corrected compatibility-risk table
+J. Corrected application-only versus possible Migration 023 assessment
+K. Remaining genuine business/design questions
+L. Explicit confirmation that no files, database, commit, tag, or Migration 023 were created or changed
+
+Before returning, search the replacement report and ensure it contains none of these false statements:
+
+* “There is no trigger on cases”
+* “Migration 022 does not add one”
+* direct PATCH can successfully set `On Hold` without a hold row
+* active hold can be left without release
+* `fn_add_case_exception_note(UUID, TEXT)`
+* `fn_place_case_on_hold` with caller-supplied previous status
+* `fn_release_case_hold(p_hold_id...)`
+* RO final decision returns JSONB
+* `CASE_HOLD_PLACED`
+* `CASE_HOLD_RELEASED`
+
+STOP after the corrected read-only replacement report.
