@@ -1,0 +1,152 @@
+Independent Harness R1 review result: FAIL / NOT LIVE-READY.
+
+Migration 023 must remain unapplied. Do not execute any current harness function.
+
+The following blockers were independently confirmed:
+
+1. Most harness files are design constants, not executable implementations.
+2. No PostgREST rollback request or Preference-Applied verification exists.
+3. G2 is contradictory: a supersession rolled back by Session A cannot later be observed by Session B.
+4. Committed shared cases/assessments are required for two-session tests, but case creation commits immutable audit residue.
+5. assertSafeCleanupPlan accepts broad DELETE statements when the marker appears in a comment.
+6. redact() fails to redact JSON-formatted password and token fields.
+7. Auth/MFA failure cleanup and synthetic-persona binding are incomplete.
+8. The fixture manifest omits many required fixture IDs and dependencies.
+9. phase3e2_harness_full_review.diff.txt is not a full unified diff.
+
+Perform an R2 ARCHITECTURE AND SAFETY REPAIR only.
+
+Authorization remains limited to:
+- local uncommitted file changes
+- repository inspection
+- read-only live catalog inspection
+
+Do not:
+- apply Migration 023
+- execute live DDL or DML
+- create Auth users or MFA factors
+- run the current harness
+- create Migration 024
+- commit, tag, push, publish or deploy
+
+R2 requirements:
+
+A. Read-only dependency analysis
+
+Inspect and document the exact live foreign keys, delete behavior, triggers and audit/security writes for:
+
+- firms
+- profiles
+- profile_additional_roles
+- funds
+- cases
+- case_number_counters
+- audit_events
+- security_events
+- documents
+- document_extractions
+- document_extracted_fields and history
+- kyc_evidence_facts
+- pi_case_classifications
+- pi_financial_evidence
+- cpi_questionnaire_versions
+- cpi_readiness_item_config
+- cpi_assessments
+- cpi_readiness_responses
+- cpi_decision_makers
+- cpi_evidence_links
+- auth.users relationships
+
+B. Resolve the transaction architecture
+
+Produce two exact options:
+
+1. Genuine JWT/PostgREST testing with committed shared fixtures and specifically enumerated immutable synthetic audit retention.
+
+2. Rollback-only testing, identifying every requirement that cannot be exercised end-to-end through genuine PostgREST sessions or two independent connections.
+
+For each option report:
+- requirements fully covered
+- requirements not covered
+- rows that must commit
+- rows that can be removed
+- immutable rows that would remain
+- security and governance implications
+
+Do not claim tx=rollback support unless a future authorized live probe receives:
+Preference-Applied: tx=rollback
+
+Design that probe but do not execute it.
+
+C. Correct G1/G2
+
+Provide exact SQL/RPC timelines for both sessions, including:
+- BEGIN
+- lock acquisition
+- blocking operation
+- timeout behavior
+- COMMIT or ROLLBACK
+- what Session B must observe afterward
+
+The expected observation must be transactionally possible. If G2 requires Session A to COMMIT supersession, state the resulting fixture/audit consequences explicitly.
+
+D. Replace unsafe cleanup design
+
+Do not accept arbitrary SQL strings and do not use regex as the primary safety boundary.
+
+Use a typed cleanup manifest and parameterized statements generated internally from:
+- exact table allowlist
+- exact primary-key column
+- exact manifest UUID
+- exact run marker
+
+Reject:
+- raw caller-supplied SQL
+- comments
+- multiple statements
+- TRUNCATE
+- UPDATE
+- DELETE without exact UUID and marker predicates
+- cascade effects not pre-verified from catalog
+
+Add negative controls proving previously accepted broad deletes now fail.
+
+E. Replace the redactor
+
+Implement structural recursive redaction before serialization. Cover:
+- passwords
+- access/refresh tokens
+- authorization headers
+- apikey headers
+- service-role and anon keys
+- JWTs
+- database URLs
+- TOTP secrets/codes
+- factor and challenge identifiers
+
+Add tests using fake secrets and prove none appear in output.
+
+F. Repair Auth lifecycle design
+
+Require:
+- execution approval plus review-only gate
+- exact synthetic user ID and marker verification
+- user-session client returned or safely reconstructed with setSession
+- genuine AAL claim verification
+- cleanup for every failure point
+- checked deleteUser results
+- refusal to operate on any user lacking the exact run marker
+
+G. Produce only these R2 review artifacts
+
+- phase3e2_harness_R2_architecture_review.txt
+- phase3e2_harness_R2_transaction_timelines.txt
+- phase3e2_harness_R2_dependency_matrix.txt
+- phase3e2_harness_R2_safety_negative_controls.txt
+- phase3e2_harness_R2_full_review.diff.txt
+
+The full review diff must be a genuine unified diff containing every source change.
+
+Run local-only tests, TypeScript, build, static-check-023 and git diff --check.
+
+STOP after R2 review preparation. Do not execute against live Supabase.
