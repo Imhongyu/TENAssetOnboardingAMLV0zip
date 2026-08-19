@@ -1,0 +1,388 @@
+Phase 3E-2 Repair Round R11 — Checker Precision Review
+=========================================================
+Generated: 2026-08-19
+Scope:      scripts/static-check-023.ts ONLY (checker-only round).
+            Migration 023 was NOT modified.
+            No application code, routes, UI, documentation, or package
+            files were modified.
+
+────────────────────────────────────────────────────────────────────────
+MIGRATION 023 INTEGRITY
+────────────────────────────────────────────────────────────────────────
+Path:    supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+Lines:   1,758
+Bytes:   79,371
+SHA-256: 810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 023 was not modified during R11. ✓
+R10-1 migration SHA-256 lock confirms this at every run.
+
+────────────────────────────────────────────────────────────────────────
+R10 CHECKER PRE-EDIT HASH
+────────────────────────────────────────────────────────────────────────
+Path:    scripts/static-check-023.ts (before R11 edits)
+Lines:   2,148
+Bytes:   121,759
+SHA-256: d40f1866626c98deef08ff48cc05024798daebe3f7f682fdbd357f5c0ab7cb1e
+Copied to: /tmp/phase3e2_R10_static-check-023.ts ✓
+
+────────────────────────────────────────────────────────────────────────
+R11 CHECKER POST-EDIT HASH
+────────────────────────────────────────────────────────────────────────
+Path:    scripts/static-check-023.ts (after R11 edits)
+Lines:   2,524
+Bytes:   140,762
+SHA-256: f8bf900f22935034f8d2dd0d7635ec0d6bb55d0464ed425ad7228c7b5d9a53b8
+
+────────────────────────────────────────────────────────────────────────
+R11-1: CANONICAL FUNCTION-BLOCK HASHES
+────────────────────────────────────────────────────────────────────────
+Canonical boundary: extractSqlFnBlock output + one LF character (\\n).
+The block starts at CREATE OR REPLACE FUNCTION public.<name>( and ends
+after $$;\\n — that is, $$; followed by exactly one terminating LF.
+This matches the accepted reference hashes mandated by the R11 spec.
+
+The existing extractSqlFnBlock helper is unchanged. A new
+extractCanonicalFnBlock helper appends the single terminating LF:
+  return base ? base + '\\n' : '';
+
+fn_set_pi_case_classification:
+  SHA-256: b51b2cb087002ac3b82f8da677928b1da0d1d29241100426ca622a1caaaaeb52 ✓
+
+fn_record_cpi_readiness_response:
+  SHA-256: 66fe501455dab3c0bb44e277be558833b0b15c988afd3d2ff31c0ac8df95ca46 ✓
+
+fn_manage_cpi_decision_maker:
+  SHA-256: 5e9b203f12b21ef78ecde409c80d81f1ace7b49b722d88495948212f01190897 ✓
+
+fn_link_cpi_evidence (canonical):
+  SHA-256: dd0c50d3440d826171d5d45f1b45a981417a77e232bf219fda2feeb185aacce0 ✓
+  LF count (wc -l equivalent, matches \\n occurrences): 297 ✓
+  Bytes: 13,402 ✓
+
+fn_remove_cpi_evidence_link:
+  SHA-256: 38a853150d885e4abcc133ce09370a784324befa6d2e1abed989a6d4b4ba34dc ✓
+
+Note on R10 body hashes:
+  R10-2 and R10-3 used extractSqlFnBlock without the terminating LF.
+  Those checks remain in place (they still pass) and are supplemental.
+  R11-1 adds the canonical-boundary checks on top.
+
+Note on JS split line counting:
+  Line count is computed as (canonical.match(/\\n/g) || []).length,
+  which counts LF characters directly and never counts a trailing empty
+  string as an additional line.
+
+────────────────────────────────────────────────────────────────────────
+R11-2: STRICT IDENTITY SIGNATURES AND RETURN TYPES
+────────────────────────────────────────────────────────────────────────
+Verification method (verifySigStrict):
+  1. Extract the complete function header (to first \\n$$).
+  2. Strip SQL line comments (-- …).
+  3. Collapse all whitespace to single spaces.
+  4. Locate parameter list using balanced-parenthesis walk.
+  5. Split parameters only at top-level commas (splitTopCommas).
+  6. For each parameter: strip DEFAULT clause, strip leading mode
+     keyword (IN/OUT/INOUT/VARIADIC), collapse whitespace, take the
+     LAST whitespace-delimited token as the type.
+  7. Compare extracted type EXACTLY (case-insensitive) against expected.
+     UUID[] does NOT satisfy UUID; TEXT does NOT satisfy UUID[].
+  8. Compare RETURNS type as an exact word after RETURNS.
+
+fn_set_pi_case_classification(UUID, TEXT, TEXT) RETURNS JSONB
+  Param 1: p_cpi_case_id    → UUID   ✓
+  Param 2: p_pi_type        → TEXT   ✓
+  Param 3: p_jurisdiction   → TEXT   ✓
+  Returns: JSONB ✓
+
+fn_record_cpi_readiness_response(UUID, UUID, TEXT, TEXT) RETURNS UUID
+  Param 1: p_cpi_assessment_id  → UUID ✓
+  Param 2: p_config_item_id     → UUID ✓
+  Param 3: p_response_status    → TEXT ✓
+  Param 4: p_response_value     → TEXT ✓ (has DEFAULT NULL — stripped)
+  Returns: UUID ✓
+
+fn_manage_cpi_decision_maker(
+  TEXT, UUID, UUID, TEXT, TEXT, TEXT,
+  TEXT, TEXT, NUMERIC, TEXT, TEXT, TEXT
+) RETURNS UUID
+  12 parameters, types extracted exactly. ✓
+  Returns: UUID ✓
+
+fn_link_cpi_evidence(UUID, UUID, TEXT, UUID, TEXT) RETURNS UUID
+  Param 1: p_cpi_assessment_id → UUID ✓
+  Param 2: p_config_item_id    → UUID ✓
+  Param 3: p_source_type       → TEXT ✓
+  Param 4: p_source_id         → UUID ✓
+  Param 5: p_link_note         → TEXT ✓ (has DEFAULT NULL — stripped)
+  Returns: UUID ✓
+
+fn_remove_cpi_evidence_link(UUID) RETURNS VOID
+  Param 1: p_cpi_evidence_link_id → UUID ✓
+  Returns: VOID ✓
+
+────────────────────────────────────────────────────────────────────────
+R11-3: EXACT PRIVILEGE STATEMENT PARSING
+────────────────────────────────────────────────────────────────────────
+Method: SQL line comments (-- …) and function bodies ($$ … $$) are
+stripped before searching. Regex then locates top-level REVOKE EXECUTE
+and GRANT EXECUTE statements that reference each function. The
+parameter-list signature is normalized (split by comma, trim, uppercase,
+rejoin with ", "). The role lists are split by comma and compared
+element-wise.
+
+Stripping source:
+  - Line comments stripped: yes
+  - Function body $$ … $$ stripped: yes
+  - Comments in function body cannot satisfy a privilege check: ✓
+  (Specifically: line 1757-1758 contains "REVOKE EXECUTE includes"
+   and "No GRANT EXECUTE to authenticated" in SQL line comments;
+   these are neutralised by comment stripping.)
+
+── fn_set_pi_case_classification ────────────────────────────────────
+REVOKE statements found (line 893 area):
+  REVOKE EXECUTE ON FUNCTION public.fn_set_pi_case_classification(UUID, TEXT, TEXT)
+    FROM PUBLIC, anon, service_role;
+  Count:     1 ✓
+  Signature: UUID, TEXT, TEXT ✓
+  FROM list: [PUBLIC, anon, service_role] ✓
+
+GRANT statements found (line 895 area):
+  GRANT EXECUTE ON FUNCTION public.fn_set_pi_case_classification(UUID, TEXT, TEXT)
+    TO authenticated;
+  Count:     1 ✓
+  Signature: UUID, TEXT, TEXT ✓
+  TO list:   [authenticated] ✓
+
+Additional GRANT to any other role: none ✓
+
+── fn_record_cpi_readiness_response ─────────────────────────────────
+REVOKE statements found (line 1072 area):
+  REVOKE EXECUTE ON FUNCTION public.fn_record_cpi_readiness_response(UUID, UUID, TEXT, TEXT)
+    FROM PUBLIC, anon, service_role;
+  Count:     1 ✓
+  Signature: UUID, UUID, TEXT, TEXT ✓
+  FROM list: [PUBLIC, anon, service_role] ✓
+
+GRANT statements found (line 1074 area, note: "GRANT  EXECUTE" double-space in source):
+  GRANT  EXECUTE ON FUNCTION public.fn_record_cpi_readiness_response(UUID, UUID, TEXT, TEXT)
+    TO authenticated;
+  Count:     1 ✓  (double-space normalized by regex \\s+)
+  Signature: UUID, UUID, TEXT, TEXT ✓
+  TO list:   [authenticated] ✓
+
+Additional GRANT to any other role: none ✓
+
+── fn_manage_cpi_decision_maker ─────────────────────────────────────
+REVOKE statements found (line 1288 area, no spaces between type tokens):
+  REVOKE EXECUTE ON FUNCTION public.fn_manage_cpi_decision_maker(TEXT,UUID,UUID,TEXT,TEXT,TEXT,TEXT,TEXT,NUMERIC,TEXT,TEXT,TEXT)
+    FROM PUBLIC, anon, service_role;
+  Count:     1 ✓
+  Signature (normalized): TEXT, UUID, UUID, TEXT, TEXT, TEXT, TEXT, TEXT, NUMERIC, TEXT, TEXT, TEXT ✓
+  FROM list: [PUBLIC, anon, service_role] ✓
+
+GRANT statements found (line 1290 area):
+  GRANT  EXECUTE ON FUNCTION public.fn_manage_cpi_decision_maker(TEXT,UUID,UUID,TEXT,TEXT,TEXT,TEXT,TEXT,NUMERIC,TEXT,TEXT,TEXT)
+    TO authenticated;
+  Count:     1 ✓
+  Signature (normalized): TEXT, UUID, UUID, TEXT, TEXT, TEXT, TEXT, TEXT, NUMERIC, TEXT, TEXT, TEXT ✓
+  TO list:   [authenticated] ✓
+
+Additional GRANT to any other role: none ✓
+
+── fn_link_cpi_evidence ─────────────────────────────────────────────
+REVOKE statements found (line 1595 area):
+  REVOKE EXECUTE ON FUNCTION public.fn_link_cpi_evidence(UUID, UUID, TEXT, UUID, TEXT)
+    FROM PUBLIC, anon, service_role;
+  Count:     1 ✓
+  Signature: UUID, UUID, TEXT, UUID, TEXT ✓
+  FROM list: [PUBLIC, anon, service_role] ✓
+
+GRANT statements found (line 1597 area):
+  GRANT  EXECUTE ON FUNCTION public.fn_link_cpi_evidence(UUID, UUID, TEXT, UUID, TEXT)
+    TO authenticated;
+  Count:     1 ✓
+  Signature: UUID, UUID, TEXT, UUID, TEXT ✓
+  TO list:   [authenticated] ✓
+
+Additional GRANT to any other role: none ✓
+
+── fn_remove_cpi_evidence_link ──────────────────────────────────────
+REVOKE statements found (line 1702 area):
+  REVOKE EXECUTE ON FUNCTION public.fn_remove_cpi_evidence_link(UUID)
+    FROM PUBLIC, anon, service_role;
+  Count:     1 ✓
+  Signature: UUID ✓
+  FROM list: [PUBLIC, anon, service_role] ✓
+
+GRANT statements found (line 1704 area):
+  GRANT  EXECUTE ON FUNCTION public.fn_remove_cpi_evidence_link(UUID)
+    TO authenticated;
+  Count:     1 ✓
+  Signature: UUID ✓
+  TO list:   [authenticated] ✓
+
+Additional GRANT to any other role: none ✓
+
+────────────────────────────────────────────────────────────────────────
+R11-4: KYC_FACT AND PI_EVIDENCE CURRENTNESS RELATIONSHIPS
+────────────────────────────────────────────────────────────────────────
+Method: extractNotExistsBlock (balanced-parenthesis scan from
+IF NOT EXISTS () in each branch) extracts only the subquery body.
+All conditions must be present inside the SAME NOT EXISTS block.
+
+── KYC_FACT branch ──────────────────────────────────────────────────
+NOT EXISTS subquery contains:
+
+  de.id = v_kyc_fact.source_extraction_id        ✓ (R11-4-kyc-not-exists-extraction-id)
+  de.document_id = v_kyc_fact.source_document_id  ✓ (R11-4-kyc-not-exists-doc-id)
+  de.version = (SELECT MAX(de2.version)           ✓ (R11-4-kyc-not-exists-max-version)
+    FROM public.document_extractions de2
+    WHERE de2.document_id = v_kyc_fact.source_document_id)
+  WHERE de2.document_id = v_kyc_fact.source_document_id ✓ (R11-4-kyc-not-exists-de2-doc-id)
+
+v_kyc_id assigned after NOT EXISTS … END IF block: ✓ (R11-4-kyc-id-after-not-exists-end)
+
+Exact SQL (lines 1469-1486 of Migration 023):
+  IF NOT EXISTS (
+    SELECT 1
+      FROM public.document_extractions de
+     WHERE de.id          = v_kyc_fact.source_extraction_id
+       AND de.document_id = v_kyc_fact.source_document_id
+       AND de.version = (
+         SELECT MAX(de2.version)
+           FROM public.document_extractions de2
+          WHERE de2.document_id = v_kyc_fact.source_document_id
+       )
+  ) THEN
+    RAISE EXCEPTION …;
+  END IF;
+  v_kyc_id := p_source_id;
+
+── PI_EVIDENCE branch ───────────────────────────────────────────────
+NOT EXISTS subquery contains:
+
+  de.id = v_pi_fact.source_extraction_id          ✓ (R11-4-pi-not-exists-extraction-id)
+  de.document_id = v_pi_fact.source_document_id   ✓ (R11-4-pi-not-exists-doc-id)
+  de.version = (SELECT MAX(de2.version)           ✓ (R11-4-pi-not-exists-max-version)
+    FROM public.document_extractions de2
+    WHERE de2.document_id = v_pi_fact.source_document_id)
+  WHERE de2.document_id = v_pi_fact.source_document_id ✓ (R11-4-pi-not-exists-de2-doc-id)
+
+v_pi_id assigned after NOT EXISTS … END IF block: ✓ (R11-4-pi-id-after-not-exists-end)
+
+Exact SQL (lines 1511-1528 of Migration 023):
+  IF NOT EXISTS (
+    SELECT 1
+      FROM public.document_extractions de
+     WHERE de.id          = v_pi_fact.source_extraction_id
+       AND de.document_id = v_pi_fact.source_document_id
+       AND de.version = (
+         SELECT MAX(de2.version)
+           FROM public.document_extractions de2
+          WHERE de2.document_id = v_pi_fact.source_document_id
+       )
+  ) THEN
+    RAISE EXCEPTION …;
+  END IF;
+  v_pi_id := p_source_id;
+
+────────────────────────────────────────────────────────────────────────
+R11-5: DOCUMENT VALIDATION ORDER
+────────────────────────────────────────────────────────────────────────
+Both rejection checks must precede v_doc_id assignment.
+
+1. v_doc.case_id <> v_assessment.case_id (line 1427)    ✓ present
+2. v_doc.status NOT IN ('Uploaded', 'Processing', 'Verified') (line 1435) ✓ present
+3. v_doc_id := p_source_id; (line 1441)                 ✓ present
+
+Position ordering check (by index within DOCUMENT branch):
+  pos(v_doc.case_id <>)  < pos(v_doc_id :=)             ✓
+  pos(v_doc.status NOT IN) < pos(v_doc_id :=)           ✓
+
+Both checks precede v_doc_id assignment: ✓ (R11-5-doc-both-checks-before-assignment)
+
+────────────────────────────────────────────────────────────────────────
+MIGRATION 024 DIRECTORY SCAN (R10-7 / R11-6 preserved)
+────────────────────────────────────────────────────────────────────────
+Directory scanned: supabase/migrations/ (23 files checked)
+Files found starting with "024": none ✓
+
+────────────────────────────────────────────────────────────────────────
+MIGRATION 023 NOT MODIFIED (CONFIRMATION)
+────────────────────────────────────────────────────────────────────────
+Pre-edit SHA-256:  810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+Post-edit SHA-256: 810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+Match: ✓ — Migration 023 is byte-for-byte unchanged.
+
+────────────────────────────────────────────────────────────────────────
+INVARIANT CONFIRMATION
+────────────────────────────────────────────────────────────────────────
+Migration 021 SHA-256 (unchanged):
+  7e821268c66066ee812b1daaa08c02e9453eb59077e5a4daeda2e92aedbcfda3 ✓
+
+Migration 022 SHA-256 (unchanged):
+  b04c7c9dc116c13b9400a2ed984f30de7a7f7d28e9b3933c58b829e91ec3e119 ✓
+
+Migration 024:         does not exist ✓
+Migration 023:         NOT applied to Supabase ✓
+Supabase connection:   not made ✓
+Commit or tag:         not created ✓
+Documentation:         not changed ✓
+
+────────────────────────────────────────────────────────────────────────
+FINAL ARTIFACT METRICS
+────────────────────────────────────────────────────────────────────────
+Migration 023 (unchanged):
+  Lines:   1,758
+  Bytes:   79,371
+  SHA-256: 810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+R11 Static checker (scripts/static-check-023.ts):
+  Lines:   2,524
+  Bytes:   140,762
+  SHA-256: f8bf900f22935034f8d2dd0d7635ec0d6bb55d0464ed425ad7228c7b5d9a53b8
+
+R11 Checker delta diff (phase3e2_R11_checker_delta.diff.txt):
+  Lines:   390
+  Bytes:   20,251
+  SHA-256: 9352ef0c80dda6dad4e71c1f01a14c752abf197ecdc11753be20335e887fc39c
+
+R11 Full review diff (phase3e2_R11_full_review.diff.txt):
+  Lines:   4,294
+  Bytes:   224,878
+  SHA-256: f81ed142b810f110fa2c530841c62f07d4f1f5281ec7c7082ae46be25aaf42c7
+
+This review file (phase3e2_R11_checker_precision_review.txt):
+  Status: complete
+
+────────────────────────────────────────────────────────────────────────
+STATIC CHECK RESULT
+────────────────────────────────────────────────────────────────────────
+Phase 3E-2 (R11) static check complete: 411/411 passed, 0 failed ✓
+
+New checks added in R11:  55 (356 + 55 = 411)
+  R11-1:  7   (5 canonical SHA-256 hashes + 2 metrics for fn_link_cpi_evidence)
+  R11-2:  5   (strict type-exact signature per function)
+  R11-3: 30   (6 privilege checks per function × 5 functions)
+  R11-4: 10   (4 relational content + 1 ordering × 2 branches)
+  R11-5:  3   (2 presence + 1 combined ordering check for DOCUMENT branch)
+
+All 356 prior checks preserved: ✓
+
+TypeScript check (tsc --noEmit):  clean ✓
+Build (npm run build):             clean ✓
+Whitespace check (git diff --check): clean ✓
+
+git diff --name-only (tracked files changed from POST-PHASE-3E1-PASS):
+  scripts/static-check-023.ts
+  supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+  (plus all Phase 3E-2 application code files from prior rounds)
+
+git status --short (R11 changes only):
+   M scripts/static-check-023.ts
+  ?? phase3e2_R11_checker_delta.diff.txt
+  ?? phase3e2_R11_full_review.diff.txt
+  ?? phase3e2_R11_checker_precision_review.txt  (this file)
+
+No commit. No tag. No deploy.

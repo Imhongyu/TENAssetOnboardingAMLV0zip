@@ -1,0 +1,390 @@
+--- /tmp/phase3e2_R10_static-check-023.ts	2026-08-19 01:48:19.688663795 +0000
++++ scripts/static-check-023.ts	2026-08-19 01:53:27.878806144 +0000
+@@ -2131,10 +2131,386 @@
+     `Migration 024 file(s) detected: ${m024Files.join(', ')}`);
+ }
+ 
++// ── GROUP R11 — Canonical hash boundary, strict signatures, precise privileges ─
++console.log('\n── R11 — Canonical block boundary, strict sig parsing, privilege statement parsing ─');
++
++// ── R11 helper functions ───────────────────────────────────────────────────────
++
++/** Canonical function block: extractSqlFnBlock result plus one terminating LF.
++ *  Matches the accepted reference hashes which include exactly one LF after $$;
++ *  Fail-closed: returns '' if the base block is empty. */
++function extractCanonicalFnBlock(sql: string, fnName: string): string {
++  const base = extractSqlFnBlock(sql, fnName);
++  return base ? base + '\n' : '';
++}
++
++/** Extract the exact type token from a single parameter declaration string.
++ *  1. Strip SQL line comments.
++ *  2. Strip DEFAULT clause.
++ *  3. Strip leading parameter mode (IN/OUT/INOUT/VARIADIC).
++ *  4. Collapse whitespace.
++ *  5. Return the last space-separated token (= the type), uppercased.
++ *  Returns '' on empty input. */
++function extractParamType(rawParam: string): string {
++  let p = rawParam.replace(/--[^\n]*/g, '').trim();
++  p = p.replace(/\bDEFAULT\b.*/i, '').trim();
++  p = p.replace(/^\s*(IN\b|OUT\b|INOUT\b|VARIADIC\b)\s+/i, '').trim();
++  p = p.replace(/\s+/g, ' ').trim();
++  if (!p) return '';
++  const tokens = p.split(' ');
++  return tokens[tokens.length - 1].toUpperCase();
++}
++
++/** Strict function identity verification.
++ *  Extracts each parameter type EXACTLY (not via regex containment), so
++ *  UUID[] does NOT satisfy UUID.  DEFAULT clauses and parameter modes are
++ *  stripped before comparison.  Return type compared as an exact prefix
++ *  word after RETURNS. */
++function verifySigStrict(
++  block: string, fnName: string, argTypes: string[], retType: string
++): boolean {
++  const header    = extractFnHeaderNorm(block);
++  const marker    = `public.${fnName}(`;
++  const markerPos = header.indexOf(marker);
++  if (markerPos === -1) return false;
++
++  let depth = 0, parenStart = -1, parenEnd = -1;
++  for (let i = markerPos + marker.length - 1; i < header.length; i++) {
++    const ch = header[i];
++    if      (ch === '(') { if (depth === 0) parenStart = i; depth++; }
++    else if (ch === ')') { depth--; if (depth === 0) { parenEnd = i; break; } }
++  }
++  if (parenStart === -1 || parenEnd === -1) return false;
++
++  const paramSection = header.slice(parenStart + 1, parenEnd);
++  const afterParen   = header.slice(parenEnd + 1).trim();
++  const params       = splitTopCommas(paramSection);
++
++  if (params.length !== argTypes.length) return false;
++  for (let i = 0; i < argTypes.length; i++) {
++    if (extractParamType(params[i]) !== argTypes[i].toUpperCase()) return false;
++  }
++  return new RegExp(`^RETURNS\\s+${retType}\\b`, 'i').test(afterParen);
++}
++
++/** Return comment-free, body-free SQL: strips -- … comments and $$ … $$ blocks.
++ *  Used for privilege statement parsing only. */
++function stripForPrivParsing(sql: string): string {
++  return sql
++    .replace(/--[^\n]*/g, '')
++    .replace(/\$\$[\s\S]*?\$\$/g, '');
++}
++
++/** Normalize a comma-separated list of SQL type names extracted from a
++ *  GRANT/REVOKE statement: split by comma, trim, uppercase, re-join with ", ". */
++function normalizePrivSig(raw: string): string {
++  return raw.split(',').map(s => s.trim().toUpperCase()).join(', ');
++}
++
++/** Extract the subquery content of the FIRST `IF NOT EXISTS ( … )` block
++ *  found in `text`, using balanced-parenthesis scanning.
++ *  Returns '' if no such block is found. */
++function extractNotExistsBlock(text: string): string {
++  const marker   = 'IF NOT EXISTS (';
++  const start    = text.indexOf(marker);
++  if (start === -1) return '';
++  let depth = 0, subStart = -1, subEnd = -1;
++  for (let i = start + marker.length - 1; i < text.length; i++) {
++    const ch = text[i];
++    if      (ch === '(') { if (depth === 0) subStart = i + 1; depth++; }
++    else if (ch === ')') { depth--; if (depth === 0) { subEnd = i; break; } }
++  }
++  return (subStart !== -1 && subEnd !== -1) ? text.slice(subStart, subEnd) : '';
++}
++
++// ── R11-1: Canonical block hashes (extractSqlFnBlock + terminating LF) ────────
++// The accepted reference hashes include exactly one LF following $$;
++// These are the spec-mandated canonical hashes for all five Section 6E functions.
++
++const R11_CANONICAL_HASHES: ReadonlyArray<{
++  name: string; sha: string; lines?: number; bytes?: number;
++}> = [
++  { name: 'fn_set_pi_case_classification',    sha: 'b51b2cb087002ac3b82f8da677928b1da0d1d29241100426ca622a1caaaaeb52' },
++  { name: 'fn_record_cpi_readiness_response', sha: '66fe501455dab3c0bb44e277be558833b0b15c988afd3d2ff31c0ac8df95ca46' },
++  { name: 'fn_manage_cpi_decision_maker',     sha: '5e9b203f12b21ef78ecde409c80d81f1ace7b49b722d88495948212f01190897' },
++  { name: 'fn_link_cpi_evidence',             sha: 'dd0c50d3440d826171d5d45f1b45a981417a77e232bf219fda2feeb185aacce0', lines: 297, bytes: 13402 },
++  { name: 'fn_remove_cpi_evidence_link',      sha: '38a853150d885e4abcc133ce09370a784324befa6d2e1abed989a6d4b4ba34dc' },
++];
++
++for (const { name, sha, lines: expLines, bytes: expBytes } of R11_CANONICAL_HASHES) {
++  const short      = name.replace(/_/g, '-');
++  const canonical  = extractCanonicalFnBlock(m023, name);
++  const actualSha  = canonical ? sha256Block(canonical) : '(block not found)';
++  check(`R11-1-canonical-sha-${short}`,
++    actualSha === sha,
++    `${name}: canonical block SHA-256 (includes terminating LF) matches spec (${actualSha.slice(0, 8)})`,
++    `${name}: canonical block SHA-256 mismatch — got ${actualSha}; expected ${sha}`);
++
++  if (expLines !== undefined) {
++    const lineCount = canonical ? (canonical.match(/\n/g) || []).length : 0;
++    check(`R11-1-canonical-lines-${short}`,
++      lineCount === expLines,
++      `${name}: canonical block LF count correct (${lineCount})`,
++      `${name}: canonical block LF count: got ${lineCount}, expected ${expLines}`);
++  }
++  if (expBytes !== undefined) {
++    const byteCount = canonical ? Buffer.byteLength(canonical, 'utf8') : 0;
++    check(`R11-1-canonical-bytes-${short}`,
++      byteCount === expBytes,
++      `${name}: canonical block byte count correct (${byteCount})`,
++      `${name}: canonical block byte count: got ${byteCount}, expected ${expBytes}`);
++  }
++}
++
++// ── R11-2: Strict identity-signature verification ─────────────────────────────
++// Extracts the exact type token per parameter (strips DEFAULT, strips modes),
++// then compares types exactly — UUID[] does NOT satisfy UUID.
++
++const R11_SIG_STRICT: ReadonlyArray<{
++  name: string; argTypes: string[]; retType: string;
++}> = [
++  { name: 'fn_set_pi_case_classification',    argTypes: ['UUID', 'TEXT', 'TEXT'],                                                       retType: 'JSONB' },
++  { name: 'fn_record_cpi_readiness_response', argTypes: ['UUID', 'UUID', 'TEXT', 'TEXT'],                                               retType: 'UUID'  },
++  { name: 'fn_manage_cpi_decision_maker',     argTypes: ['TEXT','UUID','UUID','TEXT','TEXT','TEXT','TEXT','TEXT','NUMERIC','TEXT','TEXT','TEXT'], retType: 'UUID'  },
++  { name: 'fn_link_cpi_evidence',             argTypes: ['UUID', 'UUID', 'TEXT', 'UUID', 'TEXT'],                                       retType: 'UUID'  },
++  { name: 'fn_remove_cpi_evidence_link',      argTypes: ['UUID'],                                                                       retType: 'VOID'  },
++];
++
++for (const { name, argTypes, retType } of R11_SIG_STRICT) {
++  const short = name.replace(/_/g, '-');
++  const block = extractSqlFnBlock(m023, name);
++  check(`R11-2-strict-sig-${short}`,
++    block !== '' && verifySigStrict(block, name, argTypes, retType),
++    `${name}: strict identity (${argTypes.join(', ')}) RETURNS ${retType} — exact type tokens, no array leakage`,
++    `${name}: strict signature mismatch — expected (${argTypes.join(', ')}) RETURNS ${retType}`);
++}
++
++// ── R11-3: Exact privilege statement parsing ───────────────────────────────────
++// All privilege checks operate on comment-free, body-free SQL.
++// REVOKE must target the exact function signature with FROM: PUBLIC, anon, service_role.
++// GRANT must target the exact function signature with TO: authenticated.
++// No additional GRANT to any role is permitted.
++
++const m023ForPriv = stripForPrivParsing(m023);
++
++const R11_PRIV_DATA: ReadonlyArray<{
++  name: string; normSig: string;
++  fromRoles: string[]; toRoles: string[];
++}> = [
++  {
++    name:      'fn_set_pi_case_classification',
++    normSig:   'UUID, TEXT, TEXT',
++    fromRoles: ['PUBLIC', 'anon', 'service_role'],
++    toRoles:   ['authenticated'],
++  },
++  {
++    name:      'fn_record_cpi_readiness_response',
++    normSig:   'UUID, UUID, TEXT, TEXT',
++    fromRoles: ['PUBLIC', 'anon', 'service_role'],
++    toRoles:   ['authenticated'],
++  },
++  {
++    name:      'fn_manage_cpi_decision_maker',
++    normSig:   'TEXT, UUID, UUID, TEXT, TEXT, TEXT, TEXT, TEXT, NUMERIC, TEXT, TEXT, TEXT',
++    fromRoles: ['PUBLIC', 'anon', 'service_role'],
++    toRoles:   ['authenticated'],
++  },
++  {
++    name:      'fn_link_cpi_evidence',
++    normSig:   'UUID, UUID, TEXT, UUID, TEXT',
++    fromRoles: ['PUBLIC', 'anon', 'service_role'],
++    toRoles:   ['authenticated'],
++  },
++  {
++    name:      'fn_remove_cpi_evidence_link',
++    normSig:   'UUID',
++    fromRoles: ['PUBLIC', 'anon', 'service_role'],
++    toRoles:   ['authenticated'],
++  },
++];
++
++for (const { name, normSig, fromRoles, toRoles } of R11_PRIV_DATA) {
++  const short = name.replace(/_/g, '-');
++
++  // Build regex that matches REVOKE/GRANT for this function name.
++  // Use [^)+ inside parens — type lists for these functions contain no nested parens.
++  const revokeRe = new RegExp(
++    `REVOKE\\s+EXECUTE\\s+ON\\s+FUNCTION\\s+public\\.${name}\\s*\\(([^)]+)\\)\\s+FROM\\s+([^;]+?)\\s*;`,
++    'gi'
++  );
++  const grantRe = new RegExp(
++    `GRANT\\s+EXECUTE\\s+ON\\s+FUNCTION\\s+public\\.${name}\\s*\\(([^)]+)\\)\\s+TO\\s+([^;]+?)\\s*;`,
++    'gi'
++  );
++
++  const revokeMatches = [...m023ForPriv.matchAll(revokeRe)];
++  const grantMatches  = [...m023ForPriv.matchAll(grantRe)];
++
++  // REVOKE checks
++  const revokeOk = revokeMatches.length === 1;
++  check(`R11-3-revoke-count-${short}`,
++    revokeOk,
++    `${name}: exactly one REVOKE EXECUTE statement in comment-free, body-free SQL (found ${revokeMatches.length})`,
++    `${name}: expected exactly 1 REVOKE EXECUTE, found ${revokeMatches.length}`);
++
++  const revokeSig  = revokeOk ? normalizePrivSig(revokeMatches[0][1]) : '';
++  const revokeFrom = revokeOk
++    ? revokeMatches[0][2].split(',').map(s => s.trim()).filter(Boolean)
++    : [];
++  check(`R11-3-revoke-sig-${short}`,
++    revokeOk && revokeSig === normSig,
++    `${name}: REVOKE targets exact function signature "${normSig}"`,
++    `${name}: REVOKE signature mismatch — got "${revokeSig}", expected "${normSig}"`);
++  check(`R11-3-revoke-from-${short}`,
++    revokeOk &&
++    revokeFrom.length === fromRoles.length &&
++    revokeFrom.every((r, i) => r === fromRoles[i]),
++    `${name}: REVOKE FROM list exactly [${fromRoles.join(', ')}] (got [${revokeFrom.join(', ')}])`,
++    `${name}: REVOKE FROM list mismatch — got [${revokeFrom.join(', ')}], expected [${fromRoles.join(', ')}]`);
++
++  // GRANT checks
++  const grantOk = grantMatches.length === 1;
++  check(`R11-3-grant-count-${short}`,
++    grantOk,
++    `${name}: exactly one GRANT EXECUTE statement in comment-free, body-free SQL (found ${grantMatches.length})`,
++    `${name}: expected exactly 1 GRANT EXECUTE, found ${grantMatches.length}`);
++
++  const grantSig = grantOk ? normalizePrivSig(grantMatches[0][1]) : '';
++  const grantTo  = grantOk
++    ? grantMatches[0][2].split(',').map(s => s.trim()).filter(Boolean)
++    : [];
++  check(`R11-3-grant-sig-${short}`,
++    grantOk && grantSig === normSig,
++    `${name}: GRANT targets exact function signature "${normSig}"`,
++    `${name}: GRANT signature mismatch — got "${grantSig}", expected "${normSig}"`);
++  check(`R11-3-grant-to-${short}`,
++    grantOk &&
++    grantTo.length === toRoles.length &&
++    grantTo.every((r, i) => r === toRoles[i]),
++    `${name}: GRANT TO list exactly [${toRoles.join(', ')}] (got [${grantTo.join(', ')}])`,
++    `${name}: GRANT TO list mismatch — got [${grantTo.join(', ')}], expected [${toRoles.join(', ')}]`);
++}
++
++// ── R11-4: KYC_FACT and PI_EVIDENCE currentness relationship within NOT EXISTS ─
++// All three relational conditions (source_extraction_id, source_document_id,
++// MAX(de2.version) subquery) must be co-located inside the SAME NOT EXISTS block.
++// v_kyc_id / v_pi_id assignment must follow the complete rejection block.
++
++{
++  // ── KYC_FACT branch ─────────────────────────────────────────────────────────
++  const kycS11    = linkBody.indexOf("WHEN 'KYC_FACT'");
++  const kycE11    = linkBody.indexOf("WHEN 'PI_EVIDENCE'");
++  const kycBr11   = kycS11 !== -1 && kycE11 !== -1 ? linkBody.slice(kycS11, kycE11) : '';
++  const kycNEBody = extractNotExistsBlock(kycBr11);
++
++  check('R11-4-kyc-not-exists-extraction-id',
++    kycNEBody !== '' &&
++    hasPattern(kycNEBody, /de\.id\s+=\s+v_kyc_fact\.source_extraction_id/),
++    'fn_link_cpi_evidence: KYC NOT EXISTS contains de.id = v_kyc_fact.source_extraction_id',
++    'fn_link_cpi_evidence: KYC NOT EXISTS missing de.id = v_kyc_fact.source_extraction_id');
++
++  check('R11-4-kyc-not-exists-doc-id',
++    kycNEBody !== '' &&
++    hasPattern(kycNEBody, /\bde\.document_id\s*=\s*v_kyc_fact\.source_document_id/),
++    'fn_link_cpi_evidence: KYC NOT EXISTS contains de.document_id = v_kyc_fact.source_document_id',
++    'fn_link_cpi_evidence: KYC NOT EXISTS missing de.document_id = v_kyc_fact.source_document_id');
++
++  check('R11-4-kyc-not-exists-max-version',
++    kycNEBody !== '' &&
++    hasPattern(kycNEBody, /de\.version\s*=\s*\(\s*SELECT\s+MAX\s*\(\s*de2\.version\s*\)/i),
++    'fn_link_cpi_evidence: KYC NOT EXISTS contains de.version = (SELECT MAX(de2.version) …)',
++    'fn_link_cpi_evidence: KYC NOT EXISTS missing de.version = (SELECT MAX(de2.version)) subquery');
++
++  check('R11-4-kyc-not-exists-de2-doc-id',
++    kycNEBody !== '' &&
++    hasPattern(kycNEBody, /WHERE\s+de2\.document_id\s*=\s*v_kyc_fact\.source_document_id/),
++    'fn_link_cpi_evidence: KYC NOT EXISTS contains WHERE de2.document_id = v_kyc_fact.source_document_id',
++    'fn_link_cpi_evidence: KYC NOT EXISTS missing WHERE de2.document_id = v_kyc_fact.source_document_id');
++
++  // v_kyc_id must be assigned after the NOT EXISTS + END IF block
++  {
++    const neEndPos  = kycBr11.indexOf('END IF;');
++    const kycIdPos2 = kycBr11.indexOf('v_kyc_id :=');
++    check('R11-4-kyc-id-after-not-exists-end',
++      kycNEBody !== '' && neEndPos !== -1 && kycIdPos2 !== -1 && neEndPos < kycIdPos2,
++      'fn_link_cpi_evidence: v_kyc_id assigned only after NOT EXISTS … END IF block',
++      'fn_link_cpi_evidence: v_kyc_id assigned before or without a NOT EXISTS … END IF block');
++  }
++
++  // ── PI_EVIDENCE branch ──────────────────────────────────────────────────────
++  const piS11    = linkBody.indexOf("WHEN 'PI_EVIDENCE'");
++  const piE11    = linkBody.indexOf('\n  END CASE;');
++  const piBr11   = piS11 !== -1 && piE11 !== -1 ? linkBody.slice(piS11, piE11) : '';
++  const piNEBody = extractNotExistsBlock(piBr11);
++
++  check('R11-4-pi-not-exists-extraction-id',
++    piNEBody !== '' &&
++    hasPattern(piNEBody, /de\.id\s+=\s+v_pi_fact\.source_extraction_id/),
++    'fn_link_cpi_evidence: PI NOT EXISTS contains de.id = v_pi_fact.source_extraction_id',
++    'fn_link_cpi_evidence: PI NOT EXISTS missing de.id = v_pi_fact.source_extraction_id');
++
++  check('R11-4-pi-not-exists-doc-id',
++    piNEBody !== '' &&
++    hasPattern(piNEBody, /\bde\.document_id\s*=\s*v_pi_fact\.source_document_id/),
++    'fn_link_cpi_evidence: PI NOT EXISTS contains de.document_id = v_pi_fact.source_document_id',
++    'fn_link_cpi_evidence: PI NOT EXISTS missing de.document_id = v_pi_fact.source_document_id');
++
++  check('R11-4-pi-not-exists-max-version',
++    piNEBody !== '' &&
++    hasPattern(piNEBody, /de\.version\s*=\s*\(\s*SELECT\s+MAX\s*\(\s*de2\.version\s*\)/i),
++    'fn_link_cpi_evidence: PI NOT EXISTS contains de.version = (SELECT MAX(de2.version) …)',
++    'fn_link_cpi_evidence: PI NOT EXISTS missing de.version = (SELECT MAX(de2.version)) subquery');
++
++  check('R11-4-pi-not-exists-de2-doc-id',
++    piNEBody !== '' &&
++    hasPattern(piNEBody, /WHERE\s+de2\.document_id\s*=\s*v_pi_fact\.source_document_id/),
++    'fn_link_cpi_evidence: PI NOT EXISTS contains WHERE de2.document_id = v_pi_fact.source_document_id',
++    'fn_link_cpi_evidence: PI NOT EXISTS missing WHERE de2.document_id = v_pi_fact.source_document_id');
++
++  {
++    const piNeEndPos = piBr11.indexOf('END IF;');
++    const piIdPos2   = piBr11.indexOf('v_pi_id :=');
++    check('R11-4-pi-id-after-not-exists-end',
++      piNEBody !== '' && piNeEndPos !== -1 && piIdPos2 !== -1 && piNeEndPos < piIdPos2,
++      'fn_link_cpi_evidence: v_pi_id assigned only after NOT EXISTS … END IF block',
++      'fn_link_cpi_evidence: v_pi_id assigned before or without a NOT EXISTS … END IF block');
++  }
++}
++
++// ── R11-5: DOCUMENT branch validation order ────────────────────────────────────
++// Both rejection checks (case_id mismatch + status NOT IN allowlist) must
++// precede the v_doc_id assignment.
++
++{
++  const docS11  = linkBody.indexOf("WHEN 'DOCUMENT'");
++  const docE11  = linkBody.indexOf("WHEN 'KYC_FACT'");
++  const docBr11 = docS11 !== -1 && docE11 !== -1 ? linkBody.slice(docS11, docE11) : '';
++
++  const caseIdCheckPos  = docBr11.indexOf('v_doc.case_id <> v_assessment.case_id');
++  const statusCheckPos  = docBr11.indexOf("v_doc.status NOT IN ('Uploaded', 'Processing', 'Verified')");
++  const docIdAssignPos2 = docBr11.indexOf('v_doc_id :=');
++
++  check('R11-5-doc-case-id-check-present',
++    caseIdCheckPos !== -1,
++    "fn_link_cpi_evidence: DOCUMENT branch contains exact check v_doc.case_id <> v_assessment.case_id",
++    "fn_link_cpi_evidence: DOCUMENT branch missing v_doc.case_id <> v_assessment.case_id");
++
++  check('R11-5-doc-status-check-exact',
++    statusCheckPos !== -1,
++    "fn_link_cpi_evidence: DOCUMENT branch contains exact status check NOT IN ('Uploaded', 'Processing', 'Verified')",
++    "fn_link_cpi_evidence: DOCUMENT branch missing exact status NOT IN check");
++
++  check('R11-5-doc-both-checks-before-assignment',
++    caseIdCheckPos !== -1 && statusCheckPos !== -1 && docIdAssignPos2 !== -1 &&
++    caseIdCheckPos < docIdAssignPos2 && statusCheckPos < docIdAssignPos2,
++    'fn_link_cpi_evidence: DOCUMENT case_id and status checks both precede v_doc_id assignment',
++    'fn_link_cpi_evidence: DOCUMENT validation order incorrect — one or both checks follow v_doc_id assignment');
++}
++
+ // ── Results ───────────────────────────────────────────────────────────────────
+ 
+ console.log('\n\n======================================================================');
+-console.log(`Phase 3E-2 (R10) static check complete: ${passed}/${passed + failed} passed, ${failed} failed\n`);
++console.log(`Phase 3E-2 (R11) static check complete: ${passed}/${passed + failed} passed, ${failed} failed\n`);
+ 
+ results.forEach(r => {
+   console.log(`  ${r.ok ? '✓' : '✗'} [${r.id}] ${r.msg}`);

@@ -1,0 +1,346 @@
+SUPRACORTEX / TAML AML WORKBENCH
+PHASE 3E-2 — R11 CHECKER-ONLY PRECISION REPAIR
+
+STATUS
+
+Migration 023 R9 SQL remains manually accepted and byte-for-byte frozen.
+
+R10 checker review result:
+- Migration 023: PASS
+- R10 checker: REPAIR REQUIRED
+- No SQL defect was found
+- Do not deploy during R11
+
+Migration 023 remains:
+DRAFT / UNACCEPTED / NOT APPLIED
+
+R11 is strictly a checker-only repair.
+
+PRE-EDIT SOURCE LOCK
+
+Verify Migration 023 exactly:
+
+Path:
+supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+
+Expected:
+- Lines: 1,758
+- Bytes: 79,371
+- SHA-256:
+  810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Verify the R10 checker exactly:
+
+Path:
+scripts/static-check-023.ts
+
+Expected:
+- Lines: 2,148
+- Bytes: 121,759
+- SHA-256:
+  d40f1866626c98deef08ff48cc05024798daebe3f7f682fdbd357f5c0ab7cb1e
+
+Run the existing checker before editing and confirm:
+
+356/356 passed, 0 failed
+
+If any hash, metric or result differs, STOP.
+
+Copy the R10 checker to:
+
+/tmp/phase3e2_R10_static-check-023.ts
+
+AUTHORIZED EDIT SCOPE
+
+Edit only:
+
+scripts/static-check-023.ts
+
+Do not edit:
+
+- Migration 023
+- Migrations 001–022
+- application code
+- API routes
+- UI code
+- documentation
+- generated types
+- package files
+- any other repository file
+
+R11-1 — CANONICAL FUNCTION-BLOCK HASH BOUNDARY
+
+The R10 checker used extractSqlFnBlock, which stops immediately after "$$;"
+and excludes the terminating LF.
+
+The accepted reference hashes supplied in R10 include exactly one LF
+immediately following "$$;".
+
+This difference is now source-confirmed. It is not a different revision.
+
+Keep the existing extractSqlFnBlock unchanged so R1–R9 behavior is not
+disturbed.
+
+Add a separate fail-closed canonical extraction helper for accepted hashes.
+
+The canonical block must:
+
+1. Start exactly at:
+   CREATE OR REPLACE FUNCTION public.<function_name>(
+
+2. End exactly after:
+   $$;\n
+
+3. Include that one terminating LF in the returned string.
+
+4. Return an empty result or otherwise fail closed if the terminating LF
+   cannot be established.
+
+Use the canonical block for R10-2 and R10-3 accepted hash checks.
+
+Require these exact canonical hashes:
+
+fn_set_pi_case_classification
+b51b2cb087002ac3b82f8da677928b1da0d1d29241100426ca622a1caaaaeb52
+
+fn_record_cpi_readiness_response
+66fe501455dab3c0bb44e277be558833b0b15c988afd3d2ff31c0ac8df95ca46
+
+fn_manage_cpi_decision_maker
+5e9b203f12b21ef78ecde409c80d81f1ace7b49b722d88495948212f01190897
+
+fn_remove_cpi_evidence_link
+38a853150d885e4abcc133ce09370a784324befa6d2e1abed989a6d4b4ba34dc
+
+fn_link_cpi_evidence
+dd0c50d3440d826171d5d45f1b45a981417a77e232bf219fda2feeb185aacce0
+
+For canonical fn_link_cpi_evidence require:
+
+- LF/newline count equivalent to wc -l: 297
+- Bytes: 13,402
+
+Do not use JavaScript split length in a way that counts the empty string
+after the terminating LF as an additional line.
+
+Do not substitute different hashes again.
+
+R11-2 — EXACT IDENTITY-SIGNATURE PARSING
+
+Strengthen or supplement R10-4.
+
+For every function:
+
+1. Extract the complete header.
+2. Strip SQL line comments from the header.
+3. Locate the parameter list using balanced-parenthesis parsing.
+4. Split parameters only at top-level commas.
+5. Remove each top-level DEFAULT clause.
+6. Parse the declaration type exactly.
+7. Reject arrays, schema-qualified alternatives, extra type tokens,
+   parameter modes or malformed declarations that are not present in the
+   accepted identity.
+8. Compare the complete ordered type list.
+9. Compare the exact RETURNS type.
+
+A word-token containment test is not sufficient.
+For example, UUID[] must not satisfy UUID.
+
+Expected identities:
+
+fn_set_pi_case_classification(UUID, TEXT, TEXT)
+RETURNS JSONB
+
+fn_record_cpi_readiness_response(UUID, UUID, TEXT, TEXT)
+RETURNS UUID
+
+fn_manage_cpi_decision_maker(
+  TEXT, UUID, UUID, TEXT, TEXT, TEXT,
+  TEXT, TEXT, NUMERIC, TEXT, TEXT, TEXT
+)
+RETURNS UUID
+
+fn_link_cpi_evidence(UUID, UUID, TEXT, UUID, TEXT)
+RETURNS UUID
+
+fn_remove_cpi_evidence_link(UUID)
+RETURNS VOID
+
+Keep the existing exactly-once function-definition checks.
+
+R11-3 — EXACT PRIVILEGE STATEMENT PARSING
+
+Add robust privilege parsing using comment-free executable SQL.
+
+Comments and text inside function bodies must not satisfy a privilege check.
+
+For each targeted function:
+
+1. Parse every top-level REVOKE EXECUTE statement for that function name.
+2. Parse every top-level GRANT EXECUTE statement for that function name.
+3. Normalize harmless whitespace and comma spacing.
+4. Normalize the complete identity signature.
+5. Require exactly one total REVOKE for the targeted function.
+6. Require that REVOKE to target the exact expected identity signature.
+7. Require its FROM list to be exactly:
+   PUBLIC, anon, service_role
+8. Require exactly one total GRANT for the targeted function.
+9. Require that GRANT to target the exact expected identity signature.
+10. Require its TO list to be exactly:
+    authenticated
+11. Reject any additional GRANT to any role—not only PUBLIC, anon or
+    service_role.
+12. Reject a GRANT or REVOKE using a different overload/signature.
+
+The existing name-only R10-5 occurrence checks may remain as supplemental
+checks but must not be described as proving exact privilege identity.
+
+Add unique R11 check IDs for the exact parser results.
+
+R11-4 — CURRENTNESS RELATIONSHIP PRECISION
+
+Add branch-scoped executable checks for KYC_FACT and PI_EVIDENCE.
+
+For KYC_FACT, the same NOT EXISTS block must contain and relationally bind:
+
+de.id = v_kyc_fact.source_extraction_id
+
+de.document_id = v_kyc_fact.source_document_id
+
+de.version = (
+  SELECT MAX(de2.version)
+  FROM public.document_extractions de2
+  WHERE de2.document_id = v_kyc_fact.source_document_id
+)
+
+The checker must not pass merely because document_extractions and
+MAX(de2.version) occur somewhere in the branch.
+
+Require the complete relationship inside the fail-closed NOT EXISTS block.
+
+Require v_kyc_id assignment only after the complete currentness rejection
+block ends.
+
+For PI_EVIDENCE, require the equivalent complete relationship:
+
+de.id = v_pi_fact.source_extraction_id
+
+de.document_id = v_pi_fact.source_document_id
+
+de.version = (
+  SELECT MAX(de2.version)
+  FROM public.document_extractions de2
+  WHERE de2.document_id = v_pi_fact.source_document_id
+)
+
+Require it inside the same fail-closed NOT EXISTS block.
+
+Require v_pi_id assignment only after the complete currentness rejection
+block ends.
+
+R11-5 — DOCUMENT VALIDATION ORDER
+
+Within the DOCUMENT branch, require all of these executable positions:
+
+1. v_doc.case_id <> v_assessment.case_id
+2. v_doc.status NOT IN ('Uploaded', 'Processing', 'Verified')
+3. v_doc_id := v_doc.id
+
+Both rejection checks must precede v_doc_id assignment.
+
+R11-6 — PRESERVE PRIOR CHECKS
+
+Preserve all existing R1–R10 checks.
+
+Do not remove a failed check merely to produce PASS.
+
+Every check ID must be unique.
+
+The final check count must be greater than 356.
+
+The complete Migration 023 SHA-256 lock must remain:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+The complete directory-based 024 detection must remain.
+
+R11 REVIEW ARTIFACT
+
+Create an untracked report:
+
+phase3e2_R11_checker_precision_review.txt
+
+Report:
+
+- Migration 023 complete hash
+- R10 checker pre-edit hash
+- updated R11 checker hash
+- all five canonical function-block hashes
+- canonical boundary used, explicitly including the terminating LF
+- fn_link canonical line and byte metrics
+- all five parsed identity signatures and return types
+- all REVOKE statements parsed for each targeted function
+- all GRANT statements parsed for each targeted function
+- total REVOKE and GRANT counts per function
+- exact role lists
+- confirmation no additional-role grant exists
+- exact KYC currentness relationship checked
+- exact PI currentness relationship checked
+- document validation ordering
+- directory scan result for every basename starting with 024
+- confirmation Migration 023 was not modified
+
+VERIFICATION
+
+Run:
+
+npx tsx scripts/static-check-023.ts
+npx tsc --noEmit
+npm run build
+git diff --check
+
+Generate:
+
+diff -u \
+  /tmp/phase3e2_R10_static-check-023.ts \
+  scripts/static-check-023.ts \
+  > phase3e2_R11_checker_delta.diff.txt
+
+A diff exit status of 1 is expected when the delta is created successfully.
+
+Generate the complete working-tree review diff:
+
+git diff POST-PHASE-3E1-PASS -- \
+  supabase/migrations/023_phase3e2_case_mutation_hardening.sql \
+  scripts/static-check-023.ts \
+  > phase3e2_R11_full_review.diff.txt
+
+FINAL REPORT
+
+Provide:
+
+- Migration 023 lines, bytes and full SHA-256
+- R11 checker lines, bytes and full SHA-256
+- R11 checker delta lines, bytes and full SHA-256
+- R11 full review diff lines, bytes and full SHA-256
+- R11 review report lines, bytes and full SHA-256
+- complete static-check result and check count
+- TypeScript result
+- build result
+- git diff --check result
+- git diff --stat
+- git diff --name-only
+- complete git status --short --untracked-files=all
+- confirmation Migration 023 is byte-for-byte unchanged
+- confirmation Migrations 001–022 are unchanged
+- confirmation Migration 023 was not applied
+- confirmation no Supabase connection was made
+- confirmation no commit or tag was created
+- confirmation no documentation changed
+- confirmation no Migration 024 exists
+
+Do not deploy.
+Do not commit or tag.
+Do not edit Migration 023.
+Do not create Migration 024.
+STOP after the R11 checker repair and evidence report.
