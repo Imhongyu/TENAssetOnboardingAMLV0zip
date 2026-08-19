@@ -1,0 +1,33 @@
+PHASE 3E-2 SYNTHETIC PERSONA MATRIX
+REVIEW PACKAGE — NO LIVE PERSONAS CREATED
+
+All names, emails, metadata, cases, documents, notes, and evidence values must
+contain only PHASE3E2_TEST_<run-id> synthetic identifiers. All identities use
+invalid.example addresses and fresh in-memory credentials.
+
+| Persona | Firm | Base role | Additional role | Required session | Primary coverage |
+| --- | --- | --- | --- | --- | --- |
+| P1_ADMIN | Primary | ADMIN | none | genuine AAL1 + AAL2 | F1–F6, F8–F12 catalog/behavior control |
+| P2_CO | Primary | COMPLIANCE_OFFICER | none | genuine AAL2 | F3/F6 positive, F7 five-RPC authorization |
+| P3_RM | Primary | RELATIONSHIP_MANAGER | none | genuine AAL2 | F3 positive; F6 restricted-transition negative; F7 negative |
+| P4_VIEWER | Primary | VIEWER | none | genuine AAL1 + AAL2 | F2 and unauthorized-role negatives |
+| P5_EFFECTIVE | Primary | RELATIONSHIP_MANAGER | ADMIN or COMPLIANCE_OFFICER active | genuine AAL1 + AAL2 | F7 effective additional-role positives |
+| P6_OTHER_FIRM | Secondary | ADMIN or COMPLIANCE_OFFICER | none | genuine AAL2 | F2/F3/F4/F6/F8–F11 tenant-isolation negatives |
+| P7_CONCURRENCY_A | Primary | COMPLIANCE_OFFICER | none | genuine AAL2 | G1/G2 session A |
+| P8_CONCURRENCY_B | Primary | COMPLIANCE_OFFICER | none | genuine AAL2 | G1/G2 session B |
+
+SESSION RULES
+-------------
+1. AAL1 must be established by signInWithPassword for the newly created synthetic
+   identity. A forged database claim is not a valid AAL1 test.
+2. AAL2 must come from user-session MFA enroll, challenge, and verify using a TOTP
+   factor. The harness verifies currentLevel === aal2 after verification.
+3. The service role creates/deletes only synthetic Auth users; it must not perform
+   the authenticated behavioral calls being tested.
+4. Access/refresh tokens, passwords, TOTP secret, challenge ID, and verification
+   code stay in process memory and are never put in a manifest or artifact.
+5. P5 must be tested in four states: active additional role (pass), no additional
+   role (fail), inactive additional role (fail), and additional role at the other
+   firm (fail).
+6. Every test uses a fresh session after the prior SESSION_SECRET rotation; no
+   existing browser/application session may be reused.

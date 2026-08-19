@@ -1,0 +1,71 @@
+PHASE 3E-2 CLEANUP SAFETY REVIEW
+REVIEW PACKAGE — NO CLEANUP EXECUTED
+
+DECISION
+--------
+The package is ready for independent review but is NOT ready for live execution
+until the audit-residue treatment below is accepted.
+
+IMMUTABLE AUDIT CONFLICT
+------------------------
+Migration 001 defines audit_events as an immutable business audit trail:
+- authenticated users have SELECT-only access;
+- no authenticated UPDATE/DELETE policy exists;
+- Migration 002's cases trigger writes audit rows in the same transaction as
+  case INSERT/UPDATE.
+
+Therefore, committing a synthetic case creation, update, or workflow transition
+would commit a synthetic audit row. Deleting that row later would weaken the
+project's stated immutable-audit model; leaving it would violate complete
+zero-residue cleanup. This is a genuine conflict, not a cleanup implementation
+detail.
+
+SAFE TREATMENT
+--------------
+All audit-producing acceptance calls must execute in explicit transactions that
+end in ROLLBACK, including:
+- case creation, case update and workflow transition;
+- evidence linking/removal if it writes an audit event;
+- any fixture operation that triggers audit/security records.
+
+This gives the trigger its normal behavior for assertion purposes while avoiding
+committed audit residue. Two-session concurrency tests likewise run in separately
+controlled transactions that always ROLLBACK. A test that cannot be performed
+under rollback-only semantics is a hard STOP until a separately authorized
+audit-retention policy is supplied.
+
+COMMITTED FIXTURE SCOPE
+-----------------------
+Only rows not producing immutable audit/security history may be committed, and
+only after exact run-scoped absence checks. They are deleted in reverse dependency
+order using manifest UUIDs plus the marker:
+1. CPI links/responses/decision makers/assessments.
+2. Synthetic PI/KYC/extraction/field/document rows where their write path and
+   foreign keys permit safe deletion.
+3. Synthetic cases only if no audit/security row has committed; otherwise they
+   must have been rollback-only.
+4. Funds, additional roles, profiles, firms.
+5. Synthetic Auth users last.
+
+NEGATIVE CONTROLS
+-----------------
+- Cleanup rejects a blank/malformed run ID.
+- Cleanup rejects any UUID absent from the manifest.
+- Cleanup requires both exact UUID and exact PHASE3E2_TEST_<run-id> marker.
+- Cleanup rejects missing fixture rows rather than broadening its predicates.
+- A wrong-firm fixture ID fails before any deletion.
+- An unscoped DELETE and any automatic COMMIT fail the local safety guard.
+- Zero-residue verification checks every manifest ID and marker, not merely
+  aggregate row counts.
+
+TABLES REQUIRING DEPENDENCY REVIEW BEFORE LIVE EXECUTION
+--------------------------------------------------------
+auth.users; profiles; profile_additional_roles; firms; funds;
+case_number_counters; cases; audit_events; security_events; documents;
+document_extractions; document_extracted_fields; document field history;
+kyc_evidence_facts; pi_case_classifications; pi_financial_evidence;
+cpi_questionnaire_versions; cpi_readiness_item_config; cpi_assessments;
+cpi_readiness_responses; cpi_decision_makers; cpi_evidence_links.
+
+No real row may be queried as a fixture, mutated, or used to satisfy a missing
+synthetic dependency.

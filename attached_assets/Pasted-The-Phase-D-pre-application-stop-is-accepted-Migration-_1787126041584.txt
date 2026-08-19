@@ -1,0 +1,100 @@
+The Phase D pre-application stop is accepted.
+
+Migration 023 must remain unapplied while we build and review a dedicated synthetic-fixture and live-acceptance harness.
+
+You are authorized to create local, uncommitted test-harness files and perform read-only repository/live-schema discovery only.
+
+You are NOT authorized in this task to:
+- apply Migration 023
+- execute live DDL or DML
+- create Supabase Auth users
+- enroll MFA factors
+- change live data
+- create Migration 024
+- modify Migration 023
+- commit, tag, push, publish or deploy
+- use real client data or existing client identities
+
+Build a complete Phase 3E-2 synthetic-fixture and live-acceptance package for review.
+
+1. Inspect all migrations, schema definitions, seed documentation, existing scripts, RPC signatures, role models, constraints, triggers, audit behavior and cleanup restrictions relevant to Migration 023.
+
+2. Design dedicated disposable test personas sufficient to cover:
+   - genuine AAL1
+   - genuine TOTP-verified AAL2
+   - authorized same-firm user
+   - unauthorized same-firm user
+   - effective additional-role authorization
+   - second-firm user for tenant-isolation tests
+   - concurrency participants
+
+3. Design server-side Auth provisioning using the existing SUPABASE_SERVICE_ROLE_KEY without exposing it:
+   - create synthetic users with unique run-specific identities
+   - auto-confirm only those synthetic users
+   - establish fresh AAL1 sessions
+   - enroll a TOTP factor
+   - challenge and verify it to obtain genuine AAL2
+   - never log passwords, TOTP secrets, codes, access tokens or refresh tokens
+   - delete all synthetic Auth users during cleanup
+
+4. Design a complete synthetic database fixture graph using deterministic or manifest-recorded UUIDs and an unmistakable PHASE3E2_TEST_<run-id> marker. Include everything needed for:
+   - two isolated firms
+   - profiles and exact base/additional roles
+   - cases
+   - CPI assessments
+   - questionnaire/config versions
+   - DOCUMENT evidence with eligible and ineligible statuses
+   - KYC_FACT evidence with current and superseded extraction versions
+   - PI_EVIDENCE with current and superseded extraction versions
+   - active, removed and relinked evidence-link scenarios
+   - audit-privacy assertions
+   - concurrency assertions
+
+5. Derive all role names, column values, statuses and relationships from the accepted migrations and live read-only schema. Do not invent unsupported enum/status values.
+
+6. Create local, unexecuted harness files with clear separation between:
+   - provisioning
+   - pre-application validation
+   - Migration 023 application
+   - post-application catalog verification
+   - authenticated behavioral tests
+   - two-session concurrency tests
+   - cleanup
+   - final zero-residue verification
+
+7. The harness must be:
+   - fail-closed
+   - idempotent
+   - run-ID scoped
+   - unable to select or mutate non-test rows
+   - unable to continue after a failed prerequisite
+   - unable to commit or tag
+   - unable to print secrets
+   - able to produce redacted evidence artifacts
+
+8. Analyze cleanup feasibility before any live execution. Identify every table that could receive a synthetic or audit row. If immutable audit records prevent complete cleanup, STOP and document the exact conflict and proposed safe treatment. Do not weaken or silently reinterpret the cleanup requirement.
+
+9. Include negative controls proving that:
+   - real/non-test rows cannot match cleanup predicates
+   - missing fixture IDs stop execution
+   - wrong firm IDs stop execution
+   - missing AAL2 stops protected tests
+   - cleanup cannot run with a blank or malformed run ID
+
+10. Run only local static checks, TypeScript compilation, build checks and dry-run/unit tests that do not access live data mutatively.
+
+Produce:
+- phase3e2_fixture_harness_design.txt
+- phase3e2_fixture_persona_matrix.txt
+- phase3e2_live_test_matrix.txt
+- phase3e2_cleanup_safety_review.txt
+- phase3e2_harness_full_review.diff.txt
+- all proposed harness source files
+
+End by reporting:
+- files created or modified
+- local/dry-run test results
+- unresolved fixture or cleanup risks
+- whether the package is ready for independent review
+
+STOP after preparing the package. Do not execute it against live Supabase and do not apply Migration 023.

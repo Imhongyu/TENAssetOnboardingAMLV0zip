@@ -1,0 +1,60 @@
+PHASE 3E-2 LIVE ACCEPTANCE MATRIX
+REVIEW PACKAGE — UNEXECUTED
+
+PHASE E — CATALOG / PRIVILEGE / DEFINITION
+E1  Direct cases INSERT/UPDATE/DELETE absent for PUBLIC, anon, authenticated and
+    service_role; authenticated SELECT remains subject to RLS.
+E2  Exactly one restrictive cases_aal2 FOR ALL policy for authenticated requires
+    JWT AAL2 and composes with same-firm RLS.
+E3  fn_create_case, fn_update_case_details and fn_transition_case_workflow_status:
+    exact signatures/returns, SECURITY DEFINER, empty search_path, authenticated
+    execute only.
+E4  fn_audit_case_changes returns trigger, is SECURITY DEFINER with empty
+    search_path, is attached to cases, and has no direct execute grant.
+E5  All five Section 6E RPCs: exact signatures/returns/security/search path and
+    authenticated-only execute.
+E6  fn_link_cpi_evidence: assessment FOR UPDATE then advisory lock; assessment/
+    config firm/version/active gates; source same-case/currentness gates;
+    duplicate-active prevention; soft removal; link_note absent from audit payload.
+
+PHASE F — AUTHENTICATED BEHAVIOR
+F1  Direct cases DML denial for authenticated/anon/service-role privilege checks.
+F2  Genuine AAL1 cannot read; AAL2 same-firm can; AAL2 other-firm cannot.
+F3  Create case: ADMIN/CO/RM positive path; caller-derived firm/creator, Draft,
+    generated case number, same-firm fund/assignee. Reject AAL1, unauthorized,
+    blank client/currency, cross-firm fund/assignee, caller-supplied authority.
+F4  Update details: positive patch/nullable clear/same-firm references; reject
+    AAL1, unauthorized, cross-firm, non-object/empty/unknown patches and protected
+    field changes.
+F5  Audit: create/update/status actor and event checks. internal_note and link_note
+    sentinels must not appear in generic audit payloads. Note-only updates must not
+    emit CASE_UPDATED.
+F6  Workflow: permitted ADMIN/CO/RM transitions; RM Ready for Approval denial;
+    no-op/On Hold/terminal/cross-firm/AAL1/unauthorized rejection.
+F7  Each Section 6E RPC: active effective additional role passes; standalone RM,
+    AAL1, inactive additional role, and other-firm role fail.
+F8  CPI config gates: superseded assessment, cross-firm config, version mismatch,
+    inactive config reject; active same-firm/version reaches subsequent validation.
+F9  DOCUMENT: accept Uploaded/Processing/Verified. Reject rejected, unknown/future,
+    cross-case, and cross-firm source.
+F10 KYC_FACT: reject cross-case/missing anchor/wrong-document/stale extraction;
+    accept latest extraction. No DOCUMENT-status add-on rule.
+F11 PI_EVIDENCE: equivalent F10 anchor/currentness matrix. No DOCUMENT-status
+    add-on rule.
+F12 Evidence-link history: duplicate active denied; removal is soft; removed row
+    remains; eligible source may relink; stale/ineligible relink denied.
+
+PHASE G — TWO INDEPENDENT PERSISTENT SESSIONS
+G1  Session A holds synthetic assessment row lock. Session B supersession/update
+    blocks under a short timeout. Roll back A; prove controlled B behavior.
+G2  Reverse order: A supersedes/locks. B link call waits or observes supersession
+    after release and rejects. Roll back both sessions.
+
+RESULT RULES
+------------
+- Each case produces ID, expected result, PASS/FAIL, and privacy-safe category.
+- Expected failures use savepoints/rollback. Any unexpected exception is terminal.
+- All case/link mutation checks are rollback-only because they create immutable
+  audit rows in their own database transaction.
+- Missing test fixture, test identity, AAL state, or concurrency session is FAIL,
+  never SKIP or PASS-by-assumption.

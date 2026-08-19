@@ -1,0 +1,116 @@
+PHASE 3E-2 SYNTHETIC-FIXTURE AND LIVE-ACCEPTANCE HARNESS
+REVIEW PACKAGE — LOCAL ONLY / UNEXECUTED
+
+STATUS
+------
+This package was prepared after the accepted Phase D stop. Migration 023 remains
+unapplied. No local file in this package executes on import and no script in this
+package was run against Supabase.
+
+Hard boundary:
+- This package does not apply Migration 023.
+- This package does not create users, MFA factors, database rows, tags, commits,
+  deployments, or publications.
+- Future live execution needs a separate authorization and a run-scoped explicit
+  approval string. The review package defaults to dry-run only.
+
+SOURCE BASIS
+------------
+The graph and assertions are derived from accepted migrations 001–022 and the
+immutable Migration 023:
+- 001: firms, funds, profiles, cases, audit/security events, base roles, case
+  numbering and RLS.
+- 002: immutable same-transaction cases audit trigger.
+- 005/006/010/012: documents, extraction lineage, KYC evidence, PI evidence.
+- 014/016/017: CPI questionnaire/config/assessment/response/decision maker/link
+  lineage and soft-link history.
+- 022: active additional roles and effective-role helper.
+- 023: case mutation hardening and the five effective-role replacements.
+
+RUN MODEL
+---------
+1. An operator supplies a fresh uppercase run ID matching:
+   ^[A-Z0-9][A-Z0-9_-]{7,48}$
+2. The harness derives PHASE3E2_TEST_<run-id>, deterministic UUIDs, and
+   synthetic invalid.example email addresses. UUIDs are exact manifest keys,
+   never broad cleanup selectors.
+3. A later reviewed provisioner creates auto-confirmed synthetic Auth users with
+   in-memory random passwords. It signs them in to obtain genuine AAL1 sessions.
+4. The user-session client—not the service role—enrolls, challenges, and verifies
+   a TOTP factor to obtain genuine AAL2. Passwords, TOTP secrets/codes,
+   challenge IDs, access tokens, and refresh tokens are never persisted or logged.
+5. A separately reviewed privileged fixture step inserts only the dedicated
+   two-firm graph after proving every manifest UUID is absent. Every textual
+   identifying field uses the run marker.
+6. Pre-apply catalog checks stop on any discrepancy. Only then may a separately
+   authorized psql runner apply the immutable 023 file once with ON_ERROR_STOP=1.
+7. Catalog and behavior stages are fail-closed. The two-session stage uses two
+   separately spawned persistent connections, never one pool connection.
+8. Cleanup and zero-residue checks finish the run. Any committed immutable audit
+   or security row is a hard stop, not a cleanup exception.
+
+PERSONAS
+--------
+The manifest reserves eight synthetic identities:
+- primary-firm ADMIN (AAL1 and AAL2)
+- primary-firm COMPLIANCE_OFFICER (AAL2)
+- primary-firm RELATIONSHIP_MANAGER (AAL2)
+- primary-firm VIEWER (AAL1/AAL2 unauthorized control)
+- primary-firm RM with active additional ADMIN or COMPLIANCE_OFFICER role
+- second-firm ADMIN/CO (AAL2 tenant-isolation control)
+- two primary-firm AAL2 concurrency participants
+
+No existing profile, account, document, or client identity can be selected as a
+fallback. Missing a persona is a failed prerequisite.
+
+FIXTURE GRAPH
+-------------
+Two isolated PHASE3E2_TEST_<run-id> firms anchor all fixtures. Each gets a
+distinct fund and profiles. The primary firm gets:
+- marker-only cases created through the post-023 RPC, never direct cases DML
+- matching PI classification/scope/questionnaire records and active/inactive/
+  mismatched config records
+- active and superseded CPI assessments
+- marker-only DOCUMENT rows for allowed, rejected, and different-case cases
+- per-document extraction versions plus field rows, current/stale KYC facts, and
+  current/stale PI evidence
+- active, removed, duplicate-attempt, and relink evidence-link scenarios
+
+The graph uses only enum/status values accepted by migrations:
+- roles: ADMIN, COMPLIANCE_OFFICER, RELATIONSHIP_MANAGER, VIEWER,
+  RESPONSIBLE_OFFICER where the current enum permits it
+- cases: Draft, In Progress, Compliance Review, Approved, Rejected, On Hold
+- documents: Uploaded, Processing, Verified, Rejected
+- evidence sources: DOCUMENT, KYC_FACT, PI_EVIDENCE
+- response statuses: ANSWERED, NOT_APPLICABLE
+
+AUTH PROVISIONING DESIGN
+------------------------
+The service role is used only inside a server-only provisioner to call
+auth.admin.createUser for deterministic synthetic IDs and marker metadata.
+It is never sent to a browser, written to an artifact, or used as an application
+persona. A synthetic user signs in through the anon client for a genuine AAL1
+session. The same user-session client calls MFA enroll/challenge/verify for its
+own TOTP factor and confirms currentLevel === aal2. Failure deletes the newly
+created Auth user where safe; a deletion failure stops the run.
+
+STAGE SEPARATION
+----------------
+scripts/phase3e2-harness/provisioning-design.ts  Auth-only proposal
+scripts/phase3e2-harness/preapply-design.ts      Immutable/live pre-gates
+scripts/phase3e2-harness/application-design.ts   Exact psql application rules
+scripts/phase3e2-harness/acceptance-design.ts    E/F test matrix
+scripts/phase3e2-harness/concurrency-design.ts   G1/G2 two-session design
+scripts/phase3e2-harness/cleanup-design.ts       Cleanup and zero-residue rules
+scripts/phase3e2-harness/safety.ts               Run-ID/redaction/approval gates
+scripts/phase3e2-harness/dry-run.ts              Local-only validation
+
+NEGATIVE CONTROLS
+-----------------
+- Blank/malformed run IDs fail before any operation.
+- Manifest ID duplication fails before provisioning.
+- Every cleanup statement must contain the exact marker and an exact manifest ID.
+- An unscoped DELETE or automatic COMMIT fails the local safety check.
+- Missing fixture IDs, wrong-firm IDs, or missing AAL2 are explicit test failures,
+  not skipped tests.
+- The package has no code path for a tag, commit, push, publish, or deploy.

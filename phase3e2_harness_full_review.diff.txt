@@ -1,0 +1,39 @@
+PHASE 3E-2 HARNESS REVIEW DIFF
+LOCAL / UNCOMMITTED / REVIEW-ONLY
+
+Added local harness sources:
++ scripts/phase3e2-harness/types.ts
++ scripts/phase3e2-harness/safety.ts
++ scripts/phase3e2-harness/stages.ts
++ scripts/phase3e2-harness/provisioning-design.ts
++ scripts/phase3e2-harness/preapply-design.ts
++ scripts/phase3e2-harness/application-design.ts
++ scripts/phase3e2-harness/acceptance-design.ts
++ scripts/phase3e2-harness/concurrency-design.ts
++ scripts/phase3e2-harness/cleanup-design.ts
++ scripts/phase3e2-harness/dry-run.ts
+
+Added review artifacts:
++ phase3e2_fixture_harness_design.txt
++ phase3e2_fixture_persona_matrix.txt
++ phase3e2_live_test_matrix.txt
++ phase3e2_cleanup_safety_review.txt
+
+No changes were made to:
+- supabase/migrations/001–023
+- application source, UI, API routes, package configuration, workflows, secrets,
+  governance documents, or deployment configuration
+
+Security properties introduced by the local package:
+- deterministic UUID manifest plus mandatory PHASE3E2_TEST_<run-id> marker
+- strict run-ID grammar and duplicate-ID refusal
+- default review-only mode and separate run-scoped live approval gate
+- credential/JWT/TOTP redaction helper
+- no token/password/TOTP serialization
+- explicit stage-by-stage stop-on-failure contract
+- required two-session concurrency stage
+- hard refusal of unscoped cleanup and automatic COMMIT
+- immutable audit conflict recorded as a live-execution blocker
+
+This file is a review manifest, not a claim that the proposed harness has been
+executed or that Migration 023 has been applied.
