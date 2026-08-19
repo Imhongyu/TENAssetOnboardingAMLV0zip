@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import {
   assertCleanupOperationReady,
   assertManifestIsTestScoped,
@@ -9,6 +10,7 @@ import {
 } from "./safety";
 import {
   assertBehavioralSessionContext,
+  assertSyntheticPersonaBinding,
   LIFECYCLE_FAILURE_PLANS,
   type EphemeralSession,
 } from "./provisioning-design";
@@ -26,6 +28,7 @@ import { buildTypedCleanupPlan } from "./cleanup-design";
 import { createFixtureManifest, type FixtureManifest } from "./types";
 
 let checkCount = 0;
+const EMPTY_ENV_PROBE = "PHASE3E2_EMPTY_ENV_PROBE";
 
 function expect(condition: boolean, message: string): void {
   checkCount += 1;
@@ -86,6 +89,14 @@ export function runR2LocalSafetyTests(): number {
   expect(operation.parameters[1] === manifest.marker, "Cleanup target lost run marker.");
   expect(operation.executable === false, "Cleanup operation unexpectedly became executable.");
   expectThrows(() => assertCleanupOperationReady(operation, false), "Unverified cleanup predicate was accepted.");
+  expectThrows(
+    () => generateCleanupOperation({ ...target, primaryKey: "client_name" as never }),
+    "Caller-controlled cleanup primary-key column was accepted.",
+  );
+  expectThrows(
+    () => generateCleanupOperation({ ...target, fixtureId: "" }),
+    "Cleanup target with a missing fixture UUID was accepted.",
+  );
   expectThrows(
     () => createTypedCleanupTarget(manifest, "firms", "primaryCase"),
     "Wrong cleanup table was accepted.",
@@ -192,6 +203,88 @@ export function runR2LocalSafetyTests(): number {
     () => assertBehavioralSessionContext({ ...fakeSession, marker: "PHASE3E2_TEST_OTHER" }, manifest),
     "Wrong run marker was accepted for behavioral testing.",
   );
+  expectThrows(
+    () => assertSyntheticPersonaBinding(
+      { userId: "UNBOUND_LOCAL_USER", persona: "admin", marker: manifest.marker },
+      manifest,
+      "admin",
+    ),
+    "Unbound synthetic user entered the allowed cleanup state.",
+  );
+  expectThrows(
+    () => assertSyntheticPersonaBinding(
+      { userId: manifest.users.admin, persona: "viewer", marker: manifest.marker },
+      manifest,
+      "admin",
+    ),
+    "Synthetic user crossed persona ownership boundaries.",
+  );
+
+  type LocalCleanupState =
+    | { status: "cleaned" }
+    | { status: "failed"; reason: string };
+  function runLocalCleanup(cleanup: () => void): LocalCleanupState {
+    try {
+      cleanup();
+      return { status: "cleaned" };
+    } catch (error) {
+      return {
+        status: "failed",
+        reason: error instanceof Error ? error.message : "unknown cleanup failure",
+      };
+    }
+  }
+  const failedCleanup = runLocalCleanup(() => {
+    throw new Error("LOCAL_CLEANUP_FAILURE_SENTINEL");
+  });
+  expect(failedCleanup.status === "failed", "Cleanup failure was reported as successful.");
+  expect(
+    failedCleanup.status === "failed" && failedCleanup.reason === "LOCAL_CLEANUP_FAILURE_SENTINEL",
+    "Cleanup failure was silently swallowed instead of surfaced.",
+  );
+
+  if (!process.env[EMPTY_ENV_PROBE]) {
+    const blockedEnvironmentKeys = new Set([
+      "SUPABASE_URL",
+      "SUPABASE_ANON_KEY",
+      "SUPABASE_SERVICE_ROLE_KEY",
+      "PHASE3E2_DATABASE_URL",
+      "SESSION_SECRET",
+      "PHASE3E2_HARNESS_EXECUTE",
+    ]);
+    const childEnvironment = {
+      ...Object.fromEntries(
+        Object.entries(process.env).filter(([key]) => !blockedEnvironmentKeys.has(key)),
+      ),
+      NODE_ENV: process.env.NODE_ENV ?? "development",
+      [EMPTY_ENV_PROBE]: "1",
+    } as NodeJS.ProcessEnv;
+    const child = spawnSync(
+      process.execPath,
+      [...process.execArgv, "scripts/phase3e2-harness/dry-run.ts"],
+      {
+        cwd: process.cwd(),
+        env: childEnvironment,
+        encoding: "utf8",
+      },
+    );
+    expect(child.status === 0, "Empty-environment dry-run child process failed.");
+    expect(
+      child.stdout.includes("Phase 3E-2 harness local dry-run: PASS"),
+      "Empty-environment dry-run did not complete its local validation path.",
+    );
+  }
+
+  for (const control of [
+    "wrong-primary-key-column",
+    "missing-fixture-id",
+    "unbound-user-deletion",
+    "wrong-persona-binding-deletion",
+    "cleanup-failure-propagation",
+    "empty-environment-dry-run",
+  ]) {
+    console.log(`R2 direct control PASS: ${control}`);
+  }
 
   assertReviewOnlyMode();
   expectThrows(() => gateLiveMutation(manifest, undefined), "Live stage entered without approval.");

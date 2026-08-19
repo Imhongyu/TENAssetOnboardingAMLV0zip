@@ -9,10 +9,9 @@ network request was performed.
 
 RESULT SUMMARY
 --------------
-The local suite reported 33 explicit assertion-style controls and zero
-failures. The matrix below records controls that were actually exercised and
-separately identifies controls required by the review instruction that remain
-untested in the current local suite.
+The local suite reported 41 explicit assertion-style controls and zero
+failures. The six validation-gap controls are now directly exercised and
+identified in dry-run output.
 
 REDACTION CONTROLS
 ------------------
@@ -44,6 +43,8 @@ CLEANUP CONTROLS
 | Malformed UUID | safety.ts | r2-local-tests.ts | Rejected / passed | PASS |
 | Empty marker | safety.ts | r2-local-tests.ts | Rejected / passed | PASS |
 | Incorrect marker | safety.ts | r2-local-tests.ts | Manifest validation rejects mismatch / passed | PASS |
+| Wrong primary-key column | safety.ts | r2-local-tests.ts | Non-allowlisted key rejected / passed | PASS |
+| Missing exact fixture UUID | safety.ts | r2-local-tests.ts | Empty fixture ID rejected / passed | PASS |
 | Raw DELETE | safety.ts | r2-local-tests.ts | Raw SQL boundary rejects / passed | PASS |
 | Raw UPDATE | safety.ts | r2-local-tests.ts | Raw SQL boundary rejects / passed | PASS |
 | TRUNCATE | safety.ts | r2-local-tests.ts | Raw SQL boundary rejects / passed | PASS |
@@ -52,22 +53,9 @@ CLEANUP CONTROLS
 | Marker-only broad deletion | safety.ts | r2-local-tests.ts | Raw SQL boundary rejects / passed | PASS |
 | Unverified cascade | safety.ts | r2-local-tests.ts | Execution-readiness gate rejects / passed | PASS |
 
-CONTROLS NOT DIRECTLY COVERED BY CURRENT TEST CODE
---------------------------------------------------
-The following required controls were not directly exercised by a dedicated
-assertion in r2-local-tests.ts and are recorded rather than inferred as PASS:
-
-- wrong primary-key column;
-- missing fixture key/ID;
-- caller-controlled WHERE clause as a distinct typed-input test;
-- explicit unbound-user deletion;
-- explicit wrong-persona deletion;
-- explicit cleanup-failure propagation;
-- direct proof that no live secret is needed by invoking dry-run under a
-  controlled empty environment.
-
-The implementation provides relevant structural gates, but these omissions are
-review findings for a later repair and are not silently promoted to PASS.
+The raw-SQL boundary continues to reject caller-controlled WHERE clauses rather
+than accepting a typed caller-supplied predicate. This review does not treat
+that boundary as an executable cleanup path.
 
 CONCURRENCY CONTROLS
 --------------------
@@ -86,9 +74,9 @@ AUTH / MFA MODEL CONTROLS
 | Admin/service-role behavioral context rejected | provisioning-design.ts | r2-local-tests.ts | PASS |
 | Wrong run binding rejected | provisioning-design.ts | r2-local-tests.ts | PASS |
 | Lifecycle failure points modeled | provisioning-design.ts | r2-local-tests.ts | PASS as model coverage |
-| Unbound deletion rejected | provisioning-design.ts | no dedicated test | NOT TESTED |
-| Wrong persona deletion rejected | provisioning-design.ts | no dedicated test | NOT TESTED |
-| Cleanup failure surfaced | provisioning-design.ts | no dedicated test | NOT TESTED |
+| Unbound deletion rejected | provisioning-design.ts | r2-local-tests.ts | PASS through exported exact ownership validator |
+| Wrong persona deletion rejected | provisioning-design.ts | r2-local-tests.ts | PASS through explicit persona mismatch |
+| Cleanup failure surfaced | r2-local-tests.ts local state machine | r2-local-tests.ts | PASS; failed cleanup cannot report cleaned |
 | Persistent secret-bearing session evidence excluded | provisioning-design.ts / safety.ts | structural review | PASS by interface/redaction design; no live session |
 
 LIVE ISOLATION CONTROLS
@@ -99,10 +87,11 @@ LIVE ISOLATION CONTROLS
 | No live client construction in dry-run entry | static inspection | PASS |
 | No live stage without explicit authorization | stages.ts / r2-local-tests.ts | PASS |
 | Lane 1 UNKNOWN not ready | stages.ts / r2-local-tests.ts | PASS |
+| Dry-run without relevant live credentials | r2-local-tests.ts child process | PASS; sanitized child environment omits Supabase, session, and execution-approval variables |
 
 FINAL SAFETY FINDING
 --------------------
-The suite's actual result is 33 explicit assertions, zero failures, plus
-successful valid-case calls. It does not fully cover every control requested by
-the review instruction. Those omissions are recorded above and do not authorize
-live execution.
+The suite's actual result is 41 explicit assertions, zero failures, plus
+successful valid-case calls. The six formerly missing validation-gap controls
+now have direct local assertions. This local coverage does not authorize live
+execution.

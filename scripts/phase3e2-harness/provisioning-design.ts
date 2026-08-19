@@ -103,7 +103,7 @@ function syntheticEmail(manifest: FixtureManifest, persona: PersonaKey): string 
   return `${manifest.marker.toLowerCase()}-${persona}@invalid.example`;
 }
 
-function assertSyntheticBinding(
+export function assertSyntheticPersonaBinding(
   binding: SyntheticPersonaBinding,
   manifest: FixtureManifest,
   persona: PersonaKey,
@@ -124,7 +124,7 @@ export function assertBehavioralSessionContext(
   if (context.clientKind !== "user-session") {
     throw new Error("Behavioral acceptance must use a genuine user-session client.");
   }
-  assertSyntheticBinding(context, manifest, context.persona);
+  assertSyntheticPersonaBinding(context, manifest, context.persona);
   if (context.aal !== "aal1" && context.aal !== "aal2") {
     throw new Error("Behavioral acceptance requires a genuine AAL state.");
   }
@@ -141,7 +141,7 @@ async function deleteBoundSyntheticUser(
     persona: String(user.user_metadata?.persona ?? "") as PersonaKey,
     marker: String(user.user_metadata?.phase3e2_marker ?? ""),
   };
-  assertSyntheticBinding(binding, manifest, persona);
+  assertSyntheticPersonaBinding(binding, manifest, persona);
   const { error } = await admin.auth.admin.deleteUser(user.id);
   if (error) throw new Error("Synthetic Auth cleanup failed.");
 }

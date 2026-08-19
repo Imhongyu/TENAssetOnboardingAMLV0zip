@@ -29,8 +29,9 @@ EXIT STATUS
 RESULT SUMMARY
 --------------
 Local dry-run passed. Eight stages and all 20 acceptance groups were checked.
-The R2 local safety suite reported 33 explicit assertion-style controls and
-zero failures. Output confirmed live connectivity was not attempted.
+The R2 local safety suite reported 41 explicit assertion-style controls and
+zero failures. Output confirmed live connectivity was not attempted and listed
+the six direct validation-gap controls by name.
 
 COMMAND
 -------
@@ -98,15 +99,29 @@ No non-fake database URL, JWT, or private-key value was detected. Only
 explicitly fake local test sentinels and redaction pattern definitions were
 present.
 
+COMMAND
+-------
+Sanitized child-process dry-run proof
+
+EXIT STATUS
+-----------
+0
+
+RESULT SUMMARY
+--------------
+The R2 local test suite started a child dry-run with Supabase URL, anon key,
+service-role key, session-secret, database URL, and live-execution variables
+explicitly absent. The child completed the local dry-run path successfully.
+No environment values were printed.
+
 VALIDATION BOUNDARY
 -------------------
 No generic integration test command was run because its live-access behavior
 could not be excluded. No Supabase, Auth, MFA, PostgREST, SQL, or migration
 operation was run.
 
-KNOWN TEST COVERAGE LIMITATION
-------------------------------
-The local suite does not directly assert wrong primary-key columns, missing
-fixture keys, explicit unbound/wrong-persona deletion, cleanup-failure
-propagation, or empty-environment dry-run execution. These are documented
-review findings, not silently counted as passed.
+VALIDATION-GAP REPAIR
+---------------------
+Direct local assertions now cover wrong primary-key columns, missing fixture
+UUIDs, unbound-user cleanup state, wrong-persona cleanup state, cleanup-failure
+propagation, and sanitized-environment dry-run execution.

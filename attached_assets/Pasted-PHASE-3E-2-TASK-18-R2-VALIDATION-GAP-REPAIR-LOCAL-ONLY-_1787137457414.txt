@@ -1,0 +1,398 @@
+PHASE 3E-2 — TASK #18
+R2 VALIDATION-GAP REPAIR
+LOCAL-ONLY / TARGETED
+
+The Task #18 R2 actual-file review has completed.
+
+DO NOT create the R2 review ZIP yet.
+
+The review found that the R2 implementation is substantially complete,
+but several controls required by the approved implementation contract
+are structurally supported without a DIRECT LOCAL ASSERTION.
+
+This step is ONLY to close those explicit local-test coverage gaps.
+
+Do not redesign the harness.
+
+Do not alter transaction architecture.
+
+Do not access Supabase.
+
+Do not create review-package artifacts.
+
+============================================================
+1. SOURCE-OF-TRUTH
+============================================================
+
+Read:
+
+- phase3e2_harness_R2_architecture_decision.txt
+- phase3e2_harness_R2_architecture_review.txt
+- phase3e2_harness_R2_safety_negative_controls.txt
+- phase3e2_harness_R2_local_validation_redacted.txt
+- scripts/phase3e2-harness/r2-local-tests.ts
+- relevant current harness source
+
+Confirm the review finding that these required negative controls are not
+currently directly asserted:
+
+1. wrong primary-key-column rejection
+2. missing fixture-ID rejection
+3. explicit unbound-user deletion rejection
+4. explicit wrong-persona binding/deletion rejection
+5. cleanup-failure propagation
+6. empty-environment dry-run proof
+
+If any already has a genuine direct assertion, do not duplicate it.
+Report where it exists.
+
+============================================================
+2. ALLOWED SOURCE CHANGE
+============================================================
+
+Prefer modifying ONLY:
+
+scripts/phase3e2-harness/r2-local-tests.ts
+
+If a missing assertion cannot be implemented against the existing
+public/local safety interface, you may make the MINIMUM necessary
+change to the directly relevant harness utility.
+
+If any production/design source change is necessary:
+
+- explain exactly why
+- keep it minimal
+- do not change architecture or semantics beyond exposing the existing
+  safety rule for local validation
+
+Do not change unrelated files.
+
+Do not change:
+
+- migrations
+- package.json
+- package-lock.json
+- architecture decision
+- memory documents
+- existing R2 review artifacts during test implementation
+
+============================================================
+3. REQUIRED DIRECT ASSERTIONS
+============================================================
+
+A. WRONG PRIMARY-KEY COLUMN
+
+Create a direct test proving that a cleanup target using a key column
+not allowlisted for the target table is rejected.
+
+The test must fail if arbitrary caller-controlled key columns become
+accepted.
+
+------------------------------------------------------------
+B. MISSING FIXTURE ID
+------------------------------------------------------------
+
+Create a direct test proving that a cleanup target without an exact
+fixture UUID is rejected.
+
+Do not satisfy this merely with a malformed-UUID test.
+
+The specific absence/missing-value case must be tested.
+
+------------------------------------------------------------
+C. UNBOUND USER DELETION
+------------------------------------------------------------
+
+Using LOCAL mocks/state-machine logic only:
+
+Create a direct test proving that an Auth user cannot enter an allowed
+delete/cleanup state unless exact synthetic ownership is established.
+
+Required binding must include at least:
+
+- exact run marker
+- exact synthetic user identity
+
+No Supabase Auth call.
+
+------------------------------------------------------------
+D. WRONG PERSONA BINDING / DELETION
+------------------------------------------------------------
+
+Using LOCAL mocks/state-machine logic only:
+
+Create a direct test proving that a synthetic user bound to Persona A
+cannot be accepted/deleted as Persona B.
+
+The test must explicitly exercise persona mismatch.
+
+No Auth call.
+
+------------------------------------------------------------
+E. CLEANUP FAILURE PROPAGATION
+------------------------------------------------------------
+
+Create a direct LOCAL test where a mocked cleanup operation returns or
+throws a failure.
+
+Prove that:
+
+- the failure is surfaced
+- the lifecycle is not reported as successfully cleaned
+- the failure cannot be silently swallowed
+
+Do not perform real deletion.
+
+------------------------------------------------------------
+F. EMPTY-ENVIRONMENT DRY-RUN PROOF
+------------------------------------------------------------
+
+Create a LOCAL-ONLY proof that the dry-run/test entry path succeeds
+without requiring live Supabase credentials.
+
+The proof must not print environment values.
+
+Use the safest available method, for example running the local dry-run
+with relevant Supabase credential variables explicitly absent from the
+child-process environment.
+
+Do not delete or alter actual Replit Secrets.
+
+Do not enumerate or print their values.
+
+The test should demonstrate that the dry-run:
+
+- does not require a Supabase URL
+- does not require anon/service-role keys
+- does not initialize a live Supabase client
+- still passes its local validation path
+
+If a safe child-process environment-isolation test cannot be performed,
+STOP and explain why rather than touching live secrets.
+
+============================================================
+4. REGRESSION VALIDATION
+============================================================
+
+After adding the missing tests, run only demonstrably LOCAL-ONLY
+validation.
+
+At minimum:
+
+- npx tsc --noEmit
+- npx tsx scripts/phase3e2-harness/dry-run.ts
+- the complete R2 local negative-control suite
+- npm run build
+- npx tsx scripts/static-check-023.ts
+- git diff --check
+
+Do not run any command that could contact Supabase.
+
+Record:
+
+- total explicit assertion count
+- passed count
+- failed count
+
+The six newly required controls must each be individually identifiable
+in the test output or validation summary.
+
+============================================================
+5. REVIEW ARTIFACT UPDATE
+============================================================
+
+ONLY AFTER the local tests pass:
+
+Update these two existing review artifacts to reflect the additional
+ACTUAL validation:
+
+- phase3e2_harness_R2_safety_negative_controls.txt
+- phase3e2_harness_R2_local_validation_redacted.txt
+
+Do not rewrite unrelated conclusions.
+
+Preserve:
+
+- tx=rollback = UNVERIFIED
+- catalog ownership predicates = future read-only verification
+- Lane 2 live evidence = future controlled-live verification
+- Auth/MFA = locally modeled only
+- committed-history governance anomaly
+
+Update:
+
+- actual assertion count
+- the six formerly missing controls
+- PASS/FAIL status
+- commands actually executed
+
+If the implementation source itself changes beyond
+r2-local-tests.ts, also update:
+
+phase3e2_harness_R2_full_review.diff.txt
+
+using GENUINE Git-generated unified diff only.
+
+If only the tracked/new R2 test file changes, ensure the genuine review
+diff still represents its CURRENT final state.
+
+Do not manually fabricate diff hunks.
+
+============================================================
+6. SECRET SCAN
+============================================================
+
+Scan all modified local test/review files.
+
+No real values may appear for:
+
+- database URLs
+- passwords
+- service-role keys
+- anon keys
+- API keys
+- access tokens
+- refresh tokens
+- Authorization/Bearer values
+- JWTs
+- TOTP secrets/codes
+- factor IDs
+- challenge IDs
+
+Fake test sentinels are allowed in local test SOURCE only when clearly
+synthetic.
+
+They must not leak into the redacted validation transcript.
+
+============================================================
+7. GIT / GOVERNANCE
+============================================================
+
+IMPORTANT:
+
+The prior R2 implementation was unexpectedly committed at:
+
+8f3b0100b13b4dd82b54c7936d364182cb51f42f
+
+Do NOT attempt to repair that governance anomaly by altering history.
+
+Do not:
+
+- reset
+- revert
+- amend
+- rebase
+- checkout/restore
+- commit
+- tag
+- push
+
+Keep all changes from THIS validation-gap repair local and uncommitted.
+
+============================================================
+8. FINAL REPORT
+============================================================
+
+Report:
+
+A. PRE-REPAIR STATE
+- HEAD
+- branch
+- working tree
+
+B. TEST GAPS CONFIRMED
+For each of the six:
+- previously directly tested YES/NO
+
+C. FILES MODIFIED
+- relative path
+- exact reason
+
+D. NEW DIRECT ASSERTIONS
+For each of the six:
+- test description
+- expected result
+- actual result
+
+E. COMPLETE LOCAL VALIDATION
+For each command:
+- command
+- exit status
+- summary
+
+F. ASSERTION TOTAL
+- total
+- passed
+- failed
+
+G. REVIEW ARTIFACTS UPDATED
+- filenames
+- SHA-256
+- line count
+
+H. GENUINE DIFF STATUS
+PASS/FAIL
+
+I. SECRET SCAN
+PASS/FAIL
+
+J. LIVE OPERATIONS
+
+Confirm all remain NO:
+
+- Supabase access
+- database mutation
+- live harness execution
+- Auth operation
+- MFA operation
+- tx=rollback live probe
+- Migration 023 application
+- Migration 024 creation
+
+K. REMAINING LIMITATIONS
+
+Must preserve:
+
+- tx=rollback UNVERIFIED
+- ownership-marker predicates require future read-only catalog
+  verification
+- Lane 2 retained evidence requires future controlled-live verification
+- Auth/MFA remains locally modeled only
+- committed-source governance anomaly
+
+L. FINAL GATE
+
+Report exactly one:
+
+READY FOR R2 REVIEW PACKAGE CREATION
+
+or
+
+NOT READY FOR R2 REVIEW PACKAGE CREATION
+
+============================================================
+ABSOLUTE PROHIBITIONS
+============================================================
+
+DO NOT:
+
+- access Supabase
+- make network requests to Supabase
+- execute live harness operations
+- read/print Replit Secret values
+- create/delete Auth users
+- perform MFA operations
+- run live rollback probe
+- mutate database data
+- apply Migration 023
+- modify Migration 023
+- create Migration 024
+- modify migrations 001–022
+- change transaction architecture
+- create ZIP
+- create review manifest
+- commit
+- tag
+- push
+- publish
+- deploy
