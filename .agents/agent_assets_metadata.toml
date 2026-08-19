@@ -68,3 +68,31 @@ mtime_ms = 1787126830979
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:525885a0-ddfc-445e-b424-ef1a79104c70/103157ca-0206-4259-b5fa-0dd3c42f303f/aeb27e95-d2f3-4e1c-a408-cbcb80efdd53"
 storage_version_token = "1787126838468555"
 content_type = "text/plain"
+
+[[outputs]]
+id = "xNiNGdJ8mZRMuDDGiFJ9H"
+uri = "file://phase3e2_harness_R2_review_bundle.zip"
+type = "unspecified"
+title = "R2 Review Package"
+description = "Validated ZIP containing the six approved review artifacts and the complete current Phase 3E-2 harness source directory."
+logical_id = "a1179fe8-d140-4580-a044-c473359b9f0d"
+content_hash = "sha256:3d3bf2c0b761a38cafd7c8d483c8f98da0acad64b7e8782d098caf8f975fa94c"
+size = 48994
+mtime_ms = 1787137782784
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:525885a0-ddfc-445e-b424-ef1a79104c70/a1179fe8-d140-4580-a044-c473359b9f0d/d75ff7c5-4e81-4a1a-b563-57cc9825a067"
+storage_version_token = "1787137829630361"
+content_type = "application/octet-stream"
+
+[[outputs]]
+id = "-1BmJebpJry4sWSgr47oI"
+uri = "file://phase3e2_harness_R2_review_manifest.txt"
+type = "text"
+title = "R2 Review Package Manifest"
+description = "External manifest with archived-file hashes, counts, and the final archive SHA-256."
+logical_id = "fa6a5bfc-3d55-4ebf-82c2-62426f4868a3"
+content_hash = "sha256:cea45a7ca0af4c0bf492c934ec672d8435bc8f775ae7f2c4dd4776c2e64dee34"
+size = 3945
+mtime_ms = 1787137783346
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:525885a0-ddfc-445e-b424-ef1a79104c70/fa6a5bfc-3d55-4ebf-82c2-62426f4868a3/977c676b-96da-4a88-9e9d-84b920919f34"
+storage_version_token = "1787137831040956"
+content_type = "text/plain"

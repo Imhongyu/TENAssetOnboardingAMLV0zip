@@ -1,0 +1,488 @@
+PHASE 3E-2 — TASK #18
+R2 FINAL REVIEW PACKAGE CREATION
+REVIEW-ONLY / NO IMPLEMENTATION
+
+Task #18 R2 has completed:
+
+- architecture decision
+- R2 local implementation
+- actual-file review
+- targeted validation-gap repair
+- 41/41 explicit local assertions PASS
+- TypeScript PASS
+- dry-run PASS
+- build PASS
+- Migration 023 static checks 455/455 PASS
+- git diff --check PASS
+- secret scan PASS
+
+All live-operation flags remain NO.
+
+This step is PACKAGING ONLY.
+
+DO NOT MODIFY SOURCE OR REVIEW ARTIFACTS.
+
+============================================================
+1. REQUIRED OUTPUT
+============================================================
+
+Create:
+
+phase3e2_harness_R2_review_bundle.zip
+
+and separately:
+
+phase3e2_harness_R2_review_manifest.txt
+
+The manifest must remain OUTSIDE the ZIP because it records the final
+archive SHA-256.
+
+============================================================
+2. PRE-PACKAGING INTEGRITY VERIFICATION
+============================================================
+
+Before creating anything, verify the current review artifacts exist,
+are non-empty, and have EXACTLY these SHA-256 values:
+
+phase3e2_harness_R2_architecture_review.txt
+6eef2b7bff4039fd29eb13bb40e168f3af45711ab72751c00620ebbc9775630d
+
+phase3e2_harness_R2_transaction_timelines.txt
+52901c62427b05302b65fa673f08270e9ae0aca8e307ca74e81055f3bbcf7acf
+
+phase3e2_harness_R2_dependency_matrix.txt
+92a3631fcdb94c797b7274943c2579110fd292abf0e9a44ec16f804e120d9e7c
+
+phase3e2_harness_R2_safety_negative_controls.txt
+882048a8dbed6615ac5830f15892e51c71fa08288666dacaff2190f07e8acb74
+
+phase3e2_harness_R2_full_review.diff.txt
+c9e1994326a68155f4afdfc88380672d41b853f631bc88d07b9585cb196560d7
+
+phase3e2_harness_R2_local_validation_redacted.txt
+02a5ed0b70c601c2c07f4ad651372d21f6ffddcc61e93de7d31994edb8aaa253
+
+If ANY expected file is missing, empty, or its SHA-256 differs:
+
+STOP.
+
+Do not recreate or modify it.
+Do not create the ZIP.
+Do not create the manifest.
+
+Report the discrepancy.
+
+============================================================
+3. ARCHIVE CONTENT — INCLUDE ONLY
+============================================================
+
+Include exactly these categories.
+
+------------------------------------------------------------
+A. FINAL R2 REVIEW ARTIFACTS
+------------------------------------------------------------
+
+1.
+phase3e2_harness_R2_architecture_review.txt
+
+2.
+phase3e2_harness_R2_transaction_timelines.txt
+
+3.
+phase3e2_harness_R2_dependency_matrix.txt
+
+4.
+phase3e2_harness_R2_safety_negative_controls.txt
+
+5.
+phase3e2_harness_R2_full_review.diff.txt
+
+------------------------------------------------------------
+B. COMPLETE FINAL HARNESS SOURCE DIRECTORY
+------------------------------------------------------------
+
+Include the COMPLETE current directory:
+
+scripts/phase3e2-harness/
+
+including:
+
+- all existing harness source/design modules
+- dry-run.ts
+- current r2-local-tests.ts
+- any other current file genuinely inside this harness directory
+
+Use the CURRENT working-tree versions.
+
+Do not substitute the committed HEAD version if a current local R2
+validation-gap repair differs from HEAD.
+
+------------------------------------------------------------
+C. VALIDATION EVIDENCE
+------------------------------------------------------------
+
+Include:
+
+phase3e2_harness_R2_local_validation_redacted.txt
+
+The new R2 local test source is already included through the complete
+scripts/phase3e2-harness/ directory and must not be duplicated at a
+second archive path.
+
+------------------------------------------------------------
+D. PACKAGE FILES
+------------------------------------------------------------
+
+Do NOT include:
+
+package.json
+package-lock.json
+
+The Task #18 R2 work did not modify either file.
+
+============================================================
+4. EXPLICITLY EXCLUDE
+============================================================
+
+Do NOT include:
+
+phase3e2_harness_R2_architecture_decision.txt
+
+It is the upstream approved design-decision source, not part of the
+original final review-bundle scope.
+
+Do NOT include:
+
+.agents/memory/MEMORY.md
+
+Do NOT include:
+
+.agents/memory/phase3e2-r2-architecture.md
+
+These were already classified as scope deviations / later governance
+review material.
+
+Also exclude:
+
+- attached_assets/
+- user-supplied prompt/instruction files
+- environment files
+- .env files of any kind
+- Replit Secrets
+- Supabase configuration containing credentials
+- database URLs
+- passwords
+- API keys
+- service-role keys
+- anon keys
+- access tokens
+- refresh tokens
+- Authorization header values
+- Bearer credentials
+- JWT values
+- TOTP secrets
+- TOTP codes
+- real factor identifiers
+- real challenge identifiers
+- private keys
+- node_modules/
+- build output
+- .next/
+- dist/
+- coverage output
+- Git metadata
+- .git/
+- unrelated project files
+- migrations
+- review ZIPs from earlier attempts
+- earlier R1 review packages
+- unrelated documentation
+
+============================================================
+5. SECRET-SAFETY SCAN BEFORE PACKAGING
+============================================================
+
+Before creating the ZIP, scan EVERY file that would be included.
+
+Scan for actual secret-like material including:
+
+- PostgreSQL/database connection URLs
+- Supabase URLs where combined with credentials
+- passwords
+- service-role keys
+- anon/API keys
+- access tokens
+- refresh tokens
+- Authorization/Bearer credential values
+- JWT values
+- private keys
+- TOTP secrets/codes
+- real factor/challenge identifiers
+
+The R2 source/diff contains clearly synthetic LOCAL-TEST sentinel
+values.
+
+Such values may remain ONLY when they are demonstrably fake,
+nonfunctional test data already reviewed as synthetic.
+
+If a value cannot confidently be classified as synthetic/non-secret:
+
+STOP.
+
+Do not create the archive.
+
+Report:
+
+- affected relative path
+- category of potential secret
+
+Do NOT print the suspected value.
+
+============================================================
+6. SOURCE FREEZE DURING PACKAGING
+============================================================
+
+Do NOT alter:
+
+scripts/phase3e2-harness/
+
+Do NOT alter any of the six review/validation artifacts.
+
+Do NOT regenerate the diff.
+
+Do NOT rerun or repair tests.
+
+Do NOT edit memory files.
+
+Packaging must preserve exactly the already-reviewed current state.
+
+Record current:
+
+- HEAD
+- branch
+- git status --short
+
+for the packaging report only.
+
+Do not change Git state.
+
+============================================================
+7. CREATE ARCHIVE
+============================================================
+
+Only after the integrity and secret scans PASS:
+
+Create:
+
+phase3e2_harness_R2_review_bundle.zip
+
+Preserve relative paths.
+
+The archive should therefore contain the five R2 review artifacts,
+the redacted local validation transcript, and the complete current
+scripts/phase3e2-harness/ directory.
+
+Do not add the manifest to the ZIP.
+
+============================================================
+8. CREATE MANIFEST
+============================================================
+
+Create:
+
+phase3e2_harness_R2_review_manifest.txt
+
+For EVERY file inside the ZIP record:
+
+RELATIVE PATH
+LINE COUNT
+BYTE COUNT
+COMPLETE SHA-256
+
+Use the actual archived file bytes.
+
+At the end record:
+
+TOTAL INCLUDED-FILE COUNT
+
+ARCHIVE FILENAME:
+phase3e2_harness_R2_review_bundle.zip
+
+ARCHIVE BYTE COUNT
+
+ARCHIVE SHA-256
+
+Also record:
+
+PACKAGING HEAD
+BRANCH
+
+and:
+
+SOURCE BASELINE:
+ecfb956e48b70078accdec045f424e4dc4989e0d
+
+R2 IMPLEMENTATION COMMIT OBSERVED:
+8f3b0100b13b4dd82b54c7936d364182cb51f42f
+
+Do not characterize 8f3b010 as an approved checkpoint.
+Label it only as the observed committed implementation state.
+
+Also include:
+
+PACKAGE PURPOSE:
+TASK #18 R2 REVIEW ONLY
+
+LIVE ACCEPTANCE AUTHORIZED:
+NO
+
+============================================================
+9. POST-PACKAGING VALIDATION
+============================================================
+
+After creating the ZIP and manifest:
+
+A. List the archive contents.
+
+B. Confirm every expected file appears exactly once.
+
+C. Confirm no excluded file appears.
+
+D. Recompute every archived file SHA-256 and compare it with the
+manifest.
+
+E. Recompute archive SHA-256 and compare it with the manifest.
+
+F. Confirm the five review artifacts in the archive retain the expected
+pre-packaging SHA-256 values.
+
+G. Confirm the validation transcript retains:
+
+02a5ed0b70c601c2c07f4ad651372d21f6ffddcc61e93de7d31994edb8aaa253
+
+H. Perform a final secret-like scan of the archive contents.
+
+If ANY post-packaging validation fails:
+
+STOP.
+
+Do not modify source/reports to fix it.
+
+Report the packaging failure.
+
+============================================================
+10. NO LIVE OR DEVELOPMENT OPERATIONS
+============================================================
+
+Do NOT:
+
+- access Supabase
+- contact Supabase over network
+- execute the harness
+- execute live acceptance
+- run a live tx=rollback probe
+- perform SQL against Supabase
+- mutate database data
+- create/delete Auth users
+- sign in Supabase users
+- perform MFA enrollment/challenge operations
+- apply Migration 023
+- modify Migration 023
+- create Migration 024
+- modify migrations 001–022
+- alter application source
+- alter harness source
+- regenerate implementation
+- commit
+- amend
+- reset
+- rebase
+- tag
+- push
+- publish
+- deploy
+
+============================================================
+11. FINAL REPORT
+============================================================
+
+Report:
+
+A. PACKAGING STATE
+- HEAD
+- branch
+- source unchanged during packaging YES/NO
+- review artifacts unchanged during packaging YES/NO
+
+B. PRE-PACKAGING INTEGRITY
+PASS/FAIL
+
+C. PRE-PACKAGING SECRET SCAN
+PASS/FAIL
+
+D. ARCHIVE
+- filename
+- byte count
+- SHA-256
+- included-file count
+
+E. MANIFEST
+- filename
+- SHA-256
+- line count
+- byte count
+
+F. INCLUDED CONTENT
+Summarize:
+- review artifacts count
+- validation transcript count
+- harness-source file count
+
+G. EXCLUSION CHECK
+PASS/FAIL
+
+Explicitly confirm exclusion of:
+- architecture decision
+- .agents/memory files
+- attached_assets
+- package files
+- migrations
+- environment/secrets
+- node_modules/build output
+- Git metadata
+
+H. POST-PACKAGING HASH VALIDATION
+PASS/FAIL
+
+I. FINAL SECRET SCAN
+PASS/FAIL
+
+J. LIVE OPERATIONS
+Confirm all remain NO:
+- Supabase access
+- database mutation
+- live harness execution
+- Auth operation
+- MFA operation
+- tx=rollback live probe
+- Migration 023 application
+- Migration 024 creation
+
+K. GOVERNANCE NOTE
+
+Preserve the finding that the R2 implementation became committed at
+8f3b010 despite the earlier local-uncommitted requirement.
+
+Do not alter history.
+
+L. FINAL GATE
+
+Report exactly one:
+
+R2 REVIEW PACKAGE READY FOR EXTERNAL ACTUAL-FILE REVIEW
+
+or
+
+R2 REVIEW PACKAGE CREATION FAILED
+
+If failed, state the exact blocker.

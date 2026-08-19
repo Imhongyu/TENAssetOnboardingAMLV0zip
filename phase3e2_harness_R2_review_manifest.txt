@@ -1,0 +1,53 @@
+PHASE 3E-2 — TASK #18 R2 REVIEW PACKAGE MANIFEST
+PACKAGE PURPOSE: TASK #18 R2 REVIEW ONLY
+LIVE ACCEPTANCE AUTHORIZED: NO
+
+INCLUDED FILES
+---------------
+RELATIVE PATH                                                            LINE COUNT   BYTE COUNT SHA-256
+------------------------------------------------------------------------------------------------------------------------------------------------
+phase3e2_harness_R2_architecture_review.txt                                     239        11156 6eef2b7bff4039fd29eb13bb40e168f3af45711ab72751c00620ebbc9775630d
+phase3e2_harness_R2_dependency_matrix.txt                                       102         7254 92a3631fcdb94c797b7274943c2579110fd292abf0e9a44ec16f804e120d9e7c
+phase3e2_harness_R2_full_review.diff.txt                                       1316        55264 c9e1994326a68155f4afdfc88380672d41b853f631bc88d07b9585cb196560d7
+phase3e2_harness_R2_local_validation_redacted.txt                               126         2835 02a5ed0b70c601c2c07f4ad651372d21f6ffddcc61e93de7d31994edb8aaa253
+phase3e2_harness_R2_safety_negative_controls.txt                                 96         6030 882048a8dbed6615ac5830f15892e51c71fa08288666dacaff2190f07e8acb74
+phase3e2_harness_R2_transaction_timelines.txt                                   215         6670 52901c62427b05302b65fa673f08270e9ae0aca8e307ca74e81055f3bbcf7acf
+scripts/phase3e2-harness/acceptance-design.ts                                    36         3797 60bb8ab9da007165b9930a815d56a4c2cfcf095086e2124f3a659d5f1ac642b5
+scripts/phase3e2-harness/application-design.ts                                   48         2034 b445036150c5e491160dcd4f4fbd8ce9f6bb7243b98ae379f735a6684cd873ef
+scripts/phase3e2-harness/cleanup-design.ts                                       70         3193 35ab3cd098835ffe44053886a89a28baa73a8ec4a9206323eb5b724f3e5dbfde
+scripts/phase3e2-harness/concurrency-design.ts                                   77         3594 c4e9b07f480f48484ca3ead3c74501ea2ee66020650f5651ef8ab55ff80ae13e
+scripts/phase3e2-harness/dry-run.ts                                              42         1737 b95bf9dc2a6632b4aef7c71fd480df4f34efe9d1c86bc7b3230076eadede7912
+scripts/phase3e2-harness/preapply-design.ts                                      39         1493 a380155cfbd76685075de8defc357dd84c181b08108d4f792f0af39983ac9089
+scripts/phase3e2-harness/provisioning-design.ts                                 238         9035 d7762033372d8b2498bb8342321fea8e491b85898e83899bd91ca1d11c103602
+scripts/phase3e2-harness/r2-local-tests.ts                                      291        10090 0f619061db9c1cf2a3fb2d9af9a500f50ab2d5764477d06c36982d81a0bf7e7a
+scripts/phase3e2-harness/safety.ts                                              281        10353 0748a2a78fc31c2331b330efc4b3cf67aff64b2d01658d7ca93b4ef6ddc090b7
+scripts/phase3e2-harness/stages.ts                                              170         5385 dca74f5bbd9bf1c9b5c1667312cc752df01c11b50e939012517ed5162e01ac8a
+scripts/phase3e2-harness/types.ts                                               269         8300 a0299ab47301aa148c37691494a4d9206424bf6a6b8acfafb58d045d8c44f1ef
+
+PACKAGE TOTALS
+---------------
+TOTAL INCLUDED-FILE COUNT: 17
+ARCHIVE FILENAME: phase3e2_harness_R2_review_bundle.zip
+ARCHIVE BYTE COUNT: 48994
+ARCHIVE SHA-256: 3d3bf2c0b761a38cafd7c8d483c8f98da0acad64b7e8782d098caf8f975fa94c
+PACKAGING HEAD: 5c72bfd3b1b23d967323291d9a3e88c0d0231979
+BRANCH: main
+SOURCE BASELINE: ecfb956e48b70078accdec045f424e4dc4989e0d
+R2 IMPLEMENTATION COMMIT OBSERVED: 8f3b0100b13b4dd82b54c7936d364182cb51f42f
+The observed implementation commit is not characterized as an approved checkpoint.
+
+EXCLUDED BY DESIGN
+------------------
+phase3e2_harness_R2_architecture_decision.txt
+.agents/memory/
+attached_assets/
+package.json
+package-lock.json
+migrations
+environment/secrets
+node_modules/
+.next/
+dist/
+.git/
+unrelated project files
+review ZIPs and earlier R1 packages
