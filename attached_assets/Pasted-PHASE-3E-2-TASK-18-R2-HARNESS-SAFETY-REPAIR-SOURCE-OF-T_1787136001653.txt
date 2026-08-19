@@ -1,0 +1,234 @@
+PHASE 3E-2 — TASK #18
+R2 HARNESS SAFETY REPAIR — SOURCE-OF-TRUTH RECONCILIATION
+
+READ-ONLY ONLY.
+
+The previous checks established:
+
+- current HEAD is e8014fb
+- scripts/phase3e2-harness/ was last changed at ecfb956
+- git diff ecfb956 HEAD -- scripts/phase3e2-harness is empty
+- the current HEAD adds an independent Task #18 R1 failure report
+- no Task #18 R2 harness source changes exist
+- no Task #18 R2 local-only test files exist
+- no Task #18 R2 validation transcript exists
+
+Therefore DO NOT assume that Task #18 R2 was implemented.
+
+The purpose of this step is to reconstruct the exact R2 REPAIR
+CONTRACT from repository evidence before any implementation occurs.
+
+DO NOT CREATE OR MODIFY ANY FILE.
+
+DO NOT IMPLEMENT ANY REPAIR.
+
+DO NOT ACCESS SUPABASE.
+
+────────────────────────────────────────────────────────
+1. VERIFY REPOSITORY STATE
+────────────────────────────────────────────────────────
+
+Using read-only Git commands only, report:
+
+- current HEAD full SHA
+- current branch
+- git status --short
+- commit ecfb956 full SHA, subject and affected files
+- commit e8014fb full SHA, subject and affected files
+- all commits from ecfb956..HEAD
+- whether any commit after ecfb956 changes:
+  scripts/phase3e2-harness/
+
+Do not checkout, reset, restore, stage, commit, amend, rebase or tag.
+
+────────────────────────────────────────────────────────
+2. IDENTIFY THE AUTHORITATIVE TASK #18 R1 FAILURE REPORT
+────────────────────────────────────────────────────────
+
+Locate the independent Task #18 R1 failure report added at or associated
+with e8014fb.
+
+Report:
+
+- exact relative path
+- SHA-256
+- line count
+- its stated review scope
+- every individual failure / required repair
+- every safety concern
+- every unresolved question
+- every proposed transaction architecture option
+- every G1/G2 concurrency finding
+- every cleanup finding
+- every redaction finding
+- every Auth/MFA lifecycle finding
+- every diff/evidence finding
+
+Quote only short identifiers/headings where useful.
+Otherwise summarize exactly.
+
+Do not alter the report.
+
+────────────────────────────────────────────────────────
+3. INSPECT CURRENT HARNESS SOURCE
+────────────────────────────────────────────────────────
+
+Inspect every file currently under:
+
+scripts/phase3e2-harness/
+
+For each file report:
+
+- relative path
+- SHA-256
+- purpose
+- whether it is executable or design-only
+- whether it can read live Supabase
+- whether it can write live Supabase
+- whether it performs Auth operations
+- whether it performs MFA operations
+- whether it performs cleanup
+- whether it handles secrets/redaction
+- whether it participates in dry-run
+- relevant deficiency mapped to the R1 failure report
+
+Do not execute the harness.
+
+────────────────────────────────────────────────────────
+4. RECONSTRUCT THE EXACT TASK #18 R2 REPAIR CONTRACT
+────────────────────────────────────────────────────────
+
+Based ONLY on:
+
+A. the current repository
+B. the authoritative R1 failure report
+C. existing harness source
+
+produce a numbered repair contract.
+
+For EACH required R2 repair state:
+
+R2-<number>
+R1 FINDING:
+AFFECTED FILE(S):
+REQUIRED BEHAVIOR:
+PROHIBITED BEHAVIOR:
+EXPECTED LOCAL-ONLY TEST:
+EXPECTED REVIEW EVIDENCE:
+LIVE-RISK CLASSIFICATION:
+
+The contract must cover, where actually required by the R1 report:
+
+- dependency and audit/write analysis
+- transaction architecture
+- G1/G2 timelines
+- cleanup typing
+- cleanup parameterization
+- recursive structural secret redaction
+- Auth lifecycle safety
+- MFA lifecycle safety
+- dry-run isolation
+- live-execution guarding
+- genuine unified diff generation
+- local validation evidence
+
+Do NOT invent requirements merely because they appeared in a previous
+agent summary.
+
+If the R1 failure report does not support a requirement, identify that
+explicitly.
+
+────────────────────────────────────────────────────────
+5. TRANSACTION ARCHITECTURE DECISION STATUS
+────────────────────────────────────────────────────────
+
+Determine whether the R1 report requires choosing between:
+
+OPTION A
+single privileged transaction / atomic acceptance architecture
+
+and
+
+OPTION B
+staged operations with compensating cleanup
+
+For each option report:
+
+- feasibility with the current harness/Supabase/Auth architecture
+- safety advantages
+- safety disadvantages
+- effect on Auth/MFA operations
+- effect on cleanup
+- effect on concurrency
+- implementation complexity
+- whether the R1 report preferred/rejected either option
+
+DO NOT choose or implement an option unless the existing repository
+evidence already makes the decision explicit.
+
+If a design decision is still required, report:
+DESIGN DECISION REQUIRED BEFORE IMPLEMENTATION.
+
+────────────────────────────────────────────────────────
+6. IMPLEMENTATION DELTA
+────────────────────────────────────────────────────────
+
+Produce a proposed file-level delta WITHOUT modifying files.
+
+For every current harness file classify:
+
+UNCHANGED
+MODIFY
+REPLACE
+DELETE
+
+List any genuinely required NEW files.
+
+For every MODIFY/REPLACE/NEW entry explain exactly why it is required
+by the Task #18 R1 findings.
+
+Do not create these files.
+
+────────────────────────────────────────────────────────
+7. IMPLEMENTATION GATE
+────────────────────────────────────────────────────────
+
+At the end report exactly:
+
+A. REPOSITORY STATE VERIFIED: YES/NO
+B. AUTHORITATIVE R1 REPORT FOUND: YES/NO
+C. R1 FINDINGS FULLY ENUMERATED: YES/NO
+D. R2 REPAIR CONTRACT RECONSTRUCTED: YES/NO
+E. TRANSACTION ARCHITECTURE DECISION REQUIRED: YES/NO
+F. PROPOSED FILE DELTA COMPLETE: YES/NO
+G. UNRESOLVED AMBIGUITIES
+H. READY FOR R2 IMPLEMENTATION: YES/NO
+
+If H is YES, STOP.
+
+If H is NO, identify exactly what evidence/design decision is missing.
+
+────────────────────────────────────────────────────────
+ABSOLUTE PROHIBITIONS
+────────────────────────────────────────────────────────
+
+Do not:
+
+- create or modify files
+- implement R2
+- execute the harness
+- access Supabase
+- mutate Supabase
+- apply Migration 023
+- create Migration 024
+- create Auth users
+- create/enroll MFA factors
+- create challenges
+- alter database data
+- modify migrations 001–023
+- generate a fake/reconstructed diff
+- commit
+- tag
+- push
+- publish
+- deploy
