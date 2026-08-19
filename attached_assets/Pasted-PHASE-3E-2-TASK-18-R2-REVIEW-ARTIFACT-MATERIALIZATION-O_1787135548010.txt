@@ -1,0 +1,273 @@
+PHASE 3E-2 — TASK #18
+R2 REVIEW ARTIFACT MATERIALIZATION ONLY
+
+The previous packaging attempt correctly stopped because the required
+Task #18 R2 review artifacts and redacted local-validation transcript
+do not yet exist.
+
+Do NOT package anything yet.
+
+Your task in this step is ONLY to materialize the missing R2
+review/evidence artifacts from the CURRENT repository state.
+
+Do not modify the Phase 3E-2 harness source except if absolutely
+necessary to read/analyze it. This is a review-artifact generation step,
+not an implementation step.
+
+Create exactly these review artifacts:
+
+1.
+phase3e2_harness_R2_architecture_review.txt
+
+Review the COMPLETE current contents of:
+
+scripts/phase3e2-harness/
+
+Document:
+
+- current harness architecture
+- stage boundaries and responsibilities
+- read-only versus write-capable operations
+- transaction boundaries
+- cleanup architecture
+- Auth/MFA lifecycle architecture
+- safety/redaction architecture
+- dry-run architecture
+- pre-apply versus controlled-live-acceptance boundaries
+- all assumptions and dependencies
+
+Explicitly identify whether the current source implements either:
+
+OPTION A
+single privileged transaction / atomic acceptance architecture
+
+or
+
+OPTION B
+staged operations with compensating cleanup
+
+If the source does not cleanly implement either architecture,
+record that as a review finding rather than changing the source.
+
+Do not claim behavior that cannot be demonstrated from the actual files.
+
+
+2.
+phase3e2_harness_R2_transaction_timelines.txt
+
+Produce precise transaction/concurrency timelines for the CURRENT R2
+implementation.
+
+At minimum include:
+
+- normal successful lifecycle
+- failure before first persistent write
+- failure after partial database writes
+- failure during Auth user provisioning
+- failure during MFA provisioning/enrollment preparation
+- failure during fixture creation
+- failure during acceptance checks
+- failure during cleanup
+- G1/G2 concurrency/interleaving scenarios addressed in Task #18
+
+For every timeline show:
+
+- operation sequence
+- transaction boundary
+- persisted state at each important point
+- cleanup responsibility
+- expected final state
+- whether an orphan/leak could remain
+
+Do not invent atomicity that the implementation does not provide.
+
+
+3.
+phase3e2_harness_R2_dependency_matrix.txt
+
+Perform a read-only dependency analysis of the complete current
+scripts/phase3e2-harness/ directory.
+
+For each relevant stage/module/function identify:
+
+- source file
+- purpose
+- database reads
+- database writes
+- Auth operations
+- MFA operations
+- audit/security-event writes
+- external/runtime dependencies
+- transaction assumptions
+- cleanup dependency
+- secret-bearing inputs if any
+- whether usable in local dry-run
+- whether usable only during future controlled live acceptance
+
+Distinguish clearly between:
+
+READ ONLY
+WRITE
+AUTH WRITE
+MFA WRITE
+AUDIT WRITE
+CLEANUP WRITE
+LOCAL ONLY
+LIVE ONLY
+
+
+4.
+phase3e2_harness_R2_safety_negative_controls.txt
+
+Document and, where possible using LOCAL-ONLY non-live tests, verify
+the Task #18 R2 safety controls.
+
+Cover at minimum:
+
+- recursive structural redaction
+- password suppression
+- API/service-role/anon key suppression
+- access-token suppression
+- refresh-token suppression
+- Authorization header suppression
+- JWT suppression
+- TOTP secret/code suppression
+- MFA factor/challenge identifier suppression
+- database URL suppression
+- cleanup SQL/value parameterization
+- typed cleanup targets
+- malformed cleanup target rejection
+- unsafe raw interpolation rejection
+- dry-run live-access prevention
+- accidental live harness execution prevention if implemented
+- output/log redaction
+
+For each control record:
+
+CONTROL
+TEST/INSPECTION METHOD
+EXPECTED RESULT
+ACTUAL LOCAL RESULT
+PASS/FAIL
+
+Only local/static tests are allowed.
+Do not contact Supabase.
+
+
+5.
+phase3e2_harness_R2_full_review.diff.txt
+
+Generate a GENUINE unified diff showing the complete Task #18 R2
+harness repair relative to the appropriate pre-R2 repository version.
+
+Use Git read-only history/status/diff commands only.
+
+The file must contain actual unified-diff syntax generated from the
+repository, not a prose reconstruction.
+
+Include all Task #18 R2 source changes and any Task #18 R2 local-only
+test files.
+
+Do not stage, commit, reset, checkout, restore, amend, tag or otherwise
+change Git state.
+
+If the exact pre-R2 comparison point cannot be determined safely,
+STOP and report that ambiguity instead of inventing a diff baseline.
+
+
+6.
+Create a redacted Task #18 local validation transcript.
+
+Use a descriptive filename such as:
+
+phase3e2_harness_R2_local_validation_redacted.txt
+
+The transcript must document the LOCAL-ONLY validation actually
+performed for Task #18, including as applicable:
+
+- TypeScript/typecheck
+- build validation
+- Task #18 local static checks
+- local dry-run
+- safety negative-control tests
+- diff validation
+
+For every command record:
+
+COMMAND
+EXIT STATUS
+RESULT SUMMARY
+
+Do not include:
+
+- environment values
+- database URLs
+- passwords
+- API/service-role/anon keys
+- tokens
+- authorization headers
+- JWTs
+- TOTP secrets/codes
+- factor/challenge identifiers
+
+Apply recursive structural redaction before writing any captured
+command output.
+
+If a required validation was NOT previously performed, you may perform
+it now ONLY if it is demonstrably local-only and cannot access
+Supabase or execute the live harness.
+
+Do not rerun anything that could contact Supabase.
+
+If you cannot prove a command is local-only, do not execute it;
+record it as NOT RUN.
+
+
+MANDATORY REVIEW RULES
+
+Before creating the files:
+
+1. Inspect the current scripts/phase3e2-harness/ files.
+2. Inspect relevant Git diff/history read-only.
+3. Determine facts from actual repository contents.
+4. Do not rely solely on previous agent summaries.
+5. Do not alter findings merely to make Task #18 pass.
+
+After creating the six artifacts:
+
+Perform local-only checks that:
+
+- all six files exist
+- none are empty
+- the unified diff is genuine unified-diff format
+- the validation transcript is redacted
+- no prohibited secret-like material appears in any artifact
+
+Then STOP.
+
+Report:
+
+A. files created
+B. files inspected
+C. local-only commands executed
+D. validation results
+E. any findings or unresolved risks
+F. whether the artifacts are READY FOR REVIEW PACKAGE CREATION
+
+DO NOT:
+
+- create phase3e2_harness_R2_review_bundle.zip
+- create phase3e2_harness_R2_review_manifest.txt
+- access Supabase
+- execute the harness against Supabase
+- apply Migration 023
+- create Migration 024
+- create Auth users
+- enroll MFA
+- mutate database data
+- modify migrations 001–023
+- commit
+- tag
+- push
+- publish
+- deploy
