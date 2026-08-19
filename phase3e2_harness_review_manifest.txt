@@ -1,0 +1,23 @@
+PHASE 3E-2 HARNESS REVIEW MANIFEST
+Archive: phase3e2_harness_review_bundle.zip
+Review-only bundle. Included source and report files were not modified.
+No environment files, secrets, credentials, tokens, TOTP information, database URLs, node_modules, build output, Git metadata, or unrelated project files are included.
+
+relative_path<TAB>line_count<TAB>byte_count<TAB>sha256
+phase3e2_cleanup_safety_review.txt	70	3279	c4b33bef93413760514aea2fb66b88458c006525174b711e0cede4a1e29ad74d
+phase3e2_fixture_harness_design.txt	115	5871	f2d7a601e3fb6d5af2efd91879e0f8a4ad168cc13b9e47d5df44c141afde4cf1
+phase3e2_fixture_persona_matrix.txt	32	2263	159ce203df1f7cf955f96cfcda36dd31d94ee4cf75421185dcec6e0f02585ead
+phase3e2_harness_full_review.diff.txt	38	1557	6738fbb76a4c71ab5e4f3bc0dad15c6707cf49e1f52cd3e6a086c5ecde986433
+phase3e2_live_test_matrix.txt	59	3610	a0630a29130a855cfd0c579071007b455c04094c5fab2afb23caf4c3382fad80
+scripts/phase3e2-harness/acceptance-design.ts	35	3287	1585caaca7a847ee5458501f984a4d9b33a914a69ee44705d177a1cc65e8e959
+scripts/phase3e2-harness/application-design.ts	21	1114	cd71f6616f3192261cac55554d9dbbca2249580f901429b9d502d4d48440d59a
+scripts/phase3e2-harness/cleanup-design.ts	30	1777	29af71b5731aa8cebca89b5a3ede3c35c883856db755cf3cd7e6fdcc0c0cb98e
+scripts/phase3e2-harness/concurrency-design.ts	19	1047	5b8e3b7b92d94569b8b4815037e79f8a3cdef5c7d87d7c81a1b61c18650998ac
+scripts/phase3e2-harness/dry-run.ts	51	2077	8409997fa23387114ebb0dbbd97463763d68fa626ed23b68e51cfa645f7a8169
+scripts/phase3e2-harness/preapply-design.ts	24	953	5e3ac01fcf3e2680d39b0b1c55ad51667697dd0f516aaf550fda1de56957c6ed
+scripts/phase3e2-harness/provisioning-design.ts	150	5510	1f4174504dc09f588ca8c5ff2e4569dfa3598d948a6e0fc9701738e18adffa88
+scripts/phase3e2-harness/safety.ts	94	3553	1db12a685830a4af201590798bd4328ebf3cc9624b95e6bacd8dac97d1cf8e80
+scripts/phase3e2-harness/stages.ts	108	3140	b9d8b338d63ba728289d8aae4d6d05dfb6b385d403c90d427bfaeee5025a80b8
+scripts/phase3e2-harness/types.ts	136	3684	4540feb00a75c75b60ffffa7a669de92919ab9f737e9cf0a721ab819ee36fbd8
+
+Included files: 15

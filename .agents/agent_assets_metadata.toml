@@ -7,6 +7,7 @@ uri = "file://supabase/migrations/021_aml_screening_risk_cdd_ro_approval_foundat
 type = "unspecified"
 title = "021_aml_screening_risk_cdd_ro_approval_foundation.sql"
 description = "Migration 021 — AML Screening, Risk Determination, CDD & RO Approval Foundation (repaired). 4,315 lines. SHA-256: 3dc168a9bc39fc3894f583d493c98e735fc1dd8816936b1d8fa3bc81dd32399f"
+logical_id = "3a612a50-2057-42c0-8dae-50dfa9ad67f3"
 
 [[outputs]]
 id = "OxgFvhtXUh9F_bCNxqDMP"
@@ -14,6 +15,7 @@ uri = "file://021_aml_screening_risk_cdd_ro_approval_foundation.sql.txt"
 type = "text"
 title = "021_aml_screening_risk_cdd_ro_approval_foundation.sql.txt"
 description = "Byte-for-byte copy of Migration 021. SHA-256: 3dc168a9bc39fc3894f583d493c98e735fc1dd8816936b1d8fa3bc81dd32399f — 4,315 lines."
+logical_id = "099e20d8-6c1e-4281-a93b-250cab495a56"
 
 [[outputs]]
 id = "OvBJE7dfKr4bx6yKBGRHH"
@@ -21,6 +23,7 @@ uri = "file://supabase/migrations/023_phase3e2_case_mutation_hardening.sql"
 type = "unspecified"
 title = "Migration 023 — Phase 3E-2 Case Mutation Hardening (R3)"
 description = "755 lines · 34531 bytes · SHA-256: a7abb358…  DRAFT / UNACCEPTED / NOT APPLIED"
+logical_id = "533c4415-d903-417f-9bcd-243d83ddef35"
 
 [[outputs]]
 id = "UgF2cqdtVvBp9QWKa_Zhj"
@@ -28,6 +31,7 @@ uri = "file://scripts/static-check-023.ts"
 type = "unspecified"
 title = "static-check-023.ts (R3 — 167 checks)"
 description = "945 lines · 59621 bytes · SHA-256: 4db37873…"
+logical_id = "5c6e0d09-7476-4cb1-bc96-742fa0bac04d"
 
 [[outputs]]
 id = "_qKB98s2O7miiQSzfgMuS"
@@ -35,3 +39,32 @@ uri = "file://phase3e2_R3_full_review.diff.txt"
 type = "text"
 title = "phase3e2_R3_full_review.diff.txt — full tag-relative source diff"
 description = "6910 lines · 326350 bytes · SHA-256: b15ce163… · generated from POST-PHASE-3E1-PASS..HEAD"
+logical_id = "efe670a1-2067-40d7-936a-dcaae3e686fa"
+
+[[outputs]]
+id = "QAap375cR5nPbT4S9kz04"
+uri = "file://phase3e2_harness_review_bundle.zip"
+type = "unspecified"
+title = "Phase 3E-2 harness review bundle"
+description = "Review-only ZIP containing the five requested reports and the complete scripts/phase3e2-harness directory."
+logical_id = "fbd53b0e-a63e-4d90-af74-6465e2fcda29"
+content_hash = "sha256:ffc05565331114b3ab312dc85de6a90c907e96ec8d50439b9ec50e214ffc4b3c"
+size = 20809
+mtime_ms = 1787126831019
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:525885a0-ddfc-445e-b424-ef1a79104c70/fbd53b0e-a63e-4d90-af74-6465e2fcda29/85df4e2c-3406-4869-86c6-173e9396c850"
+storage_version_token = "1787126837121126"
+content_type = "application/octet-stream"
+
+[[outputs]]
+id = "s_Y2v8g05RaojzSlRPwhs"
+uri = "file://phase3e2_harness_review_manifest.txt"
+type = "text"
+title = "Phase 3E-2 harness review manifest"
+description = "Manifest listing every bundled file's relative path, line count, byte count, and full SHA-256."
+logical_id = "103157ca-0206-4259-b5fa-0dd3c42f303f"
+content_hash = "sha256:034886845bb0321cd5d97f7da299ff9133882f125fe8359b13eba98d96e024b6"
+size = 2083
+mtime_ms = 1787126830979
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:525885a0-ddfc-445e-b424-ef1a79104c70/103157ca-0206-4259-b5fa-0dd3c42f303f/aeb27e95-d2f3-4e1c-a408-cbcb80efdd53"
+storage_version_token = "1787126838468555"
+content_type = "text/plain"
