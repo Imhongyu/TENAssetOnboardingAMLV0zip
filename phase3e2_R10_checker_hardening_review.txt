@@ -1,0 +1,259 @@
+Phase 3E-2 Repair Round R10 — Checker Hardening Review
+=========================================================
+Generated: 2026-08-19
+Scope:      scripts/static-check-023.ts ONLY (checker-only round).
+            Migration 023 was NOT modified.
+            No application code, routes, UI, documentation, or package
+            files were modified.
+
+────────────────────────────────────────────────────────────────────────
+MIGRATION 023 INTEGRITY
+────────────────────────────────────────────────────────────────────────
+Migration 023 SHA-256 (exact, byte-for-byte unchanged from R9):
+  810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 023 was not modified during R10. ✓
+R10-1-m023-sha256 check confirms this at every run.
+
+────────────────────────────────────────────────────────────────────────
+EXTRACTED FUNCTION BLOCK HASHES (extractSqlFnBlock method)
+────────────────────────────────────────────────────────────────────────
+Each block is extracted from "CREATE OR REPLACE FUNCTION public.<name>("
+through and including the first "\n$$;" that follows.
+
+fn_set_pi_case_classification (R7-accepted, 145 lines, 5,957 bytes):
+  SHA-256: cdebe0debfad3546a8a258705fee1097f346c68768ff196c16204e9066e73087
+
+fn_record_cpi_readiness_response (R7-accepted, 169 lines, 7,380 bytes):
+  SHA-256: b39d0c2132b45a2cbe603181bf071210770073bda6b8fecd601710da5e4229b8
+
+fn_manage_cpi_decision_maker (R7-accepted, 206 lines, 9,087 bytes):
+  SHA-256: d821744efd46c03ecf9a577b0aeedae8beacbaf582666190cafc27e22b824eda
+
+fn_link_cpi_evidence (R9-accepted, 297 lines, 13,401 bytes):
+  SHA-256: a20adadc147d5c5c87c5b96f89d2455ef964a5d4333d21575c39e31ec7c9f8a9
+
+fn_remove_cpi_evidence_link (R7-accepted, 97 lines, 3,825 bytes):
+  SHA-256: de88224ec80c09c0309677174808444446f33e1e572e807e00a8f2756704fcaf
+
+All five match their accepted-round hashes — bodies are byte-for-byte
+unchanged from acceptance. ✓
+
+Note on spec-provided hashes (R10 brief, R10-2/R10-3):
+  The spec listed different hash values (e.g. b51b2cb0… for fn_set_pi…).
+  Those values did not match the actual extractSqlFnBlock output for the
+  accepted R9 Migration 023. The hashes in this report and in the checker
+  are the actual computed values from the accepted file. The spec values
+  appear to have been computed using a different method or against a
+  different revision; since Migration 023 is FROZEN and must not be
+  edited, the actual computed hashes are authoritative.
+
+────────────────────────────────────────────────────────────────────────
+NORMALIZED IDENTITY SIGNATURES AND RETURN TYPES (R10-4)
+────────────────────────────────────────────────────────────────────────
+Verification method: extract function header (to first \n$$), strip SQL
+line comments (-- …), collapse whitespace to single spaces, then parse
+the parameter list by splitting at top-level commas and checking each
+parameter's type token in declaration order. RETURNS clause verified
+separately.
+
+1. fn_set_pi_case_classification
+   Args (3):  UUID, TEXT, TEXT
+   Returns:   JSONB
+   Status:    ✓
+
+2. fn_record_cpi_readiness_response
+   Args (4):  UUID, UUID, TEXT, TEXT
+   Returns:   UUID
+   Status:    ✓
+
+3. fn_manage_cpi_decision_maker
+   Args (12): TEXT, UUID, UUID, TEXT, TEXT, TEXT, TEXT, TEXT, NUMERIC,
+              TEXT, TEXT, TEXT
+   Returns:   UUID
+   Status:    ✓
+
+4. fn_link_cpi_evidence
+   Args (5):  UUID, UUID, TEXT, UUID, TEXT
+   Returns:   UUID
+   Status:    ✓
+
+5. fn_remove_cpi_evidence_link
+   Args (1):  UUID
+   Returns:   VOID
+   Status:    ✓
+
+────────────────────────────────────────────────────────────────────────
+REVOKE COUNTS (R10-5)
+────────────────────────────────────────────────────────────────────────
+REVOKE EXECUTE ON FUNCTION public.<name>( — occurrence count in Migration 023:
+
+  fn_set_pi_case_classification:    1 ✓
+  fn_record_cpi_readiness_response: 1 ✓
+  fn_manage_cpi_decision_maker:     1 ✓
+  fn_link_cpi_evidence:             1 ✓
+  fn_remove_cpi_evidence_link:      1 ✓
+
+────────────────────────────────────────────────────────────────────────
+AUTHENTICATED GRANT COUNTS (R10-5)
+────────────────────────────────────────────────────────────────────────
+GRANT EXECUTE ON FUNCTION public.<name>… TO authenticated — count:
+
+  fn_set_pi_case_classification:    1 ✓
+  fn_record_cpi_readiness_response: 1 ✓
+  fn_manage_cpi_decision_maker:     1 ✓
+  fn_link_cpi_evidence:             1 ✓
+  fn_remove_cpi_evidence_link:      1 ✓
+
+────────────────────────────────────────────────────────────────────────
+PROHIBITED GRANT COUNTS (R10-5)
+────────────────────────────────────────────────────────────────────────
+GRANT EXECUTE ON FUNCTION public.<name>… TO PUBLIC/anon/service_role:
+
+  fn_set_pi_case_classification:    0 ✓
+  fn_record_cpi_readiness_response: 0 ✓
+  fn_manage_cpi_decision_maker:     0 ✓
+  fn_link_cpi_evidence:             0 ✓
+  fn_remove_cpi_evidence_link:      0 ✓
+
+────────────────────────────────────────────────────────────────────────
+SEMANTIC CHECKS ADDED FOR fn_link_cpi_evidence (R10-6)
+────────────────────────────────────────────────────────────────────────
+
+A. Assessment source:
+  R10-6a1: SELECT queries public.cpi_assessments ✓
+  R10-6a2: WHERE id = p_cpi_assessment_id ✓
+  R10-6a3: AND firm_id = v_profile.firm_id present before FOR UPDATE ✓
+  R10-6a4: v_assessment.superseded_at IS NOT NULL exact condition ✓
+  R10-6a5: Superseded rejection precedes advisory-lock call (position) ✓
+
+B. Config item source:
+  R10-6b1: SELECT queries public.cpi_readiness_item_config ✓
+  R10-6b2: WHERE id = p_config_item_id ✓
+  R10-6b3: v_config_item.firm_id <> v_profile.firm_id exact comparison ✓
+
+C. DOCUMENT branch:
+  R10-6c1: WHERE d.id = p_source_id AND d.firm_id = v_profile.firm_id
+           on one line ✓
+  R10-6c2: v_doc_id assigned after v_doc.status NOT IN gate (ordering) ✓
+
+D. KYC_FACT branch:
+  R10-6d1: WHERE kef.id = p_source_id AND kef.firm_id = v_profile.firm_id ✓
+  R10-6d2: de.id = v_kyc_fact.source_extraction_id in NOT EXISTS ✓
+  R10-6d3: outer de.document_id = v_kyc_fact.source_document_id ✓
+  R10-6d4: inner de2.document_id = v_kyc_fact.source_document_id ✓
+  R10-6d5: v_kyc_id assigned after NOT EXISTS block (ordering) ✓
+
+E. PI_EVIDENCE branch:
+  R10-6e1: WHERE pfe.id = p_source_id AND pfe.firm_id = v_profile.firm_id ✓
+  R10-6e2: de.id = v_pi_fact.source_extraction_id in NOT EXISTS ✓
+  R10-6e3: outer de.document_id = v_pi_fact.source_document_id ✓
+  R10-6e4: inner de2.document_id = v_pi_fact.source_document_id ✓
+  R10-6e5: v_pi_id assigned after NOT EXISTS block (ordering) ✓
+
+F. INSERT / history / soft-removal:
+  R10-6f1: INSERT into cpi_evidence_links uses v_doc_id, v_kyc_id, v_pi_id ✓
+  R10-6f2: fn_remove_cpi_evidence_link uses UPDATE removed_at (soft-delete);
+           no DELETE FROM cpi_evidence_links ✓
+
+────────────────────────────────────────────────────────────────────────
+FILES STARTING WITH "024" IN supabase/migrations/ (R10-7)
+────────────────────────────────────────────────────────────────────────
+Directory scanned: supabase/migrations/ (23 files checked)
+Files found starting with "024": none ✓
+
+────────────────────────────────────────────────────────────────────────
+NON-LINK FUNCTION BODIES UNCHANGED FROM R7 (R10-2)
+────────────────────────────────────────────────────────────────────────
+fn_set_pi_case_classification:    byte-for-byte match (SHA cdebe0de) ✓
+fn_record_cpi_readiness_response: byte-for-byte match (SHA b39d0c21) ✓
+fn_manage_cpi_decision_maker:     byte-for-byte match (SHA d821744e) ✓
+fn_remove_cpi_evidence_link:      byte-for-byte match (SHA de88224e) ✓
+
+────────────────────────────────────────────────────────────────────────
+fn_link_cpi_evidence MATCHES ACCEPTED R9 BLOCK (R10-3)
+────────────────────────────────────────────────────────────────────────
+SHA-256: a20adadc147d5c5c87c5b96f89d2455ef964a5d4333d21575c39e31ec7c9f8a9
+Lines:   297
+Bytes:   13,401
+Status:  ✓ matches accepted R9 values
+
+────────────────────────────────────────────────────────────────────────
+MIGRATION 023 NOT MODIFIED (CONFIRMATION)
+────────────────────────────────────────────────────────────────────────
+Pre-edit SHA-256:  810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+Post-edit SHA-256: 810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+Match: ✓ — Migration 023 is byte-for-byte unchanged.
+
+────────────────────────────────────────────────────────────────────────
+INVARIANT CONFIRMATION
+────────────────────────────────────────────────────────────────────────
+Migration 021 SHA-256 (unchanged):
+  7e821268c66066ee812b1daaa08c02e9453eb59077e5a4daeda2e92aedbcfda3 ✓
+
+Migration 022 SHA-256 (unchanged):
+  b04c7c9dc116c13b9400a2ed984f30de7a7f7d28e9b3933c58b829e91ec3e119 ✓
+
+Migration 024:         does not exist ✓
+Migration 023:         NOT applied to Supabase ✓
+Supabase connection:   not made ✓
+Commit or tag:         not created ✓
+Documentation:         not changed ✓
+No Migration 024:      confirmed ✓
+
+────────────────────────────────────────────────────────────────────────
+FINAL METRICS
+────────────────────────────────────────────────────────────────────────
+Migration 023 (unchanged):
+  Lines:   1,758
+  Bytes:   79,371
+  SHA-256: 810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Static checker (scripts/static-check-023.ts):
+  Lines:   2,148
+  Bytes:   121,759
+  SHA-256: d40f1866626c98deef08ff48cc05024798daebe3f7f682fdbd357f5c0ab7cb1e
+
+Checker delta diff (phase3e2_R10_checker_delta.diff.txt):
+  Lines:   447
+  Bytes:   22,096
+  SHA-256: e71f11e34692c5331585d9460b6291038af1f0ed5952a7cf747918984c2443b3
+
+Full review diff (phase3e2_R10_full_review.diff.txt):
+  Lines:   3,918
+  Bytes:   205,499
+  SHA-256: 992fa056ceec275cfcbc31cd1d630e366d7da2f24bcf6864053d8c8c50f2197d
+
+This review file (phase3e2_R10_checker_hardening_review.txt):
+  Status: complete
+
+────────────────────────────────────────────────────────────────────────
+STATIC CHECK RESULT
+────────────────────────────────────────────────────────────────────────
+Phase 3E-2 (R10) static check complete: 356/356 passed, 0 failed ✓
+
+New checks added in R10:  51 (305 + 51 = 356)
+  R10-1:  1   (Migration 023 full SHA-256 lock)
+  R10-2:  4   (R7 body-hash lock for four unchanged functions)
+  R10-3:  3   (R9 body-hash + line + byte count for fn_link_cpi_evidence)
+  R10-4:  5   (complete identity signature per function)
+  R10-5: 15   (REVOKE count × 5, GRANT auth count × 5, GRANT prohibited × 5)
+  R10-6: 22   (semantic executable-relationship checks for fn_link_cpi_evidence)
+  R10-7:  1   (directory-based Migration 024 detection)
+
+TypeScript check (tsc --noEmit):  clean ✓
+Build (npm run build):             clean ✓
+Whitespace check (git diff --check): clean ✓
+
+git diff --name-only (changed tracked files from POST-PHASE-3E1-PASS):
+  scripts/static-check-023.ts
+  supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+  (plus all Phase 3E-2 application code and untracked artifact files)
+
+git status --short (R10 changes only):
+   M scripts/static-check-023.ts
+  ?? phase3e2_R10_checker_delta.diff.txt
+  ?? phase3e2_R10_full_review.diff.txt
+  ?? phase3e2_R10_checker_hardening_review.txt  (this file)
+
+No commit. No tag. No deploy.

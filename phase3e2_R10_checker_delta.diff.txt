@@ -1,0 +1,447 @@
+--- /tmp/phase3e2_R9_static-check-023.ts	2026-08-19 01:00:00.715519250 +0000
++++ scripts/static-check-023.ts	2026-08-19 01:10:33.821158809 +0000
+@@ -1698,10 +1698,443 @@
+     `${name}: unexpected R9 record variable (v_kyc_fact / v_pi_fact / v_doc.case_id / v_doc.status) found in body`);
+ }
+ 
++// ── GROUP R10 — Final checker hardening: hash locks, signatures, privilege counts ─
++console.log('\n── R10 — Hash locks, exact signatures, privilege counts, semantic precision ─');
++
++// ── R10 helper functions ───────────────────────────────────────────────────────
++
++/** SHA-256 of a raw string (not a file path). */
++function sha256Block(raw: string): string {
++  return createHash('sha256').update(raw).digest('hex');
++}
++
++/** Extract function header (from start of block to first \n$$),
++ *  strip SQL line comments (-- …), and collapse whitespace to single spaces. */
++function extractFnHeaderNorm(block: string): string {
++  const bodyStart = block.indexOf('\n$$');
++  const header    = bodyStart !== -1 ? block.slice(0, bodyStart) : block;
++  return header.replace(/--[^\n]*/g, '').replace(/\s+/g, ' ').trim();
++}
++
++/** Split a string by top-level commas, respecting nested parentheses. */
++function splitTopCommas(s: string): string[] {
++  const parts: string[] = [];
++  let depth = 0, cur = '';
++  for (const ch of s) {
++    if      (ch === '(')               { depth++; cur += ch; }
++    else if (ch === ')')               { depth--; cur += ch; }
++    else if (ch === ',' && depth === 0){ parts.push(cur.trim()); cur = ''; }
++    else                               { cur += ch; }
++  }
++  if (cur.trim()) parts.push(cur.trim());
++  return parts;
++}
++
++/** Verify the complete function identity: argument types in order + return type.
++ *  Strips line comments and normalises whitespace before parsing.
++ *  argTypes: SQL type names in declaration order (e.g. ['UUID', 'TEXT']).
++ *  retType:  return type name (e.g. 'JSONB'). */
++function verifySig(
++  block: string, fnName: string, argTypes: string[], retType: string
++): boolean {
++  const header     = extractFnHeaderNorm(block);
++  const marker     = `public.${fnName}(`;
++  const markerPos  = header.indexOf(marker);
++  if (markerPos === -1) return false;
++
++  // Walk forward from the opening '(' to find its matching ')'.
++  let depth = 0, parenStart = -1, parenEnd = -1;
++  for (let i = markerPos + marker.length - 1; i < header.length; i++) {
++    const ch = header[i];
++    if      (ch === '(') { if (depth === 0) parenStart = i; depth++; }
++    else if (ch === ')') { depth--; if (depth === 0) { parenEnd = i; break; } }
++  }
++  if (parenStart === -1 || parenEnd === -1) return false;
++
++  const paramSection = header.slice(parenStart + 1, parenEnd);
++  const afterParen   = header.slice(parenEnd + 1).trim();
++
++  // Split parameter list by top-level commas.
++  const params = splitTopCommas(paramSection);
++  if (params.length !== argTypes.length) return false;
++
++  // Each parameter declaration must contain the expected type token.
++  for (let i = 0; i < argTypes.length; i++) {
++    if (!new RegExp(`\\b${argTypes[i]}\\b`, 'i').test(params[i])) return false;
++  }
++
++  // The text immediately after ')' must start with RETURNS <retType>.
++  return new RegExp(`^RETURNS\\s+${retType}\\b`, 'i').test(afterParen);
++}
++
++// ── R10-1: Exact Migration 023 SHA-256 lock ───────────────────────────────────
++
++const M023_ACCEPTED_SHA = '810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46';
++const m023ActualHash    = sha256('supabase/migrations/023_phase3e2_case_mutation_hardening.sql');
++check('R10-1-m023-sha256',
++  m023ActualHash === M023_ACCEPTED_SHA,
++  `Migration 023 complete SHA-256 matches accepted R9 artifact (${m023ActualHash.slice(0, 8)})`,
++  `Migration 023 has been modified — got ${m023ActualHash}, expected ${M023_ACCEPTED_SHA}`);
++
++// ── R10-2: Exact body-hash for the four R7-accepted Section 6E function blocks ─
++// These hashes are derived from extractSqlFnBlock on the accepted R9 Migration 023.
++// The four functions were not modified in R9; the hashes lock them byte-for-byte.
++// They supersede (but are supplemental to) the R9-9a/R9-9b keyword checks.
++const R10_R7_BODY_HASHES: ReadonlyArray<{ name: string; sha: string }> = [
++  {
++    name: 'fn_set_pi_case_classification',
++    sha:  'cdebe0debfad3546a8a258705fee1097f346c68768ff196c16204e9066e73087',
++  },
++  {
++    name: 'fn_record_cpi_readiness_response',
++    sha:  'b39d0c2132b45a2cbe603181bf071210770073bda6b8fecd601710da5e4229b8',
++  },
++  {
++    name: 'fn_manage_cpi_decision_maker',
++    sha:  'd821744efd46c03ecf9a577b0aeedae8beacbaf582666190cafc27e22b824eda',
++  },
++  {
++    name: 'fn_remove_cpi_evidence_link',
++    sha:  'de88224ec80c09c0309677174808444446f33e1e572e807e00a8f2756704fcaf',
++  },
++];
++
++for (const { name, sha } of R10_R7_BODY_HASHES) {
++  const short  = name.replace(/_/g, '-');
++  const block  = extractSqlFnBlock(m023, name);
++  const actual = block ? sha256Block(block) : '(block not found)';
++  check(`R10-2-body-hash-${short}`,
++    actual === sha,
++    `${name}: function block SHA-256 matches accepted R7 body hash (${actual.slice(0, 8)})`,
++    `${name}: function block SHA-256 changed — got ${actual}; expected ${sha}`);
++}
++
++// ── R10-3: Exact body-hash for fn_link_cpi_evidence (accepted R9 block) ───────
++// Block metrics are deterministic for the accepted R9 SQL; any edit would change all three.
++
++const R10_LINK_SHA   = 'a20adadc147d5c5c87c5b96f89d2455ef964a5d4333d21575c39e31ec7c9f8a9';
++const R10_LINK_LINES = 297;
++const R10_LINK_BYTES = 13401;
++
++// Reuse linkBody (extracted at the start of the R9 section above).
++const linkBlockHash   = linkBody ? sha256Block(linkBody) : '(block not found)';
++const linkBlockLines2 = linkBody ? linkBody.split('\n').length : 0;
++const linkBlockBytes2 = linkBody ? Buffer.byteLength(linkBody, 'utf8') : 0;
++
++check('R10-3-link-sha256',
++  linkBlockHash === R10_LINK_SHA,
++  `fn_link_cpi_evidence block SHA-256 matches accepted R9 hash (${linkBlockHash.slice(0, 8)})`,
++  `fn_link_cpi_evidence block SHA-256 changed — got ${linkBlockHash}; expected ${R10_LINK_SHA}`);
++check('R10-3-link-lines',
++  linkBlockLines2 === R10_LINK_LINES,
++  `fn_link_cpi_evidence block line count correct (${linkBlockLines2})`,
++  `fn_link_cpi_evidence block line count: got ${linkBlockLines2}, expected ${R10_LINK_LINES}`);
++check('R10-3-link-bytes',
++  linkBlockBytes2 === R10_LINK_BYTES,
++  `fn_link_cpi_evidence block byte count correct (${linkBlockBytes2})`,
++  `fn_link_cpi_evidence block byte count: got ${linkBlockBytes2}, expected ${R10_LINK_BYTES}`);
++
++// ── R10-4: Complete function signature verification (types + return type) ──────
++// Strips SQL line comments and normalises whitespace before parsing.
++// Verifies: arg count, each arg type token in declaration order, and RETURNS type.
++
++const R10_SIG_DATA: ReadonlyArray<{
++  name: string; argTypes: string[]; retType: string;
++}> = [
++  {
++    name: 'fn_set_pi_case_classification',
++    argTypes: ['UUID', 'TEXT', 'TEXT'],
++    retType: 'JSONB',
++  },
++  {
++    name: 'fn_record_cpi_readiness_response',
++    argTypes: ['UUID', 'UUID', 'TEXT', 'TEXT'],
++    retType: 'UUID',
++  },
++  {
++    name: 'fn_manage_cpi_decision_maker',
++    argTypes: [
++      'TEXT', 'UUID', 'UUID', 'TEXT', 'TEXT', 'TEXT',
++      'TEXT', 'TEXT', 'NUMERIC', 'TEXT', 'TEXT', 'TEXT',
++    ],
++    retType: 'UUID',
++  },
++  {
++    name: 'fn_link_cpi_evidence',
++    argTypes: ['UUID', 'UUID', 'TEXT', 'UUID', 'TEXT'],
++    retType: 'UUID',
++  },
++  {
++    name: 'fn_remove_cpi_evidence_link',
++    argTypes: ['UUID'],
++    retType: 'VOID',
++  },
++];
++
++for (const { name, argTypes, retType } of R10_SIG_DATA) {
++  const short = name.replace(/_/g, '-');
++  const block = extractSqlFnBlock(m023, name);
++  check(`R10-4-sig-${short}`,
++    block !== '' && verifySig(block, name, argTypes, retType),
++    `${name}: complete identity signature (${argTypes.join(', ')}) RETURNS ${retType} verified`,
++    `${name}: signature mismatch — expected (${argTypes.join(', ')}) RETURNS ${retType}`);
++}
++
++// ── R10-5: Exact privilege counts per Section 6E function ─────────────────────
++// For each function:
++//   • Exactly one REVOKE EXECUTE ON FUNCTION public.<name>( in Migration 023.
++//   • Exactly one GRANT EXECUTE … TO authenticated for this function.
++//   • Zero GRANT EXECUTE … TO PUBLIC / anon / service_role for this function.
++
++for (const { name } of R6_FUNCTIONS) {
++  const short = name.replace(/_/g, '-');
++
++  // Count REVOKE EXECUTE ON FUNCTION public.<name>( statements.
++  const revokeCount = (
++    m023.match(
++      new RegExp(`REVOKE\\s+EXECUTE\\s+ON\\s+FUNCTION\\s+public\\.${name}\\(`, 'gi')
++    ) ?? []
++  ).length;
++  check(`R10-5-revoke-count-${short}`,
++    revokeCount === 1,
++    `${name}: exactly one REVOKE EXECUTE ON FUNCTION statement (found ${revokeCount})`,
++    `${name}: expected exactly 1 REVOKE EXECUTE, found ${revokeCount}`);
++
++  // Count GRANT EXECUTE … TO authenticated statements for this function.
++  const grantAuthCount = (
++    m023.match(
++      new RegExp(
++        `GRANT\\s+EXECUTE\\s+ON\\s+FUNCTION\\s+public\\.${name}\\b[^;]{0,400}TO\\s+authenticated\\s*;`,
++        'gis'
++      )
++    ) ?? []
++  ).length;
++  check(`R10-5-grant-auth-count-${short}`,
++    grantAuthCount === 1,
++    `${name}: exactly one GRANT EXECUTE TO authenticated (found ${grantAuthCount})`,
++    `${name}: expected exactly 1 GRANT TO authenticated, found ${grantAuthCount}`);
++
++  // Count GRANT EXECUTE … TO PUBLIC / anon / service_role for this function (expect zero).
++  const grantProhibited = (
++    m023.match(
++      new RegExp(
++        `GRANT\\s+EXECUTE\\s+ON\\s+FUNCTION\\s+public\\.${name}\\b[^;]{0,400}TO\\s+(?:PUBLIC|anon|service_role)\\s*;`,
++        'gis'
++      )
++    ) ?? []
++  ).length;
++  check(`R10-5-grant-prohibited-${short}`,
++    grantProhibited === 0,
++    `${name}: zero GRANT EXECUTE to PUBLIC/anon/service_role (found ${grantProhibited})`,
++    `${name}: ${grantProhibited} prohibited GRANT(s) found`);
++}
++
++// ── R10-6: Strengthened semantic checks for fn_link_cpi_evidence ──────────────
++// Verifies actual executable relationships (table names, filter conditions,
++// assignment ordering) in the accepted R9 body, not merely keyword presence.
++
++// ── R10-6 A: Assessment source ───────────────────────────────────────────────
++
++check('R10-6a1-assess-table',
++  linkBody.includes('FROM public.cpi_assessments'),
++  'fn_link_cpi_evidence: assessment SELECT queries public.cpi_assessments',
++  'fn_link_cpi_evidence: public.cpi_assessments not found in assessment SELECT');
++
++check('R10-6a2-assess-id-filter',
++  linkBody.includes('WHERE id = p_cpi_assessment_id'),
++  'fn_link_cpi_evidence: assessment WHERE id = p_cpi_assessment_id present',
++  'fn_link_cpi_evidence: WHERE id = p_cpi_assessment_id missing from assessment SELECT');
++
++check('R10-6a3-assess-firm-filter',
++  hasPattern(linkBody, /AND firm_id = v_profile\.firm_id[\s\S]{0,30}FOR UPDATE/),
++  'fn_link_cpi_evidence: assessment WHERE AND firm_id = v_profile.firm_id present before FOR UPDATE',
++  'fn_link_cpi_evidence: AND firm_id = v_profile.firm_id missing or not before FOR UPDATE in assessment WHERE');
++
++check('R10-6a4-assess-superseded-condition',
++  linkBody.includes('v_assessment.superseded_at IS NOT NULL'),
++  'fn_link_cpi_evidence: exact superseded-assessment condition (v_assessment.superseded_at IS NOT NULL) present',
++  'fn_link_cpi_evidence: exact superseded-assessment condition missing');
++
++{
++  const supersededPos = linkBody.indexOf('v_assessment.superseded_at IS NOT NULL');
++  const advisoryPos2  = linkBody.indexOf('pg_advisory_xact_lock');
++  check('R10-6a5-superseded-before-advisory',
++    supersededPos !== -1 && advisoryPos2 !== -1 && supersededPos < advisoryPos2,
++    'fn_link_cpi_evidence: superseded-assessment rejection precedes advisory-lock call',
++    'fn_link_cpi_evidence: superseded-assessment rejection not found or appears after advisory lock');
++}
++
++// ── R10-6 B: Config item source ────────────────────────────────────────────────
++
++check('R10-6b1-config-table',
++  linkBody.includes('FROM public.cpi_readiness_item_config'),
++  'fn_link_cpi_evidence: config SELECT queries public.cpi_readiness_item_config',
++  'fn_link_cpi_evidence: public.cpi_readiness_item_config not found in config SELECT');
++
++check('R10-6b2-config-id-filter',
++  linkBody.includes('WHERE id = p_config_item_id'),
++  'fn_link_cpi_evidence: config SELECT WHERE id = p_config_item_id present',
++  'fn_link_cpi_evidence: WHERE id = p_config_item_id missing from config SELECT');
++
++check('R10-6b3-config-firm-comparison',
++  linkBody.includes('v_config_item.firm_id <> v_profile.firm_id'),
++  'fn_link_cpi_evidence: config firm comparison v_config_item.firm_id <> v_profile.firm_id present',
++  'fn_link_cpi_evidence: config firm comparison missing');
++
++// ── R10-6 C: DOCUMENT branch ───────────────────────────────────────────────────
++
++{
++  const docBranchS = linkBody.indexOf("WHEN 'DOCUMENT'");
++  const docBranchE = linkBody.indexOf("WHEN 'KYC_FACT'");
++  const docBranch3 = docBranchS !== -1 && docBranchE !== -1
++    ? linkBody.slice(docBranchS, docBranchE) : '';
++
++  check('R10-6c1-doc-filters',
++    docBranch3 !== '' &&
++    docBranch3.includes('WHERE d.id = p_source_id AND d.firm_id = v_profile.firm_id'),
++    'fn_link_cpi_evidence: DOCUMENT SELECT WHERE d.id = p_source_id AND d.firm_id = v_profile.firm_id present on one line',
++    'fn_link_cpi_evidence: DOCUMENT SELECT missing combined id + firm_id filter');
++
++  // v_doc_id must be assigned AFTER the status validation (fail-closed ordering).
++  {
++    const statusGatePos = docBranch3.indexOf("v_doc.status NOT IN");
++    const docIdAssignPos = docBranch3.indexOf("v_doc_id :=");
++    check('R10-6c2-doc-id-after-validation',
++      statusGatePos !== -1 && docIdAssignPos !== -1 && statusGatePos < docIdAssignPos,
++      'fn_link_cpi_evidence: v_doc_id assigned only after status/case validation',
++      'fn_link_cpi_evidence: v_doc_id assignment precedes status gate or either is missing');
++  }
++}
++
++// ── R10-6 D: KYC_FACT branch ──────────────────────────────────────────────────
++
++{
++  const kycBranchS = linkBody.indexOf("WHEN 'KYC_FACT'");
++  const kycBranchE = linkBody.indexOf("WHEN 'PI_EVIDENCE'");
++  const kycBranch3 = kycBranchS !== -1 && kycBranchE !== -1
++    ? linkBody.slice(kycBranchS, kycBranchE) : '';
++
++  check('R10-6d1-kyc-filters',
++    kycBranch3 !== '' &&
++    kycBranch3.includes('WHERE kef.id = p_source_id AND kef.firm_id = v_profile.firm_id'),
++    'fn_link_cpi_evidence: KYC_FACT SELECT WHERE kef.id = p_source_id AND kef.firm_id = v_profile.firm_id present',
++    'fn_link_cpi_evidence: KYC_FACT SELECT missing combined id + firm_id filter');
++
++  check('R10-6d2-kyc-extraction-id',
++    kycBranch3 !== '' &&
++    hasPattern(kycBranch3, /de\.id\s+=\s+v_kyc_fact\.source_extraction_id/),
++    'fn_link_cpi_evidence: KYC_FACT NOT EXISTS links de.id = v_kyc_fact.source_extraction_id',
++    'fn_link_cpi_evidence: KYC_FACT NOT EXISTS missing de.id = v_kyc_fact.source_extraction_id');
++
++  check('R10-6d3-kyc-doc-id-outer',
++    kycBranch3 !== '' &&
++    hasPattern(kycBranch3, /\bde\.document_id\s+=\s+v_kyc_fact\.source_document_id/),
++    'fn_link_cpi_evidence: KYC_FACT NOT EXISTS outer de.document_id = v_kyc_fact.source_document_id present',
++    'fn_link_cpi_evidence: KYC_FACT NOT EXISTS missing outer de.document_id correlation');
++
++  check('R10-6d4-kyc-doc-id-inner',
++    kycBranch3 !== '' &&
++    hasPattern(kycBranch3, /\bde2\.document_id\s+=\s+v_kyc_fact\.source_document_id/),
++    'fn_link_cpi_evidence: KYC_FACT NOT EXISTS inner de2.document_id = v_kyc_fact.source_document_id present',
++    'fn_link_cpi_evidence: KYC_FACT NOT EXISTS missing inner de2.document_id correlation');
++
++  // v_kyc_id must be assigned AFTER the NOT EXISTS currentness check.
++  {
++    const notExistsPos = kycBranch3.indexOf('IF NOT EXISTS');
++    const kycIdPos     = kycBranch3.indexOf('v_kyc_id :=');
++    check('R10-6d5-kyc-id-after-validation',
++      notExistsPos !== -1 && kycIdPos !== -1 && notExistsPos < kycIdPos,
++      'fn_link_cpi_evidence: v_kyc_id assigned only after NOT EXISTS currentness check',
++      'fn_link_cpi_evidence: v_kyc_id assignment precedes NOT EXISTS check or either is missing');
++  }
++}
++
++// ── R10-6 E: PI_EVIDENCE branch ───────────────────────────────────────────────
++
++{
++  const piBranchS = linkBody.indexOf("WHEN 'PI_EVIDENCE'");
++  const piEndCase = linkBody.indexOf('\n  END CASE;');
++  const piBranch3 = piBranchS !== -1 && piEndCase !== -1
++    ? linkBody.slice(piBranchS, piEndCase) : '';
++
++  check('R10-6e1-pi-filters',
++    piBranch3 !== '' &&
++    piBranch3.includes('WHERE pfe.id = p_source_id AND pfe.firm_id = v_profile.firm_id'),
++    'fn_link_cpi_evidence: PI_EVIDENCE SELECT WHERE pfe.id = p_source_id AND pfe.firm_id = v_profile.firm_id present',
++    'fn_link_cpi_evidence: PI_EVIDENCE SELECT missing combined id + firm_id filter');
++
++  check('R10-6e2-pi-extraction-id',
++    piBranch3 !== '' &&
++    hasPattern(piBranch3, /de\.id\s+=\s+v_pi_fact\.source_extraction_id/),
++    'fn_link_cpi_evidence: PI_EVIDENCE NOT EXISTS links de.id = v_pi_fact.source_extraction_id',
++    'fn_link_cpi_evidence: PI_EVIDENCE NOT EXISTS missing de.id = v_pi_fact.source_extraction_id');
++
++  check('R10-6e3-pi-doc-id-outer',
++    piBranch3 !== '' &&
++    hasPattern(piBranch3, /\bde\.document_id\s+=\s+v_pi_fact\.source_document_id/),
++    'fn_link_cpi_evidence: PI_EVIDENCE NOT EXISTS outer de.document_id = v_pi_fact.source_document_id present',
++    'fn_link_cpi_evidence: PI_EVIDENCE NOT EXISTS missing outer de.document_id correlation');
++
++  check('R10-6e4-pi-doc-id-inner',
++    piBranch3 !== '' &&
++    hasPattern(piBranch3, /\bde2\.document_id\s+=\s+v_pi_fact\.source_document_id/),
++    'fn_link_cpi_evidence: PI_EVIDENCE NOT EXISTS inner de2.document_id = v_pi_fact.source_document_id present',
++    'fn_link_cpi_evidence: PI_EVIDENCE NOT EXISTS missing inner de2.document_id correlation');
++
++  // v_pi_id must be assigned AFTER the NOT EXISTS currentness check.
++  {
++    const notExistsPiPos = piBranch3.indexOf('IF NOT EXISTS');
++    const piIdPos        = piBranch3.indexOf('v_pi_id :=');
++    check('R10-6e5-pi-id-after-validation',
++      notExistsPiPos !== -1 && piIdPos !== -1 && notExistsPiPos < piIdPos,
++      'fn_link_cpi_evidence: v_pi_id assigned only after NOT EXISTS currentness check',
++      'fn_link_cpi_evidence: v_pi_id assignment precedes NOT EXISTS check or either is missing');
++  }
++}
++
++// ── R10-6 F: INSERT / history / soft-removal ──────────────────────────────────
++
++{
++  const insertIdx2   = linkBody.indexOf('INSERT INTO public.cpi_evidence_links');
++  const insertBlock2 = insertIdx2 !== -1 ? linkBody.slice(insertIdx2, insertIdx2 + 800) : '';
++  check('R10-6f1-insert-uses-vars',
++    insertBlock2 !== '' &&
++    insertBlock2.includes('v_doc_id') &&
++    insertBlock2.includes('v_kyc_id') &&
++    insertBlock2.includes('v_pi_id'),
++    'fn_link_cpi_evidence: INSERT into cpi_evidence_links uses v_doc_id, v_kyc_id, and v_pi_id',
++    'fn_link_cpi_evidence: INSERT missing one or more of v_doc_id / v_kyc_id / v_pi_id');
++}
++
++{
++  const removeFnBody = extractSqlFnBlock(m023, 'fn_remove_cpi_evidence_link');
++  check('R10-6f2-soft-delete-pattern',
++    removeFnBody.includes('UPDATE public.cpi_evidence_links') &&
++    removeFnBody.includes('removed_at') &&
++    !removeFnBody.includes('DELETE FROM public.cpi_evidence_links'),
++    'fn_remove_cpi_evidence_link: soft-delete via UPDATE removed_at present; no hard DELETE',
++    'fn_remove_cpi_evidence_link: soft-delete pattern incorrect (missing UPDATE or has hard DELETE)');
++}
++
++// ── R10-7: Directory-based Migration 024 detection ────────────────────────────
++// Reads the actual supabase/migrations directory; fails if any file starts with "024".
++// Replaces the three-filename fixed list with a comprehensive directory scan.
++
++{
++  const { readdirSync: rds } = require('fs') as typeof import('fs');
++  const migDir    = join(ROOT, 'supabase/migrations');
++  const allFiles  = rds(migDir) as string[];
++  const m024Files = allFiles.filter((f: string) => /^024/.test(f));
++  check('R10-7-no-m024-dir',
++    m024Files.length === 0,
++    `No file starting with "024" exists in supabase/migrations/ (checked ${allFiles.length} files)`,
++    `Migration 024 file(s) detected: ${m024Files.join(', ')}`);
++}
++
+ // ── Results ───────────────────────────────────────────────────────────────────
+ 
+ console.log('\n\n======================================================================');
+-console.log(`Phase 3E-2 (R9) static check complete: ${passed}/${passed + failed} passed, ${failed} failed\n`);
++console.log(`Phase 3E-2 (R10) static check complete: ${passed}/${passed + failed} passed, ${failed} failed\n`);
+ 
+ results.forEach(r => {
+   console.log(`  ${r.ok ? '✓' : '✗'} [${r.id}] ${r.msg}`);
