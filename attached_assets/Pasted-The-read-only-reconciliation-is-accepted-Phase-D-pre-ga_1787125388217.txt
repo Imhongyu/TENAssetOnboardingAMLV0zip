@@ -1,0 +1,84 @@
+The read-only reconciliation is accepted.
+
+Phase D pre-gate D1 is now confirmed:
+
+- PostgreSQL authentication: PASS
+- Two independent persistent PostgreSQL sessions: PASS
+- Migration 023 still unapplied: PASS
+- The five existing Section 6E function names are confirmed to be older pre-023 definitions, not evidence that Migration 023 was applied.
+
+Resume the previously authorized controlled application of Migration 023 and the complete Phase 3E-2 live acceptance process.
+
+Before application:
+
+1. Reconfirm the exact file:
+   supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+
+2. Reconfirm:
+   - SHA-256:
+     810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+   - 1,758 lines
+   - 79,371 bytes
+   - exactly one BEGIN
+   - exactly one COMMIT
+   - COMMIT is the final executable statement
+   - Migration 024 does not exist
+
+3. Reconfirm immediately before application that:
+   - cases_aal2 remains absent
+   - fn_create_case remains absent
+   - the five Section 6E functions remain their pre-023 definitions
+   - dedicated removable synthetic fixtures and fresh authenticated test sessions are available
+   - no real client data will be used
+
+If any pre-application condition fails, STOP before applying.
+
+If every condition passes:
+
+4. Apply the exact Migration 023 file through PHASE3E2_DATABASE_URL using a fresh psql process with:
+   - ON_ERROR_STOP=1
+   - the migration’s existing transaction preserved
+   - no connection credentials printed or logged
+
+5. Capture a redacted application transcript.
+
+6. If the migration applies successfully, treat Migration 023 as immutable immediately.
+
+7. Run the complete previously specified Phase E onward live acceptance suite. Do not substitute a shortened suite. This must include:
+   - post-application catalog, privilege, RLS and function-definition verification
+   - direct cases DML denial
+   - AAL1/AAL2 behavior
+   - tenant isolation
+   - all new case-mutation RPCs
+   - audit privacy for internal_note and link_note
+   - all five effective-role authorization changes
+   - DOCUMENT, KYC_FACT and PI_EVIDENCE eligibility/currentness tests
+   - history, soft-delete and relink behavior
+   - mandatory two-independent-session concurrency testing
+   - complete synthetic-data cleanup verification
+
+Use fresh authentication sessions where necessary because SESSION_SECRET was rotated earlier. Do not change SESSION_SECRET again.
+
+8. Rerun:
+   - npx tsx scripts/static-check-023.ts — must be 455/455
+   - npx tsc --noEmit
+   - npm run build
+   - git diff --check
+
+Only if every live test, concurrency test, cleanup check and local gate passes:
+
+- update the three authorized governance documents
+- commit:
+  feat(phase3e2): accept case mutation hardening
+- create tag:
+  POST-PHASE-3E2-PASS
+
+Do not push, publish or deploy.
+
+If any test fails after Migration 023 applies:
+
+- Migration 023 remains immutable
+- do not edit it
+- do not create Migration 024
+- do not commit or tag
+- stop and report the exact applied-but-not-accepted state
