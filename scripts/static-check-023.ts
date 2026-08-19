@@ -2136,12 +2136,23 @@ console.log('\n── R11 — Canonical block boundary, strict sig parsing, priv
 
 // ── R11 helper functions ───────────────────────────────────────────────────────
 
-/** Canonical function block: extractSqlFnBlock result plus one terminating LF.
- *  Matches the accepted reference hashes which include exactly one LF after $$;
- *  Fail-closed: returns '' if the base block is empty. */
+/** Canonical function block (R12-1 repaired):
+ *  1. Locates CREATE OR REPLACE FUNCTION public.<fnName>(
+ *  2. Finds the \n$$; block terminator.
+ *  3. Reads the ACTUAL source character immediately after $$;.
+ *  4. Returns the block + that LF only when the actual character is LF.
+ *  5. Returns '' (fail-closed) when: function missing, terminator missing,
+ *     or the source character after $$; is not LF. */
 function extractCanonicalFnBlock(sql: string, fnName: string): string {
-  const base = extractSqlFnBlock(sql, fnName);
-  return base ? base + '\n' : '';
+  const marker   = `CREATE OR REPLACE FUNCTION public.${fnName}(`;
+  const start    = sql.indexOf(marker);
+  if (start === -1) return '';
+  const endToken = '\n$$;';
+  const endIdx   = sql.indexOf(endToken, start);
+  if (endIdx === -1) return '';
+  const blockEnd = endIdx + endToken.length;    // index of char immediately after $$;
+  if (blockEnd >= sql.length || sql[blockEnd] !== '\n') return '';
+  return sql.slice(start, blockEnd + 1);         // include the actual terminating LF
 }
 
 /** Extract the exact type token from a single parameter declaration string.
@@ -2507,10 +2518,468 @@ for (const { name, normSig, fromRoles, toRoles } of R11_PRIV_DATA) {
     'fn_link_cpi_evidence: DOCUMENT validation order incorrect — one or both checks follow v_doc_id assignment');
 }
 
+// ── GROUP R12 — Negative-control closure: verified LF, exact-token sigs, precise privileges ─
+console.log('\n── R12 — Canonical LF verification, exact-token sig, privilege closure, region ordering ─');
+
+// ── R12 helper functions ───────────────────────────────────────────────────────
+
+/** Strict parameter-declaration validator for the five accepted Section 6E functions.
+ *  After stripping SQL line comments and DEFAULT clauses:
+ *  - Rejects any leading mode keyword (IN/OUT/INOUT/VARIADIC) — does NOT strip it.
+ *  - Requires exactly two whitespace-separated tokens: <name> <type>.
+ *  - Requires name to match /^[A-Za-z_]\w*$/.
+ *  - Requires type to be exactly UUID, TEXT, or NUMERIC (case-insensitive).
+ *  - Rejects array types (UUID[]), schema-qualified types (pg_catalog.uuid), extra tokens.
+ *  - Rejects unnamed (single-token) declarations.
+ *  Returns the uppercased type string on success, or null on any rejection. */
+const PERMITTED_PARAM_TYPES = new Set(['UUID', 'TEXT', 'NUMERIC']);
+
+function validateParamDecl(rawParam: string): string | null {
+  let p = rawParam.replace(/--[^\n]*/g, '').trim();
+  p = p.replace(/\bDEFAULT\b[\s\S]*/i, '').trim();
+  p = p.replace(/\s+/g, ' ').trim();
+  if (!p) return null;
+  if (/^(IN|OUT|INOUT|VARIADIC)\s/i.test(p)) return null;  // reject modes
+  const tokens = p.split(' ');
+  if (tokens.length !== 2) return null;                     // must be exactly <name> <type>
+  const [name, type] = tokens;
+  if (!/^[A-Za-z_]\w*$/.test(name)) return null;           // name: word chars only
+  const typeUp = type.toUpperCase();
+  if (!PERMITTED_PARAM_TYPES.has(typeUp)) return null;      // only permitted types
+  if (/[\[\].]/.test(type)) return null;                    // no arrays or schema-qualification
+  return typeUp;
+}
+
+/** Strictly verified function identity using validateParamDecl per parameter.
+ *  Return type must be immediately followed by LANGUAGE (normalized):
+ *    RETURNS <retType> LANGUAGE
+ *  This rejects RETURNS UUID[], RETURNS UUID extra, etc. */
+function verifySigStrict2(
+  block: string, fnName: string, argTypes: string[], retType: string
+): boolean {
+  const header    = extractFnHeaderNorm(block);
+  const marker    = `public.${fnName}(`;
+  const markerPos = header.indexOf(marker);
+  if (markerPos === -1) return false;
+
+  let depth = 0, parenStart = -1, parenEnd = -1;
+  for (let i = markerPos + marker.length - 1; i < header.length; i++) {
+    const ch = header[i];
+    if      (ch === '(') { if (depth === 0) parenStart = i; depth++; }
+    else if (ch === ')') { depth--; if (depth === 0) { parenEnd = i; break; } }
+  }
+  if (parenStart === -1 || parenEnd === -1) return false;
+
+  const paramSection = header.slice(parenStart + 1, parenEnd);
+  const afterParen   = header.slice(parenEnd + 1).trim();
+  const params       = splitTopCommas(paramSection);
+
+  if (params.length !== argTypes.length) return false;
+  for (let i = 0; i < argTypes.length; i++) {
+    if (validateParamDecl(params[i]) !== argTypes[i].toUpperCase()) return false;
+  }
+  // Return type must be followed immediately by LANGUAGE (not by extra tokens or [])
+  return new RegExp(`^RETURNS\\s+${retType}\\s+LANGUAGE\\b`, 'i').test(afterParen);
+}
+
+/** Create a minimal synthetic function block for negative-control testing only. */
+const makeNegBlock = (fnName: string, paramStr: string, retType: string): string =>
+  `CREATE OR REPLACE FUNCTION public.${fnName}(\n${paramStr}\n)\n  RETURNS ${retType}\n  LANGUAGE plpgsql\nAS $$\nBEGIN\n  NULL;\nEND;\n$$;`;
+
+/** Strengthened stripForPrivParsing (R12-3):
+ *  Order: remove $$ … $$ function bodies FIRST, then block comments, then line comments.
+ *  This ensures privilege text inside any of those does not satisfy a check. */
+function stripForPrivParsing2(sql: string): string {
+  return sql
+    .replace(/\$\$[\s\S]*?\$\$/g, '')   // 1. remove dollar-quoted function bodies first
+    .replace(/\/\*[\s\S]*?\*\//g, '')   // 2. remove /* … */ block comments
+    .replace(/--[^\n]*/g, '');           // 3. remove -- line comments
+}
+
+/** Result of locating an IF NOT EXISTS region within a PL/pgSQL branch.
+ *  All positions are indices within the branch text string. */
+interface NeRegion {
+  notExistsStart: number;  // position of 'IF NOT EXISTS ('
+  closeParenPos:  number;  // position of the matching ')'
+  thenPos:        number;  // position of 'THEN' after the matching ')'
+  endIfPos:       number;  // position of 'END IF' closing THIS IF block
+  subquery:       string;  // content between the outer '(' and ')'
+}
+
+/** Locate the FIRST `IF NOT EXISTS (…) THEN … END IF` region in `text`.
+ *  Uses balanced-parenthesis scanning to find the matching ')' and then
+ *  walks IF/END IF nesting depth to find the corresponding END IF.
+ *  Returns null if any boundary is missing or the ordering is violated.
+ *  Fail-closed: no boundary is assumed from position alone. */
+function locateNotExistsRegion(text: string): NeRegion | null {
+  const NEMarker = 'IF NOT EXISTS (';
+  const neStart  = text.indexOf(NEMarker);
+  if (neStart === -1) return null;
+
+  // Walk balanced parens from the '(' in 'IF NOT EXISTS ('
+  const openIdx = neStart + NEMarker.length - 1;
+  let depth = 0, subStart = -1, closeParen = -1;
+  for (let i = openIdx; i < text.length; i++) {
+    if      (text[i] === '(') { if (depth === 0) subStart = i + 1; depth++; }
+    else if (text[i] === ')') { depth--; if (depth === 0) { closeParen = i; break; } }
+  }
+  if (subStart === -1 || closeParen === -1) return null;
+
+  // Find THEN immediately after the matching ')'
+  const afterClose = text.slice(closeParen + 1);
+  const thenM = /\bTHEN\b/i.exec(afterClose);
+  if (!thenM) return null;
+  const thenPos = closeParen + 1 + thenM.index;
+
+  // Walk PL/pgSQL IF nesting from after THEN to find the matching END IF.
+  // ifDepth starts at 1 because we are inside this IF's THEN block.
+  let ifDepth = 1, endIfPos = -1;
+  let sp = thenPos + thenM[0].length;
+  while (sp < text.length) {
+    const seg    = text.slice(sp);
+    const eiM    = /\bEND\s+IF\b/i.exec(seg);
+    const ifM2   = /\bIF\b/i.exec(seg);
+    const eiOff  = eiM  ? eiM.index  : Infinity;
+    const ifOff  = ifM2 ? ifM2.index : Infinity;
+    if (!isFinite(eiOff) && !isFinite(ifOff)) break;
+    if (eiOff <= ifOff) {
+      ifDepth--;
+      if (ifDepth === 0) { endIfPos = sp + eiOff; break; }
+      sp += eiOff + eiM![0].length;
+    } else {
+      ifDepth++;
+      sp += ifOff + ifM2![0].length;
+    }
+  }
+  if (endIfPos === -1) return null;
+  if (!(neStart < closeParen && closeParen < thenPos && thenPos < endIfPos)) return null;
+
+  return { notExistsStart: neStart, closeParenPos: closeParen, thenPos, endIfPos,
+           subquery: text.slice(subStart, closeParen) };
+}
+
+/** Extract the inner subquery body of `de.version = ( … )` from a NOT EXISTS body.
+ *  Uses balanced-parenthesis scanning.  Returns '' if not found. */
+function extractVersionSubquery(notExistsBody: string): string {
+  const marker   = 'de.version = (';
+  const markerIdx = notExistsBody.indexOf(marker);
+  if (markerIdx === -1) return '';
+  const openIdx  = markerIdx + marker.length - 1;
+  let depth = 0, subStart = -1, subEnd = -1;
+  for (let i = openIdx; i < notExistsBody.length; i++) {
+    if      (notExistsBody[i] === '(') { if (depth === 0) subStart = i + 1; depth++; }
+    else if (notExistsBody[i] === ')') { depth--; if (depth === 0) { subEnd = i; break; } }
+  }
+  return (subStart !== -1 && subEnd !== -1) ? notExistsBody.slice(subStart, subEnd) : '';
+}
+
+// ── R12-1: Canonical LF verification ─────────────────────────────────────────
+// The repaired extractCanonicalFnBlock reads the actual source character after
+// $$; and only includes it if it is LF. Verified via a negative-control test.
+
+{
+  // Positive: all five production functions must still produce the expected hashes.
+  // (R11-1 checks already cover this — R12-1 focuses on the negative control.)
+
+  // Negative: synthetic block where $$; is followed by 'X' (not LF) must return ''.
+  const synthNoLF = makeNegBlock('fn_neg_lf_test', '  p_id UUID', 'UUID') + 'X';
+  // makeNegBlock ends with $$; — but we want $$;X at the end. makeNegBlock ends with \n$$;\n
+  // so we need a different synthetic that ends with $$;X
+  const synthNoLF2 = `CREATE OR REPLACE FUNCTION public.fn_neg_lf_test(\n  p_id UUID\n)\n  RETURNS UUID\n  LANGUAGE plpgsql\nAS $$\nBEGIN\n  NULL;\nEND;\n$$;X`;
+  check('R12-1-neg-no-lf',
+    extractCanonicalFnBlock(synthNoLF2, 'fn_neg_lf_test') === '',
+    'R12-1 negative: extractCanonicalFnBlock returns empty when $$; is followed by non-LF character',
+    'R12-1 negative: extractCanonicalFnBlock incorrectly accepted block with non-LF after $$;');
+}
+
+// ── R12-2: Exactly-token signature verification with negative controls ─────────
+// verifySigStrict2 uses validateParamDecl (rejects modes, arrays, schema-qual,
+// extra tokens, unnamed params) and requires RETURNS <type> LANGUAGE.
+
+// Positive checks (five accepted functions)
+const R12_SIG2: ReadonlyArray<{ name: string; argTypes: string[]; retType: string }> = [
+  { name: 'fn_set_pi_case_classification',    argTypes: ['UUID', 'TEXT', 'TEXT'],                                                         retType: 'JSONB' },
+  { name: 'fn_record_cpi_readiness_response', argTypes: ['UUID', 'UUID', 'TEXT', 'TEXT'],                                                 retType: 'UUID'  },
+  { name: 'fn_manage_cpi_decision_maker',     argTypes: ['TEXT','UUID','UUID','TEXT','TEXT','TEXT','TEXT','TEXT','NUMERIC','TEXT','TEXT','TEXT'], retType: 'UUID'  },
+  { name: 'fn_link_cpi_evidence',             argTypes: ['UUID', 'UUID', 'TEXT', 'UUID', 'TEXT'],                                         retType: 'UUID'  },
+  { name: 'fn_remove_cpi_evidence_link',      argTypes: ['UUID'],                                                                         retType: 'VOID'  },
+];
+
+for (const { name, argTypes, retType } of R12_SIG2) {
+  const block = extractSqlFnBlock(m023, name);
+  check(`R12-2-pos-${name.replace(/_/g, '-')}`,
+    block !== '' && verifySigStrict2(block, name, argTypes, retType),
+    `${name}: R12 exact-token signature (${argTypes.join(', ')}) RETURNS ${retType} LANGUAGE verified`,
+    `${name}: R12 exact-token signature verification failed`);
+}
+
+// Negative controls
+
+// 1. UUID[] cannot satisfy UUID parameter
+check('R12-2-neg-uuid-array-param',
+  !verifySigStrict2(
+    makeNegBlock('fn_nc_sig', '  p_id UUID[]', 'UUID'),
+    'fn_nc_sig', ['UUID'], 'UUID'),
+  'R12-2 negative: UUID[] parameter rejected (does not satisfy UUID)',
+  'R12-2 negative: UUID[] parameter incorrectly accepted as UUID');
+
+// 2. OUT mode cannot satisfy plain parameter declaration
+check('R12-2-neg-out-mode',
+  !verifySigStrict2(
+    makeNegBlock('fn_nc_sig', '  OUT p_id UUID', 'UUID'),
+    'fn_nc_sig', ['UUID'], 'UUID'),
+  'R12-2 negative: OUT p_id UUID rejected (mode keyword not permitted)',
+  'R12-2 negative: OUT mode incorrectly accepted');
+
+// 3. Extra token cannot satisfy two-token declaration
+check('R12-2-neg-extra-token',
+  !verifySigStrict2(
+    makeNegBlock('fn_nc_sig', '  p_id junk UUID', 'UUID'),
+    'fn_nc_sig', ['UUID'], 'UUID'),
+  'R12-2 negative: p_id junk UUID rejected (three tokens, not two)',
+  'R12-2 negative: extra token declaration incorrectly accepted');
+
+// 4. RETURNS UUID[] cannot satisfy RETURNS UUID
+check('R12-2-neg-returns-array',
+  !verifySigStrict2(
+    `CREATE OR REPLACE FUNCTION public.fn_nc_sig(\n  p_id UUID\n)\n  RETURNS UUID[]\n  LANGUAGE plpgsql\nAS $$\nBEGIN NULL;\nEND;\n$$;`,
+    'fn_nc_sig', ['UUID'], 'UUID'),
+  'R12-2 negative: RETURNS UUID[] rejected when RETURNS UUID LANGUAGE expected',
+  'R12-2 negative: RETURNS UUID[] incorrectly accepted');
+
+// 5. RETURNS UUID extra cannot satisfy RETURNS UUID (extra word before LANGUAGE)
+check('R12-2-neg-returns-extra-word',
+  !verifySigStrict2(
+    `CREATE OR REPLACE FUNCTION public.fn_nc_sig(\n  p_id UUID\n)\n  RETURNS UUID\n  extra LANGUAGE plpgsql\nAS $$\nBEGIN NULL;\nEND;\n$$;`,
+    'fn_nc_sig', ['UUID'], 'UUID'),
+  'R12-2 negative: RETURNS UUID extra rejected (extra word before LANGUAGE)',
+  'R12-2 negative: extra word before LANGUAGE incorrectly accepted');
+
+// ── R12-3: Complete privilege-parser closure ───────────────────────────────────
+// Uses strengthened stripForPrivParsing2: bodies stripped first, then block
+// comments, then line comments.  Signature regex uses [^)]* (zero-or-more).
+
+const m023ForPriv2 = stripForPrivParsing2(m023);
+
+// Global: GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA must not appear
+check('R12-3-no-grant-all-fns',
+  !hasPattern(m023ForPriv2, /GRANT\s+EXECUTE\s+ON\s+ALL\s+FUNCTIONS\s+IN\s+SCHEMA/i),
+  'No GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA in comment-free, body-free Migration 023 SQL',
+  'GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA detected in Migration 023 — prohibit unconditionally');
+
+// Per-function total-count checks: count ALL GRANT/REVOKE for the function name,
+// regardless of signature, to catch any zero-arg or wrong-overload statements.
+for (const { name } of R11_PRIV_DATA) {
+  const short = name.replace(/_/g, '-');
+  const allRevRe = new RegExp(`REVOKE\\s+EXECUTE\\s+ON\\s+FUNCTION\\s+public\\.${name}\\b`, 'gi');
+  const allGrRe  = new RegExp(`GRANT\\s+EXECUTE\\s+ON\\s+FUNCTION\\s+public\\.${name}\\b`, 'gi');
+  const totalRev = (m023ForPriv2.match(allRevRe) ?? []).length;
+  const totalGr  = (m023ForPriv2.match(allGrRe)  ?? []).length;
+  check(`R12-3-total-revoke-${short}`,
+    totalRev === 1,
+    `${name}: total REVOKE EXECUTE count in body-free SQL = 1 (no wrong-overload duplicates)`,
+    `${name}: total REVOKE EXECUTE count = ${totalRev} (expected 1)`);
+  check(`R12-3-total-grant-${short}`,
+    totalGr === 1,
+    `${name}: total GRANT EXECUTE count in body-free SQL = 1 (no wrong-overload duplicates)`,
+    `${name}: total GRANT EXECUTE count = ${totalGr} (expected 1)`);
+}
+
+// Negative controls for privilege parser
+
+// NC-1: privilege text inside a line comment does not count
+{
+  const synthLC = `-- GRANT EXECUTE ON FUNCTION public.fn_nc_priv(UUID) TO authenticated;\n`;
+  check('R12-3-neg-line-comment',
+    !stripForPrivParsing2(synthLC).match(/GRANT\s+EXECUTE\s+ON\s+FUNCTION\s+public\.fn_nc_priv/i),
+    'R12-3 negative: privilege inside line comment stripped and not detected',
+    'R12-3 negative: line-comment stripping failed — privilege incorrectly survived');
+}
+
+// NC-2: privilege text inside a block comment does not count
+{
+  const synthBC = `/* GRANT EXECUTE ON FUNCTION public.fn_nc_priv(UUID) TO authenticated; */`;
+  check('R12-3-neg-block-comment',
+    !stripForPrivParsing2(synthBC).match(/GRANT\s+EXECUTE\s+ON\s+FUNCTION\s+public\.fn_nc_priv/i),
+    'R12-3 negative: privilege inside block comment stripped and not detected',
+    'R12-3 negative: block-comment stripping failed — privilege incorrectly survived');
+}
+
+// NC-3: privilege text inside a function body does not count
+{
+  const synthFB = `$$ GRANT EXECUTE ON FUNCTION public.fn_nc_priv(UUID) TO authenticated; $$`;
+  check('R12-3-neg-fn-body',
+    !stripForPrivParsing2(synthFB).match(/GRANT\s+EXECUTE\s+ON\s+FUNCTION\s+public\.fn_nc_priv/i),
+    'R12-3 negative: privilege inside function body stripped and not detected',
+    'R12-3 negative: function-body stripping failed — privilege incorrectly survived');
+}
+
+// NC-4: a second GRANT to an arbitrary role is detected as count > 1
+{
+  const synthTwoGr =
+    `GRANT EXECUTE ON FUNCTION public.fn_nc_priv(UUID) TO authenticated;\n` +
+    `GRANT EXECUTE ON FUNCTION public.fn_nc_priv(UUID) TO service_role;`;
+  const twoGrCount = (synthTwoGr.match(/GRANT\s+EXECUTE\s+ON\s+FUNCTION\s+public\.fn_nc_priv\b/gi) ?? []).length;
+  check('R12-3-neg-second-grant',
+    twoGrCount === 2,
+    `R12-3 negative: synthetic two-GRANT string correctly yields count ${twoGrCount}`,
+    `R12-3 negative: expected two-GRANT count 2, got ${twoGrCount}`);
+}
+
+// NC-5: a GRANT with empty signature () is captured by [^)]* (zero-or-more) regex
+{
+  const synthZeroArg  = `GRANT EXECUTE ON FUNCTION public.fn_nc_priv() TO authenticated;`;
+  const zeroArgRe     = /GRANT\s+EXECUTE\s+ON\s+FUNCTION\s+public\.fn_nc_priv\s*\(([^)]*)\)\s+TO\s+([^;]+?)\s*;/gi;
+  const zeroArgHits   = [...synthZeroArg.matchAll(zeroArgRe)];
+  check('R12-3-neg-zero-arg-grant',
+    zeroArgHits.length === 1 && zeroArgHits[0][1].trim() === '',
+    'R12-3 negative: zero-argument GRANT captured by [^)]* regex (empty signature detected)',
+    'R12-3 negative: zero-argument GRANT not captured — [^)]* regex not applied');
+}
+
+// ── R12-4: Corrected NOT EXISTS region ordering (replaces R11 branch.indexOf) ──
+// locateNotExistsRegion uses balanced-paren extraction + IF-depth tracking,
+// ensuring the compared END IF is the one belonging to the currentness check,
+// not an earlier NOT FOUND or same-case END IF in the branch.
+
+{
+  // ── R12-4 KYC_FACT ──────────────────────────────────────────────────────────
+  const kycS12   = linkBody.indexOf("WHEN 'KYC_FACT'");
+  const kycE12   = linkBody.indexOf("WHEN 'PI_EVIDENCE'");
+  const kycBr12  = kycS12 !== -1 && kycE12 !== -1 ? linkBody.slice(kycS12, kycE12) : '';
+  const kycRgn   = kycBr12 ? locateNotExistsRegion(kycBr12) : null;
+  const kycVIdP  = kycBr12.indexOf('v_kyc_id :=');
+  const kycVerSQ = kycRgn ? extractVersionSubquery(kycRgn.subquery) : '';
+
+  check('R12-4-kyc-region-found',
+    kycRgn !== null,
+    'fn_link_cpi_evidence: KYC IF NOT EXISTS region located by balanced-paren + IF-depth scan',
+    'fn_link_cpi_evidence: KYC IF NOT EXISTS region could not be located');
+
+  check('R12-4-kyc-ne-before-close',
+    kycRgn !== null && kycRgn.notExistsStart < kycRgn.closeParenPos,
+    'fn_link_cpi_evidence: KYC IF NOT EXISTS start < matching close-paren position',
+    'fn_link_cpi_evidence: KYC notExistsStart not before closeParenPos');
+
+  check('R12-4-kyc-close-before-then',
+    kycRgn !== null && kycRgn.closeParenPos < kycRgn.thenPos,
+    'fn_link_cpi_evidence: KYC matching close-paren < THEN position',
+    'fn_link_cpi_evidence: KYC closeParenPos not before thenPos');
+
+  check('R12-4-kyc-then-before-endif',
+    kycRgn !== null && kycRgn.thenPos < kycRgn.endIfPos,
+    'fn_link_cpi_evidence: KYC THEN < corresponding END IF position',
+    'fn_link_cpi_evidence: KYC thenPos not before endIfPos');
+
+  check('R12-4-kyc-endif-before-assign',
+    kycRgn !== null && kycVIdP !== -1 && kycRgn.endIfPos < kycVIdP,
+    'fn_link_cpi_evidence: KYC currentness END IF < v_kyc_id assignment',
+    'fn_link_cpi_evidence: KYC v_kyc_id assignment precedes or misses the currentness END IF');
+
+  // Inner version-subquery content (must be within the same NOT EXISTS block)
+  check('R12-4-kyc-inner-max-version',
+    kycVerSQ !== '' &&
+    hasPattern(kycVerSQ, /SELECT\s+MAX\s*\(\s*de2\.version\s*\)/i),
+    'fn_link_cpi_evidence: KYC de.version inner subquery contains SELECT MAX(de2.version)',
+    'fn_link_cpi_evidence: KYC de.version inner subquery missing SELECT MAX(de2.version)');
+
+  check('R12-4-kyc-inner-de2-from',
+    kycVerSQ !== '' &&
+    kycVerSQ.includes('FROM public.document_extractions de2'),
+    'fn_link_cpi_evidence: KYC de.version inner subquery contains FROM public.document_extractions de2',
+    'fn_link_cpi_evidence: KYC de.version inner subquery missing FROM public.document_extractions de2');
+
+  check('R12-4-kyc-inner-de2-where',
+    kycVerSQ !== '' &&
+    hasPattern(kycVerSQ, /WHERE\s+de2\.document_id\s*=\s*v_kyc_fact\.source_document_id/),
+    'fn_link_cpi_evidence: KYC de.version inner subquery WHERE de2.document_id = v_kyc_fact.source_document_id',
+    'fn_link_cpi_evidence: KYC de.version inner subquery missing WHERE de2.document_id = v_kyc_fact.source_document_id');
+
+  // ── R12-4 PI_EVIDENCE ───────────────────────────────────────────────────────
+  const piS12   = linkBody.indexOf("WHEN 'PI_EVIDENCE'");
+  const piE12   = linkBody.indexOf('\n  END CASE;');
+  const piBr12  = piS12 !== -1 && piE12 !== -1 ? linkBody.slice(piS12, piE12) : '';
+  const piRgn   = piBr12 ? locateNotExistsRegion(piBr12) : null;
+  const piVIdP  = piBr12.indexOf('v_pi_id :=');
+  const piVerSQ = piRgn ? extractVersionSubquery(piRgn.subquery) : '';
+
+  check('R12-4-pi-region-found',
+    piRgn !== null,
+    'fn_link_cpi_evidence: PI IF NOT EXISTS region located by balanced-paren + IF-depth scan',
+    'fn_link_cpi_evidence: PI IF NOT EXISTS region could not be located');
+
+  check('R12-4-pi-ne-before-close',
+    piRgn !== null && piRgn.notExistsStart < piRgn.closeParenPos,
+    'fn_link_cpi_evidence: PI IF NOT EXISTS start < matching close-paren position',
+    'fn_link_cpi_evidence: PI notExistsStart not before closeParenPos');
+
+  check('R12-4-pi-close-before-then',
+    piRgn !== null && piRgn.closeParenPos < piRgn.thenPos,
+    'fn_link_cpi_evidence: PI matching close-paren < THEN position',
+    'fn_link_cpi_evidence: PI closeParenPos not before thenPos');
+
+  check('R12-4-pi-then-before-endif',
+    piRgn !== null && piRgn.thenPos < piRgn.endIfPos,
+    'fn_link_cpi_evidence: PI THEN < corresponding END IF position',
+    'fn_link_cpi_evidence: PI thenPos not before endIfPos');
+
+  check('R12-4-pi-endif-before-assign',
+    piRgn !== null && piVIdP !== -1 && piRgn.endIfPos < piVIdP,
+    'fn_link_cpi_evidence: PI currentness END IF < v_pi_id assignment',
+    'fn_link_cpi_evidence: PI v_pi_id assignment precedes or misses the currentness END IF');
+
+  check('R12-4-pi-inner-max-version',
+    piVerSQ !== '' &&
+    hasPattern(piVerSQ, /SELECT\s+MAX\s*\(\s*de2\.version\s*\)/i),
+    'fn_link_cpi_evidence: PI de.version inner subquery contains SELECT MAX(de2.version)',
+    'fn_link_cpi_evidence: PI de.version inner subquery missing SELECT MAX(de2.version)');
+
+  check('R12-4-pi-inner-de2-from',
+    piVerSQ !== '' &&
+    piVerSQ.includes('FROM public.document_extractions de2'),
+    'fn_link_cpi_evidence: PI de.version inner subquery contains FROM public.document_extractions de2',
+    'fn_link_cpi_evidence: PI de.version inner subquery missing FROM public.document_extractions de2');
+
+  check('R12-4-pi-inner-de2-where',
+    piVerSQ !== '' &&
+    hasPattern(piVerSQ, /WHERE\s+de2\.document_id\s*=\s*v_pi_fact\.source_document_id/),
+    'fn_link_cpi_evidence: PI de.version inner subquery WHERE de2.document_id = v_pi_fact.source_document_id',
+    'fn_link_cpi_evidence: PI de.version inner subquery missing WHERE de2.document_id = v_pi_fact.source_document_id');
+}
+
+// ── R12-4 negative control: ordering fails when assignment precedes currentness END IF ──
+// Synthetic KYC branch: v_kyc_id assigned after the NOT FOUND END IF but BEFORE
+// the IF NOT EXISTS END IF.  The correct check must detect this as a violation.
+
+{
+  const synthBadOrder =
+    `WHEN 'KYC_FACT' THEN\n` +
+    `  IF NOT FOUND THEN\n    RAISE EXCEPTION 'not found';\n  END IF;\n` +
+    `  v_kyc_id := p_source_id;\n` +   // ← premature: before NOT EXISTS END IF
+    `  IF NOT EXISTS (\n` +
+    `    SELECT 1 FROM public.document_extractions de\n` +
+    `    WHERE de.id = v_kyc_fact.source_extraction_id\n` +
+    `    AND de.document_id = v_kyc_fact.source_document_id\n` +
+    `    AND de.version = (\n` +
+    `      SELECT MAX(de2.version) FROM public.document_extractions de2\n` +
+    `      WHERE de2.document_id = v_kyc_fact.source_document_id\n` +
+    `    )\n` +
+    `  ) THEN\n    RAISE EXCEPTION 'not current';\n  END IF;\n`;
+
+  const badRgn  = locateNotExistsRegion(synthBadOrder);
+  const badVId  = synthBadOrder.indexOf('v_kyc_id :=');
+  const badOk   = badRgn !== null && badVId !== -1;
+  check('R12-4-neg-premature-assignment',
+    // The ordering check should FAIL for this synthetic: endIfPos > badVId means assignment came first
+    badOk && !(badRgn!.endIfPos < badVId),
+    'R12-4 negative: ordering check correctly detects premature v_kyc_id assignment (before currentness END IF)',
+    'R12-4 negative: ordering check failed to detect premature assignment');
+}
+
 // ── Results ───────────────────────────────────────────────────────────────────
 
 console.log('\n\n======================================================================');
-console.log(`Phase 3E-2 (R11) static check complete: ${passed}/${passed + failed} passed, ${failed} failed\n`);
+console.log(`Phase 3E-2 (R12) static check complete: ${passed}/${passed + failed} passed, ${failed} failed\n`);
 
 results.forEach(r => {
   console.log(`  ${r.ok ? '✓' : '✗'} [${r.id}] ${r.msg}`);

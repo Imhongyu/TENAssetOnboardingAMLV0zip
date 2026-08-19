@@ -1,0 +1,350 @@
+SUPRACORTEX / TAML AML WORKBENCH
+PHASE 3E-2 — R12 FINAL CHECKER NEGATIVE-CONTROL CLOSURE
+
+STATUS
+
+Migration 023 R9 SQL remains manually accepted and byte-for-byte frozen.
+
+R11 review result:
+- Migration 023 SQL: PASS
+- R11 checker: four residual false-positive paths require closure
+- No SQL repair is authorized
+- Do not deploy during R12
+
+Migration 023 remains:
+DRAFT / UNACCEPTED / NOT APPLIED
+
+PRE-EDIT SOURCE LOCK
+
+Verify Migration 023:
+
+Path:
+supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+
+Expected:
+- Lines: 1,758
+- Bytes: 79,371
+- SHA-256:
+  810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Verify the R11 checker:
+
+Path:
+scripts/static-check-023.ts
+
+Expected:
+- Lines: 2,524
+- Bytes: 140,762
+- SHA-256:
+  f8bf900f22935034f8d2dd0d7635ec0d6bb55d0464ed425ad7228c7b5d9a53b8
+
+Run before editing and confirm:
+
+411/411 passed, 0 failed
+
+If anything differs, STOP.
+
+Copy the R11 checker to:
+
+/tmp/phase3e2_R11_static-check-023.ts
+
+AUTHORIZED SCOPE
+
+Edit only:
+
+scripts/static-check-023.ts
+
+Do not edit Migration 023, prior migrations, application code,
+documentation, package files, generated types or any other repository file.
+
+R12-1 — VERIFY THE CANONICAL TERMINATING LF
+
+Repair extractCanonicalFnBlock.
+
+It must not blindly append "\n".
+
+Required behavior:
+
+1. Locate the exact start marker:
+   CREATE OR REPLACE FUNCTION public.<name>(
+
+2. Use the existing extractSqlFnBlock result ending at "$$;".
+
+3. Determine the exact source position immediately after that extracted block.
+
+4. Require the actual next source character to be LF ("\n").
+
+5. Return the block plus that actual LF only when it exists.
+
+6. Return an empty string and fail closed if:
+   - the function is missing
+   - the block terminator is missing
+   - the source character immediately after "$$;" is not LF
+
+Preserve the five canonical hashes:
+
+fn_set_pi_case_classification
+b51b2cb087002ac3b82f8da677928b1da0d1d29241100426ca622a1caaaaeb52
+
+fn_record_cpi_readiness_response
+66fe501455dab3c0bb44e277be558833b0b15c988afd3d2ff31c0ac8df95ca46
+
+fn_manage_cpi_decision_maker
+5e9b203f12b21ef78ecde409c80d81f1ace7b49b722d88495948212f01190897
+
+fn_link_cpi_evidence
+dd0c50d3440d826171d5d45f1b45a981417a77e232bf219fda2feeb185aacce0
+
+fn_remove_cpi_evidence_link
+38a853150d885e4abcc133ce09370a784324befa6d2e1abed989a6d4b4ba34dc
+
+Keep fn_link metrics at 297 LF characters and 13,402 bytes.
+
+Add a negative-control check proving the canonical helper rejects a
+synthetic function block where "$$;" is followed by a non-LF character.
+
+R12-2 — TRULY EXACT SIGNATURE PARSING
+
+Repair or replace verifySigStrict and extractParamType.
+
+After comments are removed and a top-level DEFAULT clause is stripped,
+each parameter declaration must contain exactly:
+
+<one unquoted parameter identifier> <one expected type>
+
+For these five accepted functions, permitted types are only:
+
+UUID
+TEXT
+NUMERIC
+
+Reject:
+
+- IN, OUT, INOUT or VARIADIC modes
+- UUID[]
+- schema-qualified alternatives
+- additional type tokens
+- additional declaration tokens
+- a missing parameter name
+- malformed declarations
+
+Do not strip a mode and then accept the declaration.
+
+Examples that must fail:
+
+OUT p_id UUID
+INOUT p_id UUID
+p_id junk UUID
+p_id UUID[]
+p_id pg_catalog.uuid
+UUID
+
+Return-type parsing must require the exact accepted return type followed
+by the accepted next header clause.
+
+For these functions, require the normalized header relationship:
+
+RETURNS <exact_type> LANGUAGE
+
+Therefore these must fail when UUID is expected:
+
+RETURNS UUID[]
+RETURNS UUID extra
+RETURNS UUID SETOF
+
+Add explicit negative-control checks covering at minimum:
+
+- UUID[] cannot satisfy UUID
+- OUT p_id UUID cannot satisfy p_id UUID
+- p_id junk UUID cannot satisfy p_id UUID
+- RETURNS UUID[] cannot satisfy RETURNS UUID
+- RETURNS UUID extra cannot satisfy RETURNS UUID
+
+Keep the five positive accepted-signature checks.
+
+R12-3 — COMPLETE PRIVILEGE-PARSER CLOSURE
+
+Strengthen stripForPrivParsing:
+
+1. Remove dollar-quoted function bodies before comment parsing.
+2. Remove SQL line comments.
+3. Remove SQL block comments.
+4. Perform privilege matching only on the remaining top-level SQL.
+
+Change the signature capture from one-or-more characters to
+zero-or-more characters so an unexpected zero-argument overload is also
+detected.
+
+For each targeted function name, count every top-level GRANT EXECUTE and
+REVOKE EXECUTE statement regardless of whether its signature is correct.
+
+Continue to require:
+
+- exactly one REVOKE total
+- exact accepted identity signature
+- FROM exactly PUBLIC, anon, service_role
+- exactly one GRANT total
+- exact accepted identity signature
+- TO exactly authenticated
+- no additional grant to any role
+- no wrong or zero-argument overload privilege statement
+
+Also add a global fail-closed check prohibiting:
+
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA
+
+within executable Migration 023 SQL.
+
+Add negative controls proving the parser detects:
+
+- a second GRANT to an arbitrary role
+- a GRANT to the same function name with an empty signature
+- privilege text inside a line comment does not count
+- privilege text inside a block comment does not count
+- privilege text inside a function body does not count
+
+R12-4 — CORRECT NOT-EXISTS REGION ORDERING
+
+The R11 ordering logic incorrectly uses:
+
+branch.indexOf('END IF;')
+
+This finds the branch’s first END IF, normally the NOT FOUND rejection,
+rather than the END IF belonging to the currentness check.
+
+Add or replace the helper with a balanced-region extractor that returns:
+
+- IF NOT EXISTS start position
+- opening-parenthesis position
+- matching closing-parenthesis position
+- THEN position after that matching parenthesis
+- corresponding END IF position after that THEN
+- extracted NOT EXISTS subquery body
+
+Fail closed if any boundary is missing or out of order.
+
+For KYC_FACT require:
+
+IF NOT EXISTS start
+<
+matching close
+<
+THEN
+<
+corresponding END IF
+<
+v_kyc_id assignment
+
+For PI_EVIDENCE require the equivalent ordering before v_pi_id assignment.
+
+Do not compare against an earlier unrelated END IF.
+
+Within each NOT EXISTS block, separately extract the inner subquery
+attached to:
+
+de.version = (
+
+Require that same inner subquery to contain all of:
+
+SELECT MAX(de2.version)
+FROM public.document_extractions de2
+WHERE de2.document_id = <matching source_document_id>
+
+KYC must use v_kyc_fact.source_document_id.
+PI must use v_pi_fact.source_document_id.
+
+Add negative controls proving the ordering check fails if the ID
+assignment is positioned after an earlier END IF but before the
+currentness END IF.
+
+R12-5 — PRESERVATION
+
+Preserve all 411 existing R1–R11 checks.
+
+The complete Migration 023 hash lock must remain unchanged.
+
+The canonical accepted hashes must remain unchanged.
+
+The directory-based Migration 024 scan must remain.
+
+Every check ID must be unique.
+
+The final check count must be greater than 411.
+
+R12 REVIEW ARTIFACT
+
+Create:
+
+phase3e2_R12_checker_negative_control_review.txt
+
+Report:
+
+- Migration 023 complete hash
+- R11 checker pre-edit hash
+- R12 checker post-edit hash
+- canonical source-boundary verification
+- five canonical function hashes
+- all positive signature results
+- all negative signature-control results
+- exact privilege parser results
+- all privilege negative-control results
+- KYC currentness region boundaries and ordering
+- PI currentness region boundaries and ordering
+- inner MAX-version subquery relationships
+- Migration 024 scan
+- confirmation Migration 023 was not modified
+
+VERIFICATION
+
+Run:
+
+npx tsx scripts/static-check-023.ts
+npx tsc --noEmit
+npm run build
+git diff --check
+
+Generate:
+
+diff -u \
+  /tmp/phase3e2_R11_static-check-023.ts \
+  scripts/static-check-023.ts \
+  > phase3e2_R12_checker_delta.diff.txt
+
+A diff exit status of 1 is expected.
+
+Generate:
+
+git diff POST-PHASE-3E1-PASS -- \
+  supabase/migrations/023_phase3e2_case_mutation_hardening.sql \
+  scripts/static-check-023.ts \
+  > phase3e2_R12_full_review.diff.txt
+
+FINAL REPORT
+
+Provide:
+
+- Migration 023 lines, bytes and full SHA-256
+- R12 checker lines, bytes and full SHA-256
+- R12 checker-delta lines, bytes and full SHA-256
+- R12 full-review-diff lines, bytes and full SHA-256
+- R12 review-report lines, bytes and full SHA-256
+- complete static result and total check count
+- TypeScript result
+- build result
+- git diff --check result
+- git diff --stat
+- git diff --name-only
+- complete git status --short --untracked-files=all
+- confirmation Migration 023 is unchanged
+- confirmation Migrations 001–022 are unchanged
+- confirmation Migration 023 was not applied
+- confirmation no Supabase connection was made
+- confirmation no commit or tag was created
+- confirmation no documentation changed
+- confirmation no Migration 024 exists
+
+Do not deploy.
+Do not commit or tag.
+Do not edit Migration 023.
+Do not create Migration 024.
+STOP after R12.

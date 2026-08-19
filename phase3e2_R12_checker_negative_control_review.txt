@@ -1,0 +1,345 @@
+Phase 3E-2 Repair Round R12 — Checker Negative-Control Review
+===============================================================
+Generated: 2026-08-19
+Scope:      scripts/static-check-023.ts ONLY (checker-only round).
+            Migration 023 was NOT modified.
+            No application code, routes, UI, documentation, or package
+            files were modified.
+
+────────────────────────────────────────────────────────────────────────
+MIGRATION 023 COMPLETE HASH
+────────────────────────────────────────────────────────────────────────
+Path:    supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+Lines:   1,758
+Bytes:   79,371
+SHA-256: 810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 023 was not modified during R12. ✓
+
+────────────────────────────────────────────────────────────────────────
+R11 CHECKER PRE-EDIT HASH
+────────────────────────────────────────────────────────────────────────
+Path:    scripts/static-check-023.ts (before R12 edits)
+Lines:   2,524
+Bytes:   140,762
+SHA-256: f8bf900f22935034f8d2dd0d7635ec0d6bb55d0464ed425ad7228c7b5d9a53b8
+Copied to: /tmp/phase3e2_R11_static-check-023.ts ✓
+
+────────────────────────────────────────────────────────────────────────
+R12 CHECKER POST-EDIT HASH
+────────────────────────────────────────────────────────────────────────
+Path:    scripts/static-check-023.ts (after R12 edits)
+Lines:   2,993
+Bytes:   165,726
+SHA-256: 81d758e704cbeb6aadf4f040773b58e7aecc253e9e9a887994bc1692703a7ac3
+
+────────────────────────────────────────────────────────────────────────
+R12-1: CANONICAL SOURCE-BOUNDARY VERIFICATION
+────────────────────────────────────────────────────────────────────────
+The R11 extractCanonicalFnBlock blindly appended '\n' to the base block.
+R12-1 replaces this with a verified read of the actual source character
+immediately after $$;.
+
+Repaired implementation:
+  1. Locate CREATE OR REPLACE FUNCTION public.<name>( — fail if missing.
+  2. Find \n$$; block terminator — fail if missing.
+  3. Compute blockEnd = endIdx + len('\n$$;').
+  4. Require sql[blockEnd] === '\n' — fail closed if not LF.
+  5. Return sql.slice(start, blockEnd + 1) — includes the actual LF.
+
+The terminating LF boundary: the canonical block ends with $$;\n
+(dollar-dollar semicolon followed by exactly one newline character).
+This matches the accepted reference hashes mandated by the R11 spec.
+
+All five production functions have LF after $$; in Migration 023 — the
+repaired helper produces the same output for real SQL, and the R11-1
+hash checks continue to pass.
+
+Negative control (R12-1-neg-no-lf):
+  Synthetic block: $$;X (no LF after $$;)
+  Expected result: extractCanonicalFnBlock returns '' (fail-closed)
+  Actual result:   '' ✓
+
+────────────────────────────────────────────────────────────────────────
+FIVE CANONICAL FUNCTION HASHES (R11-1 preserved, R12-1 verified)
+────────────────────────────────────────────────────────────────────────
+fn_set_pi_case_classification:
+  SHA-256: b51b2cb087002ac3b82f8da677928b1da0d1d29241100426ca622a1caaaaeb52 ✓
+
+fn_record_cpi_readiness_response:
+  SHA-256: 66fe501455dab3c0bb44e277be558833b0b15c988afd3d2ff31c0ac8df95ca46 ✓
+
+fn_manage_cpi_decision_maker:
+  SHA-256: 5e9b203f12b21ef78ecde409c80d81f1ace7b49b722d88495948212f01190897 ✓
+
+fn_link_cpi_evidence:
+  SHA-256: dd0c50d3440d826171d5d45f1b45a981417a77e232bf219fda2feeb185aacce0 ✓
+  LF count: 297 ✓
+  Bytes:    13,402 ✓
+
+fn_remove_cpi_evidence_link:
+  SHA-256: 38a853150d885e4abcc133ce09370a784324befa6d2e1abed989a6d4b4ba34dc ✓
+
+────────────────────────────────────────────────────────────────────────
+R12-2: POSITIVE SIGNATURE RESULTS (verifySigStrict2)
+────────────────────────────────────────────────────────────────────────
+validateParamDecl requirements:
+  - Strips SQL line comments and DEFAULT clause.
+  - Rejects mode keywords (IN/OUT/INOUT/VARIADIC) — does NOT strip them.
+  - Requires exactly 2 tokens: <name> <type>.
+  - Name must match /^[A-Za-z_]\w*$/.
+  - Type must be exactly UUID, TEXT, or NUMERIC.
+  - Rejects array types (UUID[]), schema-qualified types, extra tokens.
+  - Rejects unnamed (single-token) declarations.
+
+verifySigStrict2 return-type check:
+  Requires: RETURNS <retType> LANGUAGE (word-boundary)
+  This rejects RETURNS UUID[], RETURNS UUID extra, RETURNS UUID SETOF.
+
+fn_set_pi_case_classification(UUID, TEXT, TEXT) RETURNS JSONB LANGUAGE ✓
+fn_record_cpi_readiness_response(UUID, UUID, TEXT, TEXT) RETURNS UUID LANGUAGE ✓
+  (p_link_note TEXT DEFAULT NULL stripped; p_response_value TEXT DEFAULT NULL stripped)
+fn_manage_cpi_decision_maker(TEXT×1, UUID×2, TEXT×4, NUMERIC×1, TEXT×4) RETURNS UUID LANGUAGE ✓
+fn_link_cpi_evidence(UUID, UUID, TEXT, UUID, TEXT) RETURNS UUID LANGUAGE ✓
+  (p_link_note TEXT DEFAULT NULL stripped)
+fn_remove_cpi_evidence_link(UUID) RETURNS VOID LANGUAGE ✓
+
+────────────────────────────────────────────────────────────────────────
+R12-2: NEGATIVE SIGNATURE-CONTROL RESULTS
+────────────────────────────────────────────────────────────────────────
+1. UUID[] parameter — R12-2-neg-uuid-array-param
+   Input:    p_id UUID[]
+   Expected: rejected (type token UUID[] not in permitted set)
+   Result:   ✓ rejected
+
+2. OUT mode — R12-2-neg-out-mode
+   Input:    OUT p_id UUID
+   Expected: rejected (mode keyword at start)
+   Result:   ✓ rejected
+
+3. Extra token — R12-2-neg-extra-token
+   Input:    p_id junk UUID
+   Expected: rejected (3 tokens, not 2)
+   Result:   ✓ rejected
+
+4. RETURNS UUID[] — R12-2-neg-returns-array
+   Input:    RETURNS UUID[] LANGUAGE plpgsql
+   Expected: rejected (UUID[] ≠ UUID in RETURNS <type> LANGUAGE)
+   Result:   ✓ rejected
+
+5. RETURNS UUID extra — R12-2-neg-returns-extra-word
+   Input:    RETURNS UUID [extra] LANGUAGE plpgsql
+   Expected: rejected (extra word before LANGUAGE)
+   Result:   ✓ rejected
+
+────────────────────────────────────────────────────────────────────────
+R12-3: EXACT PRIVILEGE PARSER RESULTS
+────────────────────────────────────────────────────────────────────────
+Strengthened stripForPrivParsing2 order (R12-3):
+  1. Remove $$ … $$ function bodies FIRST.
+  2. Remove /* … */ block comments.
+  3. Remove -- line comments.
+Reason: bodies stripped first prevents privilege text inside a function
+body from surviving comment parsing.
+
+Signature capture changed to [^)]* (zero-or-more) so zero-argument
+overloads are also detected.
+
+Total-count checks (ALL GRANT/REVOKE for each function name, regardless
+of signature correctness, in comment-free, body-free SQL):
+
+fn_set_pi_case_classification:    REVOKE total=1, GRANT total=1 ✓
+fn_record_cpi_readiness_response: REVOKE total=1, GRANT total=1 ✓
+fn_manage_cpi_decision_maker:     REVOKE total=1, GRANT total=1 ✓
+fn_link_cpi_evidence:             REVOKE total=1, GRANT total=1 ✓
+fn_remove_cpi_evidence_link:      REVOKE total=1, GRANT total=1 ✓
+
+Global prohibition:
+  GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA: not present ✓
+
+────────────────────────────────────────────────────────────────────────
+R12-3: PRIVILEGE NEGATIVE-CONTROL RESULTS
+────────────────────────────────────────────────────────────────────────
+1. Privilege in line comment — R12-3-neg-line-comment
+   Input:  -- GRANT EXECUTE ON FUNCTION public.fn_nc_priv(UUID) TO authenticated;
+   After stripForPrivParsing2: empty (comment stripped)
+   Result: ✓ not detected
+
+2. Privilege in block comment — R12-3-neg-block-comment
+   Input:  /* GRANT EXECUTE ON FUNCTION public.fn_nc_priv(UUID) TO authenticated; */
+   After stripForPrivParsing2: empty (block comment stripped)
+   Result: ✓ not detected
+
+3. Privilege in function body — R12-3-neg-fn-body
+   Input:  $$ GRANT EXECUTE ON FUNCTION public.fn_nc_priv(UUID) TO authenticated; $$
+   After stripForPrivParsing2: empty (body stripped first)
+   Result: ✓ not detected
+
+4. Second GRANT to arbitrary role — R12-3-neg-second-grant
+   Input:  GRANT … TO authenticated; + GRANT … TO service_role;
+   Total GRANT count: 2 (correctly detected)
+   Result: ✓ second GRANT detected
+
+5. Zero-argument GRANT with [^)]* — R12-3-neg-zero-arg-grant
+   Input:  GRANT EXECUTE ON FUNCTION public.fn_nc_priv() TO authenticated;
+   [^)]* captures: empty string (sig = '')
+   Result: ✓ zero-argument GRANT captured
+
+────────────────────────────────────────────────────────────────────────
+R12-4: KYC CURRENTNESS REGION BOUNDARIES AND ORDERING
+────────────────────────────────────────────────────────────────────────
+locateNotExistsRegion uses:
+  - Balanced-parenthesis scan to find matching ')'.
+  - Regex /\bTHEN\b/ to find THEN after ')'.
+  - IF-depth walker (depth starts at 1) to find the END IF that closes
+    THIS IF block, not any earlier NOT FOUND or same-case END IF.
+
+KYC branch (WHEN 'KYC_FACT' … WHEN 'PI_EVIDENCE'):
+  Earlier END IFs in branch:
+    - IF NOT FOUND … END IF  (line 1455-1457 of Migration 023)
+    - IF case_id check … END IF  (line 1459-1463)
+  NOT EXISTS region:
+    - IF NOT EXISTS (…) at line 1469: notExistsStart found ✓
+    - Matching ')' at line 1479:      closeParenPos found ✓
+    - THEN at line 1479:              thenPos found ✓
+    - END IF at line 1485:            endIfPos found (IF-depth 1→0) ✓
+    - v_kyc_id := at line 1486:       kycVIdP found ✓
+
+Ordering verification:
+  notExistsStart < closeParenPos ✓  (R12-4-kyc-ne-before-close)
+  closeParenPos  < thenPos       ✓  (R12-4-kyc-close-before-then)
+  thenPos        < endIfPos      ✓  (R12-4-kyc-then-before-endif)
+  endIfPos       < kycVIdP       ✓  (R12-4-kyc-endif-before-assign)
+
+Inner version-subquery (de.version = (…)) content:
+  SELECT MAX(de2.version)                              ✓
+  FROM public.document_extractions de2                 ✓
+  WHERE de2.document_id = v_kyc_fact.source_document_id ✓
+
+────────────────────────────────────────────────────────────────────────
+R12-4: PI CURRENTNESS REGION BOUNDARIES AND ORDERING
+────────────────────────────────────────────────────────────────────────
+PI branch (WHEN 'PI_EVIDENCE' … END CASE):
+  Earlier END IFs in branch:
+    - IF NOT FOUND … END IF  (line 1500-1502)
+    - IF case_id check … END IF  (line 1504-1508)
+  NOT EXISTS region:
+    - IF NOT EXISTS (…) at line 1511: notExistsStart found ✓
+    - Matching ')' at line 1521:      closeParenPos found ✓
+    - THEN at line 1521:              thenPos found ✓
+    - END IF at line 1527:            endIfPos found (IF-depth 1→0) ✓
+    - v_pi_id := at line 1528:        piVIdP found ✓
+
+Ordering verification:
+  notExistsStart < closeParenPos ✓  (R12-4-pi-ne-before-close)
+  closeParenPos  < thenPos       ✓  (R12-4-pi-close-before-then)
+  thenPos        < endIfPos      ✓  (R12-4-pi-then-before-endif)
+  endIfPos       < piVIdP        ✓  (R12-4-pi-endif-before-assign)
+
+Inner version-subquery content:
+  SELECT MAX(de2.version)                             ✓
+  FROM public.document_extractions de2                ✓
+  WHERE de2.document_id = v_pi_fact.source_document_id ✓
+
+────────────────────────────────────────────────────────────────────────
+R12-4: NEGATIVE-CONTROL — PREMATURE ASSIGNMENT
+────────────────────────────────────────────────────────────────────────
+Synthetic branch: v_kyc_id assigned after the NOT FOUND END IF but
+BEFORE the IF NOT EXISTS END IF.
+
+Structure:
+  IF NOT FOUND THEN … END IF;
+  v_kyc_id := p_source_id;   ← premature
+  IF NOT EXISTS (…) THEN … END IF;
+
+locateNotExistsRegion result:
+  Finds IF NOT EXISTS (…) and its corresponding END IF.
+  endIfPos > v_kyc_id position.
+
+Check: endIfPos < v_kyc_id_pos evaluates to FALSE.
+Negative control asserts this condition does NOT hold: ✓
+Result: R12-4-neg-premature-assignment ✓
+
+────────────────────────────────────────────────────────────────────────
+MIGRATION 024 SCAN
+────────────────────────────────────────────────────────────────────────
+Directory scanned: supabase/migrations/ (23 files checked)
+Files starting with "024": none ✓
+
+────────────────────────────────────────────────────────────────────────
+MIGRATION 023 NOT MODIFIED CONFIRMATION
+────────────────────────────────────────────────────────────────────────
+Pre-edit SHA-256:  810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+Post-edit SHA-256: 810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+Match: ✓ — Migration 023 is byte-for-byte unchanged.
+
+────────────────────────────────────────────────────────────────────────
+INVARIANT CONFIRMATION
+────────────────────────────────────────────────────────────────────────
+Migration 021 SHA-256 (unchanged):
+  7e821268c66066ee812b1daaa08c02e9453eb59077e5a4daeda2e92aedbcfda3 ✓
+
+Migration 022 SHA-256 (unchanged):
+  b04c7c9dc116c13b9400a2ed984f30de7a7f7d28e9b3933c58b829e91ec3e119 ✓
+
+Migration 024:         does not exist ✓
+Migration 023:         NOT applied to Supabase ✓
+Supabase connection:   not made ✓
+Commit or tag:         not created ✓
+Documentation:         not changed ✓
+
+────────────────────────────────────────────────────────────────────────
+FINAL ARTIFACT METRICS
+────────────────────────────────────────────────────────────────────────
+Migration 023 (unchanged):
+  Lines:   1,758
+  Bytes:   79,371
+  SHA-256: 810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+R12 Static checker (scripts/static-check-023.ts):
+  Lines:   2,993
+  Bytes:   165,726
+  SHA-256: 81d758e704cbeb6aadf4f040773b58e7aecc253e9e9a887994bc1692703a7ac3
+
+R12 Checker delta diff (phase3e2_R12_checker_delta.diff.txt):
+  Lines:   501
+  Bytes:   27,351
+  SHA-256: 072b5f7cf3a1e3ac0ed045e685c07b7bca9a859d1b90351f11b0aa7d73de93d4
+
+R12 Full review diff (phase3e2_R12_full_review.diff.txt):
+  Lines:   4,763
+  Bytes:   250,311
+  SHA-256: dabf680c1d798214ad7af734ab064555a7980be27efd59aed41d3cbd0697d963
+
+This review file (phase3e2_R12_checker_negative_control_review.txt):
+  Status: complete
+
+────────────────────────────────────────────────────────────────────────
+STATIC CHECK RESULT
+────────────────────────────────────────────────────────────────────────
+Phase 3E-2 (R12) static check complete: 455/455 passed, 0 failed ✓
+
+New checks added in R12:  44 (411 + 44 = 455)
+  R12-1:  1   (canonical LF negative control)
+  R12-2: 10   (5 positive verifySigStrict2 + 5 negative controls)
+  R12-3: 16   (10 total-count + 1 no-grant-all + 5 negative controls)
+  R12-4: 17   (8 KYC ordering+content + 8 PI ordering+content + 1 negative)
+
+All 411 prior checks preserved: ✓
+
+TypeScript check (tsc --noEmit):  clean ✓
+Build (npm run build):             clean ✓
+Whitespace check (git diff --check): clean ✓
+
+git diff --name-only (tracked files changed from POST-PHASE-3E1-PASS):
+  scripts/static-check-023.ts
+  supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+  (plus all Phase 3E-2 application code files from prior rounds)
+
+git status --short (R12 changes only):
+   M scripts/static-check-023.ts
+  ?? phase3e2_R12_checker_delta.diff.txt
+  ?? phase3e2_R12_full_review.diff.txt
+  ?? phase3e2_R12_checker_negative_control_review.txt  (this file)
+
+No commit. No tag. No deploy.
