@@ -1,0 +1,298 @@
+PHASE 3E-2 — TASK #18
+R2 TRANSACTION ARCHITECTURE DECISION MATERIALIZATION
+
+This is a DESIGN/DOCUMENTATION-ONLY step.
+
+Do NOT implement the R2 harness repair yet.
+
+The source-of-truth reconciliation has been reviewed.
+
+The project now adopts the following architecture decision for
+Task #18 R2:
+
+============================================================
+ARCHITECTURE DECISION
+============================================================
+
+BASE ARCHITECTURE:
+
+OPTION B — STAGED OPERATIONS WITH COMPENSATING CLEANUP.
+
+A single privileged transaction is NOT the end-to-end acceptance
+architecture because Supabase Auth/MFA operations and database
+transactions do not share one atomic transaction boundary.
+
+However, database acceptance is divided into two explicitly different
+lanes.
+
+------------------------------------------------------------
+LANE 1 — ROLLBACK-ISOLATED DATABASE ACCEPTANCE
+------------------------------------------------------------
+
+Purpose:
+
+Use for ordinary database fixture/function acceptance where committed
+visibility is not required.
+
+Requirements:
+
+1. Future live execution may use PostgREST transaction rollback ONLY
+   after a separately authorized live preflight proves support.
+
+2. The preflight must verify the response includes:
+
+   Preference-Applied: tx=rollback
+
+3. Absence of that confirmation is a HARD STOP.
+
+4. R2 implementation must not claim that tx=rollback currently works.
+
+5. Local/static implementation may prepare the probe logic, but this
+   design step must not execute the probe.
+
+6. Any two-session test whose assertion can be completed without
+   committed visibility should roll both test transactions back when
+   technically possible.
+
+------------------------------------------------------------
+LANE 2 — BOUNDED COMMITTED CONCURRENCY ACCEPTANCE
+------------------------------------------------------------
+
+Purpose:
+
+Use only where another independent session must observe a committed
+state transition.
+
+This specifically resolves the R1 G2 contradiction.
+
+If Session B must observe a supersession made by Session A:
+
+- Session A MUST commit the supersession.
+- Session B may then observe the committed state.
+- The design must never claim that B observed a supersession that A
+  subsequently rolled back.
+
+Requirements:
+
+1. Use dedicated synthetic fixture IDs.
+
+2. Use an exact run marker.
+
+3. Use only the minimum committed business-state changes required for
+   the concurrency assertion.
+
+4. Removable synthetic business rows must be cleaned in a typed,
+   dependency-aware, checked cleanup stage.
+
+5. Immutable audit/security-event records MUST NOT be deleted merely
+   to make the environment appear clean.
+
+6. Audit/security records produced by the committed concurrency test
+   are treated as intentional synthetic acceptance evidence.
+
+7. Before any future live execution, the acceptance specification must
+   define:
+
+   - expected synthetic business rows created
+   - expected rows removed during cleanup
+   - expected immutable audit/security records retained
+   - expected final counts
+   - exact run/fixture identifiers used to prove isolation
+
+8. If retained audit/security evidence cannot be safely bounded and
+   attributed to the synthetic run, the committed concurrency test is
+   NOT LIVE-READY.
+
+------------------------------------------------------------
+AUTH / MFA TRANSACTION BOUNDARY
+------------------------------------------------------------
+
+Supabase Auth and MFA operations are explicitly OUTSIDE database
+transaction atomicity.
+
+R2 must therefore use a controlled staged lifecycle with compensating
+cleanup.
+
+Required lifecycle principles:
+
+1. Every synthetic Auth user must be bound to:
+   - exact synthetic user UUID
+   - exact synthetic persona
+   - exact Task #18 run marker
+
+2. Behavioral acceptance must use a genuine user-session client and
+   genuine AAL state.
+
+3. Service-role/admin credentials must not impersonate behavioral
+   user calls.
+
+4. Every Auth/MFA failure point must have an explicit cleanup path.
+
+5. Every cleanup operation must have its result checked.
+
+6. User deletion must be refused unless exact synthetic ownership/run
+   binding is proven.
+
+7. Passwords, sessions, access tokens, refresh tokens, authorization
+   headers, JWTs, TOTP secrets/codes, factor IDs, and challenge IDs
+   must never be persisted in review artifacts.
+
+------------------------------------------------------------
+CLEANUP PRINCIPLE
+------------------------------------------------------------
+
+Cleanup must be generated internally from typed cleanup targets.
+
+No caller-provided raw SQL.
+
+Required inputs must include, as applicable:
+
+- allowlisted table
+- allowlisted primary-key column
+- exact fixture UUID
+- exact run marker
+- dependency ordering
+
+Reject:
+
+- raw SQL input
+- comments used as safety markers
+- multiple statements
+- TRUNCATE
+- UPDATE
+- unscoped DELETE
+- marker-only broad deletion
+- unknown tables
+- unknown key columns
+- unsafe or unverified cascade assumptions
+
+------------------------------------------------------------
+G1 / G2 POLICY
+------------------------------------------------------------
+
+G1:
+
+Where the acceptance objective is lock/block/timeout behavior and does
+not require committed visibility, use transactionally valid
+two-session sequencing and roll back both sessions when possible.
+
+G2:
+
+Where Session B must observe Session A's supersession, Session A must
+commit.
+
+The expected committed synthetic audit/security evidence must be
+explicitly declared and retained.
+
+Never describe a rolled-back Session A state as observable by Session B.
+
+------------------------------------------------------------
+DIFF BASELINE
+------------------------------------------------------------
+
+For Task #18 R2 harness-source review:
+
+Use commit:
+
+ecfb956e48b70078accdec045f424e4dc4989e0d
+
+as the PRE-R2 HARNESS SOURCE BASELINE.
+
+Reason:
+
+Repository reconciliation established that
+scripts/phase3e2-harness/ was last modified in ecfb956 and no later
+commit changes that directory.
+
+Future diff generation must still:
+
+- use genuine Git unified diff output
+- include modified tracked harness files
+- include genuine unified diffs for new local-only R2 test files
+- exclude unrelated attached instruction/report commits
+
+Do not fabricate diff content.
+
+------------------------------------------------------------
+PROCESS ANOMALY
+------------------------------------------------------------
+
+Record, without altering Git history:
+
+Current HEAD observed during reconciliation:
+
+913a7b95ae4dfbd8824e5016ea1bba209d4328cf
+
+The commit added only Task #18 review/materialization instruction
+content and did not alter the harness.
+
+Because prior workflow instructions prohibited commits during these
+review-only steps, record this as a GOVERNANCE / PROCESS ANOMALY for
+future handover documentation.
+
+DO NOT reset, amend, revert, rewrite, or otherwise alter Git history
+in this step.
+
+============================================================
+OUTPUT
+============================================================
+
+Create exactly ONE file:
+
+phase3e2_harness_R2_architecture_decision.txt
+
+The file must document the architecture decision above faithfully.
+
+It must also contain a final section:
+
+IMPLEMENTATION CONSTRAINTS
+
+summarizing the non-negotiable constraints the eventual R2
+implementation must obey.
+
+After creating it, perform LOCAL-ONLY checks:
+
+- file exists
+- non-empty
+- SHA-256
+- line count
+- no secret-like material
+- no database URL
+- no credentials
+- no tokens
+- no JWT
+- no TOTP values
+- no factor/challenge identifiers
+
+Then STOP.
+
+Report:
+
+A. file created
+B. SHA-256
+C. line count
+D. validation result
+E. any discrepancy between this architecture decision and the current
+   R1 harness/review evidence
+F. READY FOR TASK #18 R2 IMPLEMENTATION: YES/NO
+
+ABSOLUTE PROHIBITIONS:
+
+Do not:
+
+- modify scripts/phase3e2-harness/
+- implement R2
+- execute the harness
+- access Supabase
+- run a tx=rollback live probe
+- create Auth users
+- create/enroll MFA factors
+- mutate database data
+- apply Migration 023
+- create Migration 024
+- modify migrations 001–023
+- commit
+- tag
+- push
+- publish
+- deploy

@@ -1,0 +1,187 @@
+PHASE 3E-2 — TASK #18
+R2 TRANSACTION ARCHITECTURE DECISION
+
+STATUS
+------
+This document records the approved design decision for the eventual Task #18
+R2 harness repair. It is documentation-only. No R2 implementation, harness
+execution, Supabase access, live rollback probe, Auth/MFA operation, database
+mutation, or Migration 023 application is authorized by this document.
+
+ARCHITECTURE DECISION
+---------------------
+The approved base architecture is:
+
+OPTION B — STAGED OPERATIONS WITH COMPENSATING CLEANUP.
+
+A single privileged transaction is not an end-to-end acceptance architecture.
+Supabase Auth/MFA operations and database transactions do not share one atomic
+transaction boundary. The database acceptance portion is divided into two
+explicit lanes.
+
+LANE 1 — ROLLBACK-ISOLATED DATABASE ACCEPTANCE
+-----------------------------------------------
+Use this lane for ordinary database fixture/function acceptance where another
+session does not need to observe committed state.
+
+Future live execution may use PostgREST transaction rollback only after a
+separately authorized live preflight proves support. That preflight must verify
+the response header:
+
+Preference-Applied: tx=rollback
+
+Missing or different confirmation is a hard stop. R2 must not claim that
+transaction rollback currently works. The R2 implementation may prepare the
+probe logic locally, but this document does not authorize executing it.
+
+Two-session tests whose assertions do not require committed visibility should
+roll both transactions back whenever technically possible.
+
+LANE 2 — BOUNDED COMMITTED CONCURRENCY ACCEPTANCE
+--------------------------------------------------
+Use this lane only where an independent session must observe a committed state
+transition. This resolves the R1 G2 contradiction.
+
+If Session B must observe a supersession made by Session A:
+
+1. Session A must commit the supersession.
+2. Session B may then observe the committed state.
+3. The design must never claim that B observed a state that A later rolled back.
+
+This lane requires dedicated synthetic fixture IDs, an exact run marker, and
+only the minimum committed business-state changes needed for the assertion.
+Removable synthetic business rows must be cleaned through a typed,
+dependency-aware, checked cleanup stage.
+
+Immutable audit and security-event records must not be deleted merely to make
+the environment appear clean. Records produced by the committed concurrency
+test are intentional synthetic acceptance evidence. Before any future live
+execution, the acceptance specification must declare:
+
+- expected synthetic business rows created;
+- expected rows removed by cleanup;
+- expected immutable audit/security records retained;
+- expected final counts; and
+- exact run and fixture identifiers proving isolation.
+
+If retained audit/security evidence cannot be safely bounded and attributed to
+the synthetic run, the committed concurrency test is not live-ready.
+
+AUTH AND MFA TRANSACTION BOUNDARY
+---------------------------------
+Supabase Auth and MFA operations are outside database transaction atomicity.
+The R2 lifecycle must therefore be staged with compensating cleanup.
+
+Every synthetic Auth user must be bound to its exact synthetic user UUID, exact
+persona, and exact Task #18 run marker. Behavioral acceptance must use a genuine
+user-session client and genuine AAL state. Service-role/admin credentials must
+not impersonate behavioral user calls.
+
+Every Auth/MFA failure point requires an explicit cleanup path, and every
+cleanup result must be checked. User deletion must be refused unless exact
+synthetic ownership and run binding are proven.
+
+Passwords, sessions, access tokens, refresh tokens, authorization headers,
+JWTs, TOTP secrets/codes, factor IDs, and challenge IDs must never be persisted
+in review artifacts.
+
+CLEANUP PRINCIPLE
+-----------------
+Cleanup must be generated internally from typed cleanup targets. Caller-
+provided raw SQL is prohibited.
+
+Targets must include, where applicable:
+
+- an allowlisted table;
+- an allowlisted primary-key column;
+- an exact fixture UUID;
+- an exact run marker; and
+- dependency ordering.
+
+The implementation must reject raw SQL input, comments used as safety markers,
+multiple statements, TRUNCATE, UPDATE, unscoped DELETE, marker-only broad
+deletion, unknown tables, unknown key columns, and unsafe or unverified
+cascade assumptions.
+
+G1 / G2 POLICY
+--------------
+G1 covers lock/block/timeout behavior that does not require committed
+visibility. It should use transactionally valid two-session sequencing and roll
+both sessions back whenever technically possible.
+
+G2 covers the case where Session B must observe Session A's supersession.
+Session A must commit. The expected committed synthetic audit/security evidence
+must be declared and retained. A rolled-back Session A state must never be
+described as observable by Session B.
+
+DIFF BASELINE
+-------------
+The pre-R2 harness source baseline is:
+
+ecfb956e48b70078accdec045f424e4dc4989e0d
+
+Repository reconciliation established that
+scripts/phase3e2-harness/ was last modified in ecfb956 and no later commit
+changes that directory. Future diff generation must use genuine Git unified
+diff output, include modified tracked harness files and genuine diffs for new
+local-only R2 test files, and exclude unrelated attached instruction/report
+commits. Diff content must never be fabricated.
+
+GOVERNANCE / PROCESS ANOMALY
+----------------------------
+The current HEAD observed during reconciliation is:
+
+913a7b95ae4dfbd8824e5016ea1bba209d4328cf
+
+That commit adds only Task #18 review/materialization instruction content and
+does not alter the harness. Because prior workflow instructions prohibited
+commits during these review-only steps, this is recorded as a governance and
+process anomaly for future handover documentation. Git history must not be
+reset, amended, reverted, rewritten, tagged, or otherwise altered as part of
+this decision.
+
+DISCREPANCIES WITH CURRENT R1 HARNESS EVIDENCE
+----------------------------------------------
+The current R1 harness does not yet implement this decision:
+
+- most files remain design metadata rather than a complete executable runner;
+- no live rollback preflight or Preference-Applied verification exists;
+- the prior G2 description allowed an impossible rollback/observation sequence;
+- cleanup still accepts unsafe caller-provided SQL strings;
+- redaction is string-based rather than recursive structural redaction;
+- Auth/MFA failure cleanup and exact persona binding are incomplete;
+- the fixture manifest lacks the complete dependency graph;
+- the existing full-review file is not a genuine unified diff;
+- no Task #18 R2 source changes or validation transcript currently exist.
+
+These discrepancies are repair requirements, not claims that the current
+harness is safe for live execution.
+
+IMPLEMENTATION CONSTRAINTS
+--------------------------
+The eventual R2 implementation must:
+
+1. Use staged operations with compensating cleanup.
+2. Keep ordinary database acceptance rollback-isolated unless committed
+   visibility is required.
+3. Require an authorized live preflight proving
+   Preference-Applied: tx=rollback before claiming rollback support.
+4. Use bounded committed concurrency only when an independent session must
+   observe committed state, with explicit retained audit/security evidence.
+5. Use typed, allowlisted, parameterized cleanup generated internally.
+6. Reject comments, raw SQL, multiple statements, broad deletes, unknown
+   targets, and unverified cascades.
+7. Bind every synthetic Auth user to exact UUID, persona, and run marker.
+8. Use genuine user sessions and genuine AAL state for behavioral acceptance.
+9. Check every Auth/MFA cleanup result and refuse unbound deletion.
+10. Apply recursive structural redaction before serialization.
+11. Keep credentials, tokens, headers, JWTs, TOTP values, and factor/challenge
+    identifiers out of artifacts.
+12. Preserve the G1/G2 transaction distinction and never claim rolled-back
+    state was observed by another session.
+13. Generate the R2 review diff from genuine Git unified-diff output using
+    ecfb956 as the source baseline.
+14. Stop on any failed safety gate and remain local-only until separately
+    authorized.
+
+READY FOR TASK #18 R2 IMPLEMENTATION: YES
