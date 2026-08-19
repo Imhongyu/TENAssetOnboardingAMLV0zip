@@ -13,7 +13,12 @@
 -- 6B: fn_create_case       — SECURITY DEFINER case creation RPC.
 -- 6C: fn_update_case_details — SECURITY DEFINER non-status field update RPC.
 -- 6D: fn_transition_case_workflow_status — SECURITY DEFINER workflow transition RPC.
--- 6E: Effective-role authorization for five PI/CPI write RPCs (R6/R7):
+-- 6E: Effective-role authorization for five PI/CPI write RPCs (R6/R7);
+--     fn_link_cpi_evidence validation hardening (R9):
+--       assessment FOR UPDATE row lock; config questionnaire-version match;
+--       config is_active gate; same-case + currency checks for all three
+--       source types (DOCUMENT status allowlist; KYC_FACT and PI_EVIDENCE
+--       fail-closed extraction-version currentness).
 --     fn_set_pi_case_classification, fn_record_cpi_readiness_response,
 --     fn_manage_cpi_decision_maker, fn_link_cpi_evidence,
 --     fn_remove_cpi_evidence_link.
@@ -1305,6 +1310,9 @@ DECLARE
   v_profile     RECORD;
   v_assessment  RECORD;
   v_config_item RECORD;
+  v_doc         RECORD;   -- R9-4: DOCUMENT source metadata
+  v_kyc_fact    RECORD;   -- R9-5: KYC_FACT source metadata
+  v_pi_fact     RECORD;   -- R9-6: PI_EVIDENCE source metadata
   v_new_id      UUID;
   v_doc_id      UUID := NULL;
   v_kyc_id      UUID := NULL;
@@ -1344,12 +1352,19 @@ BEGIN
     RAISE EXCEPTION 'fn_link_cpi_evidence: source_type must be DOCUMENT, KYC_FACT, or PI_EVIDENCE; got ''%''', p_source_type;
   END IF;
 
-  -- ── 5. Fetch assessment ───────────────────────────────────────────────────
-  SELECT id, firm_id, case_id, superseded_at
+  -- ── 5. Fetch and lock assessment (R9-1) ───────────────────────────────────
+  -- FOR UPDATE serializes link creation against concurrent assessment supersession.
+  -- If a concurrent supersession completes first, this call will observe
+  -- superseded_at IS NOT NULL and raise.
+  -- If this lock is acquired first, any concurrent supersession must wait
+  -- until this transaction commits.
+  -- questionnaire_version_id fetched here for the R9-2 config-version check.
+  SELECT id, firm_id, case_id, questionnaire_version_id, superseded_at
     INTO v_assessment
     FROM public.cpi_assessments
    WHERE id = p_cpi_assessment_id
-     AND firm_id = v_profile.firm_id;
+     AND firm_id = v_profile.firm_id
+   FOR UPDATE;
 
   IF NOT FOUND THEN
     RAISE EXCEPTION 'fn_link_cpi_evidence: assessment not found or belongs to different firm';
@@ -1360,6 +1375,7 @@ BEGIN
 
   -- ── 6. Advisory lock ──────────────────────────────────────────────────────
   -- Single BIGINT lock scoped to (firm, assessment, config item).
+  -- Acquired after the assessment row lock (step 5) per R9-1 ordering.
   PERFORM pg_catalog.pg_advisory_xact_lock(
     pg_catalog.hashtextextended(
       'CPI_EVIDENCE_LINK:' || v_profile.firm_id::text || ':' ||
@@ -1368,8 +1384,8 @@ BEGIN
     )
   );
 
-  -- ── 7. Validate config item ───────────────────────────────────────────────
-  SELECT id, firm_id, item_code, area, response_type, is_active
+  -- ── 7. Validate config item (R9-2: version match; R9-3: is_active) ────────
+  SELECT id, firm_id, item_code, area, response_type, questionnaire_version_id, is_active
     INTO v_config_item
     FROM public.cpi_readiness_item_config
    WHERE id = p_config_item_id;
@@ -1380,38 +1396,140 @@ BEGIN
   IF v_config_item.firm_id <> v_profile.firm_id THEN
     RAISE EXCEPTION 'fn_link_cpi_evidence: config item belongs to different firm';
   END IF;
+  -- R9-2: config item must belong to the same questionnaire version as the assessment.
+  IF v_config_item.questionnaire_version_id <> v_assessment.questionnaire_version_id THEN
+    RAISE EXCEPTION
+      'fn_link_cpi_evidence: config item questionnaire version does not match '
+      'the assessment questionnaire version';
+  END IF;
+  -- R9-3: config item must be active (new-link gate only; existing links unaffected).
+  IF NOT v_config_item.is_active THEN
+    RAISE EXCEPTION 'fn_link_cpi_evidence: config item is inactive; cannot add evidence links';
+  END IF;
 
-  -- ── 8. Validate source exists and belongs to same firm ────────────────────
+  -- ── 8. Validate source (R9-4/5/6: SELECT INTO + case + currentness) ───────
   CASE p_source_type
+
+    -- ── 8a. DOCUMENT (R9-4) ──────────────────────────────────────────────────
+    -- Documents are immutable regulatory records — no supersession lifecycle.
+    -- Eligibility is determined by the positive status allowlist only.
+    -- Do not invent a latest-document or document-version rule.
     WHEN 'DOCUMENT' THEN
-      IF NOT EXISTS (
-        SELECT 1 FROM public.documents
-         WHERE id = p_source_id AND firm_id = v_profile.firm_id
-      ) THEN
+      SELECT d.id, d.firm_id, d.case_id, d.status
+        INTO v_doc
+        FROM public.documents d
+       WHERE d.id = p_source_id AND d.firm_id = v_profile.firm_id;
+
+      IF NOT FOUND THEN
         RAISE EXCEPTION 'fn_link_cpi_evidence: DOCUMENT % not found for this firm', p_source_id;
+      END IF;
+      -- R9-4: same-case check.
+      IF v_doc.case_id <> v_assessment.case_id THEN
+        RAISE EXCEPTION
+          'fn_link_cpi_evidence: DOCUMENT % belongs to a different case',
+          p_source_id;
+      END IF;
+      -- R9-4: positive status allowlist (fail-closed).
+      -- Any status not in this allowlist — including Rejected or any future
+      -- unapproved status — is rejected without further inspection.
+      IF v_doc.status NOT IN ('Uploaded', 'Processing', 'Verified') THEN
+        RAISE EXCEPTION
+          'fn_link_cpi_evidence: DOCUMENT % is not in a usable state '
+          '(status must be Uploaded, Processing, or Verified; got ''%'')',
+          p_source_id, v_doc.status;
       END IF;
       v_doc_id := p_source_id;
 
+    -- ── 8b. KYC_FACT (R9-5) ──────────────────────────────────────────────────
+    -- Fail-closed Phase 3A currentness model: the KYC fact must be derived from
+    -- the latest extraction version for its source document.
+    -- No additional document-status check: extraction-version currency is the
+    -- sole staleness gate for KYC facts (per approved architecture).
     WHEN 'KYC_FACT' THEN
-      IF NOT EXISTS (
-        SELECT 1 FROM public.kyc_evidence_facts
-         WHERE id = p_source_id AND firm_id = v_profile.firm_id
-      ) THEN
+      SELECT kef.id, kef.firm_id, kef.case_id,
+             kef.source_document_id, kef.source_extraction_id
+        INTO v_kyc_fact
+        FROM public.kyc_evidence_facts kef
+       WHERE kef.id = p_source_id AND kef.firm_id = v_profile.firm_id;
+
+      IF NOT FOUND THEN
         RAISE EXCEPTION 'fn_link_cpi_evidence: KYC_FACT % not found for this firm', p_source_id;
+      END IF;
+      -- R9-5: same-case check.
+      IF v_kyc_fact.case_id <> v_assessment.case_id THEN
+        RAISE EXCEPTION
+          'fn_link_cpi_evidence: KYC_FACT % belongs to a different case',
+          p_source_id;
+      END IF;
+      -- R9-5: fail-closed extraction-version currentness check.
+      -- The fact is current only when its source_extraction_id identifies the
+      -- document_extractions row with MAX(version) for source_document_id.
+      -- Fails closed if: extraction row missing, belongs to different document,
+      -- or a newer extraction version exists.
+      IF NOT EXISTS (
+        SELECT 1
+          FROM public.document_extractions de
+         WHERE de.id          = v_kyc_fact.source_extraction_id
+           AND de.document_id = v_kyc_fact.source_document_id
+           AND de.version = (
+             SELECT MAX(de2.version)
+               FROM public.document_extractions de2
+              WHERE de2.document_id = v_kyc_fact.source_document_id
+           )
+      ) THEN
+        RAISE EXCEPTION
+          'fn_link_cpi_evidence: KYC_FACT % is not current — '
+          'its source extraction has been superseded by a newer extraction version '
+          '(fail-closed Phase 3A currentness model)',
+          p_source_id;
       END IF;
       v_kyc_id := p_source_id;
 
+    -- ── 8c. PI_EVIDENCE (R9-6) ───────────────────────────────────────────────
+    -- Fail-closed Phase 3C-1 currentness model: the PI evidence must be derived
+    -- from the latest extraction version for its source document.
+    -- No additional document-status check: extraction-version currency is the
+    -- sole staleness gate for PI evidence (per approved architecture).
     WHEN 'PI_EVIDENCE' THEN
-      IF NOT EXISTS (
-        SELECT 1 FROM public.pi_financial_evidence
-         WHERE id = p_source_id AND firm_id = v_profile.firm_id
-      ) THEN
+      SELECT pfe.id, pfe.firm_id, pfe.case_id,
+             pfe.source_document_id, pfe.source_extraction_id
+        INTO v_pi_fact
+        FROM public.pi_financial_evidence pfe
+       WHERE pfe.id = p_source_id AND pfe.firm_id = v_profile.firm_id;
+
+      IF NOT FOUND THEN
         RAISE EXCEPTION 'fn_link_cpi_evidence: PI_EVIDENCE % not found for this firm', p_source_id;
       END IF;
+      -- R9-6: same-case check.
+      IF v_pi_fact.case_id <> v_assessment.case_id THEN
+        RAISE EXCEPTION
+          'fn_link_cpi_evidence: PI_EVIDENCE % belongs to a different case',
+          p_source_id;
+      END IF;
+      -- R9-6: fail-closed extraction-version currentness check.
+      -- Identical pattern to KYC_FACT (R9-5).
+      IF NOT EXISTS (
+        SELECT 1
+          FROM public.document_extractions de
+         WHERE de.id          = v_pi_fact.source_extraction_id
+           AND de.document_id = v_pi_fact.source_document_id
+           AND de.version = (
+             SELECT MAX(de2.version)
+               FROM public.document_extractions de2
+              WHERE de2.document_id = v_pi_fact.source_document_id
+           )
+      ) THEN
+        RAISE EXCEPTION
+          'fn_link_cpi_evidence: PI_EVIDENCE % is not current — '
+          'its source extraction has been superseded by a newer extraction version '
+          '(fail-closed Phase 3C-1 currentness model)',
+          p_source_id;
+      END IF;
       v_pi_id := p_source_id;
+
   END CASE;
 
-  -- ── 8b. Duplicate-active-link check ──────────────────────────────────────
+  -- ── 8d. Duplicate-active-link check ──────────────────────────────────────
   -- After the advisory lock is held: check that this exact source record
   -- is not already actively linked to this assessment item.
   -- Removed historical links (removed_at IS NOT NULL) do NOT block a re-link.
@@ -1599,7 +1717,7 @@ GRANT  EXECUTE ON FUNCTION public.fn_remove_cpi_evidence_link(UUID)
 --   Function: fn_set_pi_case_classification           — effective-role authorization (Section 6E, R6/R7)
 --   Function: fn_record_cpi_readiness_response        — effective-role authorization (Section 6E, R6/R7)
 --   Function: fn_manage_cpi_decision_maker            — effective-role authorization (Section 6E, R6/R7)
---   Function: fn_link_cpi_evidence                    — effective-role authorization (Section 6E, R6/R7)
+--   Function: fn_link_cpi_evidence                    — effective-role authorization + R9 validation hardening (Section 6E, R6/R7/R9)
 --   Function: fn_remove_cpi_evidence_link             — effective-role authorization (Section 6E, R6/R7)
 --
 -- No tables, enums, or seed rows created.

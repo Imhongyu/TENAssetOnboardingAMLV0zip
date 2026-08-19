@@ -1451,10 +1451,257 @@ for (const { name, revokeSig } of R7_FULL_SIGS) {
     'FOOTER comment is missing, before Section 6E, or after COMMIT');
 }
 
+// ── GROUP R9 — fn_link_cpi_evidence validation hardening ──────────────────────
+console.log('\n── R9 — fn_link_cpi_evidence validation hardening ──────────────────────────');
+
+const linkBody = extractSqlFnBlock(m023, 'fn_link_cpi_evidence');
+
+// R9-1a: Assessment SELECT includes questionnaire_version_id.
+check('R9-1a-assessment-version-id',
+  hasPattern(linkBody, /SELECT id, firm_id, case_id, questionnaire_version_id, superseded_at/),
+  'fn_link_cpi_evidence: assessment SELECT includes questionnaire_version_id',
+  'fn_link_cpi_evidence: assessment SELECT missing questionnaire_version_id');
+
+// R9-1b: Assessment SELECT includes FOR UPDATE.
+check('R9-1b-assessment-for-update',
+  hasPattern(linkBody, /SELECT id, firm_id, case_id, questionnaire_version_id, superseded_at[\s\S]{0,200}FOR UPDATE/),
+  'fn_link_cpi_evidence: assessment SELECT includes FOR UPDATE',
+  'fn_link_cpi_evidence: assessment SELECT missing FOR UPDATE');
+
+// R9-1c: FOR UPDATE precedes the advisory lock call.
+{
+  const forUpdatePos  = linkBody.indexOf('FOR UPDATE');
+  const advisoryPos   = linkBody.indexOf('pg_advisory_xact_lock');
+  check('R9-1c-for-update-before-advisory-lock',
+    forUpdatePos !== -1 && advisoryPos !== -1 && forUpdatePos < advisoryPos,
+    'fn_link_cpi_evidence: FOR UPDATE precedes advisory lock',
+    'fn_link_cpi_evidence: FOR UPDATE not found or appears after advisory lock');
+}
+
+// R9-1d: Superseded-assessment rejection remains.
+check('R9-1d-superseded-assessment-rejection',
+  linkBody.includes("assessment is superseded; cannot add evidence links"),
+  'fn_link_cpi_evidence: superseded-assessment rejection present',
+  'fn_link_cpi_evidence: superseded-assessment rejection missing');
+
+// R9-2a: Config SELECT includes questionnaire_version_id.
+check('R9-2a-config-version-in-select',
+  hasPattern(linkBody, /SELECT id, firm_id, item_code, area, response_type, questionnaire_version_id, is_active/),
+  'fn_link_cpi_evidence: config item SELECT includes questionnaire_version_id',
+  'fn_link_cpi_evidence: config item SELECT missing questionnaire_version_id');
+
+// R9-2b: Config questionnaire-version equality check present.
+check('R9-2b-config-version-check',
+  linkBody.includes('v_config_item.questionnaire_version_id <> v_assessment.questionnaire_version_id'),
+  'fn_link_cpi_evidence: config questionnaire-version equality check present',
+  'fn_link_cpi_evidence: config questionnaire-version equality check missing');
+
+// R9-3: Config is_active check present.
+check('R9-3-config-active-check',
+  hasPattern(linkBody, /NOT v_config_item\.is_active/) &&
+  linkBody.includes("config item is inactive; cannot add evidence links"),
+  'fn_link_cpi_evidence: config item is_active check present',
+  'fn_link_cpi_evidence: config item is_active check missing');
+
+// R9-4a: DOCUMENT SELECT INTO fetches firm_id, case_id, status.
+check('R9-4a-doc-select-fields',
+  hasPattern(linkBody, /d\.id, d\.firm_id, d\.case_id, d\.status/) &&
+  hasPattern(linkBody, /INTO v_doc/),
+  'fn_link_cpi_evidence: DOCUMENT SELECT INTO fetches d.id, d.firm_id, d.case_id, d.status',
+  'fn_link_cpi_evidence: DOCUMENT SELECT INTO missing required fields');
+
+// R9-4b: DOCUMENT same-case check present.
+check('R9-4b-doc-case-check',
+  linkBody.includes('v_doc.case_id <> v_assessment.case_id'),
+  'fn_link_cpi_evidence: DOCUMENT same-case check present',
+  'fn_link_cpi_evidence: DOCUMENT same-case check missing');
+
+// R9-4c: DOCUMENT positive status allowlist is exactly Uploaded, Processing, Verified.
+check('R9-4c-doc-status-allowlist',
+  linkBody.includes("v_doc.status NOT IN ('Uploaded', 'Processing', 'Verified')"),
+  "fn_link_cpi_evidence: DOCUMENT status allowlist is exactly Uploaded, Processing, Verified",
+  "fn_link_cpi_evidence: DOCUMENT status allowlist incorrect or missing");
+
+// R9-4d: Rejected is not in the allowlist — the allowlist string must not contain Rejected.
+{
+  const notInMatch = linkBody.match(/v_doc\.status NOT IN \([^)]+\)/)?.[0] ?? '';
+  check('R9-4d-rejected-not-eligible',
+    notInMatch !== '' && !notInMatch.includes('Rejected'),
+    "fn_link_cpi_evidence: 'Rejected' not in DOCUMENT status allowlist (fail-closed)",
+    "fn_link_cpi_evidence: 'Rejected' appears to be in the DOCUMENT status allowlist");
+}
+
+// R9-4e: No invented document latest-version or document-extraction rule in DOCUMENT branch.
+{
+  const docBranchStart = linkBody.indexOf("WHEN 'DOCUMENT'");
+  const docBranchEnd   = linkBody.indexOf("WHEN 'KYC_FACT'");
+  const docBranch = docBranchStart !== -1 && docBranchEnd !== -1
+    ? linkBody.slice(docBranchStart, docBranchEnd) : '';
+  check('R9-4e-no-doc-version-rule',
+    docBranch !== '' && !hasPattern(docBranch, /document_extractions|MAX\([\s\S]{0,10}version|superseded_at/),
+    'fn_link_cpi_evidence: no invented document-extraction/version rule in DOCUMENT branch',
+    'fn_link_cpi_evidence: unexpected document_extractions or superseded_at check in DOCUMENT branch');
+}
+
+// R9-5a: KYC_FACT SELECT INTO fetches case_id, source_document_id, source_extraction_id.
+check('R9-5a-kyc-select-fields',
+  hasPattern(linkBody, /kef\.id, kef\.firm_id, kef\.case_id,[\s\S]{0,20}kef\.source_document_id, kef\.source_extraction_id/) &&
+  hasPattern(linkBody, /INTO v_kyc_fact/),
+  'fn_link_cpi_evidence: KYC_FACT SELECT INTO fetches case_id, source_document_id, source_extraction_id',
+  'fn_link_cpi_evidence: KYC_FACT SELECT INTO missing required fields');
+
+// R9-5b: KYC_FACT same-case check present.
+check('R9-5b-kyc-case-check',
+  linkBody.includes('v_kyc_fact.case_id <> v_assessment.case_id'),
+  'fn_link_cpi_evidence: KYC_FACT same-case check present',
+  'fn_link_cpi_evidence: KYC_FACT same-case check missing');
+
+// R9-5c/d: KYC_FACT currentness check uses document_extractions and MAX(version).
+{
+  const kycBranchStart = linkBody.indexOf("WHEN 'KYC_FACT'");
+  const kycBranchEnd   = linkBody.indexOf("WHEN 'PI_EVIDENCE'");
+  const kycBranch = kycBranchStart !== -1 && kycBranchEnd !== -1
+    ? linkBody.slice(kycBranchStart, kycBranchEnd) : '';
+  check('R9-5c-kyc-current-extraction',
+    kycBranch !== '' &&
+    hasPattern(kycBranch, /FROM public\.document_extractions de/) &&
+    hasPattern(kycBranch, /MAX\(de2\.version\)/),
+    'fn_link_cpi_evidence: KYC_FACT currentness check uses document_extractions + MAX(version)',
+    'fn_link_cpi_evidence: KYC_FACT currentness check missing document_extractions or MAX(version)');
+
+  // R9-5e: KYC_FACT currentness is fail-closed via NOT EXISTS.
+  check('R9-5e-kyc-not-exists',
+    kycBranch !== '' && hasPattern(kycBranch, /IF NOT EXISTS\s*\(/),
+    'fn_link_cpi_evidence: KYC_FACT currentness check is fail-closed (NOT EXISTS)',
+    'fn_link_cpi_evidence: KYC_FACT currentness check not fail-closed');
+
+  // R9-5f: No extra document-status gate in KYC_FACT branch.
+  check('R9-5f-kyc-no-doc-status',
+    kycBranch !== '' &&
+    !hasPattern(kycBranch, /v_doc\.status|\.status NOT IN/),
+    'fn_link_cpi_evidence: no extra document-status gate in KYC_FACT branch',
+    'fn_link_cpi_evidence: unexpected document-status check found in KYC_FACT branch');
+}
+
+// R9-6a: PI_EVIDENCE SELECT INTO fetches case_id, source_document_id, source_extraction_id.
+check('R9-6a-pi-select-fields',
+  hasPattern(linkBody, /pfe\.id, pfe\.firm_id, pfe\.case_id,[\s\S]{0,20}pfe\.source_document_id, pfe\.source_extraction_id/) &&
+  hasPattern(linkBody, /INTO v_pi_fact/),
+  'fn_link_cpi_evidence: PI_EVIDENCE SELECT INTO fetches case_id, source_document_id, source_extraction_id',
+  'fn_link_cpi_evidence: PI_EVIDENCE SELECT INTO missing required fields');
+
+// R9-6b: PI_EVIDENCE same-case check present.
+check('R9-6b-pi-case-check',
+  linkBody.includes('v_pi_fact.case_id <> v_assessment.case_id'),
+  'fn_link_cpi_evidence: PI_EVIDENCE same-case check present',
+  'fn_link_cpi_evidence: PI_EVIDENCE same-case check missing');
+
+// R9-6c/d/e/f: PI_EVIDENCE currentness and no doc-status gate.
+{
+  const piBranchStart = linkBody.indexOf("WHEN 'PI_EVIDENCE'");
+  const piEndCaseIdx  = linkBody.indexOf('\n  END CASE;');
+  const piBranch = piBranchStart !== -1 && piEndCaseIdx !== -1
+    ? linkBody.slice(piBranchStart, piEndCaseIdx) : '';
+  check('R9-6c-pi-current-extraction',
+    piBranch !== '' &&
+    hasPattern(piBranch, /FROM public\.document_extractions de/) &&
+    hasPattern(piBranch, /MAX\(de2\.version\)/),
+    'fn_link_cpi_evidence: PI_EVIDENCE currentness check uses document_extractions + MAX(version)',
+    'fn_link_cpi_evidence: PI_EVIDENCE currentness check missing document_extractions or MAX(version)');
+
+  check('R9-6e-pi-not-exists',
+    piBranch !== '' && hasPattern(piBranch, /IF NOT EXISTS\s*\(/),
+    'fn_link_cpi_evidence: PI_EVIDENCE currentness check is fail-closed (NOT EXISTS)',
+    'fn_link_cpi_evidence: PI_EVIDENCE currentness check not fail-closed');
+
+  check('R9-6f-pi-no-doc-status',
+    piBranch !== '' &&
+    !hasPattern(piBranch, /v_doc\.status|\.status NOT IN/),
+    'fn_link_cpi_evidence: no extra document-status gate in PI_EVIDENCE branch',
+    'fn_link_cpi_evidence: unexpected document-status check found in PI_EVIDENCE branch');
+}
+
+// R9-7a: Duplicate-active-link check (removed_at IS NULL) remains.
+check('R9-7a-duplicate-link-check',
+  linkBody.includes('removed_at IS NULL') &&
+  linkBody.includes('already actively linked to this CPI assessment item'),
+  'fn_link_cpi_evidence: duplicate-active-link check (removed_at IS NULL) present',
+  'fn_link_cpi_evidence: duplicate-active-link check missing');
+
+// R9-7b: No DELETE from cpi_evidence_links introduced in fn_link_cpi_evidence body.
+check('R9-7b-no-delete',
+  !hasPattern(linkBody, /DELETE FROM public\.cpi_evidence_links/),
+  'fn_link_cpi_evidence: no DELETE from cpi_evidence_links in function body',
+  'fn_link_cpi_evidence: unexpected DELETE from cpi_evidence_links found');
+
+// R9-7c: link_note excluded from audit payload — must appear in comment, not in JSON value.
+check('R9-7c-link-note-excluded',
+  hasPattern(linkBody, /link_note NOT included/) &&
+  !hasPattern(linkBody, /jsonb_build_object[\s\S]{0,500}link_note[\s\S]{0,10}[,)]/),
+  'fn_link_cpi_evidence: link_note excluded from audit payload',
+  'fn_link_cpi_evidence: link_note may be present in audit payload');
+
+// R9-8: Exact GRANT to authenticated only (not PUBLIC, anon, or service_role).
+{
+  const grantIdx   = m023.indexOf('GRANT  EXECUTE ON FUNCTION public.fn_link_cpi_evidence');
+  const grantSlice = grantIdx !== -1 ? m023.slice(grantIdx, grantIdx + 120) : '';
+  check('R9-8-grant-authenticated-only',
+    grantSlice !== '' &&
+    grantSlice.includes('TO authenticated;') &&
+    !hasPattern(grantSlice, /TO\s+(PUBLIC|anon|service_role)/),
+    'fn_link_cpi_evidence: GRANT EXECUTE to authenticated only',
+    'fn_link_cpi_evidence: GRANT target incorrect or missing');
+}
+
+// R9-9: Other four Section 6E function bodies unchanged from R7.
+// Each check verifies the authoritative R6/R7 unique error string is present
+// and that no R9-specific patterns were inadvertently introduced.
+const R9_UNCHANGED_BODIES: ReadonlyArray<{ name: string; authString: string }> = [
+  {
+    name: 'fn_set_pi_case_classification',
+    authString: 'fn_set_pi_case_classification: ADMIN or COMPLIANCE_OFFICER effective role required',
+  },
+  {
+    name: 'fn_record_cpi_readiness_response',
+    authString: 'fn_record_cpi_readiness_response: ADMIN or COMPLIANCE_OFFICER effective role required',
+  },
+  {
+    name: 'fn_manage_cpi_decision_maker',
+    authString: 'fn_manage_cpi_decision_maker: ADMIN or COMPLIANCE_OFFICER effective role required',
+  },
+  {
+    name: 'fn_remove_cpi_evidence_link',
+    authString: 'fn_remove_cpi_evidence_link: ADMIN or COMPLIANCE_OFFICER effective role required',
+  },
+];
+
+for (const { name, authString } of R9_UNCHANGED_BODIES) {
+  const short = name.replace(/_/g, '-');
+  const body  = extractSqlFnBlock(m023, name);
+
+  // R9-9a: Authoritative R6 unique string still present.
+  check(`R9-9a-unchanged-${short}`,
+    body.includes(authString),
+    `${name}: R6/R7 authoritative string present (body unchanged)`,
+    `${name}: R6/R7 authoritative string missing — body may have been altered`);
+
+  // R9-9b: No R9-specific patterns inadvertently introduced.
+  // FOR UPDATE is intentionally excluded from the injection check: fn_set_pi_case_classification
+  // (line ~846), fn_manage_cpi_decision_maker, and fn_remove_cpi_evidence_link each contain
+  // FOR UPDATE in their accepted source bodies; it is not an R9 injection.
+  check(`R9-9b-no-r9-injection-${short}`,
+    !body.includes('v_kyc_fact') &&
+    !body.includes('v_pi_fact') &&
+    !body.includes('v_doc.case_id') &&
+    !body.includes('v_doc.status'),
+    `${name}: no R9-specific record variables (v_kyc_fact / v_pi_fact / v_doc.case_id / v_doc.status) inadvertently introduced`,
+    `${name}: unexpected R9 record variable (v_kyc_fact / v_pi_fact / v_doc.case_id / v_doc.status) found in body`);
+}
+
 // ── Results ───────────────────────────────────────────────────────────────────
 
 console.log('\n\n======================================================================');
-console.log(`Phase 3E-2 (R7) static check complete: ${passed}/${passed + failed} passed, ${failed} failed\n`);
+console.log(`Phase 3E-2 (R9) static check complete: ${passed}/${passed + failed} passed, ${failed} failed\n`);
 
 results.forEach(r => {
   console.log(`  ${r.ok ? '✓' : '✗'} [${r.id}] ${r.msg}`);

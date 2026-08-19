@@ -1,0 +1,441 @@
+SUPRACORTEX / TAML AML WORKBENCH
+PHASE 3E-2 — MIGRATION 023 REPAIR R9
+CPI EVIDENCE-LINK VALIDATION HARDENING
+
+DESIGN FREEZE
+
+The user explicitly approved all nine R8 items:
+
+- A-2 questionnaire-version match
+- A-3 active config-item gate
+- B-1 same-case DOCUMENT gate
+- B-2 DOCUMENT status allowlist
+- C-1 same-case KYC_FACT gate
+- C-2 current KYC_FACT extraction gate
+- D-1 same-case PI_EVIDENCE gate
+- D-2 current PI_EVIDENCE extraction gate
+- assessment-row SELECT ... FOR UPDATE lock
+
+The Phase 3E-2 CPI evidence-link architecture is frozen.
+
+BASELINE
+
+Migrations 001–022 are APPLIED / ACCEPTED / IMMUTABLE.
+Do not edit them.
+
+Migration 023 remains:
+DRAFT / UNACCEPTED / NOT APPLIED
+
+Do not create Migration 024.
+
+PRE-EDIT VERIFICATION
+
+Before editing, verify Migration 023 is exactly the accepted R7 review file:
+
+Path:
+supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+
+Expected R7 values:
+
+- Lines: 1,640
+- Bytes: 73,193
+- SHA-256:
+  749f912dd405a25897a9f5b510feef1021fe5933adf6b72adb19befde9672499
+
+If any value differs, STOP and report the discrepancy.
+
+Before editing, create a temporary non-repository comparison copy:
+
+/tmp/phase3e2_R7_migration023.sql
+
+Do not commit or place this temporary copy in the repository.
+
+AUTHORIZED SQL SCOPE
+
+Edit only:
+
+1. supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+2. scripts/static-check-023.ts
+
+Within Migration 023, executable SQL changes must be confined to:
+
+public.fn_link_cpi_evidence
+
+Do not change the executable bodies of the other four Section 6E RPCs.
+
+Do not change application, API, UI, documentation, generated types,
+package files or prior migrations.
+
+R9-1 — ASSESSMENT ROW LOCK AND VERSION ANCHOR
+
+In fn_link_cpi_evidence, the assessment SELECT currently fetches:
+
+- id
+- firm_id
+- case_id
+- superseded_at
+
+Add:
+
+- questionnaire_version_id
+
+Add:
+
+FOR UPDATE
+
+to the assessment SELECT.
+
+Required ordering:
+
+1. Fetch and lock the assessment row with SELECT ... FOR UPDATE.
+2. Verify the assessment exists and belongs to the caller’s firm.
+3. Reject if superseded_at IS NOT NULL.
+4. Acquire the existing CPI_EVIDENCE_LINK advisory lock.
+5. Continue with config and source validation.
+
+The assessment row lock must be acquired before the existing advisory
+lock. Preserve the existing advisory-lock domain unchanged.
+
+Purpose:
+
+- serialize link creation against concurrent assessment supersession
+- if supersession completes first, the link call must observe
+  superseded_at and reject
+- if link creation locks first, supersession must wait until the link
+  transaction completes
+
+R9-2 — CONFIG QUESTIONNAIRE-VERSION MATCH
+
+Extend the config-item SELECT to fetch:
+
+questionnaire_version_id
+
+After the existing firm check, require:
+
+v_config_item.questionnaire_version_id =
+  v_assessment.questionnaire_version_id
+
+If different, raise a non-sensitive deterministic exception stating
+that the config-item questionnaire version does not match the
+assessment questionnaire version.
+
+Existing historical links must not be modified.
+
+R9-3 — ACTIVE CONFIG ITEM
+
+After the firm and questionnaire-version checks, require:
+
+v_config_item.is_active IS TRUE
+
+If inactive, raise a deterministic non-sensitive exception.
+
+This is a new-link gate only. Do not modify existing links to config
+items that later became inactive.
+
+R9-4 — DOCUMENT SOURCE VALIDATION
+
+Replace the existing DOCUMENT existence-only branch with a SELECT INTO
+record pattern.
+
+Add an appropriate RECORD variable, for example:
+
+v_doc RECORD;
+
+Fetch only required metadata:
+
+- id
+- firm_id
+- case_id
+- status
+
+The query must still require:
+
+id = p_source_id
+firm_id = v_profile.firm_id
+
+Then enforce:
+
+1. Document exists for the same firm.
+2. document.case_id = v_assessment.case_id.
+3. document.status is in the positive allowlist:
+
+   Uploaded
+   Processing
+   Verified
+
+Any other status, including Rejected or a future unapproved status,
+must fail closed.
+
+Do not invent a latest-document or document-supersession rule.
+Documents are immutable regulatory records and do not have a
+superseded_at lifecycle.
+
+Set v_doc_id only after all DOCUMENT validations pass.
+
+R9-5 — KYC_FACT SAME-CASE AND CURRENTNESS VALIDATION
+
+Replace the existing KYC_FACT existence-only branch with a SELECT INTO
+record pattern.
+
+Add an appropriate RECORD variable, for example:
+
+v_kyc_fact RECORD;
+
+Fetch:
+
+- id
+- firm_id
+- case_id
+- source_document_id
+- source_extraction_id
+
+The query must still require:
+
+id = p_source_id
+firm_id = v_profile.firm_id
+
+Then enforce:
+
+1. KYC fact exists for the same firm.
+2. v_kyc_fact.case_id = v_assessment.case_id.
+3. The fact is current using the accepted fail-closed extraction rule.
+
+A KYC fact is current only when its source_extraction_id identifies the
+document_extractions row having MAX(version) for its
+source_document_id.
+
+Use the accepted Migration 020 fn_link_aml_evidence pattern.
+
+The check must fail closed if:
+
+- the extraction row does not exist
+- the extraction belongs to a different document
+- a newer extraction version exists
+- source_document_id or source_extraction_id cannot establish a current
+  extraction
+
+Do not add an additional documents.status check for KYC_FACT.
+The approved architecture uses extraction-version currentness as the
+KYC fact eligibility gate.
+
+Set v_kyc_id only after all KYC_FACT validations pass.
+
+R9-6 — PI_EVIDENCE SAME-CASE AND CURRENTNESS VALIDATION
+
+Replace the existing PI_EVIDENCE existence-only branch with a SELECT
+INTO record pattern.
+
+Add an appropriate RECORD variable, for example:
+
+v_pi_fact RECORD;
+
+Fetch:
+
+- id
+- firm_id
+- case_id
+- source_document_id
+- source_extraction_id
+
+The query must still require:
+
+id = p_source_id
+firm_id = v_profile.firm_id
+
+Then enforce:
+
+1. PI evidence exists for the same firm.
+2. v_pi_fact.case_id = v_assessment.case_id.
+3. The PI evidence is current using the accepted fail-closed extraction
+   rule.
+
+It is current only when source_extraction_id identifies the
+document_extractions row having MAX(version) for source_document_id.
+
+Use the accepted Migration 020 fn_link_aml_evidence pattern.
+
+The check must fail closed for missing, inconsistent or superseded
+extraction anchors.
+
+Do not add an additional documents.status check for PI_EVIDENCE.
+
+Set v_pi_id only after all PI_EVIDENCE validations pass.
+
+R9-7 — HISTORY AND DUPLICATE BEHAVIOR
+
+Preserve exactly:
+
+- existing historical CPI evidence links
+- soft removal using removed_at / removed_by
+- no hard DELETE
+- re-link after removal
+- re-link permitted only if the source remains eligible at the time of
+  the new link
+- existing duplicate-active-link rejection
+- all three partial unique indexes from Migration 017
+- existing advisory lock and duplicate check
+- existing link_note privacy exclusion
+- existing audit event and audit payload
+- no retroactive update or invalidation of old links
+
+R9-8 — SECURITY AND PRIVILEGES
+
+Preserve exactly for fn_link_cpi_evidence:
+
+- signature:
+  (UUID, UUID, TEXT, UUID, TEXT)
+- return type UUID
+- SECURITY DEFINER
+- SET search_path = ''
+- authenticated caller check
+- mandatory AAL2
+- effective ADMIN or COMPLIANCE_OFFICER role
+- same-firm controls
+- service_role cannot execute
+- REVOKE EXECUTE from PUBLIC, anon, service_role
+- GRANT EXECUTE only to authenticated
+
+No caller-supplied firm or case authority may be introduced.
+
+R9-9 — HEADER / FOOTER
+
+Update Migration 023 header and footer comments to identify the R9
+fn_link_cpi_evidence validation hardening.
+
+Keep:
+
+DRAFT / UNACCEPTED / NOT APPLIED
+
+COMMIT must remain the final executable SQL statement.
+Comments only may follow COMMIT.
+
+STATIC CHECKER — R9
+
+Extend scripts/static-check-023.ts with complete function-body checks
+for fn_link_cpi_evidence.
+
+The checker must verify at minimum:
+
+1. Full exact Migration 021 and 022 SHA-256 hashes remain unchanged.
+2. Migration 023 defines fn_link_cpi_evidence exactly once.
+3. Its exact complete signature and return type remain unchanged.
+4. SECURITY DEFINER and SET search_path = '' remain.
+5. Exact REVOKE and exact GRANT statements remain.
+6. No GRANT to PUBLIC, anon or service_role.
+7. Assessment SELECT includes:
+   - case_id
+   - questionnaire_version_id
+   - superseded_at
+   - FOR UPDATE
+8. The assessment FOR UPDATE position precedes the advisory-lock call.
+9. Superseded-assessment rejection remains.
+10. Config SELECT includes questionnaire_version_id and is_active.
+11. Config firm check remains.
+12. Config questionnaire-version equality check exists.
+13. Config active check exists.
+14. DOCUMENT fetch includes firm_id, case_id and status.
+15. DOCUMENT same-case check exists.
+16. DOCUMENT positive status allowlist is exactly:
+    Uploaded, Processing, Verified.
+17. Rejected is not eligible.
+18. No invented document latest-version rule exists.
+19. KYC_FACT fetch includes case_id, source_document_id and
+    source_extraction_id.
+20. KYC_FACT same-case check exists.
+21. KYC_FACT currentness check uses document_extractions and
+    MAX(version).
+22. KYC_FACT currentness check is fail closed through NOT EXISTS.
+23. No extra document-status gate is added to KYC_FACT.
+24. PI_EVIDENCE fetch includes case_id, source_document_id and
+    source_extraction_id.
+25. PI_EVIDENCE same-case check exists.
+26. PI_EVIDENCE currentness check uses document_extractions and
+    MAX(version).
+27. PI_EVIDENCE currentness check is fail closed through NOT EXISTS.
+28. No extra document-status gate is added to PI_EVIDENCE.
+29. Duplicate-active-link check remains.
+30. removed_at IS NULL behavior remains.
+31. link_note remains excluded from the audit payload.
+32. No DELETE from cpi_evidence_links is introduced.
+33. The other four Section 6E function executable bodies are unchanged
+    from the R7 file.
+34. Exactly one BEGIN and one COMMIT remain.
+35. COMMIT is the final executable statement.
+36. Migration 024 does not exist.
+37. All R1–R8 checks remain passing.
+
+Harden the earlier R7 signature/privilege checks as necessary:
+
+- verify complete normalized signatures rather than small fragments
+- verify the exact GRANT EXECUTE statement for each targeted function
+- verify exactly one GRANT to authenticated
+- verify zero grants to PUBLIC, anon or service_role
+
+Do not satisfy checks using comments or whole-file keyword counts.
+Extract and inspect the complete fn_link_cpi_evidence function body.
+
+LOCAL VERIFICATION
+
+Run:
+
+npx tsx scripts/static-check-023.ts
+npx tsc --noEmit
+npm run build
+git diff --check
+
+Generate the R7-to-R9 exact delta:
+
+diff -u \
+  /tmp/phase3e2_R7_migration023.sql \
+  supabase/migrations/023_phase3e2_case_mutation_hardening.sql \
+  > phase3e2_R9_delta.diff.txt
+
+Generate the working-tree-inclusive full review diff:
+
+git diff POST-PHASE-3E1-PASS -- \
+  supabase/migrations/023_phase3e2_case_mutation_hardening.sql \
+  scripts/static-check-023.ts \
+  > phase3e2_R9_full_review.diff.txt
+
+Create an untracked manual-review report:
+
+phase3e2_R9_cpi_evidence_validation_review.txt
+
+For every R9 rule report:
+
+- exact Migration 023 line range
+- exact source table/columns used
+- exact rejection condition
+- confirmation it affects new links only
+- confirmation existing links remain unchanged
+- confirmation audit payload privacy remains unchanged
+- confirmation the other four Section 6E function bodies are unchanged
+
+FINAL REPORT
+
+Provide:
+
+- Migration 023 exact lines, bytes and full SHA-256
+- checker exact lines, bytes and full SHA-256
+- R9 delta exact lines, bytes and full SHA-256
+- R9 full review diff exact lines, bytes and full SHA-256
+- R9 validation-review report exact lines, bytes and full SHA-256
+- complete static-check result
+- TypeScript result
+- build result
+- git diff --check result
+- git diff --stat
+- git diff --name-only
+- git status --short --untracked-files=all
+- full Migration 021 and 022 hashes
+- confirmation Migrations 001–022 unchanged
+- confirmation Migration 023 was not applied
+- confirmation no Supabase connection was made
+- confirmation no commit or tag was created
+- confirmation no documentation changed
+- confirmation Migration 024 was not created
+
+Do not deploy.
+Do not commit or tag.
+Do not update documentation.
+STOP after the R9 implementation and evidence report.

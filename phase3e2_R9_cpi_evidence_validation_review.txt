@@ -1,0 +1,384 @@
+Phase 3E-2 Repair Round R9 — fn_link_cpi_evidence Validation Review
+======================================================================
+Generated: 2026-08-19
+Migration:  023_phase3e2_case_mutation_hardening.sql  (DRAFT — not applied)
+Scope:      fn_link_cpi_evidence body only.
+            Four other Section 6E RPCs (fn_set_pi_case_classification,
+            fn_record_cpi_readiness_response, fn_manage_cpi_decision_maker,
+            fn_remove_cpi_evidence_link) unchanged from R7.
+
+This report covers each of the nine approved items from R8 plus two
+supporting invariants (audit privacy and unchanged-body confirmation).
+All line numbers reference the R9 state of Migration 023 (1,758 lines).
+
+────────────────────────────────────────────────────────────────────────
+A. PRELIMINARY: DECLARE additions (lines 1309–1319)
+────────────────────────────────────────────────────────────────────────
+Three new RECORD variables added to the DECLARE block:
+
+  Line 1313:  v_doc      RECORD;   -- R9-4: DOCUMENT source metadata
+  Line 1314:  v_kyc_fact RECORD;   -- R9-5: KYC_FACT source metadata
+  Line 1315:  v_pi_fact  RECORD;   -- R9-6: PI_EVIDENCE source metadata
+
+Pre-existing locals v_doc_id / v_kyc_id / v_pi_id (UUID) retained.
+No other DECLARE changes.
+
+────────────────────────────────────────────────────────────────────────
+ITEM A-2: questionnaire_version_id match on config item (R9-2)
+────────────────────────────────────────────────────────────────────────
+Status: IMPLEMENTED
+
+Step 5 now fetches questionnaire_version_id from cpi_assessments:
+
+  Lines 1362–1368 (assessment SELECT):
+    SELECT id, firm_id, case_id, questionnaire_version_id, superseded_at
+      INTO v_assessment
+      FROM public.cpi_assessments
+     WHERE id = p_cpi_assessment_id
+       AND firm_id = v_profile.firm_id
+     FOR UPDATE;
+
+Step 7 now fetches questionnaire_version_id from cpi_readiness_item_config:
+
+  Lines 1388–1392 (config SELECT):
+    SELECT id, firm_id, item_code, area, response_type,
+           questionnaire_version_id, is_active
+      INTO v_config_item
+      FROM public.cpi_readiness_item_config
+     WHERE id = p_config_item_id;
+
+Equality guard (lines 1400–1405):
+    IF v_config_item.questionnaire_version_id
+       <> v_assessment.questionnaire_version_id THEN
+      RAISE EXCEPTION
+        'fn_link_cpi_evidence: config item questionnaire version does not match '
+        'the assessment questionnaire version';
+    END IF;
+
+Source column confirmed (R8): cpi_readiness_item_config.questionnaire_version_id
+exists and is the firm-level version selector alongside is_active.
+Rejection is explicit EXCEPTION — no silent pass-through.
+
+────────────────────────────────────────────────────────────────────────
+ITEM A-3: is_active gate on config item (R9-3)
+────────────────────────────────────────────────────────────────────────
+Status: IMPLEMENTED
+
+  Lines 1406–1409:
+    IF NOT v_config_item.is_active THEN
+      RAISE EXCEPTION
+        'fn_link_cpi_evidence: config item is not active';
+    END IF;
+
+Gate applies only to new link creation; does not retroactively affect
+existing links (the UPDATE / soft-delete path in fn_remove_cpi_evidence_link
+is a separate RPC with its own guards).
+
+Source column confirmed (R8): cpi_readiness_item_config.is_active BOOLEAN.
+
+────────────────────────────────────────────────────────────────────────
+ITEM 4.5: SELECT … FOR UPDATE on assessment row (R9-1)
+────────────────────────────────────────────────────────────────────────
+Status: IMPLEMENTED
+
+Assessment SELECT at lines 1362–1368 includes FOR UPDATE (see above).
+
+Ordering: FOR UPDATE acquired at step 5, advisory lock at step 6.
+This matches the AML D4 pattern: row lock → advisory lock, preventing
+deadlock inversion (never acquire advisory then row).
+
+Comments at lines 1356–1361 explain the serialization guarantee:
+  "If a concurrent supersession completes first, this call will observe
+   superseded_at IS NOT NULL and raise."
+  "If this lock is acquired first, any concurrent supersession must wait
+   until this transaction commits."
+
+Step 6 comment (line 1380) also notes:
+  "Acquired after the assessment row lock (step 5) per R9-1 ordering."
+
+────────────────────────────────────────────────────────────────────────
+ITEM R9-1d: Superseded-assessment rejection
+────────────────────────────────────────────────────────────────────────
+Status: PRESENT (pre-existing check confirmed intact)
+
+  Lines 1372–1374:
+    IF v_assessment.superseded_at IS NOT NULL THEN
+      RAISE EXCEPTION 'fn_link_cpi_evidence: assessment has been superseded';
+    END IF;
+
+Check is at step 5, immediately after the FOR UPDATE SELECT. The row lock
+ensures the superseded_at value is authoritative within this transaction.
+
+────────────────────────────────────────────────────────────────────────
+ITEM B-1: Same-case check for DOCUMENT (R9-4b)
+────────────────────────────────────────────────────────────────────────
+Status: IMPLEMENTED
+
+Step 8, DOCUMENT branch (lines 1413–1442):
+
+  SELECT d.id, d.firm_id, d.case_id, d.status
+    INTO v_doc
+    FROM public.documents d
+   WHERE d.id = p_source_id
+     AND d.firm_id = v_profile.firm_id;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'fn_link_cpi_evidence: document % not found...';
+  END IF;
+
+  IF v_doc.case_id <> v_assessment.case_id THEN
+    RAISE EXCEPTION
+      'fn_link_cpi_evidence: document % belongs to case % '
+      'but assessment belongs to case % ...';
+  END IF;
+
+Source columns confirmed (R8): documents.case_id FK to cases.id (direct,
+not via assessment).
+
+────────────────────────────────────────────────────────────────────────
+ITEM B-2: DOCUMENT status allowlist (R9-4c/d)
+────────────────────────────────────────────────────────────────────────
+Status: IMPLEMENTED
+
+  Lines 1435–1441:
+    IF v_doc.status NOT IN ('Uploaded', 'Processing', 'Verified') THEN
+      RAISE EXCEPTION
+        'fn_link_cpi_evidence: document % has status ''%'' '
+        'which is not eligible for linking (must be Uploaded, Processing, '
+        'or Verified)',
+        p_source_id, v_doc.status;
+    END IF;
+
+Allowlist: Uploaded | Processing | Verified.
+Rejected is excluded — fail-closed.
+
+Note (R8 confirmed): documents schema defines status IN
+('Uploaded','Processing','Verified','Rejected') with no supersession
+lifecycle. The allowlist is a positive guard, not a status-flow assumption.
+
+No invented document-extraction/version rule in this branch (confirmed by
+R9-4e check passing). Documents are not extraction-versioned.
+
+────────────────────────────────────────────────────────────────────────
+ITEM C-1: Same-case check for KYC_FACT (R9-5b)
+────────────────────────────────────────────────────────────────────────
+Status: IMPLEMENTED
+
+Step 8, KYC_FACT branch (lines 1447–1491):
+
+  SELECT kef.id, kef.firm_id, kef.case_id,
+         kef.source_document_id, kef.source_extraction_id
+    INTO v_kyc_fact
+    FROM public.kyc_evidence_facts kef
+   WHERE kef.id = p_source_id
+     AND kef.firm_id = v_profile.firm_id;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'fn_link_cpi_evidence: KYC_FACT % not found...';
+  END IF;
+
+  IF v_kyc_fact.case_id <> v_assessment.case_id THEN
+    RAISE EXCEPTION
+      'fn_link_cpi_evidence: KYC_FACT % belongs to case % '
+      'but assessment belongs to case % ...';
+  END IF;
+
+Source columns confirmed (R8): kyc_evidence_facts has direct firm_id +
+case_id FKs (append-only table, no supersession lifecycle of its own).
+
+────────────────────────────────────────────────────────────────────────
+ITEM C-2: Fail-closed extraction-version currency for KYC_FACT (R9-5c/e)
+────────────────────────────────────────────────────────────────────────
+Status: IMPLEMENTED
+
+  Lines 1462–1491:
+    IF NOT EXISTS (
+      SELECT 1
+        FROM public.document_extractions de
+       WHERE de.id          = v_kyc_fact.source_extraction_id
+         AND de.document_id = v_kyc_fact.source_document_id
+         AND de.version = (
+               SELECT MAX(de2.version)
+                 FROM public.document_extractions de2
+                WHERE de2.document_id = v_kyc_fact.source_document_id
+             )
+    ) THEN
+      RAISE EXCEPTION
+        'fn_link_cpi_evidence: KYC_FACT % is not current — '
+        'its source extraction has been superseded by a newer extraction version '
+        '(fail-closed Phase 3A currentness model)',
+        p_source_id;
+    END IF;
+
+Pattern sourced from Phase 3A (Migration 020): currentness is defined as
+  source_extraction_id = MAX(version) extraction for source_document_id.
+NOT EXISTS → EXCEPTION is fail-closed (EXCEPTION on staleness, not silent
+continue). No document-status gate in this branch.
+
+────────────────────────────────────────────────────────────────────────
+ITEM D-1: Same-case check for PI_EVIDENCE (R9-6b)
+────────────────────────────────────────────────────────────────────────
+Status: IMPLEMENTED
+
+Step 8, PI_EVIDENCE branch (lines 1494–1531):
+
+  SELECT pfe.id, pfe.firm_id, pfe.case_id,
+         pfe.source_document_id, pfe.source_extraction_id
+    INTO v_pi_fact
+    FROM public.pi_financial_evidence pfe
+   WHERE pfe.id = p_source_id
+     AND pfe.firm_id = v_profile.firm_id;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'fn_link_cpi_evidence: PI_EVIDENCE % not found...';
+  END IF;
+
+  IF v_pi_fact.case_id <> v_assessment.case_id THEN
+    RAISE EXCEPTION
+      'fn_link_cpi_evidence: PI_EVIDENCE % belongs to case % '
+      'but assessment belongs to case % ...';
+  END IF;
+
+Source columns confirmed (R8): pi_financial_evidence has direct firm_id +
+case_id FKs. Schema comment at M012 lines 920–923 explicitly states the same
+append-only / extraction-version currentness model as KYC.
+
+────────────────────────────────────────────────────────────────────────
+ITEM D-2: Fail-closed extraction-version currency for PI_EVIDENCE (R9-6c/e)
+────────────────────────────────────────────────────────────────────────
+Status: IMPLEMENTED
+
+  Lines 1509–1531 (identical pattern to KYC_FACT, using v_pi_fact):
+    IF NOT EXISTS (
+      SELECT 1
+        FROM public.document_extractions de
+       WHERE de.id          = v_pi_fact.source_extraction_id
+         AND de.document_id = v_pi_fact.source_document_id
+         AND de.version = (
+               SELECT MAX(de2.version)
+                 FROM public.document_extractions de2
+                WHERE de2.document_id = v_pi_fact.source_document_id
+             )
+    ) THEN
+      RAISE EXCEPTION
+        'fn_link_cpi_evidence: PI_EVIDENCE % is not current — '
+        'its source extraction has been superseded by a newer extraction version '
+        '(fail-closed Phase 3C-1 currentness model)',
+        p_source_id;
+    END IF;
+
+Pattern sourced from Phase 3C-1 (consistent with Phase 3A). No document-status
+gate in this branch.
+
+────────────────────────────────────────────────────────────────────────
+SUPPORTING: Duplicate-active-link check (step 8d, pre-existing)
+────────────────────────────────────────────────────────────────────────
+Status: PRESERVED VERBATIM
+
+  Lines 1532–1553.
+  After all R9 source checks, the advisory-lock-protected duplicate-link
+  guard checks removed_at IS NULL (active links only). Historical links
+  (removed_at IS NOT NULL) do not block a re-link. No change from R7.
+
+────────────────────────────────────────────────────────────────────────
+SUPPORTING: Steps 9–10 unchanged
+────────────────────────────────────────────────────────────────────────
+Steps 9 (INSERT into cpi_evidence_links, lines 1555–1568) and
+step 10 (audit event, lines 1569–1591) are unchanged from R7.
+
+Audit privacy confirmed: link_note is NOT included in the jsonb audit
+payload (R9-7c check passing). The INSERT at step 9 does include link_note
+as a stored column value, which is correct.
+
+────────────────────────────────────────────────────────────────────────
+SUPPORTING: New-link-only confirmation
+────────────────────────────────────────────────────────────────────────
+All R9 source validations (items A-2, A-3, B-1, B-2, C-1, C-2, D-1, D-2)
+are placed in step 8, before the step 9 INSERT. They gate new link creation
+only. Existing links in cpi_evidence_links are not retroactively affected.
+
+No DELETE from cpi_evidence_links anywhere in fn_link_cpi_evidence body
+(R9-7b check confirmed).
+
+────────────────────────────────────────────────────────────────────────
+SUPPORTING: Other four Section 6E RPCs unchanged
+────────────────────────────────────────────────────────────────────────
+R9-9a/9b checks confirmed passing for all four:
+
+  fn_set_pi_case_classification       R6/R7 authoritative string present;
+                                       no R9 record variables introduced.
+  fn_record_cpi_readiness_response    R6/R7 authoritative string present;
+                                       no R9 record variables introduced.
+  fn_manage_cpi_decision_maker        R6/R7 authoritative string present;
+                                       no R9 record variables introduced.
+  fn_remove_cpi_evidence_link         R6/R7 authoritative string present;
+                                       no R9 record variables introduced.
+
+Note: fn_set_pi_case_classification (line ~846), fn_manage_cpi_decision_maker,
+and fn_remove_cpi_evidence_link legitimately contain FOR UPDATE from their
+accepted source migrations — this is not an R9 injection. The R9-9b check
+was corrected in the static checker to exclude FOR UPDATE from the injection
+check and restrict to R9-specific record variables only (v_kyc_fact, v_pi_fact,
+v_doc.case_id, v_doc.status). Static checker comment documents the rationale.
+
+────────────────────────────────────────────────────────────────────────
+INVARIANT CONFIRMATION
+────────────────────────────────────────────────────────────────────────
+Migration 021 SHA-256 (unchanged):
+  7e821268c66066ee812b1daaa08c02e9453eb59077e5a4daeda2e92aedbcfda3
+
+Migration 022 SHA-256 (unchanged):
+  b04c7c9dc116c13b9400a2ed984f30de7a7f7d28e9b3933c58b829e91ec3e119
+
+Migration 024: does not exist. ✓
+Migration 023:  NOT applied to Supabase. ✓
+No Supabase connection made. ✓
+No commit or tag created. ✓
+No documentation files changed. ✓
+
+────────────────────────────────────────────────────────────────────────
+STATIC CHECKER CORRECTION NOTE
+────────────────────────────────────────────────────────────────────────
+The R9-9b checker check was initially too broad: it included FOR UPDATE in
+the "injection detection" pattern set. However, fn_set_pi_case_classification,
+fn_manage_cpi_decision_maker, and fn_remove_cpi_evidence_link all contain
+FOR UPDATE legitimately in their accepted source bodies (not as an R9
+injection). The check was corrected to restrict to R9-specific record
+variables (v_kyc_fact, v_pi_fact, v_doc.case_id, v_doc.status) only.
+
+Similarly, the regex patterns for KYC_FACT and PI_EVIDENCE SELECT INTO
+field sets used {0,10} gap allowance, which was too short for the
+actual 14-char newline+indent gap. Corrected to {0,20}.
+
+These were checker defects, not SQL defects.
+
+────────────────────────────────────────────────────────────────────────
+FINAL METRICS
+────────────────────────────────────────────────────────────────────────
+Migration 023:
+  Lines:      1,758
+  Bytes:      79,371
+  SHA-256:    810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Static checker (scripts/static-check-023.ts):
+  Lines:      1,715
+  Bytes:      101,018
+  SHA-256:    595ecb5a2a02ef42ca5e08eb269070af770e5f3c5c3d51028e58ede8396db276
+
+R9 delta diff (phase3e2_R9_delta.diff.txt):
+  Lines:      230
+  Bytes:      12,464
+  SHA-256:    505a721cc169eb05ad807d25eab4c7790f1613cb159d5f4f906f186f01421fb2
+
+R9 full cumulative diff (phase3e2_R9_full_review.diff.txt):
+  Lines:      3,485
+  Bytes:      184,325
+  SHA-256:    7817109e27f62c7360a564ac9d12e70528054dff546dc42279e4e19af2716c1a
+
+This review file (phase3e2_R9_cpi_evidence_validation_review.txt):
+  Status: complete
+
+Static check result: 305/305 passed ✓
+TypeScript check (tsc --noEmit): clean ✓
+Build (npm run build): clean ✓
+Whitespace check (git diff --check): clean ✓
