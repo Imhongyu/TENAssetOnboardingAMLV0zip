@@ -1,0 +1,1223 @@
+diff --git a/scripts/phase3e2-harness/acceptance-design.ts b/scripts/phase3e2-harness/acceptance-design.ts
+index 0ba8e02..9aa1c94 100644
+--- a/scripts/phase3e2-harness/acceptance-design.ts
++++ b/scripts/phase3e2-harness/acceptance-design.ts
+@@ -3,6 +3,7 @@ export interface AcceptanceCase {
+   readonly mode: "catalog-read-only" | "authenticated-transactional";
+   readonly requirement: string;
+   readonly auditSafe: boolean;
++  readonly lane: "catalog" | "rollback-isolated" | "bounded-committed-concurrency";
+ }
+ 
+ /**
+@@ -11,24 +12,24 @@ export interface AcceptanceCase {
+  * behavior verification on synthetic rows.
+  */
+ export const ACCEPTANCE_PLAN: readonly AcceptanceCase[] = [
+-  { id: "E1", mode: "catalog-read-only", requirement: "No direct cases I/U/D privilege for PUBLIC, anon, authenticated, or service_role; authenticated SELECT remains.", auditSafe: true },
+-  { id: "E2", mode: "catalog-read-only", requirement: "Exactly one restrictive cases_aal2 policy requires aal2.", auditSafe: true },
+-  { id: "E3", mode: "catalog-read-only", requirement: "Three case RPC signatures, returns, security definer, empty search path, and ACLs are exact.", auditSafe: true },
+-  { id: "E4", mode: "catalog-read-only", requirement: "Audit trigger function and cases trigger are exact with no direct execution grant.", auditSafe: true },
+-  { id: "E5", mode: "catalog-read-only", requirement: "Five PI/CPI RPCs have exact definitions and authenticated-only execute.", auditSafe: true },
+-  { id: "E6", mode: "catalog-read-only", requirement: "Link function has lock/version/currentness/soft-history/privacy controls.", auditSafe: true },
+-  { id: "F1", mode: "authenticated-transactional", requirement: "Direct DML is denied for every principal.", auditSafe: true },
+-  { id: "F2", mode: "authenticated-transactional", requirement: "Genuine AAL1 cannot read; AAL2 same-firm can; AAL2 cross-firm cannot.", auditSafe: true },
+-  { id: "F3", mode: "authenticated-transactional", requirement: "Create-case positive and field/role/firm negative matrix.", auditSafe: false },
+-  { id: "F4", mode: "authenticated-transactional", requirement: "Update-details positive and protected-field/shape/firm negative matrix.", auditSafe: false },
+-  { id: "F5", mode: "authenticated-transactional", requirement: "Case and link audit payloads exclude internal_note and link_note.", auditSafe: false },
+-  { id: "F6", mode: "authenticated-transactional", requirement: "Workflow transition role/state/tenant/AAL matrix.", auditSafe: false },
+-  { id: "F7", mode: "authenticated-transactional", requirement: "All five effective additional-role authorization matrices.", auditSafe: false },
+-  { id: "F8", mode: "authenticated-transactional", requirement: "CPI assessment/config supersession, firm, version, and active gates.", auditSafe: false },
+-  { id: "F9", mode: "authenticated-transactional", requirement: "DOCUMENT same-case and status allowlist matrix.", auditSafe: false },
+-  { id: "F10", mode: "authenticated-transactional", requirement: "KYC_FACT same-case, anchor, and extraction-currentness matrix.", auditSafe: false },
+-  { id: "F11", mode: "authenticated-transactional", requirement: "PI_EVIDENCE same-case, anchor, and extraction-currentness matrix.", auditSafe: false },
+-  { id: "F12", mode: "authenticated-transactional", requirement: "Duplicate, soft-remove, preserved history, and eligible relink matrix.", auditSafe: false },
++  { id: "E1", mode: "catalog-read-only", requirement: "No direct cases I/U/D privilege for PUBLIC, anon, authenticated, or service_role; authenticated SELECT remains.", auditSafe: true, lane: "catalog" },
++  { id: "E2", mode: "catalog-read-only", requirement: "Exactly one restrictive cases_aal2 policy requires aal2.", auditSafe: true, lane: "catalog" },
++  { id: "E3", mode: "catalog-read-only", requirement: "Three case RPC signatures, returns, security definer, empty search path, and ACLs are exact.", auditSafe: true, lane: "catalog" },
++  { id: "E4", mode: "catalog-read-only", requirement: "Audit trigger function and cases trigger are exact with no direct execution grant.", auditSafe: true, lane: "catalog" },
++  { id: "E5", mode: "catalog-read-only", requirement: "Five PI/CPI RPCs have exact definitions and authenticated-only execute.", auditSafe: true, lane: "catalog" },
++  { id: "E6", mode: "catalog-read-only", requirement: "Link function has lock/version/currentness/soft-history/privacy controls.", auditSafe: true, lane: "catalog" },
++  { id: "F1", mode: "authenticated-transactional", requirement: "Direct DML is denied for every principal.", auditSafe: true, lane: "rollback-isolated" },
++  { id: "F2", mode: "authenticated-transactional", requirement: "Genuine AAL1 cannot read; AAL2 same-firm can; AAL2 cross-firm cannot.", auditSafe: true, lane: "rollback-isolated" },
++  { id: "F3", mode: "authenticated-transactional", requirement: "Create-case positive and field/role/firm negative matrix.", auditSafe: false, lane: "rollback-isolated" },
++  { id: "F4", mode: "authenticated-transactional", requirement: "Update-details positive and protected-field/shape/firm negative matrix.", auditSafe: false, lane: "rollback-isolated" },
++  { id: "F5", mode: "authenticated-transactional", requirement: "Case and link audit payloads exclude internal_note and link_note.", auditSafe: false, lane: "rollback-isolated" },
++  { id: "F6", mode: "authenticated-transactional", requirement: "Workflow transition role/state/tenant/AAL matrix.", auditSafe: false, lane: "rollback-isolated" },
++  { id: "F7", mode: "authenticated-transactional", requirement: "All five effective additional-role authorization matrices.", auditSafe: false, lane: "rollback-isolated" },
++  { id: "F8", mode: "authenticated-transactional", requirement: "CPI assessment/config supersession, firm, version, and active gates.", auditSafe: false, lane: "rollback-isolated" },
++  { id: "F9", mode: "authenticated-transactional", requirement: "DOCUMENT same-case and status allowlist matrix.", auditSafe: false, lane: "rollback-isolated" },
++  { id: "F10", mode: "authenticated-transactional", requirement: "KYC_FACT same-case, anchor, and extraction-currentness matrix.", auditSafe: false, lane: "rollback-isolated" },
++  { id: "F11", mode: "authenticated-transactional", requirement: "PI_EVIDENCE same-case, anchor, and extraction-currentness matrix.", auditSafe: false, lane: "rollback-isolated" },
++  { id: "F12", mode: "authenticated-transactional", requirement: "Duplicate, soft-remove, preserved history, and eligible relink matrix.", auditSafe: false, lane: "rollback-isolated" },
+ ];
+ 
+ export function auditRollbackRequired(test: AcceptanceCase): boolean {
+diff --git a/scripts/phase3e2-harness/application-design.ts b/scripts/phase3e2-harness/application-design.ts
+index 420e437..970e54c 100644
+--- a/scripts/phase3e2-harness/application-design.ts
++++ b/scripts/phase3e2-harness/application-design.ts
+@@ -1,4 +1,5 @@
+ import { MIGRATION_023_SHA256 } from "./types";
++import type { RollbackPreflightResult } from "./stages";
+ 
+ export const APPLICATION_RULES = [
+   "Use a new psql process with ON_ERROR_STOP=1.",
+@@ -19,4 +20,30 @@ export const APPLICATION_PLAN: ApplicationPlan = {
+   migrationPath: "supabase/migrations/023_phase3e2_case_mutation_hardening.sql",
+   expectedSha256: MIGRATION_023_SHA256,
+   redactedTranscriptArtifact: "phase3e2_023_apply_transcript_redacted.txt",
+-};
+\ No newline at end of file
++};
++
++export interface RollbackIsolatedLaneContract {
++  readonly lane: "rollback-isolated";
++  readonly preflight: RollbackPreflightResult;
++  readonly liveActionPermitted: boolean;
++  readonly hardStopReason: string | undefined;
++}
++
++/**
++ * This is an in-memory policy decision only. It neither calls PostgREST nor
++ * performs SQL. Future runners must obtain the preflight result separately.
++ */
++export function buildRollbackIsolatedLaneContract(
++  preflight: RollbackPreflightResult,
++): RollbackIsolatedLaneContract {
++  const liveActionPermitted =
++    preflight.support === "SUPPORTED" && preflight.preferenceApplied === "tx=rollback";
++  return {
++    lane: "rollback-isolated",
++    preflight,
++    liveActionPermitted,
++    hardStopReason: liveActionPermitted
++      ? undefined
++      : "Rollback support is unverified; Preference-Applied: tx=rollback is required.",
++  };
++}
+\ No newline at end of file
+diff --git a/scripts/phase3e2-harness/cleanup-design.ts b/scripts/phase3e2-harness/cleanup-design.ts
+index 259ba05..e4493a1 100644
+--- a/scripts/phase3e2-harness/cleanup-design.ts
++++ b/scripts/phase3e2-harness/cleanup-design.ts
+@@ -1,5 +1,11 @@
+-import type { FixtureManifest } from "./types";
+-import { assertManifestIsTestScoped } from "./safety";
++import type { FixtureKind, FixtureManifest } from "./types";
++import {
++  assertManifestIsTestScoped,
++  createTypedCleanupTarget,
++  generateCleanupOperation,
++  type CleanupTable,
++  type ParameterizedCleanupOperation,
++} from "./safety";
+ 
+ export const CLEANUP_RULES = [
+   "Delete only committed fixture rows whose primary keys equal manifest UUIDs and whose textual marker equals the manifest marker.",
+@@ -20,6 +26,40 @@ export const CLEANUP_ORDER = [
+   "read-only zero-residue verification using exact manifest UUIDs",
+ ] as const;
+ 
++const TABLE_BY_FIXTURE_KIND: Readonly<Record<FixtureKind, CleanupTable>> = {
++  firm: "firms",
++  fund: "funds",
++  case: "cases",
++  "questionnaire-version": "cpi_questionnaire_versions",
++  "cpi-config": "cpi_readiness_item_config",
++  "cpi-assessment": "cpi_assessments",
++  document: "documents",
++  "document-extraction": "document_extractions",
++  "document-field": "document_extracted_fields",
++  "kyc-fact": "kyc_evidence_facts",
++  "pi-evidence": "pi_financial_evidence",
++  "evidence-link": "cpi_evidence_links",
++};
++
++/**
++ * Produces only non-executable, parameterized cleanup representations. A
++ * future runner must stop until it has catalog-verified marker predicates for
++ * every table; this prevents schema assumptions from becoming live DELETEs.
++ */
++export function buildTypedCleanupPlan(
++  manifest: FixtureManifest,
++): readonly ParameterizedCleanupOperation[] {
++  assertManifestIsTestScoped(manifest);
++  return Object.values(manifest.fixtureDescriptors)
++    .filter((descriptor) => descriptor.removable && !descriptor.immutableEvidence)
++    .sort((left, right) => left.cleanupPhase - right.cleanupPhase)
++    .map((descriptor) =>
++      generateCleanupOperation(
++        createTypedCleanupTarget(manifest, TABLE_BY_FIXTURE_KIND[descriptor.kind], descriptor.key),
++      ),
++    );
++}
++
+ export function buildZeroResidueChecks(manifest: FixtureManifest): readonly string[] {
+   assertManifestIsTestScoped(manifest);
+   return [
+diff --git a/scripts/phase3e2-harness/concurrency-design.ts b/scripts/phase3e2-harness/concurrency-design.ts
+index 8ebe90c..92a591f 100644
+--- a/scripts/phase3e2-harness/concurrency-design.ts
++++ b/scripts/phase3e2-harness/concurrency-design.ts
+@@ -1,15 +1,73 @@
+-export const CONCURRENCY_PLAN = [
++export type TimelineEvent =
++  | "BEGIN"
++  | "READ"
++  | "LOCK"
++  | "WRITE"
++  | "BLOCK"
++  | "TIMEOUT"
++  | "COMMIT"
++  | "ROLLBACK"
++  | "OBSERVE"
++  | "CLEANUP";
++
++export interface TimelineStep {
++  readonly session: "A" | "B";
++  readonly event: TimelineEvent;
++  readonly detail: string;
++}
++
++export interface ConcurrencyScenario {
++  readonly id: "G1" | "G2";
++  readonly lane: "rollback-isolated" | "bounded-committed-concurrency";
++  readonly steps: readonly TimelineStep[];
++  readonly requiresRetainedEvidence: boolean;
++}
++
++export const CONCURRENCY_PLAN: readonly ConcurrencyScenario[] = [
+   {
+     id: "G1",
+-    requirement:
+-      "Session A locks the synthetic assessment. Session B attempts an assessment supersession/update and must block under a short timeout. Roll back A; prove B can then proceed only in a controlled rolled-back transaction.",
++    lane: "rollback-isolated",
++    requiresRetainedEvidence: false,
++    steps: [
++      { session: "A", event: "BEGIN", detail: "start isolated transaction" },
++      { session: "A", event: "LOCK", detail: "lock dedicated synthetic assessment" },
++      { session: "B", event: "BEGIN", detail: "start independent transaction" },
++      { session: "B", event: "BLOCK", detail: "attempt conflicting assessment update" },
++      { session: "B", event: "TIMEOUT", detail: "bounded lock timeout proves blocking" },
++      { session: "A", event: "ROLLBACK", detail: "release lock without committed state" },
++      { session: "B", event: "ROLLBACK", detail: "discard test transaction" },
++    ],
+   },
+   {
+     id: "G2",
+-    requirement:
+-      "Reverse ordering: A supersedes/locks first. B attempts fn_link_cpi_evidence, waits or observes superseded_at after release, and rejects. Both sessions roll back.",
++    lane: "bounded-committed-concurrency",
++    requiresRetainedEvidence: true,
++    steps: [
++      { session: "A", event: "BEGIN", detail: "start dedicated synthetic transaction" },
++      { session: "A", event: "WRITE", detail: "supersede dedicated synthetic assessment" },
++      { session: "A", event: "COMMIT", detail: "make supersession observable and retain declared evidence" },
++      { session: "B", event: "BEGIN", detail: "start independent observation transaction" },
++      { session: "B", event: "OBSERVE", detail: "observe committed supersession and reject link" },
++      { session: "B", event: "ROLLBACK", detail: "discard observation transaction" },
++      { session: "A", event: "CLEANUP", detail: "remove only declared removable synthetic business state" },
++    ],
+   },
+-] as const;
++];
++
++export function assertTransactionallyPossibleTimeline(scenario: ConcurrencyScenario): void {
++  const aCommit = scenario.steps.findIndex((step) => step.session === "A" && step.event === "COMMIT");
++  const bObserve = scenario.steps.findIndex((step) => step.session === "B" && step.event === "OBSERVE");
++  const aRollback = scenario.steps.findIndex((step) => step.session === "A" && step.event === "ROLLBACK");
++  if (scenario.id === "G1" && (aRollback < 0 || bObserve >= 0 || scenario.requiresRetainedEvidence)) {
++    throw new Error("G1 must release through rollback without committed visibility.");
++  }
++  if (scenario.id === "G2" && (aCommit < 0 || bObserve < 0 || aCommit > bObserve || !scenario.requiresRetainedEvidence)) {
++    throw new Error("G2 requires Session A commit before Session B can observe state.");
++  }
++  if (scenario.id === "G2" && aRollback >= 0 && aRollback < bObserve) {
++    throw new Error("Session B cannot observe a state rolled back by Session A.");
++  }
++}
+ 
+ export const CONCURRENCY_SAFETY_RULES = [
+   "Use two separately spawned psql connections; never reuse one client or one connection pool slot.",
+diff --git a/scripts/phase3e2-harness/dry-run.ts b/scripts/phase3e2-harness/dry-run.ts
+index 02e604f..cbc10a3 100644
+--- a/scripts/phase3e2-harness/dry-run.ts
++++ b/scripts/phase3e2-harness/dry-run.ts
+@@ -1,6 +1,7 @@
+-import { assertManifestIsTestScoped, assertReviewOnlyMode, assertSafeCleanupPlan } from "./safety";
++import { assertManifestIsTestScoped, assertReviewOnlyMode } from "./safety";
+ import { ACCEPTANCE_CASE_IDS, HARNESS_STAGES, planForReview } from "./stages";
+ import { assertRunId, createFixtureManifest, testMarker } from "./types";
++import { runR2LocalSafetyTests } from "./r2-local-tests";
+ 
+ function expect(condition: boolean, message: string): void {
+   if (!condition) throw new Error(message);
+@@ -25,27 +26,17 @@ function main(): void {
+   expect(HARNESS_STAGES.every((stage) => stage.stopOnFailure), "a stage is not fail-closed");
+   expect(HARNESS_STAGES.some((stage) => stage.name === "concurrency"), "concurrency stage absent");
+   expect(HARNESS_STAGES.some((stage) => stage.name === "zero-residue"), "zero-residue stage absent");
+-  assertSafeCleanupPlan(
+-    `DELETE FROM public.cpi_evidence_links WHERE id = 'fixture-id' AND link_note = '${manifest.marker}'; ROLLBACK;`,
+-    manifest.marker,
+-  );
+   expectThrows(() => assertRunId("bad"), "malformed run ID was accepted");
+-  expectThrows(
+-    () => assertSafeCleanupPlan("DELETE FROM cases;", manifest.marker),
+-    "unscoped cleanup was accepted",
+-  );
+-  expectThrows(
+-    () => assertSafeCleanupPlan(`DELETE FROM cases WHERE id = 'fixture'; COMMIT; -- ${manifest.marker}`, manifest.marker),
+-    "automatic cleanup commit was accepted",
+-  );
+   expectThrows(
+     () => assertManifestIsTestScoped({ ...manifest, marker: "NOT_A_TEST_MARKER" }),
+     "wrong fixture marker was accepted",
+   );
++  const r2Checks = runR2LocalSafetyTests();
+ 
+   console.log("Phase 3E-2 harness local dry-run: PASS");
+   console.log(`Stages validated: ${plan.length}`);
+   console.log(`Acceptance groups validated: ${ACCEPTANCE_CASE_IDS.join(", ")}`);
++  console.log(`R2 local negative controls validated: ${r2Checks}`);
+   console.log("Live connectivity: not attempted");
+ }
+ 
+diff --git a/scripts/phase3e2-harness/preapply-design.ts b/scripts/phase3e2-harness/preapply-design.ts
+index f410b2a..0efd56e 100644
+--- a/scripts/phase3e2-harness/preapply-design.ts
++++ b/scripts/phase3e2-harness/preapply-design.ts
+@@ -1,4 +1,5 @@
+ import { MIGRATION_023_SHA256 } from "./types";
++import type { RollbackPreflightResult } from "./stages";
+ 
+ export const PREAPPLY_GATES = [
+   "Migration 023 SHA-256, exact byte count, line count, one BEGIN, one COMMIT, and final executable COMMIT match the review baseline.",
+@@ -22,4 +23,18 @@ export function newPreapplyResult(): PreapplyResult {
+     passed: [],
+     failed: [],
+   };
++}
++
++/**
++ * This evaluates a future, separately authorized PostgREST preflight response.
++ * It performs no request itself and does not infer support from a status code.
++ */
++export function evaluateRollbackPreflight(preferenceApplied: string | undefined): RollbackPreflightResult {
++  if (preferenceApplied === "tx=rollback") {
++    return { support: "SUPPORTED", preferenceApplied };
++  }
++  return {
++    support: preferenceApplied ? "UNSUPPORTED" : "UNKNOWN",
++    preferenceApplied,
++  };
+ }
+\ No newline at end of file
+diff --git a/scripts/phase3e2-harness/provisioning-design.ts b/scripts/phase3e2-harness/provisioning-design.ts
+index b8e3f8b..97a4a06 100644
+--- a/scripts/phase3e2-harness/provisioning-design.ts
++++ b/scripts/phase3e2-harness/provisioning-design.ts
+@@ -5,11 +5,48 @@ import { assertExplicitExecutionApproval, assertManifestIsTestScoped } from "./s
+ 
+ export interface EphemeralSession {
+   readonly userId: string;
+-  readonly accessToken: string;
+-  readonly refreshToken: string;
++  readonly persona: PersonaKey;
++  readonly marker: string;
++  readonly userClient: SupabaseClient;
++  readonly clientKind: "user-session";
+   readonly aal: "aal1" | "aal2";
+ }
+ 
++export type ProvisioningFailurePoint =
++  | "user-create"
++  | "sign-in"
++  | "mfa-enroll"
++  | "mfa-factor"
++  | "mfa-challenge"
++  | "mfa-verify"
++  | "persona-binding"
++  | "acceptance-setup"
++  | "delete-user";
++
++export interface SyntheticPersonaBinding {
++  readonly userId: string;
++  readonly persona: PersonaKey;
++  readonly marker: string;
++}
++
++export interface LifecycleFailurePlan {
++  readonly failurePoint: ProvisioningFailurePoint;
++  readonly requiresCheckedUserCleanup: boolean;
++  readonly preservesSessionSecretsInMemoryOnly: true;
++}
++
++export const LIFECYCLE_FAILURE_PLANS: readonly LifecycleFailurePlan[] = [
++  { failurePoint: "user-create", requiresCheckedUserCleanup: false, preservesSessionSecretsInMemoryOnly: true },
++  { failurePoint: "sign-in", requiresCheckedUserCleanup: true, preservesSessionSecretsInMemoryOnly: true },
++  { failurePoint: "mfa-enroll", requiresCheckedUserCleanup: true, preservesSessionSecretsInMemoryOnly: true },
++  { failurePoint: "mfa-factor", requiresCheckedUserCleanup: true, preservesSessionSecretsInMemoryOnly: true },
++  { failurePoint: "mfa-challenge", requiresCheckedUserCleanup: true, preservesSessionSecretsInMemoryOnly: true },
++  { failurePoint: "mfa-verify", requiresCheckedUserCleanup: true, preservesSessionSecretsInMemoryOnly: true },
++  { failurePoint: "persona-binding", requiresCheckedUserCleanup: true, preservesSessionSecretsInMemoryOnly: true },
++  { failurePoint: "acceptance-setup", requiresCheckedUserCleanup: true, preservesSessionSecretsInMemoryOnly: true },
++  { failurePoint: "delete-user", requiresCheckedUserCleanup: true, preservesSessionSecretsInMemoryOnly: true },
++];
++
+ interface ProvisioningEnvironment {
+   readonly supabaseUrl: string;
+   readonly anonKey: string;
+@@ -66,6 +103,49 @@ function syntheticEmail(manifest: FixtureManifest, persona: PersonaKey): string
+   return `${manifest.marker.toLowerCase()}-${persona}@invalid.example`;
+ }
+ 
++function assertSyntheticBinding(
++  binding: SyntheticPersonaBinding,
++  manifest: FixtureManifest,
++  persona: PersonaKey,
++): void {
++  if (
++    binding.userId !== manifest.users[persona]
++    || binding.persona !== persona
++    || binding.marker !== manifest.marker
++  ) {
++    throw new Error("Synthetic Auth user is not bound to the exact run and persona.");
++  }
++}
++
++export function assertBehavioralSessionContext(
++  context: Pick<EphemeralSession, "userId" | "persona" | "marker" | "clientKind" | "aal">,
++  manifest: FixtureManifest,
++): void {
++  if (context.clientKind !== "user-session") {
++    throw new Error("Behavioral acceptance must use a genuine user-session client.");
++  }
++  assertSyntheticBinding(context, manifest, context.persona);
++  if (context.aal !== "aal1" && context.aal !== "aal2") {
++    throw new Error("Behavioral acceptance requires a genuine AAL state.");
++  }
++}
++
++async function deleteBoundSyntheticUser(
++  admin: SupabaseClient,
++  user: { id: string; user_metadata?: Record<string, unknown> },
++  manifest: FixtureManifest,
++  persona: PersonaKey,
++): Promise<void> {
++  const binding: SyntheticPersonaBinding = {
++    userId: user.id,
++    persona: String(user.user_metadata?.persona ?? "") as PersonaKey,
++    marker: String(user.user_metadata?.phase3e2_marker ?? ""),
++  };
++  assertSyntheticBinding(binding, manifest, persona);
++  const { error } = await admin.auth.admin.deleteUser(user.id);
++  if (error) throw new Error("Synthetic Auth cleanup failed.");
++}
++
+ /**
+  * Proposed, uninvoked live provisioner.
+  *
+@@ -97,6 +177,7 @@ export async function provisionSyntheticPersona(
+   if (createError || !created.user || created.user.id !== manifest.users[persona]) {
+     throw new Error("Synthetic Auth user provisioning failed.");
+   }
++  const createdUser = created.user;
+ 
+   const userClient = createClient(env.supabaseUrl, env.anonKey, {
+     auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
+@@ -106,14 +187,16 @@ export async function provisionSyntheticPersona(
+     password,
+   });
+   if (signInError || !signIn.session) {
+-    await admin.auth.admin.deleteUser(created.user.id);
++    await deleteBoundSyntheticUser(admin, createdUser, manifest, persona);
+     throw new Error("Synthetic AAL1 session could not be established.");
+   }
+ 
+   return {
+-    userId: created.user.id,
+-    accessToken: signIn.session.access_token,
+-    refreshToken: signIn.session.refresh_token,
++    userId: createdUser.id,
++    persona,
++    marker: manifest.marker,
++    userClient,
++    clientKind: "user-session",
+     aal: "aal1",
+   };
+ }
+@@ -124,8 +207,12 @@ export async function provisionSyntheticPersona(
+  * of a user.
+  */
+ export async function elevateSyntheticSessionToAal2(
+-  userClient: SupabaseClient,
+-): Promise<void> {
++  session: EphemeralSession,
++): Promise<EphemeralSession> {
++  if (session.aal !== "aal1" || session.persona.length === 0 || session.marker.length === 0) {
++    throw new Error("A genuine bound AAL1 user session is required for MFA elevation.");
++  }
++  const userClient = session.userClient;
+   const { data: factor, error: enrollError } = await userClient.auth.mfa.enroll({
+     factorType: "totp",
+     friendlyName: "Phase3E2 disposable factor",
+@@ -148,4 +235,5 @@ export async function elevateSyntheticSessionToAal2(
+   if (aalError || aal?.currentLevel !== "aal2") {
+     throw new Error("Synthetic session did not reach AAL2.");
+   }
++  return { ...session, aal: "aal2" };
+ }
+\ No newline at end of file
+diff --git a/scripts/phase3e2-harness/r2-local-tests.ts b/scripts/phase3e2-harness/r2-local-tests.ts
+new file mode 100644
+index 0000000..129af34
+--- /dev/null
++++ b/scripts/phase3e2-harness/r2-local-tests.ts
+@@ -0,0 +1,199 @@
++import {
++  assertCleanupOperationReady,
++  assertManifestIsTestScoped,
++  assertReviewOnlyMode,
++  assertSafeCleanupPlan,
++  createTypedCleanupTarget,
++  generateCleanupOperation,
++  redact,
++} from "./safety";
++import {
++  assertBehavioralSessionContext,
++  LIFECYCLE_FAILURE_PLANS,
++  type EphemeralSession,
++} from "./provisioning-design";
++import {
++  assertBoundedCommittedConcurrencyPlan,
++  assertRollbackLaneReady,
++  gateLiveMutation,
++} from "./stages";
++import {
++  assertTransactionallyPossibleTimeline,
++  CONCURRENCY_PLAN,
++  type ConcurrencyScenario,
++} from "./concurrency-design";
++import { buildTypedCleanupPlan } from "./cleanup-design";
++import { createFixtureManifest, type FixtureManifest } from "./types";
++
++let checkCount = 0;
++
++function expect(condition: boolean, message: string): void {
++  checkCount += 1;
++  if (!condition) throw new Error(message);
++}
++
++function expectThrows(fn: () => void, message: string): void {
++  try {
++    fn();
++  } catch {
++    checkCount += 1;
++    return;
++  }
++  throw new Error(message);
++}
++
++export function runR2LocalSafetyTests(): number {
++  checkCount = 0;
++  const manifest = createFixtureManifest("R2LOCAL_20260819");
++  assertManifestIsTestScoped(manifest);
++
++  const fakeSentinels = [
++    "FAKE_LOCAL_PASSWORD_SENTINEL",
++    "FAKE_LOCAL_ACCESS_SENTINEL",
++    "FAKE_LOCAL_REFRESH_SENTINEL",
++    "FAKE_LOCAL_BEARER_SENTINEL",
++    "FAKE_LOCAL_TOTP_SENTINEL",
++    "FAKE_LOCAL_FACTOR_SENTINEL",
++    "FAKE_LOCAL_CHALLENGE_SENTINEL",
++    "FAKE_LOCAL_DATABASE_SENTINEL",
++    "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJmYWtlIn0.signature",
++  ];
++  const redacted = redact({
++    password: fakeSentinels[0],
++    nested: {
++      passwd: fakeSentinels[0],
++      accessToken: fakeSentinels[1],
++      refresh_token: fakeSentinels[2],
++      authorization: `Bearer ${fakeSentinels[3]}`,
++      jwt: fakeSentinels[8],
++      dbUrl: `postgresql://fake:${fakeSentinels[7]}@invalid.example/fake`,
++      totpSecret: fakeSentinels[4],
++      totpCode: "123456",
++      factorId: fakeSentinels[5],
++      challenge_id: fakeSentinels[6],
++    },
++    entries: [{ password: fakeSentinels[0] }, { apiKey: "FAKE_LOCAL_API_KEY_SENTINEL" }],
++  });
++  for (const sentinel of fakeSentinels) {
++    expect(!redacted.includes(sentinel), "Structural redaction leaked a fake sentinel.");
++  }
++  expect(!redacted.includes("FAKE_LOCAL_API_KEY_SENTINEL"), "API key was not redacted.");
++  expect(!redacted.includes("123456"), "TOTP code was not redacted.");
++
++  const target = createTypedCleanupTarget(manifest, "cases", "primaryCase");
++  const operation = generateCleanupOperation(target);
++  expect(operation.parameters[0] === manifest.fixtures.primaryCase, "Cleanup target lost fixture UUID.");
++  expect(operation.parameters[1] === manifest.marker, "Cleanup target lost run marker.");
++  expect(operation.executable === false, "Cleanup operation unexpectedly became executable.");
++  expectThrows(() => assertCleanupOperationReady(operation, false), "Unverified cleanup predicate was accepted.");
++  expectThrows(
++    () => createTypedCleanupTarget(manifest, "firms", "primaryCase"),
++    "Wrong cleanup table was accepted.",
++  );
++  expectThrows(
++    () => createTypedCleanupTarget(manifest, "unknown" as never, "primaryCase"),
++    "Unknown cleanup table was accepted.",
++  );
++  expectThrows(
++    () => createTypedCleanupTarget({ ...manifest, marker: "" } as FixtureManifest, "cases", "primaryCase"),
++    "Empty cleanup marker was accepted.",
++  );
++  expectThrows(
++    () => createTypedCleanupTarget(
++      {
++        ...manifest,
++        fixtureDescriptors: {
++          ...manifest.fixtureDescriptors,
++          primaryCase: { ...manifest.fixtureDescriptors.primaryCase, id: "not-a-uuid" },
++        },
++      } as FixtureManifest,
++      "cases",
++      "primaryCase",
++    ),
++    "Malformed cleanup UUID was accepted.",
++  );
++  for (const unsafeSql of [
++    "DELETE FROM public.cases WHERE id = 'x'",
++    "UPDATE public.cases SET client_name = 'x'",
++    "TRUNCATE public.cases",
++    "DELETE FROM public.cases WHERE id = 'x' -- PHASE3E2_TEST_comment",
++    "DELETE FROM public.cases; DELETE FROM public.firms",
++    "DELETE FROM public.cases WHERE marker = 'PHASE3E2_TEST_only'",
++  ]) {
++    expectThrows(
++      () => assertSafeCleanupPlan(unsafeSql, manifest.marker),
++      "Raw cleanup SQL was accepted.",
++    );
++  }
++  expect(buildTypedCleanupPlan(manifest).every((entry) => !entry.executable), "Typed cleanup plan is executable.");
++
++  for (const scenario of CONCURRENCY_PLAN) {
++    assertTransactionallyPossibleTimeline(scenario);
++  }
++  const impossibleG2: ConcurrencyScenario = {
++    id: "G2",
++    lane: "bounded-committed-concurrency",
++    requiresRetainedEvidence: true,
++    steps: [
++      { session: "A", event: "BEGIN", detail: "start" },
++      { session: "A", event: "WRITE", detail: "supersede" },
++      { session: "A", event: "ROLLBACK", detail: "discard" },
++      { session: "B", event: "OBSERVE", detail: "impossible" },
++    ],
++  };
++  expectThrows(
++    () => assertTransactionallyPossibleTimeline(impossibleG2),
++    "G2 allowed observation of rolled-back state.",
++  );
++  expectThrows(
++    () => assertRollbackLaneReady({ support: "UNKNOWN", preferenceApplied: undefined }),
++    "Unknown rollback support was accepted.",
++  );
++  assertBoundedCommittedConcurrencyPlan(manifest, {
++    lane: "bounded-committed-concurrency",
++    marker: manifest.marker,
++    fixtureKeys: ["activeAssessment"],
++    removableBusinessEffects: ["synthetic assessment row"],
++    retainedImmutableEvidence: [{
++      eventType: "SYNTHETIC_CONCURRENCY_ACCEPTANCE",
++      fixtureKey: "activeAssessment",
++      expectedCount: 1,
++      retentionReason: "G2 committed observation requires bounded evidence.",
++    }],
++    expectedFinalCounts: { retainedAuditEvidence: 1 },
++  });
++  expectThrows(
++    () => assertBoundedCommittedConcurrencyPlan(manifest, {
++      lane: "bounded-committed-concurrency",
++      marker: manifest.marker,
++      fixtureKeys: ["activeAssessment"],
++      removableBusinessEffects: [],
++      retainedImmutableEvidence: [],
++      expectedFinalCounts: {},
++    }),
++    "Unbounded Lane 2 evidence was accepted.",
++  );
++
++  expect(LIFECYCLE_FAILURE_PLANS.filter((plan) => plan.requiresCheckedUserCleanup).length >= 8,
++    "Auth/MFA lifecycle does not model checked cleanup failures.");
++  const fakeSession = {
++    userId: manifest.users.admin,
++    persona: "admin",
++    marker: manifest.marker,
++    clientKind: "user-session",
++    aal: "aal1",
++  } as Pick<EphemeralSession, "userId" | "persona" | "marker" | "clientKind" | "aal">;
++  assertBehavioralSessionContext(fakeSession, manifest);
++  expectThrows(
++    () => assertBehavioralSessionContext({ ...fakeSession, clientKind: "admin" } as never, manifest),
++    "Admin context was accepted for behavioral testing.",
++  );
++  expectThrows(
++    () => assertBehavioralSessionContext({ ...fakeSession, marker: "PHASE3E2_TEST_OTHER" }, manifest),
++    "Wrong run marker was accepted for behavioral testing.",
++  );
++
++  assertReviewOnlyMode();
++  expectThrows(() => gateLiveMutation(manifest, undefined), "Live stage entered without approval.");
++  return checkCount;
++}
+\ No newline at end of file
+diff --git a/scripts/phase3e2-harness/safety.ts b/scripts/phase3e2-harness/safety.ts
+index a5a44e5..47d281f 100644
+--- a/scripts/phase3e2-harness/safety.ts
++++ b/scripts/phase3e2-harness/safety.ts
+@@ -1,25 +1,83 @@
+-import type { FixtureManifest } from "./types";
++import type { FixtureKey, FixtureManifest } from "./types";
+ import { PHASE3E2_MARKER_PREFIX, testMarker } from "./types";
+ 
++export const REDACTED = "[REDACTED]";
++
++const SENSITIVE_KEY_PARTS = new Set([
++  "password",
++  "passwd",
++  "secret",
++  "servicerole",
++  "anonkey",
++  "apikey",
++  "accesstoken",
++  "refreshtoken",
++  "authorization",
++  "jwt",
++  "totp",
++  "factorid",
++  "challengeid",
++]);
++
+ export const NEVER_PRINT_KEYS = new Set([
+   "PHASE3E2_DATABASE_URL",
+   "SUPABASE_SERVICE_ROLE_KEY",
+   "SUPABASE_ANON_KEY",
+   "SESSION_SECRET",
+-  "password",
+-  "access_token",
+-  "refresh_token",
+-  "totp_secret",
+-  "challenge_id",
++  ...SENSITIVE_KEY_PARTS,
+ ]);
+ 
++const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
++const JWT_PATTERN = /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g;
++const DATABASE_URL_PATTERN = /\b(?:postgres(?:ql)?|supabase):\/\/[^\s'"`]+/gi;
++const BEARER_PATTERN = /\bBearer\s+[A-Za-z0-9._~+/-]+=*/gi;
++
++function normalizedKey(key: string): string {
++  return key.replace(/[^a-z0-9]/gi, "").toLowerCase();
++}
++
++function isSensitiveKey(key: string): boolean {
++  const normalized = normalizedKey(key);
++  return [...SENSITIVE_KEY_PARTS].some((part) => normalized.includes(part));
++}
++
++function redactString(value: string): string {
++  return value
++    .replace(DATABASE_URL_PATTERN, REDACTED)
++    .replace(BEARER_PATTERN, `Bearer ${REDACTED}`)
++    .replace(JWT_PATTERN, REDACTED);
++}
++
++/**
++ * Redacts structured data before serialization. It only reads enumerable
++ * object properties and never mutates the original input.
++ */
++export function redactStructured(value: unknown, seen = new WeakSet<object>()): unknown {
++  if (typeof value === "string") {
++    try {
++      return redactStructured(JSON.parse(value), seen);
++    } catch {
++      return redactString(value);
++    }
++  }
++  if (value === null || typeof value !== "object") return value;
++  if (seen.has(value)) return "[CIRCULAR]";
++  seen.add(value);
++
++  if (Array.isArray(value)) {
++    return value.map((entry) => redactStructured(entry, seen));
++  }
++
++  const result: Record<string, unknown> = {};
++  for (const [key, entry] of Object.entries(value)) {
++    result[key] = isSensitiveKey(key) ? REDACTED : redactStructured(entry, seen);
++  }
++  return result;
++}
++
+ export function redact(value: unknown): string {
+-  const text = typeof value === "string" ? value : JSON.stringify(value);
+-  if (!text) return "";
+-  return text
+-    .replace(/postgres(?:ql)?:\/\/[^\s'"]+/gi, "postgresql://[REDACTED]")
+-    .replace(/(password|access_token|refresh_token|totp_secret|challenge_id)\s*[:=]\s*[^,\s}]+/gi, "$1=[REDACTED]")
+-    .replace(/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, "[REDACTED_JWT]");
++  const redacted = redactStructured(value);
++  return typeof redacted === "string" ? redacted : JSON.stringify(redacted);
+ }
+ 
+ export function assertReviewOnlyMode(): void {
+@@ -31,8 +89,8 @@ export function assertReviewOnlyMode(): void {
+ }
+ 
+ /**
+- * Future live execution must be a deliberate, separately reviewed opt-in.
+- * It is intentionally impossible to activate by simply running a script.
++ * Future live execution requires a separately reviewed, run-scoped approval.
++ * It is deliberately not derived from a default or environment-only value.
+  */
+ export function assertExplicitExecutionApproval(
+   manifest: FixtureManifest,
+@@ -72,24 +130,153 @@ export function assertManifestIsTestScoped(manifest: FixtureManifest): void {
+   if (new Set(profileIds).size !== profileIds.length) {
+     throw new Error("Fixture manifest contains duplicate profile IDs.");
+   }
++  const fixtureKeys = Object.keys(manifest.fixtures) as FixtureKey[];
++  if (Object.keys(manifest.fixtureDescriptors).length !== fixtureKeys.length) {
++    throw new Error("Fixture manifest descriptor coverage is incomplete.");
++  }
++  for (const key of fixtureKeys) {
++    if (!manifest.fixtureDescriptors[key]) {
++      throw new Error(`Fixture manifest is missing descriptor coverage for ${key}.`);
++    }
++  }
++  for (const [key, descriptor] of Object.entries(manifest.fixtureDescriptors) as [
++    FixtureKey,
++    FixtureManifest["fixtureDescriptors"][FixtureKey],
++  ][]) {
++    if (descriptor.id !== manifest.fixtures[key] || descriptor.key !== key) {
++      throw new Error(`Fixture descriptor mismatch for ${key}.`);
++    }
++    if (descriptor.dependsOn.includes(key)) {
++      throw new Error(`Fixture ${key} cannot depend on itself.`);
++    }
++    for (const dependency of descriptor.dependsOn) {
++      if (!manifest.fixtureDescriptors[dependency]) {
++        throw new Error(`Fixture ${key} has an unknown dependency.`);
++      }
++    }
++  }
++}
++
++export type CleanupTable =
++  | "cpi_evidence_links"
++  | "cpi_readiness_responses"
++  | "cpi_decision_makers"
++  | "cpi_assessments"
++  | "cpi_readiness_item_config"
++  | "cpi_questionnaire_versions"
++  | "kyc_evidence_facts"
++  | "pi_financial_evidence"
++  | "document_extracted_fields"
++  | "document_extractions"
++  | "documents"
++  | "cases"
++  | "funds"
++  | "firms";
++
++interface CleanupTableSpec {
++  readonly primaryKey: "id";
++  readonly allowedFixtureKinds: readonly string[];
++}
++
++const CLEANUP_TABLES: Readonly<Record<CleanupTable, CleanupTableSpec>> = {
++  cpi_evidence_links: { primaryKey: "id", allowedFixtureKinds: ["evidence-link"] },
++  cpi_readiness_responses: { primaryKey: "id", allowedFixtureKinds: [] },
++  cpi_decision_makers: { primaryKey: "id", allowedFixtureKinds: [] },
++  cpi_assessments: { primaryKey: "id", allowedFixtureKinds: ["cpi-assessment"] },
++  cpi_readiness_item_config: { primaryKey: "id", allowedFixtureKinds: ["cpi-config"] },
++  cpi_questionnaire_versions: { primaryKey: "id", allowedFixtureKinds: ["questionnaire-version"] },
++  kyc_evidence_facts: { primaryKey: "id", allowedFixtureKinds: ["kyc-fact"] },
++  pi_financial_evidence: { primaryKey: "id", allowedFixtureKinds: ["pi-evidence"] },
++  document_extracted_fields: { primaryKey: "id", allowedFixtureKinds: ["document-field"] },
++  document_extractions: { primaryKey: "id", allowedFixtureKinds: ["document-extraction"] },
++  documents: { primaryKey: "id", allowedFixtureKinds: ["document"] },
++  cases: { primaryKey: "id", allowedFixtureKinds: ["case"] },
++  funds: { primaryKey: "id", allowedFixtureKinds: ["fund"] },
++  firms: { primaryKey: "id", allowedFixtureKinds: ["firm"] },
++};
++
++export interface TypedCleanupTarget {
++  readonly table: CleanupTable;
++  readonly primaryKey: "id";
++  readonly fixtureKey: FixtureKey;
++  readonly fixtureId: string;
++  readonly runMarker: string;
++  readonly cleanupPhase: number;
++}
++
++export interface ParameterizedCleanupOperation {
++  readonly kind: "catalog-verification-required";
++  readonly table: CleanupTable;
++  readonly sqlTemplate: string;
++  readonly parameters: readonly [string, string];
++  readonly target: TypedCleanupTarget;
++  readonly executable: false;
++  readonly hardStopReason: string;
++}
++
++export function createTypedCleanupTarget(
++  manifest: FixtureManifest,
++  table: CleanupTable,
++  fixtureKey: FixtureKey,
++): TypedCleanupTarget {
++  assertManifestIsTestScoped(manifest);
++  const spec = CLEANUP_TABLES[table];
++  if (!spec) throw new Error("Cleanup table is not allowlisted.");
++  const descriptor = manifest.fixtureDescriptors[fixtureKey];
++  if (!descriptor || !spec.allowedFixtureKinds.includes(descriptor.kind)) {
++    throw new Error("Cleanup target does not match the allowlisted fixture kind.");
++  }
++  if (!UUID_PATTERN.test(descriptor.id)) throw new Error("Cleanup fixture ID is malformed.");
++  if (!manifest.marker || manifest.marker !== testMarker(manifest.runId)) {
++    throw new Error("Cleanup run marker is missing or mismatched.");
++  }
++  return Object.freeze({
++    table,
++    primaryKey: spec.primaryKey,
++    fixtureKey,
++    fixtureId: descriptor.id,
++    runMarker: manifest.marker,
++    cleanupPhase: descriptor.cleanupPhase,
++  });
+ }
+ 
+ /**
+- * Any future cleanup SQL must be generated from exact manifest UUIDs and must
+- * prove the marker on each selected row before deleting it. Broad predicates,
+- * blank IDs, and unscoped DELETEs are prohibited.
++ * This produces a parameterized, non-executable cleanup representation. The
++ * repository has no universal confirmed run-marker column, so the operation
++ * intentionally hard-stops until a future read-only catalog check supplies a
++ * table-specific ownership predicate. It is never raw caller SQL.
+  */
+-export function assertSafeCleanupPlan(sql: string, marker: string): void {
+-  if (!marker.startsWith(PHASE3E2_MARKER_PREFIX) || marker.length <= PHASE3E2_MARKER_PREFIX.length) {
+-    throw new Error("Cleanup marker is blank or malformed.");
++export function generateCleanupOperation(target: TypedCleanupTarget): ParameterizedCleanupOperation {
++  const spec = CLEANUP_TABLES[target.table];
++  if (!spec || target.primaryKey !== spec.primaryKey) {
++    throw new Error("Cleanup primary-key column is not allowlisted.");
+   }
+-  if (!sql.includes(marker)) {
+-    throw new Error("Cleanup SQL does not bind the exact run marker.");
++  if (!UUID_PATTERN.test(target.fixtureId)) throw new Error("Cleanup fixture ID is malformed.");
++  if (!target.runMarker.startsWith(PHASE3E2_MARKER_PREFIX)) {
++    throw new Error("Cleanup run marker is malformed.");
+   }
+-  if (/\bDELETE\s+FROM\s+\w+\s*;/i.test(sql)) {
+-    throw new Error("Cleanup SQL contains an unscoped DELETE.");
+-  }
+-  if (/\bCOMMIT\s*;/i.test(sql)) {
+-    throw new Error("Cleanup SQL must not commit automatically.");
++  return Object.freeze({
++    kind: "catalog-verification-required",
++    table: target.table,
++    sqlTemplate: `DELETE FROM public.${target.table} WHERE id = $1 AND <catalog_verified_run_marker_predicate> = $2`,
++    parameters: Object.freeze([target.fixtureId, target.runMarker] as const),
++    target,
++    executable: false,
++    hardStopReason: "No universal run-marker predicate is confirmed by the repository schema.",
++  });
++}
++
++export function assertCleanupOperationReady(
++  operation: ParameterizedCleanupOperation,
++  markerPredicateCatalogVerified: boolean,
++): never {
++  if (!markerPredicateCatalogVerified) {
++    throw new Error("Cleanup execution is blocked until the marker predicate is catalog-verified.");
+   }
++  throw new Error("This review package never executes cleanup operations.");
++}
++
++/** Raw cleanup SQL is permanently rejected at this boundary. */
++export function assertSafeCleanupPlan(_sql: string, _marker: string): never {
++  throw new Error("Raw cleanup SQL is not accepted; use a typed cleanup target.");
+ }
+\ No newline at end of file
+diff --git a/scripts/phase3e2-harness/stages.ts b/scripts/phase3e2-harness/stages.ts
+index 4db9f5f..ccb955e 100644
+--- a/scripts/phase3e2-harness/stages.ts
++++ b/scripts/phase3e2-harness/stages.ts
+@@ -19,6 +19,60 @@ export interface HarnessStage {
+   readonly stopOnFailure: true;
+ }
+ 
++export type RollbackSupport = "UNKNOWN" | "SUPPORTED" | "UNSUPPORTED";
++
++export interface RollbackPreflightResult {
++  readonly support: RollbackSupport;
++  readonly preferenceApplied: string | undefined;
++}
++
++export interface RetainedImmutableEvidence {
++  readonly eventType: string;
++  readonly fixtureKey: string;
++  readonly expectedCount: number;
++  readonly retentionReason: string;
++}
++
++export interface BoundedCommittedConcurrencyPlan {
++  readonly lane: "bounded-committed-concurrency";
++  readonly marker: string;
++  readonly fixtureKeys: readonly string[];
++  readonly removableBusinessEffects: readonly string[];
++  readonly retainedImmutableEvidence: readonly RetainedImmutableEvidence[];
++  readonly expectedFinalCounts: Readonly<Record<string, number>>;
++}
++
++export function isRollbackSupported(result: RollbackPreflightResult): boolean {
++  return result.support === "SUPPORTED" && result.preferenceApplied === "tx=rollback";
++}
++
++export function assertRollbackLaneReady(result: RollbackPreflightResult): void {
++  if (!isRollbackSupported(result)) {
++    throw new Error("Rollback-isolated acceptance requires verified Preference-Applied: tx=rollback.");
++  }
++}
++
++export function assertBoundedCommittedConcurrencyPlan(
++  manifest: FixtureManifest,
++  plan: BoundedCommittedConcurrencyPlan,
++): void {
++  assertManifestIsTestScoped(manifest);
++  if (plan.marker !== manifest.marker || plan.fixtureKeys.length === 0) {
++    throw new Error("Committed concurrency plan must bind exact marker and fixture IDs.");
++  }
++  if (plan.retainedImmutableEvidence.length === 0) {
++    throw new Error("Committed concurrency plan must declare retained immutable evidence.");
++  }
++  if (Object.keys(plan.expectedFinalCounts).length === 0) {
++    throw new Error("Committed concurrency plan must declare expected final counts.");
++  }
++  for (const evidence of plan.retainedImmutableEvidence) {
++    if (!evidence.eventType || !evidence.fixtureKey || evidence.expectedCount < 0 || !evidence.retentionReason) {
++      throw new Error("Retained immutable evidence is not bounded and attributable.");
++    }
++  }
++}
++
+ export const HARNESS_STAGES: readonly HarnessStage[] = [
+   {
+     name: "provision",
+@@ -56,14 +110,22 @@ export const HARNESS_STAGES: readonly HarnessStage[] = [
+   {
+     name: "behavior",
+     mode: "live-mutation",
+-    requires: ["catalog pass", "real AAL1/AAL2 sessions"],
++    requires: [
++      "catalog pass",
++      "real AAL1/AAL2 sessions",
++      "rollback support verified for rollback-isolated calls",
++    ],
+     produces: ["Phase F results using rollback-only audit-producing tests"],
+     stopOnFailure: true,
+   },
+   {
+     name: "concurrency",
+     mode: "live-mutation",
+-    requires: ["behavior pass", "two independent persistent sessions"],
++    requires: [
++      "behavior pass",
++      "two independent persistent sessions",
++      "bounded retained immutable evidence for committed visibility",
++    ],
+     produces: ["Phase G timing/result artifact"],
+     stopOnFailure: true,
+   },
+diff --git a/scripts/phase3e2-harness/types.ts b/scripts/phase3e2-harness/types.ts
+index f0fc364..03d3e34 100644
+--- a/scripts/phase3e2-harness/types.ts
++++ b/scripts/phase3e2-harness/types.ts
+@@ -32,6 +32,10 @@ export type FixtureKey =
+   | "documentEligible"
+   | "documentRejected"
+   | "documentOtherCase"
++  | "documentExtractionCurrent"
++  | "documentExtractionStale"
++  | "documentFieldCurrent"
++  | "documentFieldStale"
+   | "kycCurrent"
+   | "kycStale"
+   | "piCurrent"
+@@ -39,12 +43,37 @@ export type FixtureKey =
+   | "activeEvidenceLink"
+   | "removedEvidenceLink";
+ 
++export type FixtureKind =
++  | "firm"
++  | "fund"
++  | "case"
++  | "questionnaire-version"
++  | "cpi-config"
++  | "cpi-assessment"
++  | "document"
++  | "document-extraction"
++  | "document-field"
++  | "kyc-fact"
++  | "pi-evidence"
++  | "evidence-link";
++
++export interface FixtureDescriptor {
++  readonly key: FixtureKey;
++  readonly id: string;
++  readonly kind: FixtureKind;
++  readonly dependsOn: readonly FixtureKey[];
++  readonly cleanupPhase: number;
++  readonly removable: boolean;
++  readonly immutableEvidence: boolean;
++}
++
+ export interface FixtureManifest {
+   readonly runId: string;
+   readonly marker: string;
+   readonly users: Readonly<Record<PersonaKey, string>>;
+   readonly profiles: Readonly<Record<PersonaKey, string>>;
+   readonly fixtures: Readonly<Record<FixtureKey, string>>;
++  readonly fixtureDescriptors: Readonly<Record<FixtureKey, FixtureDescriptor>>;
+ }
+ 
+ /**
+@@ -109,6 +138,10 @@ export function createFixtureManifest(runId: string): FixtureManifest {
+     "documentEligible",
+     "documentRejected",
+     "documentOtherCase",
++    "documentExtractionCurrent",
++    "documentExtractionStale",
++    "documentFieldCurrent",
++    "documentFieldStale",
+     "kycCurrent",
+     "kycStale",
+     "piCurrent",
+@@ -127,11 +160,111 @@ export function createFixtureManifest(runId: string): FixtureManifest {
+     fixtureKeys.map((key) => [key, deterministicUuid(runId, `fixture:${key}`)]),
+   ) as Record<FixtureKey, string>;
+ 
++  const dependencies: Record<FixtureKey, readonly FixtureKey[]> = {
++    primaryFirm: [],
++    secondFirm: [],
++    primaryFund: ["primaryFirm"],
++    secondFund: ["secondFirm"],
++    primaryCase: ["primaryFirm", "primaryFund"],
++    secondCase: ["secondFirm", "secondFund"],
++    questionnaireVersion: ["primaryFirm"],
++    inactiveQuestionnaireVersion: ["primaryFirm"],
++    activeConfig: ["primaryFirm", "questionnaireVersion"],
++    inactiveConfig: ["primaryFirm", "questionnaireVersion"],
++    otherFirmConfig: ["secondFirm", "questionnaireVersion"],
++    activeAssessment: ["primaryFirm", "primaryCase", "activeConfig"],
++    supersededAssessment: ["primaryFirm", "primaryCase", "activeConfig", "activeAssessment"],
++    documentEligible: ["primaryFirm", "primaryCase"],
++    documentRejected: ["primaryFirm", "primaryCase"],
++    documentOtherCase: ["primaryFirm", "secondCase"],
++    documentExtractionCurrent: ["documentEligible"],
++    documentExtractionStale: ["documentEligible"],
++    documentFieldCurrent: ["documentExtractionCurrent"],
++    documentFieldStale: ["documentExtractionStale"],
++    kycCurrent: ["primaryFirm", "primaryCase", "documentEligible", "documentExtractionCurrent"],
++    kycStale: ["primaryFirm", "primaryCase", "documentEligible", "documentExtractionStale"],
++    piCurrent: ["primaryFirm", "primaryCase", "documentEligible", "documentExtractionCurrent"],
++    piStale: ["primaryFirm", "primaryCase", "documentEligible", "documentExtractionStale"],
++    activeEvidenceLink: ["primaryFirm", "activeAssessment", "kycCurrent", "piCurrent"],
++    removedEvidenceLink: ["primaryFirm", "activeAssessment", "kycCurrent"],
++  };
++  const kinds: Record<FixtureKey, FixtureKind> = {
++    primaryFirm: "firm",
++    secondFirm: "firm",
++    primaryFund: "fund",
++    secondFund: "fund",
++    primaryCase: "case",
++    secondCase: "case",
++    questionnaireVersion: "questionnaire-version",
++    inactiveQuestionnaireVersion: "questionnaire-version",
++    activeConfig: "cpi-config",
++    inactiveConfig: "cpi-config",
++    otherFirmConfig: "cpi-config",
++    activeAssessment: "cpi-assessment",
++    supersededAssessment: "cpi-assessment",
++    documentEligible: "document",
++    documentRejected: "document",
++    documentOtherCase: "document",
++    documentExtractionCurrent: "document-extraction",
++    documentExtractionStale: "document-extraction",
++    documentFieldCurrent: "document-field",
++    documentFieldStale: "document-field",
++    kycCurrent: "kyc-fact",
++    kycStale: "kyc-fact",
++    piCurrent: "pi-evidence",
++    piStale: "pi-evidence",
++    activeEvidenceLink: "evidence-link",
++    removedEvidenceLink: "evidence-link",
++  };
++  const cleanupPhase: Record<FixtureKey, number> = {
++    primaryFirm: 90,
++    secondFirm: 90,
++    primaryFund: 80,
++    secondFund: 80,
++    primaryCase: 70,
++    secondCase: 70,
++    questionnaireVersion: 60,
++    inactiveQuestionnaireVersion: 60,
++    activeConfig: 50,
++    inactiveConfig: 50,
++    otherFirmConfig: 50,
++    activeAssessment: 40,
++    supersededAssessment: 40,
++    documentEligible: 30,
++    documentRejected: 30,
++    documentOtherCase: 30,
++    documentExtractionCurrent: 25,
++    documentExtractionStale: 25,
++    documentFieldCurrent: 20,
++    documentFieldStale: 20,
++    kycCurrent: 15,
++    kycStale: 15,
++    piCurrent: 15,
++    piStale: 15,
++    activeEvidenceLink: 10,
++    removedEvidenceLink: 10,
++  };
++  const fixtureDescriptors = Object.fromEntries(
++    fixtureKeys.map((key) => [
++      key,
++      Object.freeze({
++        key,
++        id: fixtures[key],
++        kind: kinds[key],
++        dependsOn: Object.freeze([...dependencies[key]]),
++        cleanupPhase: cleanupPhase[key],
++        removable: true,
++        immutableEvidence: false,
++      }),
++    ]),
++  ) as Record<FixtureKey, FixtureDescriptor>;
++
+   return Object.freeze({
+     runId,
+     marker: testMarker(runId),
+     users: Object.freeze(users),
+     profiles: Object.freeze(profiles),
+     fixtures: Object.freeze(fixtures),
++    fixtureDescriptors: Object.freeze(fixtureDescriptors),
+   });
+ }
+\ No newline at end of file

@@ -1,0 +1,240 @@
+PHASE 3E-2 — TASK #18
+R2 HARNESS ARCHITECTURE REVIEW
+POST-IMPLEMENTATION / REVIEW-ONLY
+
+REVIEW BASIS
+------------
+This review covers the actual current source under
+scripts/phase3e2-harness/ at HEAD 8f3b0100b13b4dd82b54c7936d364182cb51f42f.
+The approved architecture decision is unchanged:
+0872e4fed5f3c7b2d7697140a5fe926d5cbe457ca3ad97ec5934fa841c072786
+
+The authoritative R1 report remains unchanged:
+235972b771044b92cfb440f0033dc6e91092ce69f96f1eefdbe2bf58cbc532fb
+
+The harness source baseline is ecfb956e48b70078accdec045f424e4dc4989e0d.
+The final source diff from that baseline contains the ten modified harness
+modules and the new local-only r2-local-tests.ts. No migration changed.
+
+CURRENT ARCHITECTURE
+--------------------
+The final source is a staged Option B design with:
+
+1. A local manifest layer. types.ts deterministically derives synthetic Auth
+   IDs and fixture IDs from a validated run ID. Every current acceptance fixture
+   has a kind, dependency list, cleanup phase, removability flag, and immutable
+   evidence flag.
+2. A safety layer. safety.ts validates exact run ownership, recursively redacts
+   structured values, rejects raw cleanup SQL, and creates typed parameterized
+   cleanup representations.
+3. Explicit stage metadata. stages.ts separates provisioning, pre-apply,
+   migration application, catalog, behavior, concurrency, cleanup, and
+   zero-residue stages. Every stage remains stop-on-failure.
+4. Two database lanes. Lane 1 is rollback-isolated and requires a future
+   Preference-Applied: tx=rollback confirmation. Lane 2 is bounded committed
+   concurrency and requires bounded retained immutable evidence.
+5. Design-only future live interfaces. Provisioning, application, pre-apply,
+   acceptance, concurrency, and cleanup code contain policy/model interfaces;
+   no live runner is invoked by the local dry-run.
+6. r2-local-tests.ts, which exercises only in-process fake data and local
+   invariants.
+
+STAGE BOUNDARIES
+----------------
+provision:
+  Future live mutation only. Requires explicit approval, fresh manifest IDs,
+  no real identity, and genuine AAL1/AAL2 sessions.
+preapply:
+  Future live read-only catalog stage. Current source only evaluates a supplied
+  rollback-preflight result and does not issue the probe.
+migration-application:
+  Future live mutation stage. Current source only records exact-file and
+  transcript policy; it does not invoke psql.
+catalog:
+  Future live read-only catalog acceptance.
+behavior:
+  Future authenticated acceptance. Requires rollback support for Lane 1.
+concurrency:
+  Future two-session acceptance. Requires bounded retained evidence for Lane 2.
+cleanup:
+  Future live mutation only after typed target and catalog ownership checks.
+zero-residue:
+  Future live read-only verification.
+
+TYPED FIXTURE / DEPENDENCY MODEL
+--------------------------------
+The manifest covers 26 current acceptance fixtures:
+
+- primaryFirm, secondFirm
+- primaryFund, secondFund
+- primaryCase, secondCase
+- questionnaireVersion, inactiveQuestionnaireVersion
+- activeConfig, inactiveConfig, otherFirmConfig
+- activeAssessment, supersededAssessment
+- documentEligible, documentRejected, documentOtherCase
+- documentExtractionCurrent, documentExtractionStale
+- documentFieldCurrent, documentFieldStale
+- kycCurrent, kycStale, piCurrent, piStale
+- activeEvidenceLink, removedEvidenceLink
+
+Each ID is deterministic from the run ID and fixture key. Dependencies are
+explicit and cleanup phases are ordered in reverse dependency order. Profiles
+are required to equal their corresponding synthetic Auth IDs. Missing
+descriptors, duplicate IDs, user/fixture collisions, unknown dependencies,
+marker mismatch, and self-dependencies fail closed.
+
+The model follows the current acceptance matrix. Exception, hold, and approval
+fixtures are not invented because the current acceptance design does not use
+them.
+
+LANE 1 — ROLLBACK-ISOLATED
+--------------------------
+preapply-design.ts evaluates only a future supplied response header. UNKNOWN,
+SUPPORTED, and UNSUPPORTED are distinct states. application-design.ts permits
+the Lane 1 contract only when support is SUPPORTED and the exact header value
+is tx=rollback. No probe is issued and no support is assumed.
+
+LANE 2 — BOUNDED COMMITTED CONCURRENCY
+--------------------------------------
+stages.ts requires exact marker/fixture binding, declared removable business
+effects, retained immutable evidence, and expected final counts. An empty
+retained-evidence declaration is rejected. Immutable audit/security evidence is
+not included in cleanup targets.
+
+G1 / G2
+-------
+G1 is rollback-isolated lock/block/timeout behavior. Session A rolls back its
+lock transaction and Session B rolls back its timeout transaction.
+
+G2 is bounded committed concurrency. Session A writes and commits the
+supersession. Only afterward may Session B observe it. Session B rolls back its
+observation transaction. Session A's removable business state is cleaned, while
+declared immutable evidence is retained. No source timeline allows B to observe
+pre-commit or rolled-back A state.
+
+TYPED CLEANUP
+-------------
+cleanup-design.ts maps fixture kinds to allowlisted tables and creates targets
+containing table, primary key, fixture key, exact UUID, run marker, and cleanup
+phase. generateCleanupOperation() returns a non-executable parameterized
+representation. It intentionally hard-stops because the repository does not
+establish one universal run-marker predicate for all tables.
+
+Raw SQL, comments, multiple statements, broad marker-only deletion, unknown
+tables, malformed UUIDs, mismatched markers, and caller-controlled predicates
+are rejected. Audit and security-event tables are not allowlisted.
+
+STRUCTURAL REDACTION
+--------------------
+safety.ts recursively processes objects, arrays, nested arrays, strings, and
+enumerable error-like structures before serialization. Sensitive key variants
+cover passwords, secrets, service-role/anon/API keys, access/refresh tokens,
+authorization, JWT, TOTP, factor, and challenge values. Pattern suppression
+covers database URLs, Bearer values, and JWT-shaped strings.
+
+AUTH / MFA LIFECYCLE
+--------------------
+provisioning-design.ts keeps administrative Auth creation separate from the
+user-session client. Synthetic users are bound to exact UUID, persona, and run
+marker. Session values are held by the in-memory client rather than returned as
+access/refresh-token fields. The AAL2 path requires a bound AAL1 user session
+and verifies the resulting AAL state.
+
+Failure plans cover user creation, sign-in, enrollment, factor setup,
+challenge, verification, persona binding, acceptance setup, and deletion.
+The live lifecycle remains unexecuted and therefore requires future live
+verification of every Auth/MFA cleanup result.
+
+DRY-RUN / LIVE ISOLATION
+------------------------
+dry-run.ts imports local safety, stage, type, and local-test modules only. No
+direct live client construction, Auth call, SQL, fetch, or environment-value
+read appears in the dry-run/test entry files. Live stage entry requires the
+run-scoped approval gate. The local dry-run validates the stage graph, fixture
+invariants, lane invariants, redaction, cleanup rejection, and Auth model
+without contacting Supabase.
+
+R1 FINDING REVIEW
+-----------------
+1. Design constants rather than executable implementations.
+   R2 implementation: Added executable local models and 33 assertion-style
+   controls, while intentionally leaving live operations uninvoked.
+   Evidence: dry-run.ts and r2-local-tests.ts.
+   STATUS: PARTIALLY REPAIRED. Future live runners do not exist by design.
+
+2. No rollback request or Preference-Applied verification.
+   R2 implementation: Added strict preflight result evaluation and hard gate.
+   Evidence: preapply-design.ts and application-design.ts.
+   STATUS: REQUIRES LIVE VERIFICATION. No probe was run.
+
+3. Contradictory G2.
+   R2 implementation: Replaced it with commit-then-observe and invariant checks.
+   Evidence: concurrency-design.ts.
+   STATUS: REPAIRED locally; live behavior requires future verification.
+
+4. Committed shared state and immutable audit residue.
+   R2 implementation: Separated rollback Lane 1 from bounded committed Lane 2,
+   requiring declared retained evidence and final counts.
+   Evidence: stages.ts, acceptance-design.ts, concurrency-design.ts.
+   STATUS: PARTIALLY REPAIRED. No live evidence attribution was performed.
+
+5. Cleanup marker comment bypass.
+   R2 implementation: Raw SQL is rejected and typed non-executable targets are
+   generated internally.
+   Evidence: safety.ts, cleanup-design.ts, r2-local-tests.ts.
+   STATUS: REPAIRED locally; ownership predicates require catalog verification.
+
+6. JSON password/token redaction weakness.
+   R2 implementation: Recursive structural redaction before serialization.
+   Evidence: safety.ts and r2-local-tests.ts.
+   STATUS: REPAIRED locally.
+
+7. Auth/MFA cleanup and persona binding incomplete.
+   R2 implementation: Exact binding, user-session context, failure plans, and
+   checked deletion model added.
+   Evidence: provisioning-design.ts and r2-local-tests.ts.
+   STATUS: PARTIALLY REPAIRED. No Auth/MFA operation was performed.
+
+8. Incomplete fixture manifest/dependencies.
+   R2 implementation: 26 current acceptance fixtures have typed descriptors,
+   explicit dependencies, and completeness checks.
+   Evidence: types.ts and safety.ts.
+   STATUS: REPAIRED relative to the current acceptance design.
+
+9. Prose instead of genuine full diff.
+   R2 implementation: Review diff is generated from Git baseline output and the
+   tracked R2 source addition.
+   Evidence: phase3e2_harness_R2_full_review.diff.txt.
+   STATUS: REPAIRED, subject to artifact marker validation.
+
+UNVERIFIED LIVE ASSUMPTIONS
+---------------------------
+- tx=rollback remains UNVERIFIED.
+- No catalog ownership-marker predicate has been established for cleanup.
+- Lane 2 retained audit/security evidence has not been live bounded or counted.
+- Auth/MFA lifecycle remains a local model only.
+- Migration 023 remains unapplied.
+
+HEAD / GOVERNANCE FINDING
+-------------------------
+The implementation instructions required local uncommitted changes. The actual
+repository now has HEAD 8f3b010, and the R2 source changes are committed there.
+The history delta 913a7b9..HEAD contains instruction commits and the commit
+that changed the harness. No migration changed. This is a governance/process
+scope deviation and must be reviewed separately; it is not included in the
+harness diff.
+
+OUT-OF-SCOPE MEMORY FINDING
+---------------------------
+.agents/memory/MEMORY.md existed before R2 and received one documentation-only
+index line. phase3e2-r2-architecture.md is a new documentation-only topic.
+Neither changes executable behavior or conflicts with the approved decision.
+Both are FLAG AS SCOPE DEVIATION / KEEP FOR LATER REVIEW and are excluded from
+the R2 harness diff and package scope.
+
+LIVE READINESS
+--------------
+This source is not live-ready. In particular, tx=rollback is unverified,
+cleanup ownership predicates require future read-only catalog verification,
+Lane 2 evidence requires controlled-live specification, and Auth/MFA remains
+unexecuted.

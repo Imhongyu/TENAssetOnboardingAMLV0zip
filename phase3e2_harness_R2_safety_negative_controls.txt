@@ -1,0 +1,108 @@
+PHASE 3E-2 — TASK #18
+R2 SAFETY NEGATIVE-CONTROL REVIEW
+
+METHOD
+------
+The controls below were inspected against the final source and the local-only
+test entry. No Supabase client, Auth operation, MFA operation, SQL request, or
+network request was performed.
+
+RESULT SUMMARY
+--------------
+The local suite reported 33 explicit assertion-style controls and zero
+failures. The matrix below records controls that were actually exercised and
+separately identifies controls required by the review instruction that remain
+untested in the current local suite.
+
+REDACTION CONTROLS
+------------------
+| CONTROL | SOURCE | TEST | EXPECTED / ACTUAL | RESULT |
+| --- | --- | --- | --- | --- |
+| Top-level password | safety.ts | r2-local-tests.ts | Redacted before serialization / passed | PASS |
+| Nested password | safety.ts | r2-local-tests.ts | Redacted / passed | PASS |
+| Password in array object | safety.ts | r2-local-tests.ts | Redacted / passed | PASS |
+| API key class | safety.ts | r2-local-tests.ts | Redacted / passed | PASS |
+| Access token | safety.ts | r2-local-tests.ts | Redacted / passed | PASS |
+| Refresh token | safety.ts | r2-local-tests.ts | Redacted / passed | PASS |
+| Authorization header | safety.ts | r2-local-tests.ts | Redacted / passed | PASS |
+| Bearer value | safety.ts | r2-local-tests.ts | Pattern redacted / passed | PASS |
+| JWT-shaped value | safety.ts | r2-local-tests.ts | Pattern redacted / passed | PASS |
+| Database URL | safety.ts | r2-local-tests.ts | Pattern redacted / passed | PASS |
+| TOTP secret | safety.ts | r2-local-tests.ts | Key redacted / passed | PASS |
+| TOTP code field | safety.ts | r2-local-tests.ts | Sensitive key redacted / passed | PASS |
+| Factor identifier | safety.ts | r2-local-tests.ts | Sensitive key redacted / passed | PASS |
+| Challenge identifier | safety.ts | r2-local-tests.ts | Sensitive key redacted / passed | PASS |
+| Deeply nested multiple secrets | safety.ts | r2-local-tests.ts | No fake sentinel in output / passed | PASS |
+
+CLEANUP CONTROLS
+----------------
+| CONTROL | SOURCE | TEST | EXPECTED / ACTUAL | RESULT |
+| --- | --- | --- | --- | --- |
+| Exact allowlisted target | safety.ts | r2-local-tests.ts | Typed target and parameter plan created / passed | PASS |
+| Wrong table | safety.ts | r2-local-tests.ts | Rejected / passed | PASS |
+| Unknown table | safety.ts | r2-local-tests.ts | Rejected / passed | PASS |
+| Malformed UUID | safety.ts | r2-local-tests.ts | Rejected / passed | PASS |
+| Empty marker | safety.ts | r2-local-tests.ts | Rejected / passed | PASS |
+| Incorrect marker | safety.ts | r2-local-tests.ts | Manifest validation rejects mismatch / passed | PASS |
+| Raw DELETE | safety.ts | r2-local-tests.ts | Raw SQL boundary rejects / passed | PASS |
+| Raw UPDATE | safety.ts | r2-local-tests.ts | Raw SQL boundary rejects / passed | PASS |
+| TRUNCATE | safety.ts | r2-local-tests.ts | Raw SQL boundary rejects / passed | PASS |
+| Comment-marker bypass | safety.ts | r2-local-tests.ts | Raw SQL boundary rejects / passed | PASS |
+| Multiple statements | safety.ts | r2-local-tests.ts | Raw SQL boundary rejects / passed | PASS |
+| Marker-only broad deletion | safety.ts | r2-local-tests.ts | Raw SQL boundary rejects / passed | PASS |
+| Unverified cascade | safety.ts | r2-local-tests.ts | Execution-readiness gate rejects / passed | PASS |
+
+CONTROLS NOT DIRECTLY COVERED BY CURRENT TEST CODE
+--------------------------------------------------
+The following required controls were not directly exercised by a dedicated
+assertion in r2-local-tests.ts and are recorded rather than inferred as PASS:
+
+- wrong primary-key column;
+- missing fixture key/ID;
+- caller-controlled WHERE clause as a distinct typed-input test;
+- explicit unbound-user deletion;
+- explicit wrong-persona deletion;
+- explicit cleanup-failure propagation;
+- direct proof that no live secret is needed by invoking dry-run under a
+  controlled empty environment.
+
+The implementation provides relevant structural gates, but these omissions are
+review findings for a later repair and are not silently promoted to PASS.
+
+CONCURRENCY CONTROLS
+--------------------
+| CONTROL | SOURCE | TEST | RESULT |
+| --- | --- | --- | --- |
+| Valid G1 | concurrency-design.ts | r2-local-tests.ts | PASS |
+| B observes rolled-back A rejected | concurrency-design.ts | r2-local-tests.ts | PASS |
+| B before A commit rejected | concurrency-design.ts | r2-local-tests.ts | PASS through G2 commit ordering |
+| Valid G2 commit-then-observe | concurrency-design.ts | r2-local-tests.ts | PASS |
+| Lane 2 without bounded evidence rejected | stages.ts | r2-local-tests.ts | PASS |
+
+AUTH / MFA MODEL CONTROLS
+------------------------
+| CONTROL | SOURCE | TEST | RESULT |
+| --- | --- | --- | --- |
+| Admin/service-role behavioral context rejected | provisioning-design.ts | r2-local-tests.ts | PASS |
+| Wrong run binding rejected | provisioning-design.ts | r2-local-tests.ts | PASS |
+| Lifecycle failure points modeled | provisioning-design.ts | r2-local-tests.ts | PASS as model coverage |
+| Unbound deletion rejected | provisioning-design.ts | no dedicated test | NOT TESTED |
+| Wrong persona deletion rejected | provisioning-design.ts | no dedicated test | NOT TESTED |
+| Cleanup failure surfaced | provisioning-design.ts | no dedicated test | NOT TESTED |
+| Persistent secret-bearing session evidence excluded | provisioning-design.ts / safety.ts | structural review | PASS by interface/redaction design; no live session |
+
+LIVE ISOLATION CONTROLS
+-----------------------
+| CONTROL | SOURCE / METHOD | RESULT |
+| --- | --- | --- |
+| Dry-run direct live calls absent | static import/call inspection | PASS |
+| No live client construction in dry-run entry | static inspection | PASS |
+| No live stage without explicit authorization | stages.ts / r2-local-tests.ts | PASS |
+| Lane 1 UNKNOWN not ready | stages.ts / r2-local-tests.ts | PASS |
+
+FINAL SAFETY FINDING
+--------------------
+The suite's actual result is 33 explicit assertions, zero failures, plus
+successful valid-case calls. It does not fully cover every control requested by
+the review instruction. Those omissions are recorded above and do not authorize
+live execution.

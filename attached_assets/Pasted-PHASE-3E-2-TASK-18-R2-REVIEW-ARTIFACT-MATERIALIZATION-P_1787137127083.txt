@@ -1,0 +1,683 @@
+PHASE 3E-2 — TASK #18
+R2 REVIEW-ARTIFACT MATERIALIZATION
+POST-IMPLEMENTATION / REVIEW-ONLY
+
+Task #18 R2 implementation and LOCAL-ONLY validation have completed.
+
+The implementation report states:
+
+- harness baseline:
+  ecfb956e48b70078accdec045f424e4dc4989e0d
+
+- pre-implementation HEAD:
+  a3aab0b739a12ac2e9873371f061d87ff5584a9b
+
+- all R2 implementation changes are local and uncommitted
+
+- package.json/package-lock.json unchanged
+
+- 33 local negative-control assertions passed
+- 0 failures
+
+- TypeScript, build, dry-run, static-check-023 and git diff --check
+  all passed
+
+- no Supabase access
+- no database mutation
+- no live harness execution
+- no Auth/MFA operation
+- Migration 023 remains unapplied
+- Migration 024 does not exist
+
+This step is REVIEW-ARTIFACT MATERIALIZATION ONLY.
+
+DO NOT MODIFY THE R2 SOURCE.
+
+DO NOT FIX FINDINGS DURING THIS STEP.
+
+If a defect is found, RECORD IT.
+
+============================================================
+0. VERIFY CURRENT STATE
+============================================================
+
+Before creating artifacts:
+
+1. Record:
+
+- current HEAD full SHA
+- branch
+- git status --short
+
+2. Verify the approved architecture-decision file exists:
+
+phase3e2_harness_R2_architecture_decision.txt
+
+Expected SHA-256:
+
+0872e4fed5f3c7b2d7697140a5fe926d5cbe457ca3ad97ec5934fa841c072786
+
+If its SHA differs:
+
+STOP.
+
+3. Verify the authoritative R1 failure report still exists and is
+unchanged.
+
+4. Verify:
+
+git diff ecfb956e48b70078accdec045f424e4dc4989e0d
+  -- scripts/phase3e2-harness/
+
+now contains the R2 tracked harness changes.
+
+5. Identify what changed in Git history between:
+
+913a7b95ae4dfbd8824e5016ea1bba209d4328cf
+
+and
+
+a3aab0b739a12ac2e9873371f061d87ff5584a9b
+
+using READ-ONLY Git commands.
+
+Record:
+
+- commits
+- subjects
+- affected paths
+- whether any commit changed scripts/phase3e2-harness/
+- whether any commit changed migrations
+- whether any commit represents an unexpected workflow/governance action
+
+Do not alter Git history.
+
+============================================================
+1. OUT-OF-SCOPE MODIFICATION REVIEW
+============================================================
+
+The implementation report says these were also modified:
+
+.agents/memory/MEMORY.md
+phase3e2-r2-architecture.md
+
+Inspect them read-only.
+
+Determine for each:
+
+- exact current Git status
+- whether it existed before Task #18 R2
+- exact R2 delta
+- purpose of the delta
+- whether it changes executable behavior
+- whether it changes project requirements
+- whether it conflicts with:
+  phase3e2_harness_R2_architecture_decision.txt
+- whether the modification was necessary for Task #18
+- whether it should be:
+  KEEP FOR LATER REVIEW
+  EXCLUDE FROM R2 HARNESS REVIEW
+  or
+  FLAG AS SCOPE DEVIATION
+
+DO NOT revert or edit either file.
+
+Record the conclusion in the architecture review.
+
+============================================================
+2. CREATE ARCHITECTURE REVIEW
+============================================================
+
+Create:
+
+phase3e2_harness_R2_architecture_review.txt
+
+Review the ACTUAL final current source under:
+
+scripts/phase3e2-harness/
+
+against:
+
+A. authoritative R1 failure report
+B. approved R2 architecture decision
+C. actual R2 implementation
+
+Document:
+
+- final harness architecture
+- typed fixture/dependency architecture
+- Lane 1 rollback-isolated architecture
+- Lane 2 bounded committed-concurrency architecture
+- G1 architecture
+- corrected G2 architecture
+- typed cleanup architecture
+- structural-redaction architecture
+- Auth/MFA lifecycle architecture
+- dry-run/live isolation
+- audit/security retained-evidence accounting
+- stage boundaries
+- future live-preflight boundary
+- currently unverified live assumptions
+
+For each original R1 finding state:
+
+R1 FINDING
+R2 IMPLEMENTATION
+ACTUAL FILE EVIDENCE
+STATUS:
+  REPAIRED
+  PARTIALLY REPAIRED
+  NOT REPAIRED
+  REQUIRES LIVE VERIFICATION
+
+Do not rely on the implementation report alone.
+
+Inspect the files.
+
+Explicitly record:
+
+tx=rollback remains UNVERIFIED.
+
+Do not claim live readiness.
+
+Also document:
+
+- HEAD/governance history finding
+- .agents/memory/MEMORY.md scope finding
+- phase3e2-r2-architecture.md scope finding
+
+============================================================
+3. CREATE TRANSACTION TIMELINES
+============================================================
+
+Create:
+
+phase3e2_harness_R2_transaction_timelines.txt
+
+Derive the timelines from the ACTUAL implementation.
+
+At minimum document:
+
+LANE 1:
+- capability UNKNOWN
+- future rollback probe
+- SUPPORTED path
+- UNSUPPORTED path
+- missing Preference-Applied header path
+- normal rollback-isolated acceptance
+- failure during rollback-isolated acceptance
+
+G1:
+- Session A begin/lock
+- Session B blocking/timeout behavior
+- rollback sequencing
+- final-state expectations
+
+G2:
+- Session A begin
+- Session A supersession write
+- Session A COMMIT
+- Session B observation only AFTER commit
+- Session B result
+- business-row cleanup
+- immutable audit/security evidence retained
+- final-state accounting
+
+AUTH/MFA:
+- user creation
+- persona/run binding
+- user-session acquisition
+- AAL/MFA state
+- acceptance
+- cleanup
+- each modeled partial-failure path
+
+For every timeline include:
+
+- operation
+- transaction/session boundary
+- persisted state
+- cleanup responsibility
+- retained immutable evidence
+- expected final state
+- safety invariant
+
+Verify that no timeline contains:
+
+B observes A before commit
+
+or:
+
+B observes state that A rolls back.
+
+If such a contradiction exists:
+
+mark FAIL.
+
+Do not repair it.
+
+============================================================
+4. CREATE DEPENDENCY MATRIX
+============================================================
+
+Create:
+
+phase3e2_harness_R2_dependency_matrix.txt
+
+Inspect all current files under:
+
+scripts/phase3e2-harness/
+
+For every relevant:
+
+- module
+- type
+- fixture
+- dependency
+- stage
+- cleanup target
+- Auth lifecycle operation
+- acceptance lane
+
+record as applicable:
+
+SOURCE FILE
+ENTITY/FUNCTION
+PURPOSE
+FIXTURE KIND
+FIXTURE ID
+DEPENDS ON
+DATABASE READ
+DATABASE WRITE
+AUTH WRITE
+MFA WRITE
+AUDIT/SECURITY WRITE
+CLEANUP WRITE
+CLEANUP ORDER
+RUN MARKER REQUIREMENT
+LIVE/LOCAL CLASSIFICATION
+ROLLBACK REQUIREMENT
+RETAINED-EVIDENCE REQUIREMENT
+CURRENT EXECUTABILITY
+UNVERIFIED DEPENDENCY
+
+Confirm whether the typed manifest is complete relative to the current
+Phase 3E-2 acceptance design.
+
+Do not invent database/schema facts.
+
+Any dependency requiring future catalog confirmation must be labeled:
+
+REQUIRES LIVE READ-ONLY CATALOG VERIFICATION
+
+============================================================
+5. CREATE SAFETY NEGATIVE-CONTROL REVIEW
+============================================================
+
+Create:
+
+phase3e2_harness_R2_safety_negative_controls.txt
+
+Do not rely only on the reported "33 assertions".
+
+Inspect the actual tests and implementation.
+
+Where demonstrably LOCAL-ONLY, rerun the relevant local tests.
+
+For every safety control record:
+
+CONTROL
+SOURCE FILE
+TEST FILE
+TEST METHOD
+EXPECTED RESULT
+ACTUAL RESULT
+PASS/FAIL
+
+Cover at minimum:
+
+REDACTION
+- top-level password
+- nested password
+- password inside array
+- API/service-role/anon key classes
+- access token
+- refresh token
+- Authorization header
+- Bearer value
+- JWT-shaped value
+- database URL
+- TOTP secret
+- TOTP code
+- factor ID
+- challenge ID
+- deeply nested multiple secrets
+- serialized output contains no fake sentinel
+
+CLEANUP
+- exact allowlisted target accepted
+- wrong table rejected
+- wrong key rejected
+- malformed UUID rejected
+- empty run marker rejected
+- incorrect run marker rejected
+- raw DELETE rejected
+- raw UPDATE rejected
+- TRUNCATE rejected
+- comment-marker bypass rejected
+- multi-statement rejected
+- marker-only broad deletion rejected
+- missing fixture ID rejected
+- unsafe cascade rejected
+- caller-controlled WHERE rejected
+
+CONCURRENCY
+- valid G1 accepted
+- B-observes-rolled-back-A rejected
+- B-before-A-commit rejected
+- valid G2 commit-then-observe accepted
+- unbounded Lane 2 evidence rejected
+
+AUTH/MFA
+- unbound deletion rejected
+- wrong run binding rejected
+- wrong persona binding rejected
+- cleanup failure surfaced
+- admin/service-role behavioral context rejected
+- persistent secret-bearing session evidence rejected/redacted
+
+LIVE ISOLATION
+- dry-run requires no live secrets
+- dry-run initializes no live Supabase client
+- no live stage without explicit authorization
+- Lane 1 not live-ready while rollback status UNKNOWN
+
+If the actual count is not 33, report the actual count.
+
+============================================================
+6. CREATE GENUINE FULL REVIEW DIFF
+============================================================
+
+Create:
+
+phase3e2_harness_R2_full_review.diff.txt
+
+This MUST contain genuine unified-diff material.
+
+Tracked harness baseline:
+
+ecfb956e48b70078accdec045f424e4dc4989e0d
+
+Use genuine read-only Git diff output for tracked changes under:
+
+scripts/phase3e2-harness/
+
+For NEW untracked Task #18 R2 local-only source/test files, use genuine
+unified diff generation such as:
+
+git diff --no-index /dev/null <new-file>
+
+or an equivalent genuine Git-generated addition diff.
+
+The final file may concatenate genuine Git-produced diff sections.
+
+DO NOT manually reconstruct code differences.
+
+DO NOT include:
+
+- unrelated attached instruction files
+- unrelated Git commits
+- .agents/memory/MEMORY.md unless explicitly separated as a scope
+  deviation appendix
+- phase3e2-r2-architecture.md unless explicitly separated as a scope
+  deviation appendix
+- generated build output
+- node_modules
+
+Include:
+
+- all tracked R2 harness source modifications
+- r2-local-tests.ts if new
+- any other genuinely Task #18 R2 local-only test source
+
+Run:
+
+git diff --check
+
+and validate that the produced review file contains normal unified
+diff markers such as:
+
+diff --git
+--- 
++++
+@@
+
+============================================================
+7. CREATE REDACTED LOCAL VALIDATION TRANSCRIPT
+============================================================
+
+Create:
+
+phase3e2_harness_R2_local_validation_redacted.txt
+
+The transcript must reflect actual LOCAL-ONLY validation.
+
+Record:
+
+COMMAND
+EXIT STATUS
+RESULT SUMMARY
+
+for applicable commands including:
+
+npx tsc --noEmit
+
+npx tsx scripts/phase3e2-harness/dry-run.ts
+
+npm run build
+
+npx tsx scripts/static-check-023.ts
+
+R2 local-only test command(s)
+
+git diff --check
+
+static live-isolation/import inspection
+
+secret-pattern scan
+
+If rerunning any command:
+
+first prove it is local-only.
+
+If there is any reasonable possibility a command may contact Supabase:
+
+DO NOT RUN IT.
+
+Record:
+
+NOT RUN — LIVE ACCESS COULD NOT BE EXCLUDED
+
+Do not capture or persist environment values.
+
+Apply structural redaction before writing captured output.
+
+============================================================
+8. ARTIFACT SECRET SCAN
+============================================================
+
+After creating the six artifacts:
+
+1. Scan ALL SIX for secret-like material.
+
+2. Scan for:
+
+- database URLs
+- passwords
+- service-role keys
+- anon keys
+- API keys
+- access tokens
+- refresh tokens
+- Authorization header values
+- Bearer values
+- JWT values
+- TOTP secrets/codes
+- factor identifiers
+- challenge identifiers
+
+The existence of WORDS describing these categories is allowed.
+
+Actual secret-like VALUES are not.
+
+Fake sentinel test values must also not leak into serialized evidence
+unless explicitly represented only as harmless test labels.
+
+If potentially sensitive material is detected:
+
+STOP.
+
+Report it without packaging or further transformation.
+
+============================================================
+9. DO NOT PACKAGE YET
+============================================================
+
+Do NOT create:
+
+phase3e2_harness_R2_review_bundle.zip
+
+Do NOT create:
+
+phase3e2_harness_R2_review_manifest.txt
+
+Packaging is a separate gate.
+
+============================================================
+10. DO NOT MODIFY SOURCE DURING REVIEW
+============================================================
+
+This is critical.
+
+Do not modify:
+
+scripts/phase3e2-harness/
+
+Do not modify:
+
+phase3e2_harness_R2_architecture_decision.txt
+
+Do not modify migrations.
+
+Do not modify package files.
+
+Do not repair anything discovered during review.
+
+Any defect must be reported as a finding.
+
+============================================================
+11. FINAL REPORT
+============================================================
+
+Report:
+
+A. CURRENT REPOSITORY STATE
+- HEAD
+- branch
+- git status
+- history delta 913a7b9 → a3aab0b/current HEAD
+
+B. SIX ARTIFACTS CREATED
+For each:
+- path
+- SHA-256
+- line count
+- byte count
+
+C. ACTUAL-FILE R1→R2 REVIEW
+For each original R1 failure:
+- PASS
+- PARTIAL
+- FAIL
+- LIVE VERIFICATION REQUIRED
+
+D. LOCAL VALIDATION
+- commands
+- exit status
+- assertion count
+- failures
+
+E. SOURCE-SCOPE FINDINGS
+Specifically:
+- .agents/memory/MEMORY.md
+- phase3e2-r2-architecture.md
+
+F. SECRET SCAN
+PASS/FAIL
+
+G. GENUINE DIFF
+PASS/FAIL
+
+H. UNRESOLVED RISKS
+
+Must include:
+
+- tx=rollback UNVERIFIED
+- catalog ownership-marker predicates require future read-only
+  verification if still applicable
+- Lane 2 retained immutable evidence requires future controlled-live
+  specification/verification
+- Auth/MFA remains locally modeled only
+
+I. LIVE OPERATIONS
+
+State YES/NO for:
+
+- Supabase access
+- database mutation
+- harness live execution
+- Auth operation
+- MFA operation
+- Migration 023 application
+- Migration 024 creation
+
+All must remain NO.
+
+J. REVIEW GATE
+
+Report exactly one:
+
+READY FOR R2 REVIEW PACKAGE CREATION
+
+or
+
+NOT READY FOR R2 REVIEW PACKAGE CREATION
+
+If NOT READY, state the exact blocker.
+
+============================================================
+ABSOLUTE PROHIBITIONS
+============================================================
+
+DO NOT:
+
+- alter R2 harness source
+- alter the architecture-decision file
+- access Supabase
+- make network requests to Supabase
+- execute live harness operations
+- create/delete Auth users
+- perform MFA operations
+- mutate database state
+- run live tx=rollback probe
+- apply Migration 023
+- modify Migration 023
+- create Migration 024
+- modify migrations 001–022
+- commit
+- tag
+- push
+- publish
+- deploy
+- create the review ZIP
+- create the review manifest

@@ -1,0 +1,103 @@
+PHASE 3E-2 — TASK #18
+R2 DEPENDENCY / OPERATION MATRIX
+CURRENT LOCAL SOURCE REVIEW
+
+CLASSIFICATION KEY
+------------------
+READ ONLY = no write operation in the current source.
+WRITE = future operation represented by a design contract only.
+AUTH WRITE / MFA WRITE = future provisioning operation only.
+AUDIT WRITE = possible future committed acceptance consequence.
+CLEANUP WRITE = future typed operation; current output is non-executable.
+LOCAL ONLY = safe for current local dry-run.
+LIVE ONLY = future controlled acceptance only.
+
+MODULE MATRIX
+-------------
+| SOURCE FILE | ENTITY / FUNCTION | PURPOSE | OPERATION CLASS | CURRENT EXECUTABILITY | UNVERIFIED DEPENDENCY |
+| --- | --- | --- | --- | --- | --- |
+| types.ts | createFixtureManifest | Deterministic users, profiles, fixtures, dependencies | READ ONLY / LOCAL ONLY | Executable locally | None for ID derivation |
+| types.ts | FixtureDescriptor | Kind, dependency, cleanup phase, evidence metadata | READ ONLY / LOCAL ONLY | Executable locally | Product table ownership remains catalog-dependent |
+| safety.ts | redactStructured / redact | Recursive pre-serialization redaction | READ ONLY / LOCAL ONLY | Executable locally | None for local values |
+| safety.ts | assertManifestIsTestScoped | Exact marker, IDs, profiles, descriptors | READ ONLY / LOCAL ONLY | Executable locally | Future live rows must be checked separately |
+| safety.ts | createTypedCleanupTarget | Allowlisted typed target | CLEANUP WRITE / LOCAL ONLY | Creates plan input only | Marker predicate requires live read-only catalog verification |
+| safety.ts | generateCleanupOperation | Parameterized non-executable operation | CLEANUP WRITE / LOCAL ONLY | Hard-stopped by design | Table-specific marker ownership and cascades |
+| stages.ts | isRollbackSupported / assertRollbackLaneReady | Lane 1 gate | READ ONLY / LOCAL ONLY | Executable locally | Future PostgREST header |
+| stages.ts | assertBoundedCommittedConcurrencyPlan | Lane 2 evidence/count gate | READ ONLY / LOCAL ONLY | Executable locally | Actual audit/security event mapping |
+| provisioning-design.ts | provisionSyntheticPersona | Future Auth user and AAL1 setup | AUTH WRITE | Live only if explicitly called | Auth API behavior and cleanup result |
+| provisioning-design.ts | elevateSyntheticSessionToAal2 | Future user-session MFA setup | MFA WRITE | Live only if explicitly called | Auth/MFA API behavior |
+| provisioning-design.ts | assertBehavioralSessionContext | Prevent admin impersonation | READ ONLY / LOCAL ONLY | Executable locally | Genuine returned session must be live-verified |
+| preapply-design.ts | evaluateRollbackPreflight | Evaluate supplied header | READ ONLY / LOCAL ONLY | Executable locally | No request is issued |
+| application-design.ts | buildRollbackIsolatedLaneContract | Lane 1 policy | READ ONLY / LOCAL ONLY | Executable locally | Verified live preflight |
+| acceptance-design.ts | ACCEPTANCE_PLAN | Map E/F cases to lanes | READ ONLY / LOCAL ONLY | Design data | Actual RPC results |
+| concurrency-design.ts | CONCURRENCY_PLAN | G1/G2 event sequences | READ ONLY / LOCAL ONLY | Invariant-checked locally | Lock/timeout/commit behavior |
+| cleanup-design.ts | buildTypedCleanupPlan | Reverse-phase non-executable cleanup plan | CLEANUP WRITE / LOCAL ONLY | Executable plan generation | Ownership predicate and cascade catalog checks |
+| dry-run.ts | main | Local stage and R2 test entry | LOCAL ONLY | Executable locally | None; no live client call |
+| r2-local-tests.ts | runR2LocalSafetyTests | Fake-sentinel local safety controls | LOCAL ONLY | Executable locally | None |
+
+FIXTURE MANIFEST
+----------------
+Every fixture ID is:
+deterministicUuid(runId, "fixture:<fixture-key>")
+
+| FIXTURE KEYS | KIND | DEPENDS ON |
+| --- | --- | --- |
+| primaryFirm, secondFirm | firm | none |
+| primaryFund, secondFund | fund | corresponding firm |
+| primaryCase, secondCase | case | corresponding firm and fund |
+| questionnaireVersion, inactiveQuestionnaireVersion | questionnaire-version | primaryFirm |
+| activeConfig, inactiveConfig | cpi-config | primaryFirm, questionnaireVersion |
+| otherFirmConfig | cpi-config | secondFirm, questionnaireVersion |
+| activeAssessment | cpi-assessment | primaryFirm, primaryCase, activeConfig |
+| supersededAssessment | cpi-assessment | primaryFirm, primaryCase, activeConfig, activeAssessment |
+| documentEligible, documentRejected | document | primaryFirm, primaryCase |
+| documentOtherCase | document | primaryFirm, secondCase |
+| documentExtractionCurrent, documentExtractionStale | document-extraction | documentEligible |
+| documentFieldCurrent | document-field | documentExtractionCurrent |
+| documentFieldStale | document-field | documentExtractionStale |
+| kycCurrent, piCurrent | evidence | primaryFirm, primaryCase, documentEligible, documentExtractionCurrent |
+| kycStale, piStale | evidence | primaryFirm, primaryCase, documentEligible, documentExtractionStale |
+| activeEvidenceLink | evidence-link | primaryFirm, activeAssessment, kycCurrent, piCurrent |
+| removedEvidenceLink | evidence-link | primaryFirm, activeAssessment, kycCurrent |
+
+The typed manifest also contains eight synthetic Auth personas and matching
+profile IDs. Auth IDs are deterministic from auth-user:<persona> and require
+the exact run marker.
+
+CLEANUP TARGET MATRIX
+---------------------
+The current allowlist includes:
+
+- firms, funds, cases
+- cpi_questionnaire_versions, cpi_readiness_item_config, cpi_assessments
+- documents, document_extractions, document_extracted_fields
+- kyc_evidence_facts, pi_financial_evidence
+- cpi_evidence_links
+
+All current cleanup targets use primary key id and an exact fixture UUID.
+Responses and decision makers are not represented as current fixture descriptors
+and are not silently invented. Audit/security tables are excluded.
+
+Every generated operation contains the exact run marker as a parameter, but
+execution is false until a future read-only catalog check supplies the actual
+table-specific ownership predicate. This is:
+REQUIRES LIVE READ-ONLY CATALOG VERIFICATION.
+
+STAGE / LANE ACCOUNTING
+-----------------------
+| STAGE / LANE | DATABASE READ | DATABASE WRITE | AUDIT/SECURITY WRITE | CLEANUP | ROLLBACK |
+| --- | --- | --- | --- | --- | --- |
+| local dry-run | no | no | no | no | no |
+| preapply | future read-only | no | no | no | no |
+| Lane 1 behavior | future read/write through user session | future transactional | possible within transaction | rollback | required after verified support |
+| G1 | future two-session lock/read/write | future transactional | should not commit | rollback both | required |
+| G2 | future two-session read/write | Session A commits | intentionally retained and bounded | business rows only | B rolls back; A committed |
+| Auth/MFA | no DB transaction atomicity | Auth and MFA writes | not database audit by this source | checked compensating cleanup | not shared |
+
+CURRENT EXECUTABILITY
+---------------------
+Only deterministic models, redaction, validation, plan generation, and local
+tests are executable now. No current module is a live acceptance runner.
+provisioning-design.ts can create clients only if a future caller explicitly
+invokes it with live environment values and approval; the dry-run does not do
+so.
