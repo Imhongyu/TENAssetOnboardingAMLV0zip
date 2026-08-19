@@ -19,6 +19,60 @@ export interface HarnessStage {
   readonly stopOnFailure: true;
 }
 
+export type RollbackSupport = "UNKNOWN" | "SUPPORTED" | "UNSUPPORTED";
+
+export interface RollbackPreflightResult {
+  readonly support: RollbackSupport;
+  readonly preferenceApplied: string | undefined;
+}
+
+export interface RetainedImmutableEvidence {
+  readonly eventType: string;
+  readonly fixtureKey: string;
+  readonly expectedCount: number;
+  readonly retentionReason: string;
+}
+
+export interface BoundedCommittedConcurrencyPlan {
+  readonly lane: "bounded-committed-concurrency";
+  readonly marker: string;
+  readonly fixtureKeys: readonly string[];
+  readonly removableBusinessEffects: readonly string[];
+  readonly retainedImmutableEvidence: readonly RetainedImmutableEvidence[];
+  readonly expectedFinalCounts: Readonly<Record<string, number>>;
+}
+
+export function isRollbackSupported(result: RollbackPreflightResult): boolean {
+  return result.support === "SUPPORTED" && result.preferenceApplied === "tx=rollback";
+}
+
+export function assertRollbackLaneReady(result: RollbackPreflightResult): void {
+  if (!isRollbackSupported(result)) {
+    throw new Error("Rollback-isolated acceptance requires verified Preference-Applied: tx=rollback.");
+  }
+}
+
+export function assertBoundedCommittedConcurrencyPlan(
+  manifest: FixtureManifest,
+  plan: BoundedCommittedConcurrencyPlan,
+): void {
+  assertManifestIsTestScoped(manifest);
+  if (plan.marker !== manifest.marker || plan.fixtureKeys.length === 0) {
+    throw new Error("Committed concurrency plan must bind exact marker and fixture IDs.");
+  }
+  if (plan.retainedImmutableEvidence.length === 0) {
+    throw new Error("Committed concurrency plan must declare retained immutable evidence.");
+  }
+  if (Object.keys(plan.expectedFinalCounts).length === 0) {
+    throw new Error("Committed concurrency plan must declare expected final counts.");
+  }
+  for (const evidence of plan.retainedImmutableEvidence) {
+    if (!evidence.eventType || !evidence.fixtureKey || evidence.expectedCount < 0 || !evidence.retentionReason) {
+      throw new Error("Retained immutable evidence is not bounded and attributable.");
+    }
+  }
+}
+
 export const HARNESS_STAGES: readonly HarnessStage[] = [
   {
     name: "provision",
@@ -56,14 +110,22 @@ export const HARNESS_STAGES: readonly HarnessStage[] = [
   {
     name: "behavior",
     mode: "live-mutation",
-    requires: ["catalog pass", "real AAL1/AAL2 sessions"],
+    requires: [
+      "catalog pass",
+      "real AAL1/AAL2 sessions",
+      "rollback support verified for rollback-isolated calls",
+    ],
     produces: ["Phase F results using rollback-only audit-producing tests"],
     stopOnFailure: true,
   },
   {
     name: "concurrency",
     mode: "live-mutation",
-    requires: ["behavior pass", "two independent persistent sessions"],
+    requires: [
+      "behavior pass",
+      "two independent persistent sessions",
+      "bounded retained immutable evidence for committed visibility",
+    ],
     produces: ["Phase G timing/result artifact"],
     stopOnFailure: true,
   },

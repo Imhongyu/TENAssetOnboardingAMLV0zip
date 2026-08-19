@@ -1,4 +1,5 @@
 import { MIGRATION_023_SHA256 } from "./types";
+import type { RollbackPreflightResult } from "./stages";
 
 export const PREAPPLY_GATES = [
   "Migration 023 SHA-256, exact byte count, line count, one BEGIN, one COMMIT, and final executable COMMIT match the review baseline.",
@@ -21,5 +22,19 @@ export function newPreapplyResult(): PreapplyResult {
     migrationSha256: MIGRATION_023_SHA256,
     passed: [],
     failed: [],
+  };
+}
+
+/**
+ * This evaluates a future, separately authorized PostgREST preflight response.
+ * It performs no request itself and does not infer support from a status code.
+ */
+export function evaluateRollbackPreflight(preferenceApplied: string | undefined): RollbackPreflightResult {
+  if (preferenceApplied === "tx=rollback") {
+    return { support: "SUPPORTED", preferenceApplied };
+  }
+  return {
+    support: preferenceApplied ? "UNSUPPORTED" : "UNKNOWN",
+    preferenceApplied,
   };
 }

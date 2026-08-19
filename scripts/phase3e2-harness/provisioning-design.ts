@@ -5,10 +5,47 @@ import { assertExplicitExecutionApproval, assertManifestIsTestScoped } from "./s
 
 export interface EphemeralSession {
   readonly userId: string;
-  readonly accessToken: string;
-  readonly refreshToken: string;
+  readonly persona: PersonaKey;
+  readonly marker: string;
+  readonly userClient: SupabaseClient;
+  readonly clientKind: "user-session";
   readonly aal: "aal1" | "aal2";
 }
+
+export type ProvisioningFailurePoint =
+  | "user-create"
+  | "sign-in"
+  | "mfa-enroll"
+  | "mfa-factor"
+  | "mfa-challenge"
+  | "mfa-verify"
+  | "persona-binding"
+  | "acceptance-setup"
+  | "delete-user";
+
+export interface SyntheticPersonaBinding {
+  readonly userId: string;
+  readonly persona: PersonaKey;
+  readonly marker: string;
+}
+
+export interface LifecycleFailurePlan {
+  readonly failurePoint: ProvisioningFailurePoint;
+  readonly requiresCheckedUserCleanup: boolean;
+  readonly preservesSessionSecretsInMemoryOnly: true;
+}
+
+export const LIFECYCLE_FAILURE_PLANS: readonly LifecycleFailurePlan[] = [
+  { failurePoint: "user-create", requiresCheckedUserCleanup: false, preservesSessionSecretsInMemoryOnly: true },
+  { failurePoint: "sign-in", requiresCheckedUserCleanup: true, preservesSessionSecretsInMemoryOnly: true },
+  { failurePoint: "mfa-enroll", requiresCheckedUserCleanup: true, preservesSessionSecretsInMemoryOnly: true },
+  { failurePoint: "mfa-factor", requiresCheckedUserCleanup: true, preservesSessionSecretsInMemoryOnly: true },
+  { failurePoint: "mfa-challenge", requiresCheckedUserCleanup: true, preservesSessionSecretsInMemoryOnly: true },
+  { failurePoint: "mfa-verify", requiresCheckedUserCleanup: true, preservesSessionSecretsInMemoryOnly: true },
+  { failurePoint: "persona-binding", requiresCheckedUserCleanup: true, preservesSessionSecretsInMemoryOnly: true },
+  { failurePoint: "acceptance-setup", requiresCheckedUserCleanup: true, preservesSessionSecretsInMemoryOnly: true },
+  { failurePoint: "delete-user", requiresCheckedUserCleanup: true, preservesSessionSecretsInMemoryOnly: true },
+];
 
 interface ProvisioningEnvironment {
   readonly supabaseUrl: string;
@@ -66,6 +103,49 @@ function syntheticEmail(manifest: FixtureManifest, persona: PersonaKey): string 
   return `${manifest.marker.toLowerCase()}-${persona}@invalid.example`;
 }
 
+function assertSyntheticBinding(
+  binding: SyntheticPersonaBinding,
+  manifest: FixtureManifest,
+  persona: PersonaKey,
+): void {
+  if (
+    binding.userId !== manifest.users[persona]
+    || binding.persona !== persona
+    || binding.marker !== manifest.marker
+  ) {
+    throw new Error("Synthetic Auth user is not bound to the exact run and persona.");
+  }
+}
+
+export function assertBehavioralSessionContext(
+  context: Pick<EphemeralSession, "userId" | "persona" | "marker" | "clientKind" | "aal">,
+  manifest: FixtureManifest,
+): void {
+  if (context.clientKind !== "user-session") {
+    throw new Error("Behavioral acceptance must use a genuine user-session client.");
+  }
+  assertSyntheticBinding(context, manifest, context.persona);
+  if (context.aal !== "aal1" && context.aal !== "aal2") {
+    throw new Error("Behavioral acceptance requires a genuine AAL state.");
+  }
+}
+
+async function deleteBoundSyntheticUser(
+  admin: SupabaseClient,
+  user: { id: string; user_metadata?: Record<string, unknown> },
+  manifest: FixtureManifest,
+  persona: PersonaKey,
+): Promise<void> {
+  const binding: SyntheticPersonaBinding = {
+    userId: user.id,
+    persona: String(user.user_metadata?.persona ?? "") as PersonaKey,
+    marker: String(user.user_metadata?.phase3e2_marker ?? ""),
+  };
+  assertSyntheticBinding(binding, manifest, persona);
+  const { error } = await admin.auth.admin.deleteUser(user.id);
+  if (error) throw new Error("Synthetic Auth cleanup failed.");
+}
+
 /**
  * Proposed, uninvoked live provisioner.
  *
@@ -97,6 +177,7 @@ export async function provisionSyntheticPersona(
   if (createError || !created.user || created.user.id !== manifest.users[persona]) {
     throw new Error("Synthetic Auth user provisioning failed.");
   }
+  const createdUser = created.user;
 
   const userClient = createClient(env.supabaseUrl, env.anonKey, {
     auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
@@ -106,14 +187,16 @@ export async function provisionSyntheticPersona(
     password,
   });
   if (signInError || !signIn.session) {
-    await admin.auth.admin.deleteUser(created.user.id);
+    await deleteBoundSyntheticUser(admin, createdUser, manifest, persona);
     throw new Error("Synthetic AAL1 session could not be established.");
   }
 
   return {
-    userId: created.user.id,
-    accessToken: signIn.session.access_token,
-    refreshToken: signIn.session.refresh_token,
+    userId: createdUser.id,
+    persona,
+    marker: manifest.marker,
+    userClient,
+    clientKind: "user-session",
     aal: "aal1",
   };
 }
@@ -124,8 +207,12 @@ export async function provisionSyntheticPersona(
  * of a user.
  */
 export async function elevateSyntheticSessionToAal2(
-  userClient: SupabaseClient,
-): Promise<void> {
+  session: EphemeralSession,
+): Promise<EphemeralSession> {
+  if (session.aal !== "aal1" || session.persona.length === 0 || session.marker.length === 0) {
+    throw new Error("A genuine bound AAL1 user session is required for MFA elevation.");
+  }
+  const userClient = session.userClient;
   const { data: factor, error: enrollError } = await userClient.auth.mfa.enroll({
     factorType: "totp",
     friendlyName: "Phase3E2 disposable factor",
@@ -148,4 +235,5 @@ export async function elevateSyntheticSessionToAal2(
   if (aalError || aal?.currentLevel !== "aal2") {
     throw new Error("Synthetic session did not reach AAL2.");
   }
+  return { ...session, aal: "aal2" };
 }

@@ -14,3 +14,4 @@
 - [Phase 3C-2 CPI Readiness architecture](phase3c2-cpi-readiness.md) — evaluator bugs, document status vocab, evaluator design constraints.
 - [Phase 3D-1 — AML Questionnaire Foundation](phase3d1-aml-foundation.md) — 8 tables, 2 RPCs, NOT_APPLICABLE derived not stored, Q13 anomaly, F16 firm rule, 19 questions A–F.
 - [Phase 3E-2 — Case Mutation Hardening](phase3e2-mutation-hardening.md) — Migration 023 (1758 lines, SHA 810901d4): R7+R9–R12 complete; 455/455 checks pass; R12: verified canonical LF, exact-token sigs (RETURNS … LANGUAGE), bodies-first priv stripping, locateNotExistsRegion IF-depth ordering.
+- [Phase 3E-2 R2 acceptance architecture](phase3e2-r2-architecture.md) — staged cleanup model: rollback lane needs proof; committed concurrency retains bounded synthetic evidence.

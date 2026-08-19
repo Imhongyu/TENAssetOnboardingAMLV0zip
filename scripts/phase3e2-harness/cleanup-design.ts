@@ -1,5 +1,11 @@
-import type { FixtureManifest } from "./types";
-import { assertManifestIsTestScoped } from "./safety";
+import type { FixtureKind, FixtureManifest } from "./types";
+import {
+  assertManifestIsTestScoped,
+  createTypedCleanupTarget,
+  generateCleanupOperation,
+  type CleanupTable,
+  type ParameterizedCleanupOperation,
+} from "./safety";
 
 export const CLEANUP_RULES = [
   "Delete only committed fixture rows whose primary keys equal manifest UUIDs and whose textual marker equals the manifest marker.",
@@ -19,6 +25,40 @@ export const CLEANUP_ORDER = [
   "synthetic Auth users",
   "read-only zero-residue verification using exact manifest UUIDs",
 ] as const;
+
+const TABLE_BY_FIXTURE_KIND: Readonly<Record<FixtureKind, CleanupTable>> = {
+  firm: "firms",
+  fund: "funds",
+  case: "cases",
+  "questionnaire-version": "cpi_questionnaire_versions",
+  "cpi-config": "cpi_readiness_item_config",
+  "cpi-assessment": "cpi_assessments",
+  document: "documents",
+  "document-extraction": "document_extractions",
+  "document-field": "document_extracted_fields",
+  "kyc-fact": "kyc_evidence_facts",
+  "pi-evidence": "pi_financial_evidence",
+  "evidence-link": "cpi_evidence_links",
+};
+
+/**
+ * Produces only non-executable, parameterized cleanup representations. A
+ * future runner must stop until it has catalog-verified marker predicates for
+ * every table; this prevents schema assumptions from becoming live DELETEs.
+ */
+export function buildTypedCleanupPlan(
+  manifest: FixtureManifest,
+): readonly ParameterizedCleanupOperation[] {
+  assertManifestIsTestScoped(manifest);
+  return Object.values(manifest.fixtureDescriptors)
+    .filter((descriptor) => descriptor.removable && !descriptor.immutableEvidence)
+    .sort((left, right) => left.cleanupPhase - right.cleanupPhase)
+    .map((descriptor) =>
+      generateCleanupOperation(
+        createTypedCleanupTarget(manifest, TABLE_BY_FIXTURE_KIND[descriptor.kind], descriptor.key),
+      ),
+    );
+}
 
 export function buildZeroResidueChecks(manifest: FixtureManifest): readonly string[] {
   assertManifestIsTestScoped(manifest);

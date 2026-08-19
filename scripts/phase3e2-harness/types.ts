@@ -32,6 +32,10 @@ export type FixtureKey =
   | "documentEligible"
   | "documentRejected"
   | "documentOtherCase"
+  | "documentExtractionCurrent"
+  | "documentExtractionStale"
+  | "documentFieldCurrent"
+  | "documentFieldStale"
   | "kycCurrent"
   | "kycStale"
   | "piCurrent"
@@ -39,12 +43,37 @@ export type FixtureKey =
   | "activeEvidenceLink"
   | "removedEvidenceLink";
 
+export type FixtureKind =
+  | "firm"
+  | "fund"
+  | "case"
+  | "questionnaire-version"
+  | "cpi-config"
+  | "cpi-assessment"
+  | "document"
+  | "document-extraction"
+  | "document-field"
+  | "kyc-fact"
+  | "pi-evidence"
+  | "evidence-link";
+
+export interface FixtureDescriptor {
+  readonly key: FixtureKey;
+  readonly id: string;
+  readonly kind: FixtureKind;
+  readonly dependsOn: readonly FixtureKey[];
+  readonly cleanupPhase: number;
+  readonly removable: boolean;
+  readonly immutableEvidence: boolean;
+}
+
 export interface FixtureManifest {
   readonly runId: string;
   readonly marker: string;
   readonly users: Readonly<Record<PersonaKey, string>>;
   readonly profiles: Readonly<Record<PersonaKey, string>>;
   readonly fixtures: Readonly<Record<FixtureKey, string>>;
+  readonly fixtureDescriptors: Readonly<Record<FixtureKey, FixtureDescriptor>>;
 }
 
 /**
@@ -109,6 +138,10 @@ export function createFixtureManifest(runId: string): FixtureManifest {
     "documentEligible",
     "documentRejected",
     "documentOtherCase",
+    "documentExtractionCurrent",
+    "documentExtractionStale",
+    "documentFieldCurrent",
+    "documentFieldStale",
     "kycCurrent",
     "kycStale",
     "piCurrent",
@@ -127,11 +160,111 @@ export function createFixtureManifest(runId: string): FixtureManifest {
     fixtureKeys.map((key) => [key, deterministicUuid(runId, `fixture:${key}`)]),
   ) as Record<FixtureKey, string>;
 
+  const dependencies: Record<FixtureKey, readonly FixtureKey[]> = {
+    primaryFirm: [],
+    secondFirm: [],
+    primaryFund: ["primaryFirm"],
+    secondFund: ["secondFirm"],
+    primaryCase: ["primaryFirm", "primaryFund"],
+    secondCase: ["secondFirm", "secondFund"],
+    questionnaireVersion: ["primaryFirm"],
+    inactiveQuestionnaireVersion: ["primaryFirm"],
+    activeConfig: ["primaryFirm", "questionnaireVersion"],
+    inactiveConfig: ["primaryFirm", "questionnaireVersion"],
+    otherFirmConfig: ["secondFirm", "questionnaireVersion"],
+    activeAssessment: ["primaryFirm", "primaryCase", "activeConfig"],
+    supersededAssessment: ["primaryFirm", "primaryCase", "activeConfig", "activeAssessment"],
+    documentEligible: ["primaryFirm", "primaryCase"],
+    documentRejected: ["primaryFirm", "primaryCase"],
+    documentOtherCase: ["primaryFirm", "secondCase"],
+    documentExtractionCurrent: ["documentEligible"],
+    documentExtractionStale: ["documentEligible"],
+    documentFieldCurrent: ["documentExtractionCurrent"],
+    documentFieldStale: ["documentExtractionStale"],
+    kycCurrent: ["primaryFirm", "primaryCase", "documentEligible", "documentExtractionCurrent"],
+    kycStale: ["primaryFirm", "primaryCase", "documentEligible", "documentExtractionStale"],
+    piCurrent: ["primaryFirm", "primaryCase", "documentEligible", "documentExtractionCurrent"],
+    piStale: ["primaryFirm", "primaryCase", "documentEligible", "documentExtractionStale"],
+    activeEvidenceLink: ["primaryFirm", "activeAssessment", "kycCurrent", "piCurrent"],
+    removedEvidenceLink: ["primaryFirm", "activeAssessment", "kycCurrent"],
+  };
+  const kinds: Record<FixtureKey, FixtureKind> = {
+    primaryFirm: "firm",
+    secondFirm: "firm",
+    primaryFund: "fund",
+    secondFund: "fund",
+    primaryCase: "case",
+    secondCase: "case",
+    questionnaireVersion: "questionnaire-version",
+    inactiveQuestionnaireVersion: "questionnaire-version",
+    activeConfig: "cpi-config",
+    inactiveConfig: "cpi-config",
+    otherFirmConfig: "cpi-config",
+    activeAssessment: "cpi-assessment",
+    supersededAssessment: "cpi-assessment",
+    documentEligible: "document",
+    documentRejected: "document",
+    documentOtherCase: "document",
+    documentExtractionCurrent: "document-extraction",
+    documentExtractionStale: "document-extraction",
+    documentFieldCurrent: "document-field",
+    documentFieldStale: "document-field",
+    kycCurrent: "kyc-fact",
+    kycStale: "kyc-fact",
+    piCurrent: "pi-evidence",
+    piStale: "pi-evidence",
+    activeEvidenceLink: "evidence-link",
+    removedEvidenceLink: "evidence-link",
+  };
+  const cleanupPhase: Record<FixtureKey, number> = {
+    primaryFirm: 90,
+    secondFirm: 90,
+    primaryFund: 80,
+    secondFund: 80,
+    primaryCase: 70,
+    secondCase: 70,
+    questionnaireVersion: 60,
+    inactiveQuestionnaireVersion: 60,
+    activeConfig: 50,
+    inactiveConfig: 50,
+    otherFirmConfig: 50,
+    activeAssessment: 40,
+    supersededAssessment: 40,
+    documentEligible: 30,
+    documentRejected: 30,
+    documentOtherCase: 30,
+    documentExtractionCurrent: 25,
+    documentExtractionStale: 25,
+    documentFieldCurrent: 20,
+    documentFieldStale: 20,
+    kycCurrent: 15,
+    kycStale: 15,
+    piCurrent: 15,
+    piStale: 15,
+    activeEvidenceLink: 10,
+    removedEvidenceLink: 10,
+  };
+  const fixtureDescriptors = Object.fromEntries(
+    fixtureKeys.map((key) => [
+      key,
+      Object.freeze({
+        key,
+        id: fixtures[key],
+        kind: kinds[key],
+        dependsOn: Object.freeze([...dependencies[key]]),
+        cleanupPhase: cleanupPhase[key],
+        removable: true,
+        immutableEvidence: false,
+      }),
+    ]),
+  ) as Record<FixtureKey, FixtureDescriptor>;
+
   return Object.freeze({
     runId,
     marker: testMarker(runId),
     users: Object.freeze(users),
     profiles: Object.freeze(profiles),
     fixtures: Object.freeze(fixtures),
+    fixtureDescriptors: Object.freeze(fixtureDescriptors),
   });
 }

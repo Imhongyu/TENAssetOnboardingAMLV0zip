@@ -1,0 +1,807 @@
+PHASE 3E-2 — TASK #18
+R2 HARNESS SAFETY REPAIR — IMPLEMENTATION
+
+The Task #18 R2 architecture decision has been approved and
+materialized as:
+
+phase3e2_harness_R2_architecture_decision.txt
+
+SHA-256:
+
+0872e4fed5f3c7b2d7697140a5fe926d5cbe457ca3ad97ec5934fa841c072786
+
+186 lines
+8,283 bytes
+
+This implementation step MUST conform to that architecture decision.
+
+This is a LOCAL-ONLY IMPLEMENTATION AND VALIDATION STEP.
+
+DO NOT ACCESS SUPABASE.
+DO NOT EXECUTE THE HARNESS AGAINST SUPABASE.
+DO NOT APPLY MIGRATION 023.
+DO NOT CREATE MIGRATION 024.
+DO NOT CREATE AUTH USERS OR MFA FACTORS.
+DO NOT COMMIT, TAG, PUSH, PUBLISH OR DEPLOY.
+
+============================================================
+0. SOURCE-OF-TRUTH / PRECONDITIONS
+============================================================
+
+Before modifying anything:
+
+1. Read:
+
+   phase3e2_harness_R2_architecture_decision.txt
+
+2. Read the authoritative Task #18 R1 failure report:
+
+   attached_assets/
+   Pasted-Independent-Harness-R1-review-result-FAIL-NOT-LIVE-READ_1787127529682.txt
+
+3. Inspect the complete current:
+
+   scripts/phase3e2-harness/
+
+4. Verify with read-only Git commands that:
+
+   scripts/phase3e2-harness/
+
+   has not changed since:
+
+   ecfb956e48b70078accdec045f424e4dc4989e0d
+
+5. Record the current HEAD before implementation.
+
+If the architecture-decision file is missing, empty, has a different
+SHA-256, or materially conflicts with the R1 report:
+
+STOP.
+
+Do not implement.
+
+============================================================
+1. IMPLEMENTATION OBJECTIVE
+============================================================
+
+Implement the Task #18 R2 harness safety repair so that the local
+source faithfully implements or prepares the APPROVED Option B
+architecture:
+
+STAGED OPERATIONS WITH COMPENSATING CLEANUP
+
+with two database acceptance lanes:
+
+LANE 1
+Rollback-isolated database acceptance where committed visibility is
+not required.
+
+LANE 2
+Bounded committed concurrency acceptance where another independent
+session must observe a committed state.
+
+IMPORTANT:
+
+This step MUST NOT execute either lane against Supabase.
+
+It may implement the architecture, guards, typed structures,
+validation logic, local mocks/tests and future execution interfaces.
+
+============================================================
+2. REQUIRED FILE-LEVEL WORK
+============================================================
+
+Review and modify only where required:
+
+scripts/phase3e2-harness/types.ts
+
+scripts/phase3e2-harness/safety.ts
+
+scripts/phase3e2-harness/stages.ts
+
+scripts/phase3e2-harness/provisioning-design.ts
+
+scripts/phase3e2-harness/preapply-design.ts
+
+scripts/phase3e2-harness/application-design.ts
+
+scripts/phase3e2-harness/acceptance-design.ts
+
+scripts/phase3e2-harness/concurrency-design.ts
+
+scripts/phase3e2-harness/cleanup-design.ts
+
+scripts/phase3e2-harness/dry-run.ts
+
+
+You may create LOCAL-ONLY test files under:
+
+scripts/phase3e2-harness/
+
+only when required to validate R2.
+
+Expected new tests include, if justified:
+
+- structural-redaction local test
+- cleanup-safety local test
+- manifest/dependency validation test
+
+Do not change unrelated application files.
+
+Do not change migrations.
+
+Do not change package.json or package-lock.json unless genuinely
+required for LOCAL-ONLY tests.
+
+If package changes appear necessary, first determine whether the tests
+can be implemented using existing dependencies.
+
+Prefer NO package changes.
+
+============================================================
+3. R2-1 — COMPLETE TYPED FIXTURE / DEPENDENCY MODEL
+============================================================
+
+Repair the fixture/dependency model.
+
+The typed manifest must represent every synthetic entity needed by the
+future Phase 3E-2 acceptance workflow.
+
+Where supported by the existing acceptance design, represent:
+
+- run identity
+- exact run marker
+- tenant/org identity
+- synthetic Auth user identities
+- profile/persona identities
+- case IDs
+- assessment IDs
+- exception IDs
+- hold IDs
+- approval-related IDs
+- concurrency-specific fixture IDs
+- document/extraction IDs if required by the existing acceptance matrix
+- any other fixture required by current Phase 3E-2 acceptance coverage
+
+Do NOT invent product behavior outside the existing Phase 3E-2 scope.
+
+Represent dependencies explicitly.
+
+The model must support:
+
+- deterministic ownership
+- reverse dependency cleanup
+- exact fixture selection
+- exact synthetic-run attribution
+
+No fallback to broad marker-only discovery.
+
+No fallback to pre-existing production rows.
+
+Add LOCAL-ONLY completeness/invariant checks.
+
+============================================================
+4. R2-2 — TRANSACTION ARCHITECTURE
+============================================================
+
+Implement the APPROVED architecture as code/design interfaces and
+safety gates.
+
+Do not claim that live rollback support has been verified.
+
+------------------------------------------------------------
+LANE 1 — ROLLBACK-ISOLATED
+------------------------------------------------------------
+
+Implement a future preflight contract for PostgREST rollback support.
+
+The future live preflight must require explicit confirmation of:
+
+Preference-Applied: tx=rollback
+
+The implementation must treat absence/mismatch as HARD FAILURE.
+
+Do NOT run this probe now.
+
+Do NOT hardcode that rollback is supported.
+
+Represent states such as:
+
+UNKNOWN
+SUPPORTED
+UNSUPPORTED
+
+or an equivalently strict typed model.
+
+No Lane 1 live acceptance action may be considered permissible unless
+rollback capability is explicitly SUPPORTED.
+
+------------------------------------------------------------
+LANE 2 — BOUNDED COMMITTED CONCURRENCY
+------------------------------------------------------------
+
+Represent this lane separately.
+
+It must require:
+
+- exact run marker
+- exact synthetic fixture IDs
+- declared expected committed business-state effects
+- declared cleanup effects
+- declared immutable audit/security evidence retained
+- expected final counts / invariants
+
+A Lane 2 plan must refuse execution if the expected retained immutable
+evidence is not bounded and attributable to the synthetic run.
+
+This step does NOT execute Lane 2.
+
+============================================================
+5. R2-3 — CORRECT G1 / G2 CONCURRENCY MODEL
+============================================================
+
+Replace the transactionally impossible G2 model.
+
+G1:
+
+Where testing blocking/locking/timeout behavior does not require
+committed visibility, represent a valid two-session timeline in which
+both sessions can be rolled back where technically possible.
+
+G2:
+
+Where Session B must observe Session A's supersession:
+
+- Session A MUST commit.
+- Only after commit may Session B observe the supersession.
+- Never model B as observing uncommitted or rolled-back state.
+
+Represent explicit timeline events including as applicable:
+
+BEGIN
+READ
+LOCK
+WRITE
+BLOCK
+TIMEOUT
+COMMIT
+ROLLBACK
+OBSERVE
+CLEANUP
+
+Add LOCAL-ONLY timeline/invariant validation so an impossible sequence
+is rejected.
+
+No live database sessions may be created.
+
+============================================================
+6. R2-4 — TYPED CLEANUP
+============================================================
+
+Replace the current cleanup safety boundary.
+
+Raw caller-supplied SQL must NOT be accepted.
+
+Use typed cleanup targets.
+
+At minimum a cleanup target should encode, where applicable:
+
+- allowlisted table
+- allowlisted primary-key column
+- exact fixture UUID
+- exact run marker
+- dependency order / cleanup phase
+
+Generate cleanup operations internally.
+
+Use parameter placeholders / parameter arrays or an equivalent
+parameterized representation.
+
+The safety layer must reject:
+
+- arbitrary SQL
+- comments used as a safety marker
+- semicolon/multiple-statement injection
+- TRUNCATE
+- UPDATE
+- unscoped DELETE
+- DELETE without exact fixture identity
+- marker-only broad deletion
+- unknown table
+- unknown primary-key column
+- malformed UUID
+- empty run marker
+- mismatched run marker
+- unsafe cascade assumptions
+- caller-controlled WHERE clause
+- caller-controlled table/column identifiers outside the allowlist
+
+Do not execute generated cleanup against a database.
+
+Add extensive LOCAL-ONLY negative controls.
+
+============================================================
+7. R2-5 — RECURSIVE STRUCTURAL SECRET REDACTION
+============================================================
+
+Replace string/regex-only redaction as the primary boundary.
+
+Implement recursive structural redaction BEFORE serialization.
+
+It must handle:
+
+- objects
+- nested objects
+- arrays
+- nested arrays
+- error-like objects where safely enumerable
+- header-like structures
+- string values requiring pattern-level suppression
+
+Sensitive key names must include appropriate variants of:
+
+password
+passwd
+secret
+service_role
+serviceRole
+anon_key
+anonKey
+api_key
+apiKey
+access_token
+accessToken
+refresh_token
+refreshToken
+authorization
+Authorization
+jwt
+totp
+totp_secret
+totpSecret
+factor_id
+factorId
+challenge_id
+challengeId
+
+Also suppress values resembling:
+
+- PostgreSQL/Supabase database URLs
+- Bearer authorization values
+- JWTs
+- TOTP seeds/secrets
+- known fake sentinel secrets used in local tests
+
+Do not persist raw structured objects before redaction.
+
+The local tests must prove sentinel secret values are absent from
+serialized redacted output.
+
+Use FAKE LOCAL TEST VALUES ONLY.
+
+============================================================
+8. R2-6 — AUTH / MFA LIFECYCLE HARDENING
+============================================================
+
+Harden the provisioning architecture without contacting Supabase.
+
+The future lifecycle must require exact binding among:
+
+- Task #18 run marker
+- synthetic persona
+- synthetic Auth user UUID
+- application/profile identity
+
+Auth administrative actions must remain distinct from behavioral
+user-session actions.
+
+Behavioral acceptance must require a genuine user-session client and
+genuine AAL state.
+
+Service-role/admin credentials must NOT impersonate behavioral user
+calls.
+
+Model explicit failure cleanup for at least:
+
+- user created, later provisioning fails
+- sign-in fails
+- MFA enrollment/setup fails
+- factor setup fails
+- challenge flow fails
+- profile/persona binding fails
+- acceptance setup fails after Auth provisioning
+- cleanup/deleteUser fails
+
+Every cleanup outcome must be checked.
+
+Deletion must be refused unless exact synthetic run ownership is
+proven.
+
+Do not store:
+
+- password
+- access token
+- refresh token
+- Authorization header
+- JWT
+- TOTP secret/code
+- factor ID
+- challenge ID
+
+in persistent review/log structures.
+
+Do NOT make Auth calls during this step.
+
+Use interfaces, state machines, mocks or equivalent LOCAL-ONLY
+validation.
+
+============================================================
+9. R2-7 — LIVE / DRY-RUN ISOLATION
+============================================================
+
+dry-run.ts must remain demonstrably network-free.
+
+A local dry-run must not be capable of accidentally:
+
+- creating Supabase clients against a live project
+- calling Auth
+- calling PostgREST
+- running SQL
+- mutating data
+- performing Migration 023 application
+
+Strengthen stage/lifecycle gates so future live functionality requires
+an explicit run-scoped authorization state.
+
+Do NOT create a magic default approval.
+
+Do NOT read live credentials merely to perform dry-run.
+
+Where possible, structure imports so the dry-run path does not
+initialize live clients as module side effects.
+
+Add local/static tests proving or inspecting this separation.
+
+============================================================
+10. R2-8 — AUDIT / SECURITY-EVIDENCE ACCOUNTING
+============================================================
+
+Represent immutable audit/security evidence explicitly in future Lane
+2 committed acceptance.
+
+The harness model must distinguish:
+
+REMOVABLE SYNTHETIC BUSINESS STATE
+
+from:
+
+INTENTIONALLY RETAINED IMMUTABLE ACCEPTANCE EVIDENCE
+
+Do NOT implement deletion of immutable audit/security records merely
+for cleanup.
+
+A future committed acceptance plan must be able to declare:
+
+- expected audit/security event type
+- attributable synthetic fixture/run identity
+- expected count or bounded range
+- reason retention is necessary
+
+If evidence cannot be bounded or attributed, the Lane 2 plan must be
+considered NOT LIVE-READY.
+
+Do not create such evidence now.
+
+============================================================
+11. R2-9 — LOCAL VALIDATION
+============================================================
+
+After implementation, run ONLY commands that are demonstrably
+LOCAL-ONLY.
+
+Before running each command, ensure it cannot contact Supabase.
+
+Run as applicable using existing project tooling:
+
+- TypeScript/typecheck
+- build validation
+- Phase 3E-2 harness dry-run
+- new R2 local safety tests
+- redaction negative controls
+- cleanup negative controls
+- fixture/dependency invariant tests
+- concurrency timeline invariant tests
+- static import/call-graph safety checks
+- git diff --check
+
+If a command could contact Supabase, DO NOT RUN IT.
+
+Record it as NOT RUN instead.
+
+Do not run any existing generic test command if it may include
+integration/live tests unless you can scope it safely to local-only
+tests.
+
+============================================================
+12. REQUIRED LOCAL NEGATIVE CONTROLS
+============================================================
+
+At minimum validate locally:
+
+REDACTION
+
+- top-level password
+- nested password
+- password in array object
+- access token
+- refresh token
+- Authorization header
+- Bearer token
+- JWT-shaped value
+- database URL
+- TOTP secret
+- TOTP code field
+- factor identifier
+- challenge identifier
+- multiple secrets in one nested object
+- serialization contains no fake secret sentinel
+
+CLEANUP
+
+- allowed exact UUID target succeeds
+- wrong table rejected
+- wrong key column rejected
+- malformed UUID rejected
+- empty marker rejected
+- wrong marker rejected
+- raw DELETE rejected
+- raw UPDATE rejected
+- TRUNCATE rejected
+- SQL comment marker bypass rejected
+- multi-statement input rejected
+- broad marker-only target rejected
+- missing fixture ID rejected
+- unsafe/unverified cascade rejected
+
+CONCURRENCY
+
+- valid rollback G1 timeline accepted
+- B observing rolled-back A state rejected
+- B observing A before commit rejected
+- valid G2 commit-then-observe accepted
+- Lane 2 without bounded audit declaration rejected
+
+AUTH/MFA MODEL
+
+Using mocks/state-machine validation only:
+
+- unbound user deletion rejected
+- wrong run-marker deletion rejected
+- wrong persona binding rejected
+- cleanup failure surfaced
+- behavioral call using admin/service-role context rejected
+- secret-bearing session data excluded/redacted from persistent evidence
+
+LIVE ISOLATION
+
+- dry-run requires no live URL/key
+- dry-run initializes no live client
+- live stage cannot be entered without explicit authorization
+- rollback Lane 1 cannot become live-ready while support status is UNKNOWN
+
+============================================================
+13. DO NOT MATERIALIZE FINAL REVIEW REPORTS YET
+============================================================
+
+Do NOT create the final R2 review artifacts in this step:
+
+- phase3e2_harness_R2_architecture_review.txt
+- phase3e2_harness_R2_transaction_timelines.txt
+- phase3e2_harness_R2_dependency_matrix.txt
+- phase3e2_harness_R2_safety_negative_controls.txt
+- phase3e2_harness_R2_full_review.diff.txt
+- phase3e2_harness_R2_review_bundle.zip
+- phase3e2_harness_R2_review_manifest.txt
+
+Those belong to the NEXT review-artifact gate.
+
+However, keep sufficient local validation output available to create a
+redacted validation transcript later.
+
+Do not persist raw secret-bearing command output.
+
+============================================================
+14. GIT DISCIPLINE
+============================================================
+
+Implementation is LOCAL AND UNCOMMITTED.
+
+Allowed:
+
+- git status
+- git diff
+- git diff --check
+- git log
+- git show
+
+Prohibited:
+
+- git add
+- git commit
+- git amend
+- git reset
+- git checkout/restore to discard work
+- git stash if it changes workflow state
+- git tag
+- git push
+- GitHub publication
+
+The pre-R2 HARNESS SOURCE BASELINE remains:
+
+ecfb956e48b70078accdec045f424e4dc4989e0d
+
+Do not alter Git history.
+
+============================================================
+15. SECRET SAFETY
+============================================================
+
+Do not print or persist:
+
+- environment values
+- database URLs
+- passwords
+- service-role keys
+- anon keys
+- API keys
+- access tokens
+- refresh tokens
+- Authorization headers
+- JWTs
+- TOTP secrets
+- TOTP codes
+- factor identifiers
+- challenge identifiers
+
+If inspecting environment-related source is required, inspect only
+variable NAMES and code structure, never values.
+
+Use fake sentinel values for local safety tests.
+
+============================================================
+16. STOP CONDITIONS
+============================================================
+
+STOP implementation and report instead if:
+
+- architecture decision file hash is wrong
+- R1 report materially conflicts with architecture decision
+- implementation would require live Supabase access
+- implementation would require modifying Migration 023
+- implementation would require Migration 024
+- safe typed cleanup cannot be designed from repository evidence
+- fixture dependencies cannot be determined safely
+- required behavior depends on undocumented production schema facts
+- a local command unexpectedly attempts network/live access
+- potential real secret material is detected in generated test/evidence
+  output
+
+Do not guess around a stop condition.
+
+============================================================
+17. FINAL REPORT
+============================================================
+
+When implementation and LOCAL-ONLY validation are complete, STOP and
+report:
+
+A. PRE-IMPLEMENTATION STATE
+- HEAD
+- branch
+- harness baseline
+- working-tree state
+
+B. FILES MODIFIED
+For each:
+- relative path
+- reason
+- concise R2 repair summary
+
+C. NEW LOCAL-ONLY TEST FILES
+For each:
+- relative path
+- purpose
+
+D. PACKAGE FILES
+State whether package.json/package-lock.json changed and why.
+
+E. R2 REPAIR COVERAGE
+Report PASS/FAIL for:
+
+- R2-1 dependency/fixture model
+- R2-2 transaction architecture
+- R2-3 G1/G2 correction
+- R2-4 typed cleanup
+- R2-5 structural redaction
+- R2-6 Auth/MFA lifecycle
+- R2-7 dry-run/live isolation
+- R2-8 audit/security evidence accounting
+- R2-9 local validation/evidence readiness
+
+F. LOCAL-ONLY COMMANDS EXECUTED
+For each:
+- command
+- exit status
+- concise result
+
+Do NOT reveal secret values.
+
+G. NEGATIVE-CONTROL RESULTS
+Give passed/failed counts and identify any failure.
+
+H. GIT DIFF CHECK
+- git diff --check result
+- whether a genuine future unified diff can now be generated against
+  ecfb956
+
+I. LIVE OPERATIONS
+Confirm explicitly whether any occurred:
+
+- Supabase access
+- database mutation
+- harness live execution
+- Auth user creation
+- MFA operation
+- Migration 023 application
+- Migration 024 creation
+
+Expected answer for each is NO.
+
+J. UNRESOLVED RISKS / LIMITATIONS
+
+Include explicitly:
+
+- tx=rollback remains UNVERIFIED until separately authorized live probe
+- no claim of live readiness may depend on unverified rollback support
+
+K. FINAL GATE
+
+Report exactly one:
+
+READY FOR R2 REVIEW-ARTIFACT MATERIALIZATION
+
+or
+
+NOT READY FOR R2 REVIEW-ARTIFACT MATERIALIZATION
+
+If NOT READY, identify the exact blocker.
+
+============================================================
+ABSOLUTE PROHIBITIONS
+============================================================
+
+DO NOT:
+
+- access Supabase
+- make any HTTP/network request to Supabase
+- execute the harness against Supabase
+- perform database DML
+- perform database DDL
+- create Auth users
+- sign in real/synthetic Supabase users
+- enroll MFA
+- create MFA challenges
+- delete Auth users
+- run live tx=rollback probe
+- apply Migration 023
+- modify Migration 023
+- create Migration 024
+- modify migrations 001–022
+- create final R2 review reports
+- create review ZIP
+- create review manifest
+- commit
+- tag
+- push
+- publish
+- deploy

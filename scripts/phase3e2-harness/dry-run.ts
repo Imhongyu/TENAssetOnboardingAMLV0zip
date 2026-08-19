@@ -1,6 +1,7 @@
-import { assertManifestIsTestScoped, assertReviewOnlyMode, assertSafeCleanupPlan } from "./safety";
+import { assertManifestIsTestScoped, assertReviewOnlyMode } from "./safety";
 import { ACCEPTANCE_CASE_IDS, HARNESS_STAGES, planForReview } from "./stages";
 import { assertRunId, createFixtureManifest, testMarker } from "./types";
+import { runR2LocalSafetyTests } from "./r2-local-tests";
 
 function expect(condition: boolean, message: string): void {
   if (!condition) throw new Error(message);
@@ -25,27 +26,17 @@ function main(): void {
   expect(HARNESS_STAGES.every((stage) => stage.stopOnFailure), "a stage is not fail-closed");
   expect(HARNESS_STAGES.some((stage) => stage.name === "concurrency"), "concurrency stage absent");
   expect(HARNESS_STAGES.some((stage) => stage.name === "zero-residue"), "zero-residue stage absent");
-  assertSafeCleanupPlan(
-    `DELETE FROM public.cpi_evidence_links WHERE id = 'fixture-id' AND link_note = '${manifest.marker}'; ROLLBACK;`,
-    manifest.marker,
-  );
   expectThrows(() => assertRunId("bad"), "malformed run ID was accepted");
-  expectThrows(
-    () => assertSafeCleanupPlan("DELETE FROM cases;", manifest.marker),
-    "unscoped cleanup was accepted",
-  );
-  expectThrows(
-    () => assertSafeCleanupPlan(`DELETE FROM cases WHERE id = 'fixture'; COMMIT; -- ${manifest.marker}`, manifest.marker),
-    "automatic cleanup commit was accepted",
-  );
   expectThrows(
     () => assertManifestIsTestScoped({ ...manifest, marker: "NOT_A_TEST_MARKER" }),
     "wrong fixture marker was accepted",
   );
+  const r2Checks = runR2LocalSafetyTests();
 
   console.log("Phase 3E-2 harness local dry-run: PASS");
   console.log(`Stages validated: ${plan.length}`);
   console.log(`Acceptance groups validated: ${ACCEPTANCE_CASE_IDS.join(", ")}`);
+  console.log(`R2 local negative controls validated: ${r2Checks}`);
   console.log("Live connectivity: not attempted");
 }
 

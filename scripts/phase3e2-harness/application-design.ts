@@ -1,4 +1,5 @@
 import { MIGRATION_023_SHA256 } from "./types";
+import type { RollbackPreflightResult } from "./stages";
 
 export const APPLICATION_RULES = [
   "Use a new psql process with ON_ERROR_STOP=1.",
@@ -20,3 +21,29 @@ export const APPLICATION_PLAN: ApplicationPlan = {
   expectedSha256: MIGRATION_023_SHA256,
   redactedTranscriptArtifact: "phase3e2_023_apply_transcript_redacted.txt",
 };
+
+export interface RollbackIsolatedLaneContract {
+  readonly lane: "rollback-isolated";
+  readonly preflight: RollbackPreflightResult;
+  readonly liveActionPermitted: boolean;
+  readonly hardStopReason: string | undefined;
+}
+
+/**
+ * This is an in-memory policy decision only. It neither calls PostgREST nor
+ * performs SQL. Future runners must obtain the preflight result separately.
+ */
+export function buildRollbackIsolatedLaneContract(
+  preflight: RollbackPreflightResult,
+): RollbackIsolatedLaneContract {
+  const liveActionPermitted =
+    preflight.support === "SUPPORTED" && preflight.preferenceApplied === "tx=rollback";
+  return {
+    lane: "rollback-isolated",
+    preflight,
+    liveActionPermitted,
+    hardStopReason: liveActionPermitted
+      ? undefined
+      : "Rollback support is unverified; Preference-Applied: tx=rollback is required.",
+  };
+}
