@@ -1,0 +1,68 @@
+
+══════════════════════════════════════════════════════════════════
+Phase 3E-2 — Phase C: Synthetic-Fixture Safety Preflight
+Timestamp: 2026-08-19T02:56:05.055Z
+══════════════════════════════════════════════════════════════════
+
+▸ C1. Available firms
+
+  FAIL [C1-firms] Firms query — Error: permission denied for table firms
+
+▸ C2. Profile role inventory
+
+  FAIL [C2-profiles] Profiles query — Error: permission denied for table profiles
+  FAIL [C2-admin] ADMIN/CO profile — None found in primary firm
+  FAIL [C2-rm] RM profile — None found in primary firm
+  FAIL [C2-unauth] Unauthorized-role profile — No VIEWER/RESPONSIBLE_OFFICER in primary firm
+  FAIL [C2-difffirm] Different-firm profile — No second firm
+
+▸ C3. Funds
+
+  FAIL [C3-funds] Funds query — Error: permission denied for table funds
+
+▸ C4. Cases
+
+    Cases: Error: permission denied for table cases (may be RLS restricted)
+  FAIL [C4-case] Cases query — Error: permission denied for table cases
+
+▸ C5. CPI questionnaire / assessment structures
+
+    CPI assessments: 1
+  FAIL [C5-active-assess] Active assessment — None found
+  FAIL [C5-superseded-assess] Superseded assessment — None (needed for F8)
+  FAIL [C5-configs] Readiness config query — Error: Could not find the table 'public.cpi_readiness_item_configs' in the schema cache
+
+▸ C6. Document extractions (KYC/PI version diversity)
+
+    Total extractions: 12
+  PASS [C6-multi-version] Document with ≥2 extraction versions: 608d8cff-fb46-45da-b2e8-0393579d88e9
+
+▸ C7. KYC and PI evidence facts
+
+    KYC evidence facts: 3
+  PASS [C7-kyc] KYC evidence facts available: 3
+    PI financial evidence: 0
+  FAIL [C7-pi] PI evidence — None — needed for F11
+
+▸ C8. Existing CPI evidence links
+
+    Active links: 1, Removed links: 1
+  PASS [C8-links] CPI evidence links: 2 total (1 active, 1 removed)
+
+══════════════════════════════════════════════════════════════════
+Phase C preflight: 3 PASS, 12 FAIL
+Preflight gaps (may require synthetic fixture construction):
+  [C1-firms] Error: permission denied for table firms
+  [C2-profiles] Error: permission denied for table profiles
+  [C2-admin] None found in primary firm
+  [C2-rm] None found in primary firm
+  [C2-unauth] No VIEWER/RESPONSIBLE_OFFICER in primary firm
+  [C2-difffirm] No second firm
+  [C3-funds] Error: permission denied for table funds
+  [C4-case] Error: permission denied for table cases
+  [C5-active-assess] None found
+  [C5-superseded-assess] None (needed for F8)
+  [C5-configs] Error: Could not find the table 'public.cpi_readiness_item_configs' in the schema cache
+  [C7-pi] None — needed for F11
+══════════════════════════════════════════════════════════════════
+

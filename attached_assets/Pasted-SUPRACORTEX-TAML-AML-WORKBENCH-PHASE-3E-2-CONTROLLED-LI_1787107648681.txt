@@ -1,0 +1,744 @@
+SUPRACORTEX / TAML AML WORKBENCH
+PHASE 3E-2 — CONTROLLED LIVE APPLICATION AND FINAL ACCEPTANCE
+MIGRATION 023
+
+AUTHORIZATION
+
+The user explicitly authorizes:
+
+- controlled application of Migration 023 to live Supabase
+- Phase 3E-2 live acceptance testing
+- conditional documentation, commit and tag only if every acceptance gate passes
+
+Do not commit or tag unless all live tests pass.
+
+BASELINE
+
+Migrations 001–022:
+APPLIED / ACCEPTED / IMMUTABLE
+
+Migration 023:
+STATICALLY ACCEPTED / NOT YET APPLIED
+
+R12 static acceptance:
+455/455 PASS
+
+Migration 024:
+DOES NOT EXIST
+
+PRE-APPLY HASH LOCKS
+
+Migration 021:
+7e821268c66066ee812b1daaa08c02e9453eb59077e5a4daeda2e92aedbcfda3
+
+Migration 022:
+b04c7c9dc116c13b9400a2ed984f30de7a7f7d28e9b3933c58b829e91ec3e119
+
+Migration 023:
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+R12 static checker:
+81d758e704cbeb6aadf4f040773b58e7aecc253e9e9a887994bc1692703a7ac3
+
+Migration 023 expected metrics:
+- 1,758 lines
+- 79,371 bytes
+
+R12 checker expected metrics:
+- 2,993 lines
+- 165,726 bytes
+
+IMMUTABILITY RULE
+
+Before successful live application, Migration 023 remains the statically
+accepted deployment artifact.
+
+Once Migration 023 successfully commits on live Supabase, it becomes
+immutable immediately—even if a subsequent live acceptance test fails.
+
+If application succeeds but live acceptance fails:
+
+- do not edit Migration 023
+- do not create Migration 024 without separate authorization
+- do not commit or tag
+- stop and report the exact failure
+
+Do not change the DRAFT-status comments inside Migration 023. Final status
+will be recorded in the authoritative project documentation.
+
+SAFETY RULES
+
+- Use only the existing approved live Supabase connection mechanism.
+- Never print or write credentials, tokens, passwords or connection strings.
+- Do not use database reset, schema reset, DROP DATABASE or destructive
+  broad operations.
+- Do not modify or delete real client, case, document or regulatory records.
+- Use only dedicated synthetic/test fixtures.
+- Do not expose client names, emails, internal notes or document contents in
+  reports or terminal output.
+- Use deterministic synthetic UUIDs or record generated synthetic IDs.
+- Test mutations must be transactionally rolled back wherever possible.
+- Any committed temporary cross-session fixture must be test-only, recorded
+  by exact UUID, deleted after testing and verified absent.
+- If a safe synthetic fixture cannot be established, STOP BEFORE APPLYING
+  Migration 023.
+- Do not deploy the Replit application during this task.
+
+PHASE A — PRE-APPLY LOCAL VERIFICATION
+
+Run:
+
+sha256sum \
+  supabase/migrations/021_aml_screening_risk_cdd_ro_approval_foundation.sql \
+  supabase/migrations/022_phase3e_exceptions_holds_multi_role_foundation.sql \
+  supabase/migrations/023_phase3e2_case_mutation_hardening.sql \
+  scripts/static-check-023.ts
+
+wc -lc \
+  supabase/migrations/023_phase3e2_case_mutation_hardening.sql \
+  scripts/static-check-023.ts
+
+npx tsx scripts/static-check-023.ts
+npx tsc --noEmit
+npm run build
+git diff --check
+
+Require:
+
+455/455 passed, 0 failed
+
+Verify:
+
+- exactly one BEGIN
+- exactly one COMMIT
+- COMMIT is the final executable SQL statement
+- no executable SQL follows COMMIT
+- no Migration 024 file exists
+- Migration 023 matches the exact accepted hash
+- no source file has changed since R12 acceptance
+
+If anything differs, STOP before connecting to Supabase.
+
+PHASE B — LIVE PRE-APPLY DISCOVERY
+
+Connect read-only using the existing approved mechanism.
+
+Do not reveal connection details.
+
+Verify live migration history:
+
+- Migrations 001–022 are recorded exactly as expected
+- Migration 021 is present
+- Migration 022 is present
+- Migration 023 is absent
+- no later migration exists
+
+If Migration 023 is already recorded, STOP. Do not reapply it.
+
+Capture a privacy-safe pre-apply catalog snapshot covering:
+
+1. Current public.cases table privileges for:
+   - PUBLIC
+   - anon
+   - authenticated
+   - service_role
+
+2. Current public.cases RLS policies.
+
+3. Existing identities and properties for:
+   - fn_create_case
+   - fn_update_case_details
+   - fn_transition_case_workflow_status
+   - fn_audit_case_changes
+   - fn_set_pi_case_classification
+   - fn_record_cpi_readiness_response
+   - fn_manage_cpi_decision_maker
+   - fn_link_cpi_evidence
+   - fn_remove_cpi_evidence_link
+
+4. Current EXECUTE privileges for those functions.
+
+5. Current trigger attachment for fn_audit_case_changes.
+
+6. Aggregate row counts only for relevant tables.
+   Do not extract client data.
+
+PHASE C — SYNTHETIC-FIXTURE SAFETY PREFLIGHT
+
+Before applying Migration 023, confirm a dedicated synthetic/test firm and
+test identities are available or can be safely constructed.
+
+Required test personas:
+
+- effective ADMIN or COMPLIANCE_OFFICER
+- effective RELATIONSHIP_MANAGER
+- primary RELATIONSHIP_MANAGER with active additional ADMIN or
+  COMPLIANCE_OFFICER role
+- standalone unauthorized role such as VIEWER or standalone
+  RESPONSIBLE_OFFICER
+- a different-firm synthetic identity for tenant-isolation tests
+
+Required synthetic structures:
+
+- test firm
+- profiles
+- fund and assignee anchors
+- test cases
+- CPI questionnaire version
+- CPI assessment
+- readiness config items
+- document sources
+- document_extractions with at least two versions
+- current and stale KYC evidence facts
+- current and stale PI financial evidence
+- CPI evidence links
+
+Use accepted schema definitions to construct only the minimum valid fixture.
+
+Run a preflight transaction proving the fixture can be created and rolled
+back without touching real records.
+
+If a safe fixture cannot be established, STOP before migration application.
+
+PHASE D — CONTROLLED APPLICATION
+
+Apply the complete, exact Migration 023 file using the same proven migration
+mechanism used for Migrations 021 and 022.
+
+Requirements:
+
+- apply the entire file
+- do not paste or execute selected sections separately
+- use fail-fast / ON_ERROR_STOP behavior
+- preserve its BEGIN/COMMIT transaction
+- do not edit the file
+- do not apply any other pending migration
+- do not create Migration 024
+- capture a redacted deployment transcript
+
+If any statement fails:
+
+1. Confirm the migration transaction rolled back.
+2. Confirm Migration 023 is not recorded in migration history.
+3. Confirm no partial policy/function/privilege change remains.
+4. Do not retry with edited SQL.
+5. Do not commit or tag.
+6. STOP and report the exact PostgreSQL error.
+
+If application succeeds:
+
+- record the exact application timestamp
+- verify Migration 023 is recorded exactly once
+- treat Migration 023 as immediately immutable
+- proceed to live acceptance
+
+PHASE E — POST-APPLY CATALOG ACCEPTANCE
+
+Verify all of the following.
+
+E1. public.cases privileges
+
+PUBLIC, anon, authenticated and service_role must have no direct:
+
+- INSERT
+- UPDATE
+- DELETE
+
+Authenticated SELECT must remain available subject to RLS.
+
+E2. cases_aal2 policy
+
+Require exactly one policy named:
+
+cases_aal2
+
+It must be:
+
+- on public.cases
+- RESTRICTIVE
+- FOR ALL
+- TO authenticated
+- based on JWT AAL2
+- effective together with the existing same-firm policy
+
+E3. Case RPCs
+
+Verify exact signatures, return types, SECURITY DEFINER,
+search_path = '', and privileges for:
+
+fn_create_case(
+  TEXT, public.client_type, UUID, NUMERIC, TEXT, UUID, TEXT
+) RETURNS UUID
+
+fn_update_case_details(
+  UUID, JSONB
+) RETURNS UUID
+
+fn_transition_case_workflow_status(
+  UUID, public.case_status
+) RETURNS UUID
+
+Require:
+
+- authenticated can execute
+- PUBLIC cannot execute
+- anon cannot execute
+- service_role cannot execute
+
+E4. Audit trigger
+
+Verify:
+
+- fn_audit_case_changes exists
+- RETURNS TRIGGER
+- SECURITY DEFINER
+- search_path = ''
+- trigger attachment on public.cases remains present
+- PUBLIC, anon, authenticated and service_role cannot execute it directly
+
+E5. Five PI/CPI RPCs
+
+Verify exact accepted signatures, return types, SECURITY DEFINER,
+search_path and privileges for:
+
+- fn_set_pi_case_classification
+- fn_record_cpi_readiness_response
+- fn_manage_cpi_decision_maker
+- fn_link_cpi_evidence
+- fn_remove_cpi_evidence_link
+
+Require exactly one authenticated grant and no executable privilege for:
+
+- PUBLIC
+- anon
+- service_role
+- any other unexpected role
+
+E6. fn_link_cpi_evidence definition
+
+Verify the live definition contains:
+
+- assessment SELECT FOR UPDATE
+- questionnaire_version_id
+- superseded_at rejection
+- advisory lock after the assessment lock
+- config questionnaire-version comparison
+- config is_active rejection
+- DOCUMENT same-case validation
+- DOCUMENT status allowlist exactly:
+  Uploaded, Processing, Verified
+- KYC_FACT same-case validation
+- KYC_FACT latest-extraction currentness check
+- PI_EVIDENCE same-case validation
+- PI_EVIDENCE latest-extraction currentness check
+- duplicate-active-link protection
+- removed_at IS NULL
+- no hard DELETE
+- link_note excluded from audit payload
+
+PHASE F — TRANSACTIONAL LIVE BEHAVIOR ACCEPTANCE
+
+Build a deterministic acceptance harness.
+
+Every assertion must produce:
+
+- test ID
+- PASS or FAIL
+- expected behavior
+- actual privacy-safe result
+
+Use SAVEPOINTs where appropriate so expected exceptions do not abort the
+whole harness.
+
+F1. Direct public.cases DML
+
+Verify authenticated direct:
+
+- INSERT fails
+- UPDATE fails
+- DELETE fails
+
+Verify equivalent privileges are absent for anon and service_role.
+
+F2. AAL policy
+
+Verify:
+
+- AAL1 caller cannot read cases through authenticated RLS
+- AAL2 same-firm caller can read its synthetic case
+- AAL2 different-firm caller cannot read the case
+
+F3. fn_create_case
+
+Positive:
+
+- effective ADMIN succeeds
+- effective COMPLIANCE_OFFICER succeeds
+- effective RELATIONSHIP_MANAGER succeeds
+- created case firm_id is derived from caller
+- created_by is derived from caller
+- initial status is Draft
+- generated case number is not PENDING
+- valid same-firm fund/assignee accepted
+
+Negative:
+
+- AAL1 rejected
+- unauthorized role rejected
+- blank client_name rejected
+- blank currency rejected
+- cross-firm fund rejected
+- cross-firm assignee rejected
+- caller has no way to supply firm_id, status, case_number or created_by
+
+F4. fn_update_case_details
+
+Positive:
+
+- allowed field update succeeds
+- nullable field can be cleared
+- same-firm fund and assignee accepted
+
+Negative:
+
+- AAL1 rejected
+- unauthorized role rejected
+- cross-firm case rejected
+- cross-firm fund rejected
+- cross-firm assignee rejected
+- empty patch rejected
+- non-object patch rejected
+- unknown field rejected
+- status patch rejected
+- firm_id patch rejected
+- case_number patch rejected
+- created_by patch rejected
+
+F5. Audit privacy
+
+Use a harmless synthetic sentinel.
+
+Verify:
+
+- case creation produces CASE_CREATED
+- material detail update produces CASE_UPDATED
+- status transition produces CASE_STATUS_CHANGED
+- audit events use user_id
+- internal_note never appears in description, old_value or new_value
+- internal_note-only update does not create CASE_UPDATED
+- link_note never appears in the CPI evidence-link audit payload
+- no synthetic sensitive sentinel appears in generic audit payloads
+
+F6. Workflow transition
+
+Verify:
+
+- ADMIN/COMPLIANCE_OFFICER can make permitted transitions
+- RELATIONSHIP_MANAGER can make permitted non-approval transitions
+- RELATIONSHIP_MANAGER cannot set Ready for Approval
+- ADMIN/COMPLIANCE_OFFICER can set Ready for Approval
+- no-op transition rejected
+- generic transition to On Hold rejected
+- generic transition to Approved rejected
+- generic transition to Rejected rejected
+- transition away from On Hold rejected
+- transition away from terminal Approved rejected
+- transition away from terminal Rejected rejected
+- cross-firm transition rejected
+- AAL1 rejected
+- unauthorized role rejected
+
+F7. Effective additional-role authorization
+
+For each of the five Section 6E RPCs:
+
+- primary RELATIONSHIP_MANAGER with active additional ADMIN or
+  COMPLIANCE_OFFICER must pass the authorization gate
+- standalone RELATIONSHIP_MANAGER must fail the authorization gate
+- AAL1 must fail
+- inactive additional role must not authorize
+- additional role from another firm must not authorize
+
+Where constructing full downstream business data is unnecessary, prove
+authorization-gate passage by receiving the expected later business-validation
+error rather than the effective-role-required error.
+
+F8. CPI evidence-link configuration gates
+
+Verify new link rejection for:
+
+- superseded CPI assessment
+- config from a different firm
+- config from a different questionnaire version
+- inactive config item
+
+Verify an active same-firm, same-version config proceeds.
+
+F9. DOCUMENT evidence gates
+
+Verify:
+
+- same-firm but different-case document rejected
+- Rejected-status document rejected
+- unknown/future status fails closed if schema permits safe simulation
+- Uploaded accepted
+- Processing accepted
+- Verified accepted
+- no latest-document rule is imposed
+
+F10. KYC_FACT gates
+
+Verify:
+
+- cross-case KYC fact rejected
+- missing extraction anchor rejected
+- extraction belonging to another document rejected
+- stale extraction version rejected
+- latest extraction version accepted
+- no additional document-status gate is imposed
+
+F11. PI_EVIDENCE gates
+
+Verify:
+
+- cross-case PI evidence rejected
+- missing extraction anchor rejected
+- extraction belonging to another document rejected
+- stale extraction version rejected
+- latest extraction version accepted
+- no additional document-status gate is imposed
+
+F12. History and duplicate behavior
+
+Verify:
+
+- duplicate active link rejected
+- soft removal sets removed_at and removed_by
+- no row is hard-deleted
+- historical removed link remains present
+- re-link after removal succeeds when source remains eligible
+- re-link after removal fails if source has become stale/ineligible
+- pre-existing historical links are not retroactively modified
+
+PHASE G — CONCURRENCY ACCEPTANCE
+
+Use only a dedicated synthetic CPI assessment.
+
+Use two independent database sessions.
+
+G1. Assessment lock
+
+Session A:
+
+- BEGIN
+- call fn_link_cpi_evidence successfully or otherwise acquire its assessment
+  row lock through the accepted function path
+- keep the transaction open
+
+Session B:
+
+- attempt to supersede/update the same assessment row
+- use a short statement_timeout
+- require Session B to block and time out while Session A is open
+
+Then:
+
+- ROLLBACK Session A
+- verify Session B can proceed after the lock is released, within a controlled
+  transaction that is rolled back
+
+G2. Reverse ordering
+
+Session A:
+
+- lock/supersede the synthetic assessment first
+
+Session B:
+
+- call fn_link_cpi_evidence
+- require it to wait or, after release, observe superseded_at and reject
+
+Record timings and expected timeout/rejection without exposing connection data.
+
+If two-session testing cannot be performed safely, the live suite is not fully
+accepted. STOP without commit or tag.
+
+PHASE H — CLEANUP VERIFICATION
+
+Rollback all transactional fixtures.
+
+For any committed cross-session synthetic fixture:
+
+- delete only the exact recorded synthetic UUIDs
+- use dependency-safe order
+- verify every synthetic row count is zero afterward
+- verify no real row was changed
+- verify aggregate production counts return to the expected baseline, allowing
+  only normal unrelated production activity
+
+Do not use wildcard or broad deletion predicates.
+
+PHASE I — PASS/FAIL DECISION
+
+PASS requires:
+
+- Migration 023 applied exactly once
+- every catalog assertion passes
+- every behavioral assertion passes
+- concurrency acceptance passes
+- synthetic cleanup passes
+- 455/455 static checks still pass
+- TypeScript passes
+- build passes
+- git diff --check passes
+- Migration 023 local hash remains unchanged
+
+If any live assertion fails:
+
+- Migration 023 remains immutable if already applied
+- do not edit it
+- do not create Migration 024
+- do not update acceptance documentation
+- do not commit or tag
+- create a failure report and STOP
+
+PHASE J — FINAL DOCUMENTATION
+
+Only after every live gate passes, update:
+
+- PROJECT_HANDOVER.md
+- MIGRATION_REGISTER.md
+- DEVELOPMENT_ROADMAP.md
+
+Record:
+
+Migration 023:
+APPLIED / ACCEPTED / IMMUTABLE
+
+Applied date:
+2026-08-19
+
+Static acceptance:
+455/455 PASS
+
+Live acceptance:
+<exact passed count>/<same count> PASS
+
+Migration SHA-256:
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Also record:
+
+- Phase 3E-2 COMPLETE
+- Migrations 001–023 frozen and immutable
+- Migration 024 not created
+- next phase requires separate architecture approval
+
+Do not edit Migration 023’s internal comments.
+
+After documentation changes, rerun:
+
+npx tsx scripts/static-check-023.ts
+npx tsc --noEmit
+npm run build
+git diff --check
+
+PHASE K — CONTROLLED COMMIT AND TAG
+
+Only after all live tests and final verification pass:
+
+1. Inspect complete:
+
+   git diff --stat POST-PHASE-3E1-PASS
+   git diff --name-only POST-PHASE-3E1-PASS
+   git status --short --untracked-files=all
+
+2. Create:
+
+   phase3e2_commit_manifest.txt
+
+3. Classify every changed file as:
+   - authorized Phase 3E-2 source/application file
+   - Migration 023
+   - R12 checker
+   - authoritative documentation
+   - unrelated or review-only artifact
+
+4. If any unrelated tracked change exists, STOP without commit/tag.
+
+5. Do not stage:
+   - temporary SQL
+   - live transcripts
+   - review diff files
+   - acceptance evidence files
+   - unrelated untracked files
+   - credentials or environment files
+
+6. Stage only the authorized Phase 3E-2 implementation, Migration 023,
+   accepted R12 checker and final authoritative documentation.
+
+7. Commit using:
+
+   feat(phase3e2): accept case mutation hardening
+
+8. Inspect POST-PHASE-3E1-PASS tag type and mirror the existing tag convention.
+
+9. Create tag:
+
+   POST-PHASE-3E2-PASS
+
+10. Verify:
+    - tag points to the new acceptance commit
+    - commit contains only the approved manifest
+    - Migration 023 hash in the commit remains exact
+    - no Migration 024 exists
+    - working tree contains no unexpected tracked changes
+
+Do not push unless the repository’s established Phase 3E acceptance process
+explicitly includes push. If uncertain, do not push.
+
+ACCEPTANCE ARTIFACTS
+
+Create privacy-safe, untracked artifacts:
+
+1. phase3e2_023_preapply_catalog.txt
+2. phase3e2_023_apply_transcript_redacted.txt
+3. phase3e2_023_live_acceptance.sql
+4. phase3e2_023_live_acceptance_results.txt
+5. phase3e2_023_concurrency_results.txt
+6. phase3e2_023_cleanup_verification.txt
+7. phase3e2_final_acceptance.diff.txt
+8. phase3e2_commit_manifest.txt
+
+Do not include credentials, PII, client information, document contents or
+sensitive notes.
+
+FINAL REPORT
+
+Provide:
+
+A. Migration 023 application result
+B. exact migration-history result
+C. exact live acceptance pass count
+D. catalog acceptance result
+E. direct-DML/RLS result
+F. case RPC result
+G. audit privacy result
+H. workflow transition result
+I. five effective-role RPC results
+J. CPI evidence configuration/source/currentness results
+K. concurrency result
+L. cleanup result and zero residual synthetic rows
+M. final static-check result
+N. TypeScript/build/diff-check results
+O. Migration 021/022/023 full hashes
+P. confirmation Migration 023 is immutable
+Q. confirmation Migration 024 does not exist
+R. documentation update result
+S. commit hash and exact committed-file manifest
+T. tag verification
+U. whether anything was pushed
+V. complete git status --short --untracked-files=all
+W. exact metrics and SHA-256 for all eight acceptance artifacts
+
+STOP after the final report.
