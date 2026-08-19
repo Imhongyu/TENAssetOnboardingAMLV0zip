@@ -1,0 +1,582 @@
+PHASE 3E-2 — TASK #18
+R3 TARGETED HARNESS SAFETY REPAIR
+POST-INDEPENDENT-ACTUAL-FILE-REVIEW
+
+The independent external actual-file review of the Task #18 R2 package
+has completed.
+
+R2 PACKAGE INTEGRITY: PASS
+
+TASK #18 R2 SOURCE REVIEW: FAIL / NOT LIVE-READY
+
+This is a TARGETED LOCAL-ONLY R3 REPAIR.
+
+Do NOT redesign the approved Option B architecture.
+
+Do NOT access Supabase.
+
+Do NOT execute live harness operations.
+
+Do NOT apply Migration 023.
+
+Do NOT create Migration 024.
+
+Do NOT commit, tag, push, publish or deploy.
+
+============================================================
+0. VERIFY CURRENT SOURCE STATE
+============================================================
+
+Before modifying anything:
+
+1. Record:
+   - current HEAD
+   - branch
+   - git status --short
+
+2. Verify the CURRENT harness source corresponds to the packaged R2
+   source.
+
+Expected R2 packaged source SHA-256 values include:
+
+scripts/phase3e2-harness/types.ts
+a0299ab47301aa148c37691494a4d9206424bf6a6b8acfafb58d045d8c44f1ef
+
+scripts/phase3e2-harness/stages.ts
+dca74f5bbd9bf1c9b5c1667312cc752df01c11b50e939012517ed5162e01ac8a
+
+scripts/phase3e2-harness/safety.ts
+0748a2a78fc31c2331b330efc4b3cf67aff64b2d01658d7ca93b4ef6ddc090b7
+
+scripts/phase3e2-harness/provisioning-design.ts
+d7762033372d8b2498bb8342321fea8e491b85898e83899bd91ca1d11c103602
+
+scripts/phase3e2-harness/concurrency-design.ts
+c4e9b07f480f48484ca3ead3c74501ea2ee66020650f5651ef8ab55ff80ae13e
+
+scripts/phase3e2-harness/cleanup-design.ts
+35ab3cd098835ffe44053886a89a28baa73a8ec4a9206323eb5b724f3e5dbfde
+
+scripts/phase3e2-harness/r2-local-tests.ts
+0f619061db9c1cf2a3fb2d9af9a500f50ab2d5764477d06c36982d81a0bf7e7a
+
+If the relevant current source materially differs from the packaged R2
+state:
+
+STOP.
+
+Report the delta before implementing R3.
+
+============================================================
+1. R3-1 — AUTH/MFA LIFECYCLE MUST ENFORCE THE MODEL
+============================================================
+
+Current defect:
+
+LIFECYCLE_FAILURE_PLANS declares compensating cleanup, but the actual
+live-capable functions do not implement most of those paths.
+
+elevateSyntheticSessionToAal2() currently:
+
+- does not receive the manifest;
+- does not receive run-scoped execution approval;
+- does not prove that the authenticated user behind userClient is the
+  exact synthetic manifest user before MFA mutation;
+- does not compensate after MFA enrollment/challenge/verify/AAL
+  failures;
+- can leave synthetic Auth/MFA state behind.
+
+Repair this.
+
+Requirements:
+
+A. Exact binding before MFA mutation
+
+Future MFA elevation must require:
+
+- FixtureManifest
+- PersonaKey
+- exact synthetic Auth user UUID
+- exact run marker
+- run-scoped execution approval
+
+Before enrollment, the future live path must prove that the current
+authenticated user represented by the user-session client is the exact
+manifest-bound synthetic user.
+
+Do not rely only on caller-supplied EphemeralSession metadata.
+
+If actual SDK identity verification requires a future network call,
+implement the checked interface/path but test it locally with mocks.
+
+B. Explicit live authorization
+
+Any function capable of MFA enrollment/challenge/verification must
+require the same explicit run-scoped authorization principle as Auth
+provisioning.
+
+No MFA mutation-capable function may be callable based merely on:
+
+- non-empty persona
+- non-empty marker
+- aal === "aal1"
+
+C. Compensating cleanup
+
+Implement an actual checked synthetic-user cleanup control-flow path.
+
+It must:
+
+- refuse cleanup unless exact deterministic synthetic user ID matches;
+- verify exact run marker;
+- verify exact persona;
+- check deletion result;
+- surface cleanup failure.
+
+For failures occurring after successful synthetic Auth-user creation,
+including MFA-stage failures, the lifecycle must enter checked
+compensating cleanup.
+
+If SDK/API semantics for factor-specific cleanup cannot be established
+safely from local installed types/source, prefer fail-closed whole
+synthetic-user cleanup after exact ownership verification rather than
+guessing an MFA API.
+
+Do not make any Auth call now.
+
+D. End-of-run cleanup model
+
+Provide a checked future cleanup function/state transition for a
+successfully provisioned synthetic persona.
+
+The current package has no usable end-of-run Auth-user cleanup entry.
+
+E. Local testing
+
+Use injected/mock Auth/MFA adapters or an equivalent local-only model
+so tests exercise the ACTUAL lifecycle control flow.
+
+Tests must prove:
+
+- wrong real-session user ID is rejected before MFA mutation;
+- wrong manifest user rejected;
+- wrong marker rejected;
+- wrong persona rejected;
+- missing live approval rejected;
+- enrollment failure invokes checked compensating cleanup;
+- challenge failure invokes checked compensating cleanup;
+- verification failure invokes checked compensating cleanup;
+- AAL verification failure invokes checked compensating cleanup;
+- cleanup failure is propagated by the real lifecycle control flow;
+- successful end-of-run cleanup checks ownership before deletion.
+
+Do not satisfy these tests with an unrelated stand-alone helper.
+
+============================================================
+2. R3-2 — LANE 2 MUST USE EXACT FIXTURE IDENTITIES
+============================================================
+
+Current defect:
+
+BoundedCommittedConcurrencyPlan uses free-form strings and does not
+validate that the declared fixtures/evidence correspond to exact
+manifest fixtures.
+
+Repair the Lane 2 types and validator.
+
+Requirements:
+
+- use typed FixtureKey rather than arbitrary string;
+- include exact fixture UUID where committed identity matters;
+- validate fixture UUID equals manifest.fixtures[fixtureKey];
+- validate every retained-evidence fixture exists in the manifest;
+- validate every removable committed effect is attributable to an
+  exact manifest fixture;
+- reject empty removable-effect declaration when G2 creates committed
+  removable business state;
+- expected retained evidence count must be a finite non-negative
+  integer, and where evidence is REQUIRED it must not be silently
+  satisfied by a meaningless empty declaration;
+- expected final counts must use a typed structure rather than arbitrary
+  unvalidated Record<string, number>;
+- reject negative, NaN, infinite or otherwise invalid counts;
+- reject fictional fixture keys/IDs;
+- reject marker mismatch.
+
+Do not require live audit-table facts that are not available in the
+repository.
+
+Any event/table mapping that genuinely needs catalog/live information
+must remain explicitly UNVERIFIED.
+
+Add direct local counterexample tests.
+
+============================================================
+3. R3-3 — RESOLVE LANE 2 / ZERO-RESIDUE CONTRADICTION
+============================================================
+
+Current contradiction:
+
+Lane 2 intentionally permits bounded retained immutable audit/security
+evidence.
+
+But cleanup-design.ts currently says a committed immutable row makes
+zero-residue unsatisfiable and buildZeroResidueChecks() requires that
+no committed audit/security records were created.
+
+These cannot both be true.
+
+Repair the final-state model.
+
+Define two separate outcomes:
+
+LANE 1 / G1:
+
+- removable synthetic business rows: zero
+- committed synthetic audit/security evidence: zero
+
+LANE 2 / G2:
+
+- removable synthetic business rows: zero after cleanup
+- Auth/MFA synthetic resources: zero after checked cleanup
+- immutable evidence: EXACTLY the reviewed bounded retained evidence
+- no additional unexpected immutable evidence
+
+The future final-state verification for Lane 2 must therefore compare
+actual retained immutable evidence against the approved bounded plan
+rather than demand zero audit rows.
+
+Update:
+
+- CLEANUP_RULES
+- buildZeroResidueChecks or replace it with a typed lane-aware
+  final-state verification model
+- any affected stage text
+- transaction/concurrency safety rules
+
+Do NOT implement deletion of immutable audit/security records.
+
+============================================================
+4. R3-4 — COMPLETE FIXTURE / CLEANUP COVERAGE
+============================================================
+
+Current inconsistency:
+
+The acceptance plan includes effective additional-role authorization
+coverage.
+
+The cleanup design explicitly refers to:
+
+- profiles
+- profile additional roles
+
+but these are not represented by the typed FixtureDescriptor cleanup
+model.
+
+Also:
+
+- cpi_readiness_responses
+- cpi_decision_makers
+
+appear in the cleanup allowlist with no allowed fixture kind and no
+manifest descriptors.
+
+Use repository schema/migration SOURCE ONLY to determine whether these
+rows are required by the current Phase 3E-2 acceptance fixture design.
+
+Do NOT access live Supabase.
+
+For every entity genuinely required by the existing E/F/G acceptance
+matrix:
+
+- add an exact typed fixture key/ID if needed;
+- add dependencies;
+- add fixture kind;
+- add allowlisted cleanup mapping;
+- add cleanup phase;
+- add manifest completeness checks.
+
+Profiles/Auth identities may require a separate typed lifecycle
+category rather than pretending they are ordinary business-table
+fixtures.
+
+Do not invent fixtures unrelated to the current acceptance matrix.
+
+If exact required table/dependency facts cannot be established from the
+repository source:
+
+STOP and report the unresolved dependency instead of guessing.
+
+============================================================
+5. R3-5 — STRENGTHEN TRANSACTION TIMELINE VALIDATION
+============================================================
+
+Current defect:
+
+The canonical G2 timeline is correct, but the generic invariant checker
+can accept other impossible sequences.
+
+Implement stronger local timeline validation.
+
+At minimum reject:
+
+- OBSERVE before required COMMIT;
+- OBSERVE after A rolled back;
+- ROLLBACK after the same transaction has COMMITted;
+- COMMIT after the same transaction has ROLLBACKed;
+- transactional WRITE/LOCK/OBSERVE without a valid open transaction
+  when the modeled event requires one;
+- G1 without required Session A rollback;
+- G1 without Session B terminal rollback/cleanup after timeout;
+- G2 without Session A commit;
+- G2 with Session A rollback for the committed supersession
+  transaction;
+- G2 without bounded retained evidence.
+
+Update CONCURRENCY_SAFETY_RULES so it does NOT say that every
+concurrency transaction must always rollback.
+
+Rules must be lane-specific:
+
+- G1 rollback-isolated
+- G2 Session A commits; Session B observation transaction may rollback
+
+Add negative tests for the impossible sequences.
+
+============================================================
+6. R3-6 — REDACTION: ACTUAL MFA CODE SHAPE
+============================================================
+
+Current gap:
+
+The test uses:
+
+totpCode
+
+which is redacted because the key contains "totp".
+
+But the actual MFA verify API call uses a generic field:
+
+code
+
+alongside factor/challenge identifiers.
+
+The structural redactor must suppress a TOTP verification code when it
+appears in an MFA-shaped structure.
+
+Do this without necessarily treating every generic application field
+named "code" as a credential unless that is the safest harness-level
+policy.
+
+Acceptable approaches include:
+
+- context-aware MFA-object redaction; or
+- globally redacting "code" in this harness if review determines that
+  loss of non-secret error-code detail is acceptable.
+
+Also inspect current installed/local Supabase SDK key formats without
+network access.
+
+If relevant to current SDK formats, add pattern suppression for raw
+Supabase secret/publishable/API-key shaped strings so a secret emitted
+as unstructured text is not dependent solely on its JSON key name.
+
+Use fake values only.
+
+Add direct tests using an MFA-verify-shaped object.
+
+============================================================
+7. R3-7 — TEST THE REAL SAFETY PATHS
+============================================================
+
+Remove or replace evidence that proves only a test helper rather than
+the implementation.
+
+In particular:
+
+- cleanup-failure propagation must exercise the actual lifecycle
+  cleanup control flow;
+- Lane 2 invalid fixture/evidence plans must exercise the actual
+  validator;
+- final-state Lane 1/Lane 2 invariants must exercise the actual
+  final-state model;
+- MFA-code redaction must exercise actual redact()/redactStructured();
+- Auth/MFA failure compensation must exercise the actual lifecycle
+  functions through mocks/injected adapters.
+
+Keep all tests local-only.
+
+============================================================
+8. LOCAL VALIDATION
+============================================================
+
+After R3 implementation, run only demonstrably LOCAL-ONLY commands.
+
+At minimum:
+
+npx tsc --noEmit
+
+npx tsx scripts/phase3e2-harness/dry-run.ts
+
+complete R3 local harness safety tests
+
+npm run build
+
+npx tsx scripts/static-check-023.ts
+
+git diff --check
+
+Perform:
+
+- static dry-run/live-isolation inspection
+- source secret-pattern scan
+
+No Supabase call.
+
+No HTTP request.
+
+No Auth call.
+
+No MFA call.
+
+No SQL/database call.
+
+Record assertion counts and failures.
+
+============================================================
+9. DO NOT UPDATE FINAL REVIEW PACKAGE YET
+============================================================
+
+Do NOT modify or regenerate:
+
+phase3e2_harness_R2_review_bundle.zip
+
+phase3e2_harness_R2_review_manifest.txt
+
+Do NOT create an R3 ZIP.
+
+Do NOT overwrite the existing R2 review artifacts in this implementation
+step.
+
+The next gate will independently materialize R3 review evidence only
+after the implementation result is reviewed.
+
+============================================================
+10. GIT GOVERNANCE
+============================================================
+
+The project has already recorded governance anomalies where review-only
+or local-uncommitted work appeared in Git history.
+
+Do NOT attempt to rewrite history.
+
+Do NOT:
+
+- git add
+- git commit
+- git amend
+- git reset
+- git revert
+- git rebase
+- git tag
+- git push
+
+Record HEAD before and after the operation.
+
+If HEAD changes during this task despite no authorized commit action,
+record:
+
+UNEXPECTED GOVERNANCE STATE CHANGE
+
+and identify the new commit read-only.
+
+Do not hide or repair it.
+
+============================================================
+11. FINAL REPORT
+============================================================
+
+Report:
+
+A. PRE-R3 STATE
+- HEAD
+- branch
+- working tree
+- whether packaged R2 source hashes matched
+
+B. FILES MODIFIED
+
+C. R3 REPAIR RESULTS
+
+Report PASS/FAIL for:
+
+- R3-1 Auth/MFA enforced lifecycle cleanup
+- R3-2 exact Lane 2 fixture/evidence binding
+- R3-3 lane-aware final-state/zero-residue model
+- R3-4 fixture/cleanup completeness
+- R3-5 transaction invariant strengthening
+- R3-6 MFA-code/redaction hardening
+- R3-7 real-path local tests
+
+D. LOCAL VALIDATION
+- command
+- exit status
+- result
+
+E. ASSERTION TOTALS
+- total
+- passed
+- failed
+
+F. LIVE OPERATIONS
+
+All must remain NO:
+
+- Supabase access
+- database mutation
+- harness live execution
+- Auth operation
+- MFA operation
+- tx=rollback probe
+- Migration 023 application
+- Migration 024 creation
+
+G. REMAINING EXPECTED LIVE LIMITATIONS
+
+Preserve:
+
+- tx=rollback UNVERIFIED
+- catalog ownership predicates require future read-only verification
+- actual retained Lane 2 evidence counts require future controlled-live
+  verification
+- actual Supabase Auth/MFA API behavior remains unexecuted
+
+H. GOVERNANCE
+
+Report whether HEAD changed unexpectedly.
+
+I. FINAL GATE
+
+Report exactly one:
+
+READY FOR TASK #18 R3 REVIEW-ARTIFACT MATERIALIZATION
+
+or
+
+NOT READY FOR TASK #18 R3 REVIEW-ARTIFACT MATERIALIZATION
+
+If NOT READY, identify the exact blocker.
+
+ABSOLUTE PROHIBITIONS:
+
+- no Supabase access
+- no live harness execution
+- no database DDL/DML
+- no Auth/MFA operations
+- no live rollback probe
+- no Migration 023 application/modification
+- no Migration 024
+- no migration edits
+- no commit/tag/push
+- no publish/deploy
+- no R3 packaging
