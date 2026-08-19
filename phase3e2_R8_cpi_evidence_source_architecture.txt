@@ -1,0 +1,924 @@
+SUPRACORTEX / TAML AML WORKBENCH
+PHASE 3E-2 — R8 CPI EVIDENCE-LINK SOURCE REVIEW AND ARCHITECTURE
+UNTRACKED ARTIFACT — NOT COMMITTED
+
+Generated: R8 source review (read-only; no SQL, no checker, no Supabase connection)
+Migration 023 status: DRAFT / UNACCEPTED / NOT APPLIED
+Migrations 001–022: APPLIED / ACCEPTED / IMMUTABLE
+
+Labelling:
+  SOURCE-CONFIRMED    — derived directly from accepted DDL or function body.
+  SYSTEM-DESIGNED     — design decision following from source evidence,
+                        no additional confirmation required.
+  DEFERRED / REQUIRES CONFIRMATION — must be explicitly approved before
+                        implementation.
+
+======================================================================
+SECTION 1 — TABLE SCHEMA REVIEW
+======================================================================
+
+----------------------------------------------------------------------
+1.1  public.cpi_assessments
+Source migration: 014_cpi_assessment_readiness.sql, lines 245–281
+----------------------------------------------------------------------
+
+Firm anchor:
+  firm_id UUID NOT NULL REFERENCES public.firms(id)  [SOURCE-CONFIRMED]
+
+Case anchor:
+  case_id UUID NOT NULL REFERENCES public.cases(id)  [SOURCE-CONFIRMED]
+
+Questionnaire-version anchor:
+  questionnaire_version_id UUID NOT NULL
+    REFERENCES public.cpi_questionnaire_versions(id)
+  Locked at creation time.                            [SOURCE-CONFIRMED]
+
+Superseded indicator:
+  superseded_at TIMESTAMPTZ (nullable)                [SOURCE-CONFIRMED]
+  superseded_by UUID REFERENCES public.cpi_assessments(id)
+
+Active indicator (derived, no stored column):
+  superseded_at IS NULL ≡ active assessment           [SOURCE-CONFIRMED]
+
+Uniqueness constraint (partial):
+  CREATE UNIQUE INDEX uq_cpi_assessment_active_scope
+    ON public.cpi_assessments (firm_id, case_id, cpi_scope_config_id)
+    WHERE superseded_at IS NULL;
+  One active assessment per (firm × case × scope).    [SOURCE-CONFIRMED]
+
+Notes:
+  - No is_active column. Active/superseded is determined solely by
+    superseded_at IS NULL.
+  - fn_link_cpi_evidence (M017) already enforces superseded_at IS NULL
+    at step 5. No change required here.
+
+----------------------------------------------------------------------
+1.2  public.cpi_readiness_item_config
+Source migration: 014_cpi_assessment_readiness.sql, lines 311–334
+----------------------------------------------------------------------
+
+Firm anchor:
+  firm_id UUID NOT NULL REFERENCES public.firms(id)  [SOURCE-CONFIRMED]
+
+Questionnaire-version anchor:
+  questionnaire_version_id UUID NOT NULL
+    REFERENCES public.cpi_questionnaire_versions(id)  [SOURCE-CONFIRMED]
+
+Active/current indicator:
+  is_active BOOLEAN NOT NULL DEFAULT true             [SOURCE-CONFIRMED]
+
+Uniqueness constraint (partial unique index):
+  CREATE UNIQUE INDEX uq_cpi_item_config_active
+    ON public.cpi_readiness_item_config
+       (firm_id, questionnaire_version_id, item_code)
+    WHERE is_active = true;
+  One active item per (firm × version × item_code);
+  inactive rows are excluded from the index and can coexist
+  with a newer active row for the same item_code.     [SOURCE-CONFIRMED]
+
+No case anchor:
+  cpi_readiness_item_config has no case_id.
+  It is a firm-level questionnaire configuration table,
+  not case-scoped.                                    [SOURCE-CONFIRMED]
+
+Notes:
+  - The questionnaire_version_id on cpi_readiness_item_config identifies
+    which questionnaire version this config item belongs to.
+  - The assessment's questionnaire_version_id identifies which version
+    was locked at assessment creation.
+  - Both fields exist; a version-match check is feasible
+    without any join.
+
+----------------------------------------------------------------------
+1.3  public.cpi_evidence_links
+Source migration: 014_cpi_assessment_readiness.sql, lines 609–656
+Hardened:        017_prevent_duplicate_active_cpi_evidence_links.sql, lines 1–83
+----------------------------------------------------------------------
+
+Firm anchor:
+  firm_id UUID NOT NULL REFERENCES public.firms(id)  [SOURCE-CONFIRMED]
+
+Assessment anchor:
+  cpi_assessment_id UUID NOT NULL
+    REFERENCES public.cpi_assessments(id)            [SOURCE-CONFIRMED]
+
+Config-item anchor:
+  config_item_id UUID NOT NULL
+    REFERENCES public.cpi_readiness_item_config(id)  [SOURCE-CONFIRMED]
+
+Removed/deleted indicator:
+  removed_at TIMESTAMPTZ (nullable)
+  removed_by UUID REFERENCES public.profiles(id)
+
+Active indicator (derived):
+  removed_at IS NULL ≡ active (not yet removed) link  [SOURCE-CONFIRMED]
+
+Historical rows preserved:
+  Removed rows (removed_at IS NOT NULL) are NOT deleted.
+  Soft-delete only.                                   [SOURCE-CONFIRMED]
+
+Re-link after removal:
+  M017 explicitly states:
+    "Historical soft-deleted rows (removed_at IS NOT NULL) are excluded
+     from all three indexes, so a source may be re-linked after its
+     previous link is removed."                       [SOURCE-CONFIRMED]
+
+Partial unique indexes (added by M017):
+  uq_cpi_evidence_links_active_document:
+    (firm_id, cpi_assessment_id, config_item_id, source_document_id)
+    WHERE removed_at IS NULL AND source_type = 'DOCUMENT'
+  uq_cpi_evidence_links_active_kyc_fact:
+    (firm_id, cpi_assessment_id, config_item_id, source_kyc_evidence_fact_id)
+    WHERE removed_at IS NULL AND source_type = 'KYC_FACT'
+  uq_cpi_evidence_links_active_pi_evidence:
+    (firm_id, cpi_assessment_id, config_item_id, source_pi_financial_evidence_id)
+    WHERE removed_at IS NULL AND source_type = 'PI_EVIDENCE' [SOURCE-CONFIRMED]
+
+----------------------------------------------------------------------
+1.4  public.documents
+Source migration: 005_secure_documents.sql, lines 323–363
+----------------------------------------------------------------------
+
+Firm anchor:
+  firm_id UUID NOT NULL REFERENCES public.firms(id)  [SOURCE-CONFIRMED]
+
+Case anchor:
+  case_id UUID NOT NULL REFERENCES public.cases(id)  [SOURCE-CONFIRMED]
+  Direct FK; no join required to check case ownership.
+
+Status field:
+  status TEXT NOT NULL DEFAULT 'Uploaded'
+    CHECK (status IN ('Uploaded', 'Processing', 'Verified', 'Rejected'))
+                                                      [SOURCE-CONFIRMED]
+
+No supersession lifecycle:
+  No superseded_at, superseded_by, is_active, or removed_at.
+  The schema comment (M005, line 358) states:
+    "documents are immutable regulatory records."
+  No UPDATE trigger is attached in Phase 2.           [SOURCE-CONFIRMED]
+
+Eligible states:
+  Documents are not versioned or superseded. Status represents
+  the processing lifecycle of the single document record:
+    'Uploaded'   — upload complete, not yet processed.
+    'Processing' — extraction in progress.
+    'Verified'   — at least one extracted field verified.
+    'Rejected'   — document rejected (e.g., unreadable, fraudulent).
+  A 'Rejected' document is not a usable evidence source.
+                                                      [SOURCE-CONFIRMED]
+
+No foreign-key relationship changes required:
+  documents.case_id is a direct FK to cases.
+  A same-case check is simply:
+    document.case_id = v_assessment.case_id          [SOURCE-CONFIRMED]
+
+----------------------------------------------------------------------
+1.5  public.document_extractions
+Source migration: 006_document_extraction.sql, lines 80–119
+----------------------------------------------------------------------
+
+Firm anchor:
+  firm_id UUID NOT NULL REFERENCES public.firms(id)  [SOURCE-CONFIRMED]
+
+Case anchor:
+  case_id UUID NOT NULL REFERENCES public.cases(id)  [SOURCE-CONFIRMED]
+
+Document anchor:
+  document_id UUID NOT NULL REFERENCES public.documents(id) [SOURCE-CONFIRMED]
+
+Version (currency indicator):
+  version INTEGER NOT NULL CHECK (version >= 1)
+  Monotonically increasing per document; never gaps or overwrites.
+  UNIQUE (document_id, version) constraint.
+  No is_current column. "Current" = MAX(version) for document_id.
+                                                      [SOURCE-CONFIRMED]
+
+Extraction status:
+  extraction_status TEXT NOT NULL
+    CHECK (extraction_status IN
+      ('PENDING', 'PROCESSING', 'EXTRACTED', 'OCR_REQUIRED', 'FAILED'))
+  This field reflects extraction pipeline state, not KYC/PI validity.
+  It is NOT used as a currency indicator for evidence linking.
+                                                      [SOURCE-CONFIRMED]
+
+No superseded_at, is_active, or removed_at on this table.
+Currency is entirely derived at query time via MAX(version). [SOURCE-CONFIRMED]
+
+----------------------------------------------------------------------
+1.6  public.kyc_evidence_facts
+Source migration: 010_kyc_evidence_model.sql, lines 213–262
+----------------------------------------------------------------------
+
+Firm anchor:
+  firm_id UUID NOT NULL REFERENCES public.firms(id)  [SOURCE-CONFIRMED]
+
+Case anchor:
+  case_id UUID NOT NULL REFERENCES public.cases(id)  [SOURCE-CONFIRMED]
+  Direct FK; no join required.
+
+Extraction provenance:
+  source_document_id    UUID NOT NULL REFERENCES public.documents(id)
+  source_extraction_id  UUID NOT NULL REFERENCES public.document_extractions(id)
+  source_extraction_version INTEGER NOT NULL CHECK (source_extraction_version >= 1)
+  (denormalized for query convenience)                [SOURCE-CONFIRMED]
+
+No superseded_at, is_active, or removed_at on kyc_evidence_facts.
+The table is append-only with no UPDATE or DELETE for any role.
+                                                      [SOURCE-CONFIRMED]
+Comment at M010 line 262:
+  "Evidence from superseded extractions is never deleted."
+
+Current/superseded indicator (derived, not stored):
+  A KYC evidence fact is CURRENT iff:
+    source_extraction_id = id of the extraction WHERE
+      document_id = kyc_fact.source_document_id AND
+      version = MAX(version across all extractions for that document)
+  Source: M010 line 201–202, M020 lines 1693–1715 (AML pattern).
+                                                      [SOURCE-CONFIRMED]
+
+Whether the originating document must also be current:
+  No. The AML currentness check for KYC_FACT (M020 step 10B) checks
+  only extraction version currency; it does NOT additionally check
+  document.status. The accepted pattern is that once a KYC fact is
+  derived from an extraction, the extraction-version currency check
+  is the sole staleness gate. Document status is checked separately
+  only when the source_type IS 'DOCUMENT'.            [SOURCE-CONFIRMED]
+
+Fail-closed eligibility for a new CPI evidence link:
+  (a) kyc_fact.firm_id = v_profile.firm_id
+  (b) kyc_fact.case_id = v_assessment.case_id
+  (c) EXISTS (
+        SELECT 1 FROM public.document_extractions de
+         WHERE de.id          = kyc_fact.source_extraction_id
+           AND de.document_id = kyc_fact.source_document_id
+           AND de.version = (
+             SELECT MAX(de2.version)
+               FROM public.document_extractions de2
+              WHERE de2.document_id = kyc_fact.source_document_id
+           )
+      )
+  If a newer extraction version exists, condition (c) fails → rejected.
+                                                      [SYSTEM-DESIGNED]
+
+----------------------------------------------------------------------
+1.7  public.pi_financial_evidence
+Source migration: 012_pi_financial_evidence_monetary.sql, lines 881–946
+----------------------------------------------------------------------
+
+Firm anchor:
+  firm_id UUID NOT NULL REFERENCES public.firms(id)  [SOURCE-CONFIRMED]
+
+Case anchor:
+  case_id UUID NOT NULL REFERENCES public.cases(id)  [SOURCE-CONFIRMED]
+  Direct FK; no join required.
+
+Extraction provenance:
+  source_document_id   UUID NOT NULL REFERENCES public.documents(id)
+  source_extraction_id UUID NOT NULL REFERENCES public.document_extractions(id)
+  (also three source_*_field_id FKs — not relevant to currency)
+                                                      [SOURCE-CONFIRMED]
+
+No superseded_at, is_active, or removed_at on pi_financial_evidence.
+Trigger-written; no INSERT/UPDATE/DELETE/TRUNCATE for authenticated
+or service_role (M012, lines 944–947).               [SOURCE-CONFIRMED]
+
+Comment in accepted schema (M012, lines 920–923):
+  "CURRENT/SUPERSEDED is derived at query time by the API:
+   A fact is CURRENT iff source_extraction_id equals the latest
+   document_extractions.id for source_document_id (by version).
+   Fail-closed: a newer extraction with no complete PI triplet
+   means NO CURRENT evidence for that metric type."   [SOURCE-CONFIRMED]
+
+Fail-closed eligibility for a new CPI evidence link:
+  (a) pi_fact.firm_id = v_profile.firm_id
+  (b) pi_fact.case_id = v_assessment.case_id
+  (c) EXISTS (
+        SELECT 1 FROM public.document_extractions de
+         WHERE de.id          = pi_fact.source_extraction_id
+           AND de.document_id = pi_fact.source_document_id
+           AND de.version = (
+             SELECT MAX(de2.version)
+               FROM public.document_extractions de2
+              WHERE de2.document_id = pi_fact.source_document_id
+           )
+      )
+  Identical pattern to KYC_FACT.                     [SYSTEM-DESIGNED]
+
+Historical PI evidence may not be newly linked:
+  If a newer extraction exists, the previous extraction's PI facts
+  are non-current. Fail-closed: the link is rejected. This matches
+  the AML model (M020, step 10C).                    [SYSTEM-DESIGNED]
+
+======================================================================
+SECTION 2 — PROPOSED RULES: SOURCE VALIDATION
+======================================================================
+
+----------------------------------------------------------------------
+A. CONFIGURATION RULES
+----------------------------------------------------------------------
+
+A-1. Config item firm_id equals assessment firm_id
+
+  Source migration:
+    cpi_readiness_item_config.firm_id — M014, line 313
+    cpi_assessments.firm_id          — M014, line 247
+  Proposed SQL behavior:
+    After fetching v_config_item, verify:
+      v_config_item.firm_id = v_profile.firm_id
+    (Transitively: since v_assessment is already fetched with
+     firm_id = v_profile.firm_id, this also ensures
+     v_config_item.firm_id = v_assessment.firm_id.)
+  Current status: ALREADY ENFORCED in M017, step 7, line 159.
+                                                      [SOURCE-CONFIRMED]
+  Rejection condition: firm mismatch → RAISE EXCEPTION.
+  History behavior: not applicable (configuration validation only).
+  Mandatory for M023: Already present — no change needed.
+
+A-2. Config item questionnaire_version_id equals assessment version
+
+  Source migration:
+    cpi_readiness_item_config.questionnaire_version_id — M014, line 314
+    cpi_assessments.questionnaire_version_id           — M014, line 259
+  Proposed SQL behavior:
+    After fetching v_config_item, add questionnaire_version_id to the
+    SELECT column list, then verify:
+      v_config_item.questionnaire_version_id =
+        v_assessment.questionnaire_version_id
+    (v_assessment already includes questionnaire_version_id if added to
+     the SELECT at step 5.)
+  Current status: NOT ENFORCED in M017.              [SOURCE-CONFIRMED]
+    The SELECT at step 7 fetches only: id, firm_id, item_code, area,
+    response_type, is_active. questionnaire_version_id is not fetched,
+    and no version-match check exists.
+  Accepted comparator: fn_record_cpi_readiness_response (M014, step 4a)
+    DOES enforce this: checks v_config_item.questionnaire_version_id <>
+    v_assessment.questionnaire_version_id and raises.
+  Rejection condition:
+    Config item belongs to a different questionnaire version than the
+    assessment → RAISE EXCEPTION.
+  History behavior:
+    Existing links made under the old function (without this check) are
+    not retroactively invalidated. Only new link attempts are gated.
+  Mandatory for M023 deployment:
+    DEFERRED / REQUIRES CONFIRMATION
+    Implementing this requires adding questionnaire_version_id to the
+    config item SELECT and adding a check step. This is behavioral
+    change; needs explicit approval to include in a future repair round.
+  Schema limitation: None — both columns exist and are directly
+    accessible. No join required.
+
+A-3. Config item is_active = true
+
+  Source migration:
+    cpi_readiness_item_config.is_active — M014, line 327
+  Proposed SQL behavior:
+    After fetching v_config_item, verify:
+      v_config_item.is_active IS TRUE
+  Current status: NOT ENFORCED in M017.              [SOURCE-CONFIRMED]
+    is_active is selected at step 7 (column in SELECT list) but no
+    subsequent IF guard checks it.
+  Accepted comparator: fn_record_cpi_readiness_response (M014, step 4a):
+    IF NOT v_config_item.is_active THEN
+      RAISE EXCEPTION '... config item is inactive';
+    END IF;
+  Rejection condition:
+    Config item is marked is_active = false → RAISE EXCEPTION.
+  History behavior:
+    Existing links to currently-inactive config items are not removed.
+    Only new link attempts to inactive items are rejected.
+  Mandatory for M023 deployment:
+    DEFERRED / REQUIRES CONFIRMATION
+    This is a behavioral addition. Needs explicit approval.
+  Schema limitation: None — is_active already selected in M017's SELECT.
+
+----------------------------------------------------------------------
+B. DOCUMENT SOURCE RULES
+----------------------------------------------------------------------
+
+B-1. Document belongs to same case
+
+  Source migration:
+    documents.case_id — M005, line 327
+    cpi_assessments.case_id — M014, line 248
+  Proposed SQL behavior:
+    Fetch document.case_id; verify:
+      document.case_id = v_assessment.case_id
+  Current status: NOT ENFORCED in M017.              [SOURCE-CONFIRMED]
+    M017, step 8 DOCUMENT branch checks:
+      WHERE id = p_source_id AND firm_id = v_profile.firm_id
+    No case_id check.
+  Accepted comparator: fn_link_aml_evidence (M020, step 10A, line 1658):
+    IF v_doc.case_id <> v_assessment.case_id THEN
+      RAISE EXCEPTION '... belongs to a different case'
+  Rejection condition:
+    document.case_id ≠ v_assessment.case_id → RAISE EXCEPTION.
+  History behavior:
+    Existing links referencing documents from the correct case
+    are not affected. A document that has already been linked and
+    later reassigned (impossible — documents are immutable) would
+    not be retroactively removed.
+  Mandatory for M023 deployment:
+    DEFERRED / REQUIRES CONFIRMATION
+    Cross-case evidence contamination is a compliance risk.
+    Needs explicit approval to implement.
+  Schema limitation: None — documents.case_id exists and is directly
+    comparable to v_assessment.case_id.
+
+B-2. Document must be in a usable state (status allowlist)
+
+  Source migration:
+    documents.status CHECK ('Uploaded','Processing','Verified','Rejected')
+    M005, lines 355–357
+  Status lifecycle:
+    'Uploaded'   — present and unprocessed; content is available.
+    'Processing' — extraction running; content is present.
+    'Verified'   — at least one field verified; highest-quality state.
+    'Rejected'   — rejected (unreadable or fraudulent); NOT usable.
+  Documents are immutable. There is NO supersession lifecycle.
+  The schema comment (M005, line 358) confirms: "documents are
+    immutable regulatory records." No deleted_at or removed_at exists.
+                                                      [SOURCE-CONFIRMED]
+  Proposed SQL behavior:
+    Fetch document.status; verify:
+      document.status IN ('Uploaded', 'Processing', 'Verified')
+    Fail-closed: any status NOT in this positive allowlist is rejected.
+    A future status added to the CHECK constraint (e.g. 'Quarantined')
+    would automatically fail closed until the allowlist is explicitly
+    updated.
+  Current status: NOT ENFORCED in M017.
+  Accepted comparator: fn_link_aml_evidence (M020, step 10A, lines 1664–1669):
+    IF v_doc.status NOT IN ('Uploaded', 'Processing', 'Verified') THEN
+      RAISE EXCEPTION '... document is not in a usable state ...';
+    END IF;
+  Do not invent a "latest document" rule:
+    The schema has no document supersession lifecycle.
+    Only status-based filtering is appropriate.       [SOURCE-CONFIRMED]
+  Rejection condition:
+    document.status = 'Rejected' (or any non-allowlisted status)
+    → RAISE EXCEPTION.
+  History behavior:
+    Existing links to documents that were later rejected are not
+    removed. Only new link attempts to rejected documents are blocked.
+  Mandatory for M023 deployment:
+    DEFERRED / REQUIRES CONFIRMATION
+    Needs explicit approval.
+  Schema limitation: None.
+
+----------------------------------------------------------------------
+C. KYC_FACT SOURCE RULES
+----------------------------------------------------------------------
+
+C-1. KYC fact belongs to same case
+
+  Source migration:
+    kyc_evidence_facts.case_id — M010, line 217
+    cpi_assessments.case_id   — M014, line 248
+  Proposed SQL behavior:
+    Fetch kyc_fact.case_id; verify:
+      kyc_fact.case_id = v_assessment.case_id
+  Current status: NOT ENFORCED in M017.              [SOURCE-CONFIRMED]
+    M017, step 8 KYC_FACT branch checks only firm_id.
+  Accepted comparator: fn_link_aml_evidence (M020, step 10B, line 1689):
+    IF v_kyc_fact.case_id <> v_assessment.case_id THEN RAISE EXCEPTION
+  Rejection condition: case_id mismatch → RAISE EXCEPTION.
+  History behavior: new-link gate only; existing links unaffected.
+  Mandatory for M023 deployment: DEFERRED / REQUIRES CONFIRMATION
+  Schema limitation: None — direct FK on kyc_evidence_facts.
+
+C-2. KYC fact is current (fail-closed extraction-version check)
+
+  Source migration:
+    kyc_evidence_facts.source_extraction_id  — M010, line 235
+    kyc_evidence_facts.source_document_id   — M010, line 234
+    document_extractions.version            — M006, line 88
+  Current/superseded indicator:
+    No stored column. Derived at query time:
+      fact is current iff source_extraction_id = id of the extraction
+      with MAX(version) for source_document_id.       [SOURCE-CONFIRMED]
+  Originating document status check:
+    NOT required alongside the extraction-version check.
+    The accepted AML pattern (M020, step 10B) does not additionally
+    check document.status for a KYC_FACT source. The extraction-version
+    currency check is the sole staleness gate for KYC_FACT.
+                                                      [SOURCE-CONFIRMED]
+  Precise fail-closed eligibility condition:
+    IF NOT EXISTS (
+      SELECT 1
+        FROM public.document_extractions de
+       WHERE de.id          = v_kyc_fact.source_extraction_id
+         AND de.document_id = v_kyc_fact.source_document_id
+         AND de.version = (
+           SELECT MAX(de2.version)
+             FROM public.document_extractions de2
+            WHERE de2.document_id = v_kyc_fact.source_document_id
+         )
+    ) THEN
+      RAISE EXCEPTION '... KYC evidence fact is not current — '
+        'its source extraction has been superseded ...';
+    END IF;
+  Source: AML pattern confirmed at M020, lines 1699–1715. [SOURCE-CONFIRMED]
+  Rejection condition:
+    A newer extraction version exists for the source document
+    → RAISE EXCEPTION. Fail-closed: if no extraction row is found
+    at all (data integrity issue), the NOT EXISTS check also raises.
+  History behavior:
+    Existing links to non-current KYC facts are not removed.
+    Only new link attempts are gated.
+  Mandatory for M023 deployment: DEFERRED / REQUIRES CONFIRMATION
+  Schema limitation: None.
+
+----------------------------------------------------------------------
+D. PI_EVIDENCE SOURCE RULES
+----------------------------------------------------------------------
+
+D-1. PI evidence belongs to same case
+
+  Source migration:
+    pi_financial_evidence.case_id — M012, line 884
+    cpi_assessments.case_id       — M014, line 248
+  Proposed SQL behavior:
+    Fetch pi_fact.case_id; verify:
+      pi_fact.case_id = v_assessment.case_id
+  Current status: NOT ENFORCED in M017.              [SOURCE-CONFIRMED]
+  Accepted comparator: fn_link_aml_evidence (M020, step 10C, line 1735):
+    IF v_pi_fact.case_id <> v_assessment.case_id THEN RAISE EXCEPTION
+  Rejection condition: case_id mismatch → RAISE EXCEPTION.
+  History behavior: new-link gate only; existing links unaffected.
+  Mandatory for M023 deployment: DEFERRED / REQUIRES CONFIRMATION
+  Schema limitation: None — direct FK on pi_financial_evidence.
+
+D-2. PI evidence is current (fail-closed extraction-version check)
+
+  Source migration:
+    pi_financial_evidence.source_extraction_id — M012, line 900
+    pi_financial_evidence.source_document_id  — M012, line 898
+    Accepted schema comment (M012, lines 920–923) explicitly states
+    the CURRENT/SUPERSEDED model:
+      "A fact is CURRENT iff source_extraction_id equals the latest
+       document_extractions.id for source_document_id (by version)."
+                                                      [SOURCE-CONFIRMED]
+  Historical PI evidence may not be newly linked:
+    Same principle as KYC_FACT. A newer extraction with no PI fact
+    produced yet means NO CURRENT evidence for that metric type.
+    Fail-closed: the link is rejected.               [SYSTEM-DESIGNED]
+  Precise fail-closed eligibility condition:
+    Identical subquery pattern to C-2 above, applied to
+    v_pi_fact.source_extraction_id and v_pi_fact.source_document_id.
+  Rejection condition: non-current extraction → RAISE EXCEPTION.
+  History behavior: new-link gate only; existing links unaffected.
+  Mandatory for M023 deployment: DEFERRED / REQUIRES CONFIRMATION
+  Schema limitation: None.
+
+----------------------------------------------------------------------
+E. HISTORY BEHAVIOR
+----------------------------------------------------------------------
+
+E-1. Existing historical cpi_evidence_links rows remain intact.
+  SOURCE-CONFIRMED: cpi_evidence_links uses soft-delete via removed_at.
+  No hard DELETE for any role (REVOKE INSERT/UPDATE/DELETE/TRUNCATE
+  from authenticated and service_role in M014). Historical rows with
+  removed_at IS NOT NULL are never physically removed.
+
+E-2. Existing active links are not retroactively removed by the
+     addition of the new validation rules.
+  SYSTEM-DESIGNED: The new validation rules are new-link gates only.
+  They do not cause a retroactive removal of or changes to any existing
+  cpi_evidence_links row.
+
+E-3. A new link to a stale/historical source is rejected.
+  SYSTEM-DESIGNED: Rules B-2, C-2, D-2 above. New link attempts where
+  the source is in a non-current or ineligible state are rejected.
+
+E-4. Re-link after removal is allowed only if the source is still
+     eligible.
+  SOURCE-CONFIRMED: M017 explicitly states and implements this.
+  Partial unique indexes exclude removed rows (removed_at IS NOT NULL),
+  so a removed link does not prevent a re-link. However, a re-link
+  attempt on a now-non-current source (e.g., a KYC fact whose extraction
+  has been superseded since the link was originally made) would be
+  rejected by the new currentness check.
+  SYSTEM-DESIGNED: The re-link eligibility check is consistent with
+  the new-link rules. No separate re-link path is needed.
+
+E-5. Duplicate-active-link protection remains unchanged.
+  SOURCE-CONFIRMED: The explicit duplicate-active-link guard at step 8b
+  of M017 and the three partial unique indexes from M017 are preserved
+  in Migration 023 Section 6E. They remain the concurrency fence.
+
+----------------------------------------------------------------------
+F. TENANT AND CASE CONTROLS
+----------------------------------------------------------------------
+
+Every source type has a direct case_id FK:
+
+  DOCUMENT:     public.documents.case_id
+                M005, line 327 REFERENCES public.cases(id)
+                Case check: document.case_id = v_assessment.case_id
+                                                      [SOURCE-CONFIRMED]
+
+  KYC_FACT:     public.kyc_evidence_facts.case_id
+                M010, line 217 REFERENCES public.cases(id)
+                Case check: kyc_fact.case_id = v_assessment.case_id
+                                                      [SOURCE-CONFIRMED]
+
+  PI_EVIDENCE:  public.pi_financial_evidence.case_id
+                M012, line 884 REFERENCES public.cases(id)
+                Case check: pi_fact.case_id = v_assessment.case_id
+                                                      [SOURCE-CONFIRMED]
+
+No join path is required for any source type.
+All three can be checked directly against v_assessment.case_id.
+                                                      [SYSTEM-DESIGNED]
+
+Firm check path:
+  v_profile.firm_id = firm anchor on every table.
+  v_assessment is fetched with firm_id = v_profile.firm_id (step 5 in M017).
+  Source firm check:   source.firm_id = v_profile.firm_id.
+  Since v_assessment.firm_id = v_profile.firm_id (already ensured),
+  source.firm_id = v_profile.firm_id transitively implies
+  source.firm_id = v_assessment.firm_id.              [SOURCE-CONFIRMED]
+
+----------------------------------------------------------------------
+G. COMPARISON WITH fn_link_aml_evidence (M020)
+----------------------------------------------------------------------
+
+The AML evidence link architecture (M020, lines 1475–1807) was
+explicitly designed as the pattern for validation completeness. The
+following analysis applies its rules to CPI.
+
+Rules that can be DIRECTLY REUSED in fn_link_cpi_evidence:
+
+  ┌──────────────────────────────────────────────────────────────────────┐
+  │ AML rule                    │ CPI equivalent         │ Status       │
+  ├──────────────────────────────────────────────────────────────────────┤
+  │ Assessment superseded_at    │ assessment superseded_at│ ALREADY IN   │
+  │ IS NULL check               │ IS NULL (M017 step 5)  │ M017         │
+  ├──────────────────────────────────────────────────────────────────────┤
+  │ Source DOCUMENT firm_id +   │ Same — documents have  │ DEFERRED     │
+  │ case_id + status allowlist  │ firm_id, case_id,      │              │
+  │ ('Uploaded','Processing',   │ status with same       │              │
+  │  'Verified')                │ CHECK values           │              │
+  ├──────────────────────────────────────────────────────────────────────┤
+  │ Source KYC_FACT firm_id +   │ Same — kyc_evidence_   │ DEFERRED     │
+  │ case_id + extraction-version│ facts has case_id +    │              │
+  │ currency (fail-closed)      │ same extraction model  │              │
+  ├──────────────────────────────────────────────────────────────────────┤
+  │ Source PI_EVIDENCE firm_id  │ Same — pi_financial_   │ DEFERRED     │
+  │ + case_id + extraction-     │ evidence has case_id + │              │
+  │ version currency            │ same extraction model  │              │
+  ├──────────────────────────────────────────────────────────────────────┤
+  │ Existing links preserved    │ Same — soft-delete      │ ALREADY IN   │
+  │ (soft-delete, no retroactive│ (removed_at)           │ M017         │
+  │ removal)                    │                        │              │
+  ├──────────────────────────────────────────────────────────────────────┤
+  │ Re-link after removal if    │ Same — M017 partial     │ ALREADY IN   │
+  │ source still eligible       │ unique indexes allow   │ M017         │
+  └──────────────────────────────────────────────────────────────────────┘
+
+Rules that DIFFER because of the CPI source schemas:
+
+  1. Config-item validation (is_active, questionnaire_version_id match)
+     AML has no equivalent. AML anchors
+     (aml_responses/sow_entries/sof_entries) are superseded via
+     superseded_at, not via an is_active flag. CPI config items use
+     is_active and belong to a versioned questionnaire — a CPI-specific
+     architecture. The config-item rules (A-2, A-3) have no direct
+     AML parallel.
+
+  2. AML anchor active check (D4 FOR UPDATE row lock on anchor row)
+     AML locks and validates the anchor row (aml_response, sow_entry,
+     sof_entry) against superseded_at. CPI has no separate anchor
+     row — the config item serves an analogous but structurally
+     different role. The M017 advisory lock covers (firm × assessment ×
+     config_item) which is equivalent for CPI concurrency.
+
+  3. AML uses SELECT ... FOR UPDATE on the assessment row (D4 pattern,
+     M020 line 1553–1559) to serialize against concurrent supersession.
+     CPI's M017 uses advisory lock only — no FOR UPDATE on the
+     assessment row.
+     DEFERRED / REQUIRES CONFIRMATION:
+       Whether to add SELECT ... FOR UPDATE on the assessment row in
+       the CPI version, matching AML's D4 design, is an architectural
+       question requiring explicit approval.
+
+  4. AML has a link_purpose_code (required, non-blank). CPI has link_note
+     (optional free text, audit-excluded). These are design differences
+     and do not affect validation completeness.
+
+======================================================================
+SECTION 3 — VALIDATION RULES SUMMARY TABLE
+======================================================================
+
+For each proposed validation, the table below records:
+  - exact source migration and line range
+  - table/column
+  - proposed SQL behavior (plain English)
+  - rejection condition
+  - history-preservation behavior
+  - whether it is mandatory for M023 deployment
+
+┌──────┬───────────────────────────────────────────────────────────────────────────────┐
+│  ID  │  Detail                                                                       │
+├──────┼───────────────────────────────────────────────────────────────────────────────┤
+│ A-1  │ Source: M014, L313 (cpi_readiness_item_config.firm_id)                       │
+│      │ Column: cpi_readiness_item_config.firm_id                                    │
+│      │ Behavior: config item firm_id must equal profile's firm_id                   │
+│      │ Rejection: firm mismatch → RAISE                                              │
+│      │ History: new-link gate; existing links unchanged                              │
+│      │ Mandatory: Already enforced in M017 — no change needed                       │
+│      │ Status: SOURCE-CONFIRMED                                                      │
+├──────┼───────────────────────────────────────────────────────────────────────────────┤
+│ A-2  │ Source: M014, L314 (cpi_readiness_item_config.questionnaire_version_id)      │
+│      │         M014, L259 (cpi_assessments.questionnaire_version_id)                │
+│      │ Column: both columns                                                          │
+│      │ Behavior: config item must belong to the same questionnaire version as        │
+│      │   the assessment (v_config_item.questionnaire_version_id =                   │
+│      │   v_assessment.questionnaire_version_id)                                     │
+│      │ Rejection: version mismatch → RAISE                                           │
+│      │ History: new-link gate; existing links unchanged                              │
+│      │ Mandatory for M023: DEFERRED / REQUIRES CONFIRMATION                         │
+│      │   Requires adding questionnaire_version_id to the config SELECT (step 7)     │
+│      │   and adding one IF check after the firm check.                              │
+│      │   Comparator: fn_record_cpi_readiness_response (M014) already enforces this. │
+│      │ Status: SOURCE-CONFIRMED (gap confirmed); SQL design SYSTEM-DESIGNED         │
+├──────┼───────────────────────────────────────────────────────────────────────────────┤
+│ A-3  │ Source: M014, L327 (cpi_readiness_item_config.is_active)                    │
+│      │ Column: cpi_readiness_item_config.is_active                                  │
+│      │ Behavior: config item must be active (is_active = true)                      │
+│      │ Rejection: is_active = false → RAISE                                          │
+│      │ History: new-link gate; existing links to now-inactive items unchanged        │
+│      │ Mandatory for M023: DEFERRED / REQUIRES CONFIRMATION                         │
+│      │   Column is already in the M017 step 7 SELECT but guard is missing.          │
+│      │   Only one IF line needed. Comparator: fn_record_cpi_readiness_response.     │
+│      │ Status: SOURCE-CONFIRMED (gap confirmed)                                      │
+├──────┼───────────────────────────────────────────────────────────────────────────────┤
+│ B-1  │ Source: M005, L327 (documents.case_id)                                       │
+│      │ Column: documents.case_id                                                    │
+│      │ Behavior: document must belong to the same case as the assessment             │
+│      │   (document.case_id = v_assessment.case_id)                                  │
+│      │ Rejection: case_id mismatch → RAISE                                           │
+│      │ History: new-link gate; existing links unchanged                              │
+│      │ Mandatory for M023: DEFERRED / REQUIRES CONFIRMATION                         │
+│      │   Requires adding a SELECT of document.case_id in the DOCUMENT branch        │
+│      │   of step 8. Comparator: fn_link_aml_evidence (M020, L1658).                │
+│      │ Status: SOURCE-CONFIRMED (gap confirmed)                                      │
+├──────┼───────────────────────────────────────────────────────────────────────────────┤
+│ B-2  │ Source: M005, L355–357 (documents.status CHECK)                              │
+│      │ Column: documents.status                                                      │
+│      │ Behavior: document status must be in positive allowlist                       │
+│      │   ('Uploaded', 'Processing', 'Verified')                                     │
+│      │   Fail-closed: any status not in this set is rejected.                       │
+│      │ Rejection: status = 'Rejected' or any future non-allowlisted status → RAISE  │
+│      │ History: new-link gate; existing links to rejected documents unchanged        │
+│      │ Mandatory for M023: DEFERRED / REQUIRES CONFIRMATION                         │
+│      │   Documents are immutable; no supersession lifecycle.                        │
+│      │   Comparator: fn_link_aml_evidence (M020, L1664–1669).                      │
+│      │ Status: SOURCE-CONFIRMED (gap confirmed); allowlist SYSTEM-DESIGNED          │
+├──────┼───────────────────────────────────────────────────────────────────────────────┤
+│ C-1  │ Source: M010, L217 (kyc_evidence_facts.case_id)                              │
+│      │ Column: kyc_evidence_facts.case_id                                           │
+│      │ Behavior: KYC fact must belong to the same case as the assessment             │
+│      │ Rejection: case_id mismatch → RAISE                                           │
+│      │ History: new-link gate; existing links unchanged                              │
+│      │ Mandatory for M023: DEFERRED / REQUIRES CONFIRMATION                         │
+│      │   Comparator: fn_link_aml_evidence (M020, L1689).                           │
+│      │ Status: SOURCE-CONFIRMED (gap confirmed)                                      │
+├──────┼───────────────────────────────────────────────────────────────────────────────┤
+│ C-2  │ Source: M010, L234–235 (kyc_evidence_facts.source_document_id,              │
+│      │         source_extraction_id); M006, L88 (document_extractions.version)      │
+│      │ Column: kyc_evidence_facts.source_extraction_id; document_extractions.version│
+│      │ Behavior: KYC fact must be current: its source_extraction_id must be the     │
+│      │   extraction with MAX(version) for source_document_id. If a newer extraction │
+│      │   exists, the fact is non-current → rejected. Fail-closed.                  │
+│      │ Rejection: NOT EXISTS (extraction where id = fact.source_extraction_id       │
+│      │   AND version = MAX(version for document)) → RAISE                           │
+│      │ History: new-link gate; existing links to non-current KYC facts unchanged    │
+│      │ Mandatory for M023: DEFERRED / REQUIRES CONFIRMATION                         │
+│      │   Requires adding source_document_id to the KYC_FACT branch SELECT and       │
+│      │   adding the NOT EXISTS subquery. Comparator: fn_link_aml_evidence (M020,   │
+│      │   L1699–1715). No additional document status check required for KYC_FACT.    │
+│      │ Status: SOURCE-CONFIRMED                                                      │
+├──────┼───────────────────────────────────────────────────────────────────────────────┤
+│ D-1  │ Source: M012, L884 (pi_financial_evidence.case_id)                           │
+│      │ Column: pi_financial_evidence.case_id                                        │
+│      │ Behavior: PI evidence must belong to the same case as the assessment          │
+│      │ Rejection: case_id mismatch → RAISE                                           │
+│      │ History: new-link gate; existing links unchanged                              │
+│      │ Mandatory for M023: DEFERRED / REQUIRES CONFIRMATION                         │
+│      │   Comparator: fn_link_aml_evidence (M020, L1735).                           │
+│      │ Status: SOURCE-CONFIRMED (gap confirmed)                                      │
+├──────┼───────────────────────────────────────────────────────────────────────────────┤
+│ D-2  │ Source: M012, L898–900, L920–923 (pi_financial_evidence.source_extraction_id │
+│      │         and accepted schema comment); M006, L88                               │
+│      │ Column: pi_financial_evidence.source_extraction_id,                          │
+│      │         pi_financial_evidence.source_document_id; document_extractions.version│
+│      │ Behavior: PI evidence must be current: same MAX-version check as C-2.        │
+│      │ Rejection: NOT EXISTS (extraction at max version) → RAISE. Fail-closed.      │
+│      │ History: new-link gate; existing links to non-current PI facts unchanged      │
+│      │ Mandatory for M023: DEFERRED / REQUIRES CONFIRMATION                         │
+│      │   Requires adding source_document_id to PI_EVIDENCE branch SELECT and        │
+│      │   adding the NOT EXISTS subquery. Comparator: fn_link_aml_evidence (M020,   │
+│      │   L1743–1759).                                                                │
+│      │ Status: SOURCE-CONFIRMED                                                      │
+└──────┴───────────────────────────────────────────────────────────────────────────────┘
+
+======================================================================
+SECTION 4 — SCHEMA LIMITATIONS AND IMPLEMENTATION NOTES
+======================================================================
+
+4.1  No schema limitations prevent implementation of any proposed rule.
+
+  All required columns exist in accepted migrations and are accessible
+  via the function's declared RECORD variables. No new table, column,
+  FK, or index is required to implement rules A-2, A-3, B-1, B-2,
+  C-1, C-2, D-1, or D-2.
+
+4.2  questionnaire_version_id not in current config SELECT (A-2).
+
+  The step 7 SELECT in M017 (and M023 Section 6E replica) fetches:
+    id, firm_id, item_code, area, response_type, is_active
+  Adding questionnaire_version_id requires extending this SELECT.
+  This is a single-line change to the SELECT column list.
+
+4.3  source_document_id not in current KYC/PI SELECT (C-2, D-2).
+
+  The step 8 KYC_FACT and PI_EVIDENCE branches use EXISTS (... id = ...)
+  and do not fetch the record into a RECORD variable. Changing to a
+  SELECT INTO pattern to obtain source_document_id and
+  source_extraction_id would be required for the MAX-version subquery.
+
+4.4  Assessment SELECT must expose case_id and questionnaire_version_id.
+
+  The step 5 SELECT in M017 fetches:
+    id, firm_id, case_id, superseded_at
+  questionnaire_version_id must be added to support rule A-2.
+  case_id is already fetched — rules B-1, C-1, D-1 can use it directly.
+
+4.5  FOR UPDATE on assessment row (AML D4 pattern).
+
+  AML uses SELECT ... FOR UPDATE on the assessment row at step 7 (M020)
+  to serialize against concurrent supersession. CPI's M017 uses advisory
+  lock at step 6 instead. Whether to add FOR UPDATE to the assessment
+  SELECT is an architectural question independent of the validation rules
+  above. It should not be assumed equivalent — the advisory lock alone
+  does not prevent a concurrent transaction from superseding the
+  assessment between the active check and the INSERT.
+  DEFERRED / REQUIRES CONFIRMATION.
+
+4.6  Ordering of new checks within the function body.
+
+  Proposed insertion point for new checks within the existing step structure:
+    Step 5: Fetch assessment (add questionnaire_version_id to SELECT).
+    Step 7: Validate config item (add questionnaire_version_id to SELECT;
+            add is_active guard; add version-match guard).
+    Step 8: For each source type:
+              DOCUMENT   — add SELECT INTO for firm_id, case_id, status;
+                           add case_id check; add status allowlist check.
+              KYC_FACT   — change to SELECT INTO for firm_id, case_id,
+                           source_document_id, source_extraction_id;
+                           add case_id check; add currency subquery.
+              PI_EVIDENCE — same pattern as KYC_FACT.
+  This ordering follows the AML pattern exactly and preserves the
+  advisory lock (step 6) before the source-level checks (step 8).
+                                                      [SYSTEM-DESIGNED]
+
+4.7  No config-item case_id — firm anchor is sufficient for config.
+
+  cpi_readiness_item_config has no case_id column; it is firm-level.
+  This is correct — questionnaire configuration is shared across all
+  cases within a firm for a given questionnaire version.
+  The config-item checks (A-1, A-2, A-3) are therefore firm-scoped +
+  version-scoped only. No case-scoped config check is possible or needed.
+                                                      [SOURCE-CONFIRMED]
+
+======================================================================
+SECTION 5 — EXPLICIT APPROVAL REQUIRED BEFORE IMPLEMENTATION
+======================================================================
+
+The following items each require explicit approval before any SQL is
+written for a future repair round. Implementation must not begin until
+each item is confirmed or rejected:
+
+  □ A-2  Add questionnaire_version_id match check for config item.
+  □ A-3  Add is_active check for config item.
+  □ B-1  Add case_id check for DOCUMENT source.
+  □ B-2  Add status allowlist for DOCUMENT source.
+  □ C-1  Add case_id check for KYC_FACT source.
+  □ C-2  Add fail-closed extraction-version currency check for KYC_FACT.
+  □ D-1  Add case_id check for PI_EVIDENCE source.
+  □ D-2  Add fail-closed extraction-version currency check for PI_EVIDENCE.
+  □ 4.5  Add SELECT ... FOR UPDATE on assessment row (AML D4 pattern).
+
+All eight validation rules and the D4 row-lock question are independent.
+Each can be approved or deferred individually.
+
+Do not implement any of the above in Migration 023.
+Do not create Migration 024 until explicit approval is given.
+
+======================================================================
+END OF R8 SOURCE REVIEW AND ARCHITECTURE REPORT
+======================================================================
+
+Migration 023 status: DRAFT / UNACCEPTED / NOT APPLIED
+No SQL written. No checker edited. No Supabase connection made.
+No commit or tag created.

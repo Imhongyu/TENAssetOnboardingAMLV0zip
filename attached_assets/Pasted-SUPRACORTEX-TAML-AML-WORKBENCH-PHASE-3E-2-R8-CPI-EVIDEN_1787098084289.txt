@@ -1,0 +1,164 @@
+SUPRACORTEX / TAML AML WORKBENCH
+PHASE 3E-2 — R8 CPI EVIDENCE-LINK SOURCE REVIEW AND ARCHITECTURE ONLY
+
+STATUS
+
+Migration 023 remains:
+DRAFT / UNACCEPTED / NOT APPLIED
+
+R7 authorized SQL repairs have passed manual review.
+
+Migrations 001–022 are APPLIED / ACCEPTED / IMMUTABLE.
+Do not edit any migration.
+Do not edit Migration 023 during this task.
+Do not create Migration 024.
+
+PURPOSE
+
+Source-lock the exact validation architecture required for:
+
+public.fn_link_cpi_evidence
+
+The R7 review confirmed that the latest accepted Migration 017 function
+does not currently enforce:
+
+1. active CPI configuration
+2. matching questionnaire version
+3. same-case evidence ownership
+4. current/non-historical evidence
+
+This task is SOURCE REVIEW AND ARCHITECTURE ONLY.
+Do not write or modify SQL.
+
+AUTHORITATIVE REPOSITORY REVIEW
+
+Inspect the exact accepted DDL and latest function definitions for:
+
+- public.cpi_assessments
+- public.cpi_readiness_item_config
+- public.cpi_evidence_links
+- public.documents
+- public.kyc_evidence_facts
+- public.pi_financial_evidence
+- public.fn_link_cpi_evidence
+- any relevant document/KYC/PI evidence lifecycle RPCs
+- public.fn_link_aml_evidence from Migration 020 as a comparison pattern
+
+Identify the exact migration and line range defining each relevant:
+
+- firm anchor
+- case anchor
+- questionnaire-version anchor
+- active/current indicator
+- superseded indicator
+- removed/deleted indicator
+- evidence status field
+- foreign-key relationship
+
+PROPOSED RULES TO SOURCE-VALIDATE
+
+A. CONFIGURATION
+
+Determine whether a new CPI evidence link should require:
+
+- config item firm_id equals assessment firm_id
+- config item questionnaire_version_id equals assessment version
+- config item is_active = true
+
+B. DOCUMENT
+
+Determine from the accepted schema:
+
+- how a document belongs to a case
+- whether documents have deleted, superseded, rejected or other
+  non-current states
+- exactly which states remain eligible for a new CPI evidence link
+
+Do not invent a “latest document” rule if documents are immutable
+supporting records without a supersession lifecycle.
+
+C. KYC_FACT
+
+Determine:
+
+- exact case relationship
+- exact current/superseded fields
+- whether the originating document must also be current
+- the precise fail-closed eligibility condition for a new link
+
+D. PI_EVIDENCE
+
+Determine:
+
+- exact case relationship
+- exact active/superseded fields
+- whether historical PI evidence may be newly linked
+- the precise fail-closed eligibility condition
+
+E. HISTORY BEHAVIOR
+
+Propose whether Migration 023 should preserve this rule:
+
+- existing historical CPI evidence-link rows remain intact
+- existing links are not retroactively removed
+- a new link to a stale/historical source is rejected
+- re-link after removal is allowed only if the source is still eligible
+- duplicate-active-link protection remains unchanged
+
+F. TENANT AND CASE CONTROLS
+
+Confirm whether every source type can be checked against both:
+
+- v_profile.firm_id
+- v_assessment.case_id
+
+If any source lacks a direct case_id, document the exact accepted join
+path required to derive the case. Do not invent a relationship.
+
+G. COMPARISON WITH AML EVIDENCE
+
+Compare the proposed CPI behavior with the accepted Migration 020 AML
+evidence rules:
+
+- historical AML anchors cannot be newly linked
+- stale KYC evidence fails closed
+- current KYC evidence can be linked
+- existing history is preserved
+- re-link after removal is allowed when the source remains eligible
+
+State which rules can safely be reused and which differ because of the
+CPI source schemas.
+
+DELIVERABLE
+
+Create an untracked report:
+
+phase3e2_R8_cpi_evidence_source_architecture.txt
+
+Clearly label every conclusion:
+
+SOURCE-CONFIRMED
+SYSTEM-DESIGNED
+DEFERRED / REQUIRES CONFIRMATION
+
+For every proposed validation provide:
+
+- exact source migration
+- exact table/column or function
+- source line range
+- proposed SQL behavior in plain English
+- rejection condition
+- history-preservation behavior
+- whether it is mandatory for Migration 023 deployment
+
+Also report any schema limitation preventing a safe implementation.
+
+Do not edit SQL.
+Do not edit the checker.
+Do not edit application code.
+Do not connect to Supabase.
+Do not commit or tag.
+Do not create Migration 024.
+
+STOP after the R8 source-review architecture report.
+The architecture requires explicit approval before implementation.
