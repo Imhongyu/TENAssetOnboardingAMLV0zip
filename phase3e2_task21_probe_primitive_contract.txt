@@ -1,0 +1,113 @@
+PHASE 3E-2 — TASK #21
+CLEANUP OWNERSHIP PROOF
+DESIGN / STATIC REVIEW ONLY
+REVIEW ARTIFACT: TASK #20 PROBE-PRIMITIVE OWNERSHIP CONTRACT
+
+STATUS
+------
+This defines requirements for a future primitive only. No table, RPC, or
+migration was created. No live probe or cleanup was executed.
+
+REQUIRED FUTURE SHAPE
+---------------------
+The separately reviewed future primitive should contain one private ordinary
+table with a minimum shape equivalent to:
+
+  phase3e2_rollback_probe_rows
+  - probe_id UUID PRIMARY KEY
+  - run_marker TEXT NOT NULL UNIQUE
+  - created_at TIMESTAMPTZ NOT NULL
+
+Required properties:
+- no foreign keys;
+- no triggers;
+- no audit/security/compliance writes;
+- no Auth/MFA dependency;
+- no client, firm, profile, case, document, or evidence dependency;
+- no Storage, HTTP, queue, email, or other external effect;
+- not exposed to normal client-facing DML;
+- exact deterministic probe_id and run_marker ownership;
+- one bounded row per accepted run.
+
+The final names and exact types require a separate migration review. This
+artifact does not create Migration 024 or modify Migration 023.
+
+RPC BOUNDARY
+------------
+Use typed service-role-only RPCs rather than general table DML:
+
+  fn_phase3e2_rollback_probe_insert(p_probe_id UUID, p_run_marker TEXT)
+  fn_phase3e2_rollback_probe_delete(p_probe_id UUID, p_run_marker TEXT)
+
+The insert RPC must:
+- validate UUID and narrow marker format;
+- reject marker/probe mismatches;
+- insert exactly one row;
+- return a bounded result;
+- contain no dynamic SQL;
+- use a fixed safe search_path if SECURITY DEFINER;
+- perform no audit/security logging.
+
+The delete RPC is a recovery path for an ordinary committed probe row only.
+It must:
+- require exact typed probe_id and run_marker;
+- delete only the equality pair;
+- return affected_count;
+- reject broad predicates and caller SQL;
+- perform no cascading or side effect;
+- be unavailable until Task #21 catalog/ownership proof authorizes the exact
+  future primitive.
+
+PRIVILEGE CONTRACT
+------------------
+Future migration review must verify:
+- REVOKE ALL from PUBLIC;
+- REVOKE EXECUTE from anon;
+- REVOKE EXECUTE from authenticated;
+- service_role receives only the explicitly approved RPC/read capability;
+- direct table INSERT/UPDATE/DELETE/TRUNCATE is not broadly granted;
+- SECURITY DEFINER owner and fixed search_path are exact;
+- no function can be used to select or delete arbitrary rows.
+
+The service role is used for mutation, BEFORE observation, AFTER observation,
+and narrowly scoped recovery because the table is private. This proves only
+the service-role PostgREST path, not user-role/RLS semantics.
+
+OWNERSHIP CONTRACT
+------------------
+For every probe operation:
+- run ID is approved and validated;
+- marker is derived internally from that run;
+- probe_id is derived deterministically from that run;
+- exact pair is absent before insert;
+- exact pair is the only row eligible for recovery;
+- pre-count, affected count, and post-count are bounded as 0 → 1 → 0;
+- any additional row or dependency is a hard stop.
+
+BEFORE / AFTER
+--------------
+BEFORE:
+- exact pair absent;
+- table/function/catalog proof matches approved source;
+- Task #21 cleanup ownership proof accepted;
+- no dependencies, triggers, or immutable side effects observed.
+
+MUTATION:
+- exactly one insert RPC;
+- one Prefer: tx=rollback request at Task #20;
+- no retry with tx=commit;
+- no business-table or immutable-evidence operation.
+
+AFTER:
+- Preference-Applied parser positively confirms one unambiguous tx=rollback;
+- exact pair absent;
+- zero dependent/audit/security/external rows;
+- result is verified only when both response and zero-residue checks pass.
+
+FAILURE RECOVERY
+----------------
+If rollback is unsupported or ambiguous and the exact ordinary probe row is
+present, Task #20 reports residue and stops. A future restricted delete may be
+considered only after the already-approved exact ownership proof, expected
+count check, and cleanup execution contract. Task #21 never deletes immutable
+evidence.

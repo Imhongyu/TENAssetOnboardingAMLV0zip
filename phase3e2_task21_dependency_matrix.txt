@@ -1,0 +1,117 @@
+PHASE 3E-2 — TASK #21
+CLEANUP OWNERSHIP PROOF
+DESIGN / STATIC REVIEW ONLY
+REVIEW ARTIFACT: DEPENDENCY / CLEANUP MATRIX
+
+STATUS
+------
+Static dependency design only. No live catalog, row, FK, trigger, or cleanup
+query was performed.
+
+SOURCE-DEFINED CLEANUP GROUPS
+-----------------------------
+
+Group | Repository tables/objects | Ownership requirement | Order | Evidence boundary
+------|---------------------------|----------------------|-------|------------------
+Evidence links | cpi_evidence_links | Exact manifest evidence-link UUID, marker, assessment/evidence ownership | First ordinary group | Never delete immutable evidence
+CPI state | cpi_readiness_responses, cpi_decision_makers, cpi_assessments | Exact synthetic case/config/assessment graph and row IDs | Before source evidence/config | Audit treatment must be separately observed
+PI/KYC | pi_financial_evidence, kyc_evidence_facts | Exact manifest IDs plus source extraction/document/case ownership | After dependents are proven | Sensitive values never logged
+Extraction | document_extracted_fields, document_extractions | Exact extraction/field IDs and document ownership | Before documents | No unknown child rows
+Documents | documents | Exact document ID, case/firm/profile binding, marker, and Storage treatment | Before cases | Storage is not a database-row cascade
+Business roots | cases, funds, firms | Exact fixture ID, marker, tenant binding, all dependents absent | Reverse dependency order | Audit/security rows excluded
+Profile roles | profile_additional_roles | Exact manifest profile-role ID and synthetic profile binding | Before Auth/profile cleanup | No independent profile deletion
+Auth/profile | Synthetic Auth users and cascaded profiles | Checked user binding, exact manifest user, explicit authorization | After ordinary rows | Auth/MFA lifecycle is separate
+
+The exact table membership and cleanup phase must be read from the manifest and
+allowlist at runtime; this matrix is not permission to delete.
+
+DEPENDENCY PROOF RECORD
+-----------------------
+For every removable target, require:
+- target table and exact primary key;
+- target fixture key/kind/UUID;
+- exact marker predicate;
+- all parent references and their proven ownership;
+- all child references and their proven ownership;
+- trigger side-effect classification;
+- expected pre-cleanup count;
+- expected affected count;
+- expected post-cleanup count;
+- cleanup phase and reason;
+- immutable-evidence result.
+
+DEPENDENCY STATES
+-----------------
+
+STATE: OWNED
+- Exact row matches manifest ID and marker.
+- Every dependency is allowlisted and independently owned.
+- No real/client identity is referenced.
+
+STATE: FOREIGN
+- A dependency belongs to another run, another firm, a real/client identity,
+  or cannot be bound to the manifest.
+- Cleanup is rejected.
+
+STATE: UNKNOWN
+- Catalog, row, trigger, policy, or dependency observation is incomplete.
+- Cleanup is rejected; do not infer absence.
+
+STATE: IMMUTABLE
+- Row or dependent evidence is audit/security/compliance immutable.
+- It may be counted or attributed, but it is never deleted.
+
+REVERSE-ORDER RULE
+------------------
+For ordinary rows, cleanup runs in reverse of the approved dependency graph.
+The repository's stated order is:
+
+1. rollback open behavioral/concurrency transactions;
+2. CPI links, responses, decision makers, assessments;
+3. PI/KYC evidence and extraction-derived rows where explicitly permitted;
+4. documents and extraction fields after dependency checks;
+5. cases, funds, and profile additional roles;
+6. checked synthetic Auth users;
+7. firms after Auth/profile dependents are absent;
+8. lane-aware final-state verification.
+
+The order is a design constraint, not executable authorization. Any live FK
+that contradicts it is CATALOG_MISMATCH or DEPENDENCY_PROOF_FAILED.
+
+PROFILE / AUTH CASCADE
+----------------------
+Migration 001 source evidence records profiles.id as referencing auth.users.id
+with ON DELETE CASCADE. The repository cleanup design therefore does not treat
+profiles as independent ordinary targets. It requires:
+- ordinary profile dependents removed first;
+- profile_additional_roles removed with exact ownership;
+- checked Auth-user identity proof;
+- explicit authorization immediately before user deletion;
+- post-delete verification that the expected profile cascade occurred.
+
+This does not authorize live Auth deletion in Task #21.
+
+DEDICATED TASK #20 PROBE ROW
+----------------------------
+The future dedicated probe table is intentionally outside this existing
+fixture graph:
+- no firm/profile/case/document/Auth FK;
+- no child rows;
+- no triggers;
+- no audit/security effect;
+- exact `(probe_id, run_marker)` ownership;
+- one bounded ordinary row.
+
+Its cleanup still requires a prior Task #21 proof because unsupported rollback
+could commit it. The dedicated row must never be joined to broad business
+cleanup or used to justify deleting immutable evidence.
+
+HARD STOPS
+----------
+- Unknown FK or trigger
+- Dependency owned by another run
+- Parent/child row missing required marker proof
+- Cascading action not exactly catalog-matched
+- Any audit/security/compliance target
+- Any Auth/Storage/external side effect not explicitly approved
+- Count mismatch at any dependency group

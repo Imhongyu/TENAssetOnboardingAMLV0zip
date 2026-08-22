@@ -1,0 +1,120 @@
+PHASE 3E-2 — TASK #21
+CLEANUP OWNERSHIP PROOF
+DESIGN / STATIC REVIEW ONLY
+REVIEW ARTIFACT: FUTURE READ-ONLY CATALOG CONTRACT
+
+STATUS
+------
+No live catalog query was issued. The contract below defines what a future
+authorized Task #21 read-only preflight must observe and compare.
+
+CATALOG SOURCES
+---------------
+The future preflight may read only catalog metadata required to validate the
+approved cleanup plan. Expected sources include:
+
+- pg_namespace / pg_class for schema, table existence, relkind, and RLS state;
+- pg_attribute for column names, types, nullability, and generated/default
+  expressions where relevant;
+- pg_constraint for primary keys, unique constraints, foreign keys, and
+  ON DELETE actions;
+- pg_trigger / pg_proc for trigger names, enabled state, function identity,
+  function body/hash where the source contract requires exactness;
+- pg_policies for RLS policy command, role, using, and with-check expressions;
+- information_schema.role_table_grants and routine_privileges for privileges;
+- pg_proc / pg_namespace for function argument types, return type, owner,
+  SECURITY DEFINER, volatility, and search_path configuration.
+
+No catalog query may be used to execute a function or infer live row ownership.
+
+ALLOWLIST EXPECTATION
+---------------------
+The table identity must match the CleanupTable allowlist in safety.ts:
+
+  cpi_evidence_links
+  cpi_readiness_responses
+  cpi_decision_makers
+  cpi_assessments
+  cpi_readiness_item_config
+  cpi_questionnaire_versions
+  kyc_evidence_facts
+  pi_financial_evidence
+  document_extracted_fields
+  document_extractions
+  documents
+  cases
+  funds
+  firms
+  profile_additional_roles
+
+The catalog must prove schema public, primary key id, and the exact fixture-kind
+mapping expected by the repository. A row in audit_events, security_events,
+Auth-managed tables, Storage, or any unknown table is outside this cleanup
+allowlist.
+
+EXPECTED SOURCE / OBSERVED CATALOG CONTRACT
+-------------------------------------------
+
+Fact | Expected from repository/migration | Required live observation | Mismatch
+-----|------------------------------------|----------------------------|---------
+Schema/table | Exact allowlisted public table | Same schema and relkind | HARD STOP
+Primary key | Exact id key | Same single-column PK | HARD STOP
+Unique keys | Reviewed uniqueness only | Same columns/actions | HARD STOP
+Columns | Required names/types/nullability | Same definitions | HARD STOP
+Marker field | Table-specific predicate identified by review | Exact predicate available | HARD STOP
+Fixture mapping | Typed kind maps to this table | Same mapping approved | HARD STOP
+Foreign keys | Source-reviewed relationships | Same references/actions | HARD STOP
+Triggers | Only reviewed triggers | Same names/functions/enabled state | HARD STOP
+RLS | Source-reviewed enabled/disabled state | Same state | HARD STOP
+Policies | Reviewed role/using/check behavior | Same policy set/expressions | HARD STOP
+Table grants | Cleanup role has only approved access | Same privileges | HARD STOP
+RPC signature | Exact typed inputs/return shape | Same pg_proc signature | HARD STOP
+RPC security | Restricted grants and safe SECURITY DEFINER settings | Same owner/security/search_path | HARD STOP
+
+TABLE-SPECIFIC MARKER REQUIREMENT
+---------------------------------
+The existing source explicitly says no universal run-marker column is
+confirmed. For each candidate table, future catalog proof must identify the
+exact marker-bearing column or a separately approved ownership relationship.
+If the marker is absent, nullable in an unsafe way, derived ambiguously, or
+requires a broad expression, cleanup remains non-executable.
+
+DEPENDENCY CATALOG REQUIREMENT
+------------------------------
+For each planned row:
+1. Enumerate all foreign keys from the row's table and all referencing tables.
+2. Record exact referenced/referencing columns and ON DELETE action.
+3. Compare every path with the manifest dependency graph and cleanup order.
+4. Prove each removable dependent row has its own exact fixture/marker proof.
+5. Prove no path reaches immutable evidence, a real/client row, Auth, Storage,
+   or an unreviewed external side effect.
+
+An unknown or newly added FK is a hard stop even if the row count is zero.
+
+TRIGGER / SIDE-EFFECT REQUIREMENT
+---------------------------------
+The future preflight must identify every enabled trigger on each cleanup table
+and determine whether DELETE can write audit/security evidence, call an
+unreviewed function, update another table, or produce an external effect.
+Source comments are not sufficient for the live result; the observed trigger
+and function definitions must match the approved source expectation.
+
+RLS / PRIVILEGE REQUIREMENT
+---------------------------
+The proof must distinguish:
+- who can observe the row;
+- who can invoke a cleanup RPC;
+- who can delete directly;
+- whether service-role bypass changes the proof;
+- whether a SECURITY DEFINER function uses a fixed safe search_path;
+- whether PUBLIC, anon, or authenticated retain unintended DML.
+
+Service-role access does not prove business ownership. It only supplies the
+approved observation/operation boundary.
+
+RESULT RULE
+-----------
+Expected repository facts and observed catalog facts form one conjunction.
+Any mismatch, unreviewed object, unknown dependency, missing marker predicate,
+or privilege broadening returns CATALOG_MISMATCH and prevents cleanup
+authorization. This contract does not perform the catalog read now.

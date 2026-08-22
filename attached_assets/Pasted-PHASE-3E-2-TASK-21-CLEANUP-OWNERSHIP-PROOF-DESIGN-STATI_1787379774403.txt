@@ -1,0 +1,479 @@
+PHASE 3E-2 — TASK #21
+CLEANUP OWNERSHIP PROOF
+DESIGN / STATIC REVIEW ONLY — NO LIVE OPERATIONS
+
+AUTHORITATIVE CURRENT STATE
+
+Task #18:
+- IMPLEMENTED
+- APPLIED TO LOCAL MAIN
+- EXTERNAL ACTUAL-FILE REVIEW PASS
+- LOCAL VALIDATION PASS
+- harness controls 192/192 PASS
+- Migration 023 static checks 455/455 PASS
+
+Task #20 R2:
+- DESIGN DIRECTION REVIEWED
+- fn_log_security_event rejected as rollback capability probe
+- NO EXISTING LIVE-SAFE ROLLBACK PROBE TARGET
+- future purpose-built ordinary probe primitive required
+- Task #20 live probe NOT AUTHORIZED
+
+Migration state:
+- 001–022 accepted/applied/immutable as previously recorded
+- 023 DRAFT / UNACCEPTED / NOT APPLIED
+- 024 ABSENT
+
+Task #21 is now approved ONLY for DESIGN / STATIC REVIEW.
+
+NO LIVE CATALOG PROOF IS AUTHORIZED.
+NO CLEANUP EXECUTION IS AUTHORIZED.
+
+============================================================
+1. TASK PURPOSE
+============================================================
+
+Design the fail-closed ownership and dependency proof required BEFORE any
+future cleanup of synthetic acceptance/probe business state may be
+authorized.
+
+Task #21 must establish what evidence is required to prove that a row is:
+
+- synthetic
+- created by the exact approved run
+- owned by the exact approved fixture identity
+- removable without touching real/client state
+- removable without deleting immutable audit/security evidence
+- removable without unsafe cascade/dependency effects
+
+This task designs the proof.
+
+It does NOT execute cleanup.
+
+============================================================
+2. HARD PROHIBITIONS
+============================================================
+
+DO NOT:
+
+- access Supabase
+- query live catalog
+- query live tables
+- mutate live data
+- execute DELETE/UPDATE/TRUNCATE
+- construct a live Supabase client
+- perform Auth/MFA
+- run Task #20 rollback probe
+- execute the live harness
+- apply Migration 023
+- modify Migration 023
+- create Migration 024
+- deploy
+- publish
+- push
+- alter application/API/UI behavior
+
+Repository/static evidence only.
+
+============================================================
+3. SOURCE REVIEW
+============================================================
+
+Inspect actual repository source relevant to:
+
+- scripts/phase3e2-harness/
+- cleanup-design.ts
+- provisioning-design.ts
+- stages.ts
+- types.ts
+- r3-local-tests.ts
+- accepted migrations 001–022
+- draft Migration 023
+- phase3e2_023_preapply_catalog.txt
+- Task #18 final R3.2 artifacts
+- Task #20 R2 design artifacts
+- governance documents
+
+Report exact files inspected.
+
+Do not rely on prose where source exists.
+
+============================================================
+4. OWNERSHIP PROOF MODEL
+============================================================
+
+Design a typed ownership proof requiring ALL relevant dimensions.
+
+At minimum:
+
+A. RUN IDENTITY
+- exact approved run ID
+- exact run marker
+- valid marker format
+- no caller-supplied free-form ownership SQL
+
+B. FIXTURE IDENTITY
+- typed fixture kind
+- exact fixture UUID/key
+- exact mapping to approved manifest
+- no unknown fixture IDs
+
+C. TABLE IDENTITY
+- allowlisted schema/table
+- exact primary/unique key
+- exact cleanup strategy
+- no arbitrary table names
+
+D. ROW OWNERSHIP
+- exact deterministic row predicate
+- synthetic marker matches
+- fixture key/UUID matches
+- tenant/firm/persona binding where applicable
+- reject any ambiguous ownership
+
+E. DEPENDENCY OWNERSHIP
+- every removable dependent row must itself be proven synthetic
+- dependency graph must be allowlisted
+- no unsafe cascade assumptions
+- no deletion through unknown FK paths
+
+F. IMMUTABLE-EVIDENCE BOUNDARY
+- audit/security evidence is NEVER a cleanup target
+- Task #21 must distinguish removable business state from retained immutable
+  evidence
+- immutable evidence ownership may be attributed for review, but not deleted
+
+============================================================
+5. FUTURE CATALOG PROOF CONTRACT
+============================================================
+
+Design the exact READ-ONLY catalog facts that a future authorized Task #21
+live-preflight must verify.
+
+Examples:
+
+- table exists
+- expected schema
+- PK/unique-key definition
+- FK relationships
+- ON DELETE action
+- triggers
+- RLS status
+- policies relevant to cleanup
+- function privileges if cleanup RPC exists
+- table privileges
+- column existence/types
+- dependency paths
+
+Define expected source-of-truth comparisons:
+
+EXPECTED FROM MIGRATION/REPOSITORY
+vs
+OBSERVED FROM LIVE CATALOG
+
+Mismatch = HARD STOP.
+
+Do NOT query the catalog now.
+
+============================================================
+6. PURPOSE-BUILT TASK #20 PROBE PRIMITIVE CONTRACT
+============================================================
+
+Task #20 concluded that a future dedicated rollback-probe primitive is
+required.
+
+Design the ownership/cleanup contract that this future primitive must satisfy.
+
+The target design should assume:
+
+PRIVATE ORDINARY PROBE TABLE
+
+with at minimum:
+
+- deterministic probe_id
+- exact run_marker
+- no foreign keys
+- no triggers
+- no audit/security trigger
+- no external side effects
+- no Auth/MFA dependency
+- no client/firm/profile dependency
+- no cascade
+
+Prefer the actual table to be non-client-facing.
+
+Design a restricted RPC boundary so that future PostgREST testing can occur
+without exposing general DML.
+
+Specify security requirements for future RPC design:
+
+- service-role-only execution
+- REVOKE from PUBLIC
+- REVOKE from anon
+- REVOKE from authenticated
+- exact typed inputs
+- no caller-provided SQL
+- safe search_path if SECURITY DEFINER is used
+- no dynamic SQL unless separately justified
+- exactly one bounded insert/update behavior
+
+Do NOT create the table, RPC, or migration.
+
+============================================================
+7. TASK #20 / TASK #21 LIVE ORDER
+============================================================
+
+Formalize:
+
+Task #21 static ownership design
+        ↓
+future probe primitive migration design/review
+        ↓
+future migration acceptance/application
+        ↓
+Task #21 READ-ONLY live catalog verification
+        ↓
+Task #20 live rollback probe
+        ↓
+zero residue + Preference-Applied proof
+        ↓
+rollback lane may be considered verified
+
+If any step fails:
+STOP.
+
+Task #20 may not "try first and clean later."
+
+============================================================
+8. CLEANUP EXECUTION CONTRACT
+============================================================
+
+Design but do NOT execute future cleanup behavior.
+
+Cleanup may occur only when:
+
+- exact run approved
+- exact synthetic ownership proven
+- table allowlisted
+- exact row predicate generated internally
+- dependency ownership proven
+- immutable evidence excluded
+- expected affected-row count bounded
+- pre-cleanup row count matches expectation
+- cleanup execution returns exact expected affected count
+- post-cleanup verification proves zero removable residue
+
+If affected count is unexpected:
+
+FAIL CLOSED.
+
+Never broaden predicate automatically.
+
+Never use:
+
+- raw caller SQL
+- TRUNCATE
+- unscoped DELETE
+- wildcard marker search
+- comment-as-marker
+- unknown CASCADE
+- deletion of audit/security records
+
+============================================================
+9. FAILURE STATES
+============================================================
+
+Design typed statuses such as:
+
+OWNERSHIP_PROOF_VERIFIED
+OWNERSHIP_PROOF_AMBIGUOUS
+CATALOG_MISMATCH
+DEPENDENCY_PROOF_FAILED
+IMMUTABLE_EVIDENCE_BOUNDARY_VIOLATION
+CLEANUP_NOT_AUTHORIZED
+CLEANUP_COUNT_MISMATCH
+CLEANUP_RESIDUE_DETECTED
+
+The default must be:
+
+CLEANUP_NOT_AUTHORIZED
+
+unless all required proof gates pass.
+
+============================================================
+10. LOCAL MOCK / NEGATIVE CONTROL PLAN
+============================================================
+
+Design local tests for future implementation.
+
+At minimum cover rejection of:
+
+- wrong run marker
+- wrong fixture UUID
+- unknown fixture type
+- unknown table
+- wrong PK
+- ownership marker mismatch
+- tenant/firm mismatch where applicable
+- dependency owned by different run
+- unexpected FK
+- unexpected trigger
+- unsafe cascade
+- attempt to delete audit/security table
+- unexpected pre-cleanup count
+- unexpected affected-row count
+- residual removable row after cleanup
+- caller-provided raw SQL
+- broad/wildcard predicate
+
+Also define positive exact-ownership cases.
+
+Do not implement live cleanup.
+
+============================================================
+11. REQUIRED REVIEW ARTIFACTS
+============================================================
+
+Create review-only artifacts beginning:
+
+phase3e2_task21_
+
+Suggested:
+
+phase3e2_task21_ownership_architecture.txt
+
+phase3e2_task21_catalog_contract.txt
+
+phase3e2_task21_dependency_matrix.txt
+
+phase3e2_task21_probe_primitive_contract.txt
+
+phase3e2_task21_cleanup_execution_contract.txt
+
+phase3e2_task21_negative_control_plan.txt
+
+phase3e2_task21_static_review.txt
+
+Add another artifact only if actual source review requires it.
+
+============================================================
+12. REPOSITORY HYGIENE
+============================================================
+
+Do NOT commit the Task #21 prompt attachment.
+
+If Replit materializes it in attached_assets:
+
+- keep/exclude it from intended scope
+- report it
+- do not treat it as a review artifact
+
+Do not modify:
+
+- Task #18 harness source
+- Task #18 final review artifacts
+- Task #20 artifacts
+- Migration 023
+- application/API/UI code
+- .replit
+- scripts/post-merge.sh
+- governance docs
+
+Do not update .agents/memory in this design task.
+
+============================================================
+13. LOCAL VALIDATION
+============================================================
+
+Run appropriate local/static checks:
+
+- git diff --check
+- new-artifact whitespace scan
+- secret-pattern scan
+- scope check
+- confirm no migration change
+- confirm no harness change
+- confirm no app/API/UI change
+- confirm no Task #20 artifact changed
+- confirm no .agents/memory change
+- confirm no live/network code executed
+
+============================================================
+14. LIVE OPERATIONS
+============================================================
+
+All must be NO:
+
+- Supabase
+- network
+- database
+- catalog query
+- mutation
+- Auth
+- MFA
+- harness
+- rollback probe
+- cleanup
+- migration application
+- deployment
+
+============================================================
+15. FINAL REPORT
+============================================================
+
+Report:
+
+A. CURRENT BASELINE
+- HEAD
+- branch
+- working tree
+
+B. SOURCE FILES INSPECTED
+
+C. OWNERSHIP PROOF MODEL
+
+D. FUTURE CATALOG CONTRACT
+
+E. TASK #20 PROBE-PRIMITIVE OWNERSHIP CONTRACT
+
+F. TASK #20/#21 ORDERING
+
+G. CLEANUP EXECUTION CONTRACT
+
+H. IMMUTABLE-EVIDENCE BOUNDARY
+
+I. FAILURE STATUS MODEL
+
+J. NEGATIVE-CONTROL PLAN
+
+K. REVIEW ARTIFACTS
+- path
+- lines
+- bytes
+- SHA-256
+
+L. FILES CHANGED
+
+M. PROMPT ATTACHMENT STATUS
+
+N. LOCAL VALIDATION
+
+O. LIVE OPERATIONS
+ALL NO
+
+P. MIGRATION STATE
+023 DRAFT / UNACCEPTED / NOT APPLIED
+024 ABSENT
+
+Q. TASK #20 LIVE PROBE
+NOT AUTHORIZED / NOT EXECUTED
+
+R. FINAL GATE
+
+Report exactly one:
+
+TASK #21 DESIGN READY FOR REVIEW
+
+or
+
+TASK #21 DESIGN NOT READY FOR REVIEW

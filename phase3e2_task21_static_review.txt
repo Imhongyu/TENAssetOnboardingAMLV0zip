@@ -1,0 +1,127 @@
+PHASE 3E-2 — TASK #21
+CLEANUP OWNERSHIP PROOF
+DESIGN / STATIC REVIEW ONLY
+REVIEW ARTIFACT: STATIC REVIEW
+
+REVIEW MODE
+-----------
+Design/static review only. No Supabase, network, live client, database,
+catalog query, table query, mutation, DELETE/UPDATE/TRUNCATE, Auth/MFA,
+Task #20 probe, live harness, Migration 023 application/change, Migration 024,
+deployment, publish, push, application/API/UI change, or governance-document
+change was performed.
+
+CURRENT BASELINE
+----------------
+- Branch: main
+- HEAD at Task #21 review start: ab5b53be3b1c1fe3dc545621d39389e7d8a64021
+- Task #18 is implemented locally with the recorded 192/192 and 455/455
+  local/static results.
+- Task #20 R2 rejects fn_log_security_event and states no existing live-safe
+  rollback probe target.
+- Migration 023: DRAFT / UNACCEPTED / NOT APPLIED.
+- Migration 024: ABSENT.
+- Existing Task #20 R2 artifact changes were present before this Task #21
+  review and were not modified.
+
+SOURCE FILES INSPECTED
+----------------------
+Harness/source:
+1. scripts/phase3e2-harness/cleanup-design.ts
+2. scripts/phase3e2-harness/provisioning-design.ts
+3. scripts/phase3e2-harness/stages.ts
+4. scripts/phase3e2-harness/types.ts
+5. scripts/phase3e2-harness/safety.ts
+6. scripts/phase3e2-harness/r3-local-tests.ts
+
+Migration and static evidence:
+7. supabase/migrations/001_v1_phase1.sql
+8. supabase/migrations/002_audit_triggers.sql
+9. supabase/migrations/003_security_event_logging.sql
+10. supabase/migrations/004_add_ready_for_approval_status.sql
+11. supabase/migrations/005_secure_documents.sql
+12. supabase/migrations/006_document_extraction.sql
+13. supabase/migrations/007_fix_not_applicable_audit_event.sql
+14. supabase/migrations/008_enforce_single_field_verification.sql
+15. supabase/migrations/009_add_replay_attempt_reason.sql
+16. supabase/migrations/010_kyc_evidence_model.sql
+17. supabase/migrations/011_kyc_completeness_consistency.sql
+18. supabase/migrations/012_pi_financial_evidence_monetary.sql
+19. supabase/migrations/013_fix_pi_advisory_lock_signature.sql
+20. supabase/migrations/014_cpi_assessment_readiness.sql
+21. supabase/migrations/015_fix_cpi_audit_event_actor_column.sql
+22. supabase/migrations/016_cpi_decision_maker_add_new_record.sql
+23. supabase/migrations/017_prevent_duplicate_active_cpi_evidence_links.sql
+24. supabase/migrations/018_aml_questionnaire_foundation.sql
+25. supabase/migrations/019_fix_aml_supersession_fk_order.sql
+26. supabase/migrations/020_aml_sow_sof_evidence_cdd_foundation.sql
+27. supabase/migrations/021_aml_screening_risk_cdd_ro_approval_foundation.sql
+28. supabase/migrations/022_phase3e_exceptions_holds_multi_role_foundation.sql
+29. 023_phase3e2_case_mutation_hardening.sql.txt
+30. phase3e2_023_preapply_catalog.txt
+
+Review/governance:
+31. phase3e2_harness_R3_2_architecture_review.txt
+32. phase3e2_harness_R3_2_auth_cleanup_review.txt
+33. phase3e2_harness_R3_2_cleanup_architecture_review.txt
+34. phase3e2_harness_R3_2_lane2_final_state_review.txt
+35. phase3e2_harness_R3_2_preclient_guard_review.txt
+36. phase3e2_harness_R3_2_transaction_invariants.txt
+37. phase3e2_task20_rollback_probe_architecture.txt
+38. phase3e2_task20_request_response_contract.txt
+39. phase3e2_task20_failure_residue_matrix.txt
+40. phase3e2_task20_task21_boundary.txt
+41. phase3e2_task20_implementation_proposal.txt
+42. phase3e2_task20_static_review.txt
+43. phase3e2_task20_target_selection.txt
+44. docs/PROJECT_HANDOVER.md
+45. docs/MIGRATION_REGISTER.md
+46. docs/DEVELOPMENT_ROADMAP.md
+
+SOURCE FINDINGS
+---------------
+- cleanup-design.ts states that cleanup is reverse-dependency, marker-bound,
+  typed, and non-executable until table-specific catalog proof exists.
+- safety.ts allowlists CleanupTable values, requires primary key id, binds
+  fixture kind/UUID/marker, rejects raw SQL, and excludes immutable evidence.
+- types.ts derives deterministic UUIDs, run markers, fixture descriptors, and
+  dependency/cleanup phases from a validated run ID.
+- provisioning-design.ts binds profiles to Auth users and requires checked
+  ownership before deletion; Auth/MFA is a separate lifecycle boundary.
+- stages.ts requires zero residual business rows, forbids Lane 1 retained
+  immutable evidence, and bounds Lane 2 retained evidence.
+- r3-local-tests.ts directly tests malformed UUIDs, wrong tables/keys,
+  unverified cleanup predicates, raw SQL, profile-role ordering, and
+  immutable-evidence exclusion.
+- Migration 001 provides the Auth-to-profile cascade fact recorded by the
+  cleanup design; later migrations add increasingly connected business and
+  compliance graphs.
+- Task #20 R2 rejects immutable security-event probing and requires a future
+  ordinary dedicated probe primitive plus prior ownership/catalog proof.
+
+STATIC CONCLUSION
+-----------------
+The Task #21 design is internally consistent with the repository:
+- ownership is conjunctive and typed;
+- catalog mismatches hard-stop;
+- dependency ownership is recursive and reverse-ordered;
+- immutable evidence is never a cleanup target;
+- the future Task #20 primitive remains private, ordinary, and dependency-free;
+- cleanup remains non-executable until future proof passes;
+- no live operation is authorized by these artifacts.
+
+LOCAL REVIEW CHECKLIST
+----------------------
+- [x] Seven Task #21 review artifacts are review-only text files.
+- [x] Existing Task #20 artifacts were not modified.
+- [x] No .agents/memory content was modified for Task #21; comparison against
+  the pre-existing note is identical apart from end-of-file newline metadata.
+- [x] No migration was modified or created.
+- [x] No harness source was modified.
+- [x] No application/API/UI or governance document was modified.
+- [x] Prompt attachment remains excluded.
+- [x] No live/network code was executed.
+
+FINAL GATE
+----------
+TASK #21 DESIGN READY FOR REVIEW

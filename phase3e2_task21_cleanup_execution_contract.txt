@@ -1,0 +1,106 @@
+PHASE 3E-2 — TASK #21
+CLEANUP OWNERSHIP PROOF
+DESIGN / STATIC REVIEW ONLY
+REVIEW ARTIFACT: FUTURE CLEANUP EXECUTION CONTRACT
+
+STATUS
+------
+Execution is not authorized in this task. This is a future contract for
+ordinary synthetic business rows and the dedicated ordinary Task #20 probe
+row. It is not permission to execute SQL now.
+
+AUTHORIZATION GATES
+-------------------
+Cleanup may begin only when every gate is true:
+1. Exact run-scoped approval is present.
+2. Manifest passes assertManifestIsTestScoped.
+3. Fixture/table/key are allowlisted and exact.
+4. Catalog facts match the reviewed source contract.
+5. Exact row ownership and marker predicate are proven.
+6. Every removable dependency is independently owned and allowlisted.
+7. Immutable audit/security/compliance evidence is excluded.
+8. No unknown trigger, cascade, Auth, Storage, or external side effect exists.
+9. Expected pre-cleanup counts are bounded and match observed counts.
+10. The cleanup operation is generated internally as a typed operation.
+
+If any gate is false, return CLEANUP_NOT_AUTHORIZED or the more specific
+failure status. Do not issue a partial DELETE.
+
+PRE-CLEANUP CONTRACT
+--------------------
+For each cleanup group:
+- read the exact primary key and marker predicate;
+- require the expected count, normally 1 for a declared fixture row;
+- require zero rows outside the exact owned predicate;
+- verify all dependent groups scheduled earlier are absent;
+- verify immutable evidence is not in the target set;
+- freeze the internally generated target and cleanup phase.
+
+Unexpected pre-count is a hard stop. Do not broaden the marker, retry with a
+date range, or switch to a table-wide operation.
+
+EXECUTION CONTRACT
+------------------
+The future executor may use only a typed allowlisted operation equivalent to:
+
+  DELETE FROM public.<allowlisted_table>
+   WHERE id = <internally bound fixture UUID>
+     AND <catalog-verified marker predicate> = <internally bound run marker>
+
+The placeholder marker predicate must be replaced only by a prior catalog
+proof. Raw caller SQL is never accepted.
+
+For the dedicated Task #20 probe row, the restricted delete RPC must use the
+exact `(probe_id, run_marker)` equality pair and return affected_count. It must
+not delete by marker prefix or allow an arbitrary table name.
+
+POST-EXECUTION CONTRACT
+-----------------------
+Require all of:
+- exact affected_count equals expected count;
+- no extra row was affected;
+- exact target query returns zero removable rows;
+- all dependent rows are absent;
+- no immutable evidence was deleted or altered;
+- lane-aware final-state verification passes;
+- baseline aggregate counts remain reconciled.
+
+For a normal one-row cleanup, the only accepted count transition is:
+
+  before = 1, affected = 1, after = 0
+
+For a zero-row expected cleanup, no DELETE is issued; the zero state must be
+verified read-only. Count mismatch is never repaired automatically.
+
+ORDERING
+--------
+Use the reviewed reverse-dependency order from cleanup-design.ts:
+- links and CPI dependents;
+- PI/KYC and extraction-derived rows;
+- documents and extraction fields;
+- cases, funds, and profile roles;
+- checked Auth users/profile cascade;
+- firms;
+- final-state verification.
+
+The dedicated probe row has no dependents and can use its own exact restricted
+recovery path, but Task #21 proof still precedes the Task #20 live probe.
+
+PROHIBITED OPERATIONS
+---------------------
+- DELETE/UPDATE/TRUNCATE against audit_events or security_events
+- TRUNCATE of any table
+- unscoped DELETE
+- wildcard or prefix marker matching
+- comment-as-marker
+- unknown CASCADE
+- caller-supplied SQL
+- automatic predicate broadening
+- cleanup after ambiguous ownership
+- cleanup after a failed catalog match
+- cleanup of real/client/Auth/MFA/Storage state without its own approved path
+
+FAILURE BEHAVIOR
+----------------
+On any error, stop the group and preserve typed evidence. Do not continue to
+later cleanup phases, hide the error, or claim zero residue.

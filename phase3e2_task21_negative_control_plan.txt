@@ -1,0 +1,82 @@
+PHASE 3E-2 — TASK #21
+CLEANUP OWNERSHIP PROOF
+DESIGN / STATIC REVIEW ONLY
+REVIEW ARTIFACT: LOCAL MOCK / NEGATIVE CONTROL PLAN
+
+STATUS
+------
+This is a future local mock-only test plan. It does not perform live cleanup,
+construct a live client, query Supabase, or apply any migration.
+
+POSITIVE EXACT-OWNERSHIP CASES
+------------------------------
+1. A valid manifest, typed fixture key, allowlisted table, exact id, exact
+   marker predicate, matching catalog fingerprint, owned dependencies, and
+   expected count of one returns OWNERSHIP_PROOF_VERIFIED.
+2. A dedicated probe row with deterministic probe_id/run_marker, no
+   dependencies, exact service-role RPC contract, and accepted Task #21
+   catalog proof returns OWNERSHIP_PROOF_VERIFIED.
+3. Reverse-order cleanup of a fully synthetic dependency graph produces
+   typed operations with no immutable-evidence target.
+4. A zero-row post-cleanup read after an exact affected count passes the final
+   removable-residue check.
+5. A Lane 2 plan retains only its explicitly declared bounded evidence and
+   proves no synthetic profile/case/firm foreign-key reference.
+
+NEGATIVE CONTROLS
+-----------------
+
+Input / condition | Expected result
+------------------|----------------
+Wrong run marker | OWNERSHIP_PROOF_AMBIGUOUS
+Blank or malformed run ID | CLEANUP_NOT_AUTHORIZED
+Caller-supplied free-form marker | CLEANUP_NOT_AUTHORIZED
+Wrong fixture UUID | OWNERSHIP_PROOF_AMBIGUOUS
+Unknown fixture type/key | CLEANUP_NOT_AUTHORIZED
+Manifest descriptor/key mismatch | CLEANUP_NOT_AUTHORIZED
+Unknown table | CLEANUP_NOT_AUTHORIZED
+Wrong primary key column | CLEANUP_NOT_AUTHORIZED
+Table not mapped to fixture kind | CLEANUP_NOT_AUTHORIZED
+Marker predicate absent from catalog proof | CATALOG_MISMATCH
+Marker matches a different run | DEPENDENCY_PROOF_FAILED
+Tenant/firm mismatch | OWNERSHIP_PROOF_AMBIGUOUS
+Persona/profile mismatch | OWNERSHIP_PROOF_AMBIGUOUS
+Dependency owned by another run | DEPENDENCY_PROOF_FAILED
+Unknown foreign key | CATALOG_MISMATCH
+Unexpected ON DELETE action | CATALOG_MISMATCH
+Unexpected trigger | CATALOG_MISMATCH
+Unknown cascade | DEPENDENCY_PROOF_FAILED
+RLS/policy mismatch | CATALOG_MISMATCH
+Privilege broader than reviewed contract | CATALOG_MISMATCH
+Audit/security table selected | IMMUTABLE_EVIDENCE_BOUNDARY_VIOLATION
+Immutable evidence included indirectly | IMMUTABLE_EVIDENCE_BOUNDARY_VIOLATION
+Unexpected pre-cleanup count | CLEANUP_COUNT_MISMATCH
+Unexpected affected-row count | CLEANUP_COUNT_MISMATCH
+Affected count greater than one | CLEANUP_COUNT_MISMATCH
+Residual removable row after cleanup | CLEANUP_RESIDUE_DETECTED
+Raw caller SQL | CLEANUP_NOT_AUTHORIZED
+Wildcard/prefix predicate | CLEANUP_NOT_AUTHORIZED
+Comment-as-marker | CLEANUP_NOT_AUTHORIZED
+TRUNCATE or unscoped DELETE | CLEANUP_NOT_AUTHORIZED
+Cleanup attempted before catalog proof | CLEANUP_NOT_AUTHORIZED
+Task #20 probe attempted before Task #21 proof | CLEANUP_NOT_AUTHORIZED
+Auth/MFA/Storage side effect not explicitly approved | CLEANUP_NOT_AUTHORIZED
+
+MOCK ASSERTIONS
+---------------
+The future mock harness must additionally assert:
+- no live adapter/client factory is called;
+- no network seam is entered;
+- no raw SQL reaches the executor;
+- no operation targets immutable evidence;
+- no predicate is widened after a count mismatch;
+- no later cleanup phase runs after an earlier failure;
+- all returned errors are typed and redacted;
+- exact operation inputs are derived from the manifest, not arbitrary strings.
+
+DEFAULT-STATE CONTROL
+---------------------
+Instantiate an otherwise valid cleanup plan with catalog proof absent. The
+plan must remain non-executable and return CLEANUP_NOT_AUTHORIZED. This
+protects the current repository rule that generated cleanup operations carry
+executable=false until a future read-only catalog check passes.

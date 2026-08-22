@@ -1,0 +1,140 @@
+PHASE 3E-2 — TASK #21
+CLEANUP OWNERSHIP PROOF
+DESIGN / STATIC REVIEW ONLY
+
+STATUS
+------
+This artifact defines a future fail-closed ownership proof. It does not
+execute cleanup, query a live catalog or table, construct a Supabase client,
+perform Auth/MFA, run the Task #20 probe, apply Migration 023, create Migration
+024, deploy, publish, push, or modify application behavior.
+
+PURPOSE
+-------
+Before any synthetic business-state cleanup can be authorized, the runner must
+prove that each candidate row is synthetic, belongs to the exact approved run
+and fixture, is on an allowlisted table, has an internally generated exact
+predicate, and can be removed without touching real state or immutable
+audit/security evidence.
+
+OWNERSHIP PROOF IS A CONJUNCTION
+--------------------------------
+No single marker, UUID, role, or successful DELETE proves ownership. The
+future proof must pass every applicable dimension below:
+
+  approved run
+  + exact manifest fixture
+  + allowlisted table/key
+  + exact row predicate
+  + tenant/persona binding where applicable
+  + complete allowlisted dependency ownership
+  + catalog match
+  + immutable-evidence exclusion
+  + bounded expected count
+
+Any missing, conflicting, or unknown dimension produces
+CLEANUP_NOT_AUTHORIZED or a more specific failure status. The runner must not
+guess from a partial match.
+
+A. RUN IDENTITY
+---------------
+- Require an explicitly approved run ID satisfying the existing narrow grammar:
+  8–49 uppercase letters, digits, underscores, or hyphens.
+- Derive the marker internally as testMarker(runId), not from a free-form
+  caller string.
+- Require the exact approved run marker at every ownership boundary.
+- Reject blank, lower-case/nonconforming, reused, or independently supplied
+  marker values.
+- Never accept caller-supplied SQL, predicate text, table names, or cleanup
+  ordering.
+
+B. FIXTURE IDENTITY
+-------------------
+- Require a FixtureManifest that passes assertManifestIsTestScoped.
+- Require a typed FixtureKey and exact manifest fixture UUID.
+- Require the FixtureDescriptor key, kind, id, dependencies, cleanup phase,
+  removable flag, and immutableEvidence flag to agree with the manifest.
+- Reject unknown fixture keys, unknown fixture kinds, duplicate UUIDs, UUID
+  collisions with Auth users, and descriptor/manifest mismatches.
+- A profile is not an independent ordinary fixture target: the source design
+  binds profiles to Auth-user IDs and requires checked Auth deletion/cascade
+  handling.
+
+C. TABLE IDENTITY
+-----------------
+- Accept only CleanupTable values allowlisted by safety.ts.
+- Require the table's expected primary key to be exactly id.
+- Require the fixture kind to be allowed for that table.
+- Generate the cleanup strategy internally from the typed table and fixture
+  descriptor.
+- Reject arbitrary schema/table names, caller-selected key columns, raw SQL,
+  TRUNCATE, broad DELETE, or a table not present in the allowlist.
+
+D. ROW OWNERSHIP
+----------------
+For every removable row, prove all applicable values:
+- primary key equals the exact manifest fixture UUID;
+- table-specific run-marker predicate equals the exact manifest marker;
+- fixture kind and table mapping match;
+- firm/tenant equals the manifest-bound synthetic firm where the table carries
+  that relationship;
+- actor/profile/persona equals the manifest-bound synthetic identity where the
+  table carries that relationship;
+- all required business fields remain within the approved synthetic shape;
+- the row was not present before the approved run, unless a separate explicit
+  pre-existing fixture contract says otherwise.
+
+There is no universal marker column across current fixture tables. Therefore
+the marker predicate must be supplied by a future read-only catalog proof for
+each table; it cannot be inferred from a naming convention.
+
+E. DEPENDENCY OWNERSHIP
+-----------------------
+- Start from the typed manifest dependency graph.
+- Inspect the live foreign-key graph and compare it with the reviewed source
+  expectation before any cleanup becomes executable.
+- Every removable dependent row must independently pass the same synthetic
+  ownership proof.
+- Delete only in reverse dependency order.
+- Reject unknown foreign keys, unknown cascades, cycles not represented in the
+  approved plan, and dependencies owned by another run.
+- Do not assume an ON DELETE action is safe merely because it is CASCADE or
+  RESTRICT; compare the exact live catalog action with the reviewed contract.
+
+The existing cleanup ordering separates CPI links/responses/decision makers,
+PI/KYC/extraction rows, documents, cases/funds/roles, checked Auth users, and
+firms. That order remains non-executable until catalog facts are verified.
+
+F. IMMUTABLE-EVIDENCE BOUNDARY
+------------------------------
+- audit_events and security_events are never cleanup targets.
+- Immutable evidence may be attributed for final-state review, but attribution
+  does not authorize deletion.
+- Lane 1 requires zero retained immutable evidence.
+- Lane 2 may retain only the approved bounded evidence and must prove that it
+  has no synthetic profile, case, or firm foreign-key reference before
+  ordinary synthetic cleanup.
+- Any cleanup plan containing an immutable evidence table is rejected before
+  execution.
+
+PROOF OUTPUT
+------------
+The future proof should return a typed, redacted result containing:
+- status;
+- run ID/marker classification, not raw secrets;
+- fixture key/kind and exact UUID;
+- allowlisted table and primary key;
+- catalog proof version/fingerprint;
+- owned row count and dependent row count;
+- expected cleanup order;
+- immutable-evidence decision;
+- hard-stop reason when not authorized.
+
+It must not return raw SQL, credentials, Auth tokens, MFA values, or broad
+provider/database error text.
+
+DEFAULT
+-------
+The default state is CLEANUP_NOT_AUTHORIZED. It changes to
+OWNERSHIP_PROOF_VERIFIED only after all required source, manifest, catalog,
+dependency, immutable-evidence, and count gates pass.
