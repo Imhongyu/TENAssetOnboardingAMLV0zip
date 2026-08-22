@@ -1,0 +1,74 @@
+PHASE 3E-2 — MIGRATION 023
+CANDIDATE A / B STRUCTURAL COMPARISON
+READ-ONLY
+
+IDENTITIES
+----------
+Candidate A: 023_phase3e2_case_mutation_hardening.sql.txt
+  547 lines; 25,050 bytes
+  SHA-256 8d14524c5d9536b502cbaaab11f3b84372521c3a3392b7a4ad19c984e8f7b463
+
+Candidate B: supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+  1,758 lines; 79,371 bytes
+  SHA-256 810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+BYTE RELATIONSHIP
+-----------------
+Candidate A is byte-for-byte equal to Candidate B at the time Candidate B was
+first introduced in commit ea0d2e7. Candidate A was then added at its root
+path as a 100% copy in commit 8d02c08 and has not been modified since.
+Candidate B continued through five recorded hardening revisions.
+
+OPERATIONS PRESENT IN BOTH
+--------------------------
+The shared 6A–6D implementation is the same original case-mutation base:
+
+1. Revoke direct INSERT/UPDATE/DELETE on public.cases while preserving SELECT.
+2. Create restrictive public.cases AAL2 policy cases_aal2.
+3. Create fn_create_case.
+4. Create fn_update_case_details.
+5. Create fn_transition_case_workflow_status.
+6. Revoke/grant EXECUTE for the three human case-write RPC signatures.
+7. Use one BEGIN/COMMIT wrapper and retain DRAFT / UNACCEPTED / NOT APPLIED
+   status.
+
+Candidate B adds scope comments before the shared base, but the comparison
+found no replacement or contradiction in the shared 6A–6D operation bodies.
+
+OPERATIONS PRESENT ONLY IN CANDIDATE A
+--------------------------------------
+None. Candidate A contains no behavior absent from Candidate B.
+
+OPERATIONS PRESENT ONLY IN CANDIDATE B
+--------------------------------------
+1. Replaces trigger-only fn_audit_case_changes:
+   - keeps it inside the transaction;
+   - uses the accepted audit schema;
+   - uses empty search_path;
+   - removes internal_note from generic material-change detection and
+     CASE_UPDATED audit payloads;
+   - removes callable EXECUTE grants.
+
+2. Section 6E effective-role authorization replacements:
+   - fn_set_pi_case_classification;
+   - fn_record_cpi_readiness_response;
+   - fn_manage_cpi_decision_maker;
+   - fn_link_cpi_evidence;
+   - fn_remove_cpi_evidence_link.
+
+3. CPI evidence-link hardening:
+   - assessment row locking;
+   - questionnaire/config version matching and active-config gate;
+   - same-case and currency validation;
+   - document status allowlist;
+   - fail-closed extraction-currentness checks for KYC facts and PI evidence.
+
+SEMANTIC CONCLUSION
+-------------------
+Candidate A is an earlier subset/version of Candidate B. Candidate B does not
+contradict Candidate A's shared case-DML/AAL2/three-RPC behavior; it extends
+that base with audit privacy, effective-role, and CPI evidence hardening.
+
+Using Candidate A as Migration 023 would omit all Candidate B-only operations
+and cannot represent the implementation reviewed by the current checker and
+Task #18 application contract.

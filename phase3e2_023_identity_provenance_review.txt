@@ -1,0 +1,88 @@
+PHASE 3E-2 — MIGRATION 023
+CANONICAL IDENTITY / PROVENANCE REVIEW
+READ-ONLY REPOSITORY FORENSICS
+
+BASELINE
+--------
+HEAD:   5d6685e252010beb8f311b74fd1373fe2fb7a01e
+Branch: main
+Initial working tree: only the attached provenance prompt was untracked.
+
+POST-TASK-18 CHECKPOINT HISTORY
+-------------------------------
+The documented Task #18 technical checkpoint is 5be3fd2. Commits after it do
+not modify either Migration 023 candidate, scripts/static-check-023.ts, or the
+Task #18 harness source:
+
+- 87e3d16: Replit post-merge configuration/script.
+- 2c6be4a: Task-completion/governance documentation.
+- ab5b53b: prompt-attachment removal.
+- 5dd8106 and 90b36e4: Task #20 design/static-review documentation.
+- 94a455b and 0e9ad65: Task #21 design/static-review documentation.
+- 5d6685e: Migration 023 readiness-review documentation.
+
+No post-5be3fd2 commit materially changes Migration 023 implementation or its
+static-checker/harness contract.
+
+CANDIDATE A — ROOT DRAFT SNAPSHOT
+---------------------------------
+Path:              023_phase3e2_case_mutation_hardening.sql.txt
+Tracked:           yes
+Git blob SHA-1:    6dd7726df9770c745606f5e19f9521cdfc41c581
+SHA-256:           8d14524c5d9536b502cbaaab11f3b84372521c3a3392b7a4ad19c984e8f7b463
+Bytes:             25,050
+Lines:             547
+Mode:              100644 (-rw-r--r--)
+First at this path: 8d02c082f690fd79c04d11e2aacf2aa6f2a7aac9
+                      2026-08-18T09:49:30Z
+Latest path change: same commit
+
+The commit adds Candidate A in a broad API/UI/static-check refactor. Its
+subject does not expressly call the file canonical, superseded, or a review
+artifact. Candidate A's own header says "Local working-tree draft only."
+
+Git --follow / --name-status reports a 100% copy lineage from Candidate B's
+original migration-path file. Independently, Candidate A is byte-for-byte
+equal to Candidate B as it existed in commit
+ea0d2e772916164926c71eb123f6658af4ff1e64.
+
+CANDIDATE B — MIGRATION-PATH IMPLEMENTATION
+--------------------------------------------
+Path:              supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+Tracked:           yes
+Git blob SHA-1:    ec0c5c83857fa1e5407a6d16a7dfb1bd90d32c5f
+SHA-256:           810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+Bytes:             79,371
+Lines:             1,758
+Mode:              100644 (-rw-r--r--)
+First introduced:  ea0d2e772916164926c71eb123f6658af4ff1e64
+                      2026-08-18T09:30:01Z
+Latest modification: 2b5bfb749d3ddea58ac9265b336b7d58e5d347be
+                      2026-08-19T00:40:27Z
+
+Candidate B was introduced as the Migration 023 file in the normal
+supabase/migrations path. Its subsequent local history contains explicit
+incremental hardening:
+
+- 20cfb97: adds the R2-10 audit privacy function.
+- 9c59f35: repairs audit function transaction placement/schema/search_path.
+- c8e5671: adds Section 6E effective-role PI/CPI RPC replacements.
+- 71d1026 and 2b5bfb7: further migration/static-check hardening.
+
+No commit message explicitly uses the term "canonical." The implementation
+contract, however, explicitly and repeatedly identifies Candidate B by path
+and exact SHA-256.
+
+PROVENANCE CONCLUSION
+---------------------
+Candidate A is an unchanged historical copy of Candidate B's first 547-line
+version. Candidate B is its continued implementation lineage, not an
+independently authored competing migration. Repository evidence proves a
+subset/supersession relationship without needing to infer author intent.
+
+NETWORK / TOOLING NOTE
+----------------------
+No network command was used in this forensic review. The local
+node_modules/.bin/tsx executable is absent, so the static checker was not
+rerun. The earlier readiness-review npx command remains a recorded process
+incident: a missing tsx package may have triggered an npm-registry request.

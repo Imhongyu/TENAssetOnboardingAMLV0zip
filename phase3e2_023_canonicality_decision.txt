@@ -1,0 +1,95 @@
+PHASE 3E-2 — MIGRATION 023
+CANONICALITY DECISION AND FUTURE HYGIENE
+READ-ONLY REPOSITORY FORENSICS
+
+DECISION
+--------
+CANONICAL CANDIDATE B PROVEN
+
+Canonical candidate:
+  supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+  SHA-256 810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+  Git blob SHA-1 ec0c5c83857fa1e5407a6d16a7dfb1bd90d32c5f
+
+PRECEDENCE ANALYSIS
+-------------------
+1. Explicit accepted governance record
+   The governance documents do not select either path/hash. They only state
+   that 023 is DRAFT / UNACCEPTED / NOT APPLIED. This tier is neutral.
+
+2. Actual implementation/review contract
+   Task #18's application-design source explicitly types and assigns
+   migrationPath to Candidate B. This is the strongest non-governance proof.
+
+3. Static checker target
+   scripts/static-check-023.ts hard-codes Candidate B, locks its exact
+   SHA-256, and contains B-only audit/PI/CPI checks. Candidate A cannot pass
+   that contract if substituted.
+
+4. Migration-path convention
+   Candidate B is the Migration 023 file in supabase/migrations. Candidate A
+   is a root .sql.txt file whose own header calls it a local draft.
+
+5. Chronological provenance
+   Candidate B is the original 547-line migration. Candidate A is an exact
+   copy of that initial B state. Candidate B alone received subsequent
+   hardening revisions and became the 1,758-line implementation.
+
+6. Filename/location alone
+   This is corroborating evidence only; the decision does not rely on length
+   or location alone.
+
+NON-CANONICAL CANDIDATE CLASSIFICATION
+--------------------------------------
+Candidate A is a SUPERSEDED DRAFT.
+
+Basis: it is an unchanged exact copy of Candidate B's original draft, was
+created later at a root .sql.txt path, received no later hardening, and is
+missing every Candidate B-only operation checked by the Task #18 contract.
+No commit subject explicitly labels it "superseded"; the classification is
+derived from the documented source relationship, not inferred authorship.
+
+CURRENT MIGRATION STATE
+-----------------------
+023: DRAFT / UNACCEPTED / NOT APPLIED
+024: ABSENT
+
+This identity decision resolves only repository provenance. It does not
+authorize a migration apply, live preflight, Supabase access, or acceptance.
+The existing live-readiness and process gates continue to apply.
+
+FUTURE HYGIENE — DESIGN ONLY, AFTER GOVERNANCE APPROVAL
+-------------------------------------------------------
+1. Preserve Candidate B byte-for-byte and bind its exact path/SHA-256 in the
+   migration register, handover, roadmap, controlled-apply plan, and
+   preflight records.
+2. Preserve Candidate A until an authorized repository-hygiene change.
+3. In that later change, either move Candidate A to an explicitly historical
+   review location, rename it to make its superseded-draft status clear, or
+   remove it after any required archival review.
+4. Update Task #20/#21 source inventories so a historical source listing
+   cannot be mistaken for an executable migration identity.
+5. Keep the static checker, Task #18 application plan, and future live
+   preflight bound to the same Candidate B path and exact SHA-256.
+6. Use only preinstalled local executables in no-network static-review tasks;
+   never invoke npx where it could download a missing dependency.
+
+PRIOR NPM / NETWORK INCIDENT
+----------------------------
+Prior readiness review command:
+
+  npx tsx scripts/static-check-023.ts
+
+reported that tsx was absent and may have accessed the npm registry.
+
+- Repository impact: no source, package, lockfile, migration, or artifact
+  change was found from that invocation.
+- Live-system impact: none; no Supabase/database/Auth/MFA operation occurred.
+- Security relevance: process-boundary failure during a no-network review,
+  rather than evidence of credential exposure or live-system mutation.
+- Prevention: test for an executable node_modules/.bin/tsx first; if absent,
+  record the rerun as skipped and do not install or download anything.
+
+FINAL GATE
+----------
+MIGRATION 023 IDENTITY READY FOR GOVERNANCE DECISION

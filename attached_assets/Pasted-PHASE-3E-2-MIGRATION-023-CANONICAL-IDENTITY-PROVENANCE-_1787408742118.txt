@@ -1,0 +1,434 @@
+PHASE 3E-2 — MIGRATION 023
+CANONICAL IDENTITY / PROVENANCE RESOLUTION
+READ-ONLY REPOSITORY FORENSICS
+NO LIVE OPERATIONS
+
+BACKGROUND
+
+The Migration 023 final acceptance-readiness review found two tracked,
+materially different candidates:
+
+Candidate A:
+
+023_phase3e2_case_mutation_hardening.sql.txt
+547 lines
+25,050 bytes
+SHA-256:
+8d14524c5d9536b502cbaaab11f3b84372521c3a3392b7a4ad19c984e8f7b463
+
+Candidate B:
+
+supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+1,758 lines
+79,371 bytes
+SHA-256:
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+The existing static checker validates Candidate B and reports 455/455 PASS.
+
+The readiness gate correctly stopped because one exact canonical migration
+identity has not yet been formally established.
+
+PURPOSE
+
+Determine, from repository evidence only, the provenance, relationship,
+intended authority, and historical use of both Migration 023 candidates.
+
+Do NOT modify, rename, move, or delete either candidate in this task.
+
+============================================================
+1. HARD PROHIBITIONS
+============================================================
+
+DO NOT:
+
+- access Supabase
+- use network
+- use npx in any form that could install/download packages
+- query a live database/catalog
+- modify either Migration 023 candidate
+- create Migration 024
+- apply any migration
+- modify Task #18/#20/#21 source/artifacts
+- modify application/API/UI code
+- modify governance docs
+- commit
+- push
+- deploy
+- publish
+
+Repository inspection only, plus review artifacts.
+
+============================================================
+2. CURRENT BASELINE AUDIT
+============================================================
+
+Report:
+
+- HEAD full SHA
+- branch
+- git status --short
+
+Also report:
+
+git log --oneline --decorate -20
+
+Identify any commits after the previously documented Task #18 checkpoint
+that materially affect Migration 023 or Phase 3E-2 artifacts.
+
+Do not rewrite history.
+
+============================================================
+3. EXACT FILE IDENTITY
+============================================================
+
+For both Migration 023 candidates report:
+
+- exact path
+- tracked/untracked status
+- git blob SHA
+- SHA-256
+- bytes
+- lines
+- first commit introducing the path
+- latest commit modifying the path
+- current file mode
+
+Use local git commands only.
+
+============================================================
+4. PROVENANCE HISTORY
+============================================================
+
+For Candidate A and Candidate B inspect:
+
+git log --follow -- <path>
+
+and relevant:
+
+git show <commit> -- <path>
+
+Determine:
+
+- when each file first appeared
+- why it appeared if commit subject/diff provides evidence
+- whether one was derived from the other
+- whether Candidate B is a later expansion/supersession of Candidate A
+- whether Candidate A is a review/export/draft artifact
+- whether either file was explicitly described as canonical in commit
+  messages or repository documentation
+
+Do not infer authorship intent where repository evidence does not support it.
+
+============================================================
+5. BYTE / SEMANTIC RELATIONSHIP
+============================================================
+
+Compare the two candidates structurally.
+
+Identify:
+
+A. operations present in BOTH
+
+B. operations present ONLY in Candidate A
+
+C. operations present ONLY in Candidate B
+
+D. whether Candidate A appears to be an earlier subset/version of Candidate B
+
+E. whether Candidate B contains contradictory replacements of Candidate A
+   behavior or merely later hardening/extensions
+
+Do NOT change either file.
+
+============================================================
+6. REPOSITORY REFERENCE SEARCH
+============================================================
+
+Search the repository locally for exact references to:
+
+023_phase3e2_case_mutation_hardening
+
+and for each candidate path.
+
+Inspect at minimum:
+
+- scripts/static-check-023.ts
+- Task #18 harness/source
+- Task #18 R3.2 artifacts
+- Task #20 artifacts
+- Task #21 artifacts
+- PROJECT_HANDOVER
+- MIGRATION_REGISTER
+- DEVELOPMENT_ROADMAP
+- Phase 3E-2 review artifacts
+- package scripts if relevant
+
+Create a reference matrix:
+
+REFERENCE SOURCE
+→ Candidate A / Candidate B / ambiguous
+→ purpose of reference
+
+============================================================
+7. STATIC CHECKER AUTHORITY
+============================================================
+
+Inspect:
+
+scripts/static-check-023.ts
+
+Report:
+
+- exact path it opens
+- whether that path is hard-coded
+- whether the 455 assertions were designed against Candidate B features
+- whether Candidate A could satisfy those same assertions
+- whether checker history shows it evolved with Candidate B
+
+Do NOT run npx.
+
+If:
+
+node_modules/.bin/tsx
+
+already exists and is executable, the checker MAY be rerun using exactly:
+
+./node_modules/.bin/tsx scripts/static-check-023.ts
+
+with network disabled/not required.
+
+If that executable does not already exist:
+
+DO NOT install anything.
+
+Simply report:
+
+LOCAL CHECKER RERUN SKIPPED — REQUIRED LOCAL BINARY ABSENT
+
+The prior 455/455 result may remain historical evidence.
+
+============================================================
+8. MIGRATION REGISTER / ROADMAP SEMANTICS
+============================================================
+
+Determine how existing authoritative docs describe Migration 023.
+
+Specifically answer:
+
+- Do they point to a path?
+- Do they describe functionality found only in Candidate B?
+- Do they describe the shorter Candidate A scope?
+- Do they call 023 draft/unaccepted/not applied without identifying a file?
+- Is there any contradiction?
+
+Do not modify the docs.
+
+============================================================
+9. TASK #18 CONTRACT MATCH
+============================================================
+
+Determine which candidate Task #18 was actually built/reviewed against.
+
+Use actual source and artifact evidence.
+
+Report:
+
+TASK #18 CONTRACT TARGET:
+Candidate A
+or
+Candidate B
+or
+AMBIGUOUS
+
+Provide repository evidence.
+
+============================================================
+10. CANONICALITY DECISION MODEL
+============================================================
+
+Apply this precedence:
+
+1. explicit accepted governance record
+2. actual implementation/review contract
+3. static checker target
+4. migration-path convention
+5. chronological provenance
+6. filename/location alone
+
+Do not choose a candidate merely because it is longer or newer.
+
+Return one of:
+
+CANONICAL CANDIDATE A PROVEN
+
+CANONICAL CANDIDATE B PROVEN
+
+CANONICAL IDENTITY STILL AMBIGUOUS
+
+If Candidate B is proven canonical, separately classify Candidate A as one
+of:
+
+SUPERSEDED DRAFT
+REVIEW ARTIFACT
+HISTORICAL SOURCE
+UNKNOWN
+
+Do NOT delete it yet.
+
+============================================================
+11. FUTURE HYGIENE RECOMMENDATION
+============================================================
+
+Design, but do NOT execute, the minimal repository cleanup needed AFTER
+canonical identity is approved.
+
+For example, if Candidate B is proven canonical:
+
+- preserve Candidate B byte-for-byte
+- decide whether Candidate A should be moved to historical review artifacts,
+  renamed clearly as superseded, or removed
+- update governance documentation to bind Migration 023 to exact path/hash
+- ensure static checker and future preflight bind to the same exact file
+
+Do not perform those actions in this task.
+
+============================================================
+12. NETWORK / TOOLING INCIDENT NOTE
+============================================================
+
+Record the prior readiness-review issue:
+
+npx tsx scripts/static-check-023.ts
+
+reported that tsx was absent and may have accessed npm registry.
+
+Classify:
+
+- repository impact
+- live-system impact
+- security relevance
+- future prevention
+
+Future rule:
+
+Do not use npx where missing dependencies may be downloaded during
+no-network/static-review tasks.
+
+Prefer already-installed local binaries only.
+
+============================================================
+13. REQUIRED ARTIFACTS
+============================================================
+
+Create only:
+
+phase3e2_023_identity_provenance_review.txt
+
+phase3e2_023_candidate_comparison.txt
+
+phase3e2_023_reference_matrix.txt
+
+phase3e2_023_canonicality_decision.txt
+
+No ZIP.
+
+============================================================
+14. REPOSITORY HYGIENE
+============================================================
+
+Do not include this prompt attachment.
+
+Do not modify existing tracked project files.
+
+Only the four review artifacts may be created.
+
+Confirm no:
+
+- migration change
+- harness change
+- app/API/UI change
+- Task #20 change
+- Task #21 change
+- governance change
+- .agents/memory change
+- .replit change
+- package/lockfile change
+
+============================================================
+15. LOCAL VALIDATION
+============================================================
+
+Run:
+
+git diff --check
+
+Run a secret-pattern scan against the four new review artifacts.
+
+Confirm no network commands were used.
+
+============================================================
+16. FINAL REPORT
+============================================================
+
+Report:
+
+A. BASELINE
+
+B. CANDIDATE A PROVENANCE
+
+C. CANDIDATE B PROVENANCE
+
+D. STRUCTURAL DIFFERENCE
+
+E. REPOSITORY REFERENCE MATRIX
+
+F. STATIC CHECKER TARGET
+
+G. GOVERNANCE / ROADMAP EVIDENCE
+
+H. TASK #18 CONTRACT TARGET
+
+I. CANONICALITY DECISION
+
+One of:
+
+CANONICAL CANDIDATE A PROVEN
+
+CANONICAL CANDIDATE B PROVEN
+
+CANONICAL IDENTITY STILL AMBIGUOUS
+
+J. NON-CANONICAL CANDIDATE CLASSIFICATION
+
+K. PROPOSED FUTURE HYGIENE
+
+L. PRIOR NPM/NETWORK INCIDENT
+
+M. ARTIFACTS CREATED
+- file
+- lines
+- bytes
+- SHA-256
+
+N. FILES CHANGED
+
+O. LOCAL VALIDATION
+
+P. LIVE OPERATIONS
+ALL NO
+
+Q. MIGRATION STATE
+
+023 DRAFT / UNACCEPTED / NOT APPLIED
+024 ABSENT
+
+R. FINAL GATE
+
+Report exactly one:
+
+MIGRATION 023 IDENTITY READY FOR GOVERNANCE DECISION
+
+or
+
+MIGRATION 023 IDENTITY NOT RESOLVED

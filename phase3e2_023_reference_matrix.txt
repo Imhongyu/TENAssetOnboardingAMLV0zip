@@ -1,0 +1,56 @@
+PHASE 3E-2 — MIGRATION 023
+REPOSITORY REFERENCE MATRIX
+READ-ONLY
+
+SOURCE | TARGET | PURPOSE / AUTHORITY
+-------|--------|--------------------
+scripts/static-check-023.ts | Candidate B | Hard-coded read path. The checker locks B SHA-256 810901d4..., checks B-only audit/PI/CPI functions, and is the current 455-check contract.
+scripts/phase3e2-harness/application-design.ts | Candidate B | Exact ApplicationPlan migrationPath for any future controlled application; implementation-contract authority.
+phase3e2_harness_R3_2_local_validation_redacted.txt | Candidate B, indirectly | Records static-check command/result. The invoked checker source hard-codes B.
+phase3e2_R3 through R12 review/delta artifacts | Candidate B | Historical review diffs/checker records use the migration-path file and record B’s evolving hardening.
+phase3e2_R12_checker_negative_control_review.txt | Candidate B | Names B path and current SHA; records B-only canonical function hashes/signature/grant checks.
+phase3e2_R9_cpi_evidence_validation_review.txt | Candidate B | Names Migration 023 without the root .txt path; its CPI evidence content exists only in B.
+.agents/agent_assets_metadata.toml | Candidate B | Tooling metadata URI; corroborating but lower governance authority.
+phase3e2_task20_static_review.txt | Candidate A | Lists A among static-review source files. It does not authorize application or identify an executable migration target.
+phase3e2_task21_static_review.txt | Candidate A | Lists A among static-review source files. It does not authorize application or identify an executable migration target.
+docs/PROJECT_HANDOVER.md | Ambiguous | States 023 is DRAFT / UNACCEPTED / NOT APPLIED and reports generic 455/455 static checks; no exact path/hash.
+docs/MIGRATION_REGISTER.md | Ambiguous | States 023 is DRAFT / UNACCEPTED / NOT APPLIED; no exact candidate path/hash.
+docs/DEVELOPMENT_ROADMAP.md | Ambiguous | States 023 is DRAFT / UNACCEPTED / NOT APPLIED and reports generic 455/455 checks; no exact path/hash.
+phase3e2_023_* readiness artifacts | Both | The prior acceptance-readiness review deliberately recorded the discrepancy; they are review evidence, not an authoritative selection.
+023_phase3e2_case_mutation_hardening.sql.txt header | Candidate A | Calls itself a local working-tree draft; no canonical assertion.
+
+STATIC CHECKER TARGET
+---------------------
+The checker opens Candidate B through this hard-coded repository-relative path:
+
+  supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+
+It also compares that file to the exact B SHA-256. Candidate A cannot satisfy
+the full contract if substituted: it has a different file hash and lacks
+fn_audit_case_changes plus all five Section 6E PI/CPI function definitions
+and their assertions.
+
+CHECKER EVOLUTION
+-----------------
+The checker was introduced with Candidate B and changed alongside B through
+the R2/R3/R6/R7/R9/R10/R11/R12 hardening sequence. R12 freezes Candidate B's
+full-file SHA plus B-only canonical function-body hashes. This is direct
+evidence that the 455-check review contract evolved with Candidate B.
+
+TASK #18 CONTRACT TARGET
+------------------------
+Candidate B.
+
+The actual Task #18 application design types its migrationPath as Candidate B
+and binds application to MIGRATION_023_SHA256. Its historical static-check
+validation invokes the checker that hard-codes Candidate B. Task #20 and Task
+#21's source-inventory references to Candidate A are lower-authority
+static-review input listings and do not supersede Task #18's executable
+application contract.
+
+GOVERNANCE / ROADMAP SEMANTICS
+------------------------------
+The three governance documents consistently classify 023 as DRAFT /
+UNACCEPTED / NOT APPLIED, with 024 absent. They neither select a candidate
+path nor bind a SHA-256. They do not contradict Candidate B, but they cannot
+independently resolve identity at the highest governance-precedence level.
