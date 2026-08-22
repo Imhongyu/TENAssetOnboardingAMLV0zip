@@ -1,0 +1,166 @@
+PHASE 3E-2 — TASK #20
+ROLLBACK-SUPPORT VERIFICATION PRE-FLIGHT
+REVIEW ARTIFACT: LOCAL IMPLEMENTATION PROPOSAL
+
+STATUS
+------
+Proposal only. No implementation was added. No live adapter, request helper,
+Supabase client, environment access, network call, migration operation, or
+cleanup function was created by Task #20.
+
+PROPOSED MODULES
+----------------
+Future names, subject to a separate implementation review:
+
+  scripts/phase3e2-harness/rollback-probe.ts
+  scripts/phase3e2-harness/rollback-probe-types.ts
+  scripts/phase3e2-harness/rollback-probe-local-tests.ts
+
+The proposal intentionally does not modify the current harness source until a
+future implementation scope is approved.
+
+TYPED INTERFACES
+----------------
+
+type RollbackProbeStatus =
+  | "ROLLBACK_SUPPORT_VERIFIED"
+  | "ROLLBACK_SUPPORT_NOT_SUPPORTED"
+  | "ROLLBACK_SUPPORT_AMBIGUOUS"
+  | "ROLLBACK_PROBE_RESIDUE_DETECTED";
+
+interface RollbackProbeInput {
+  readonly runId: string;
+  readonly userId: string;
+  readonly firmId: string;
+  readonly marker: string;
+}
+
+interface RollbackProbeResponse {
+  readonly status: number;
+  readonly preferenceApplied: string | undefined;
+  readonly bodyKind: "empty" | "json-null" | "unexpected";
+}
+
+interface MarkerObservation {
+  readonly httpStatus: number;
+  readonly rowCount: number;
+  readonly exactMarkerRows: readonly {
+    readonly id: string;
+    readonly eventType: string;
+    readonly userId: string;
+    readonly firmId: string;
+    readonly caseId: string | null;
+  }[];
+}
+
+interface RollbackProbeResult {
+  readonly status: RollbackProbeStatus;
+  readonly requestIssued: boolean;
+  readonly preferenceApplied: string | undefined;
+  readonly beforeMarkerCount: number;
+  readonly afterMarkerCount: number | undefined;
+  readonly hardStopReason: string | undefined;
+}
+
+TRANSPORT SEAM
+--------------
+Use an injected transport rather than importing or constructing a Supabase
+client in the pure evaluator:
+
+interface RollbackProbeTransport {
+  readonly postSecurityEvent: (
+    request: RollbackProbeInput,
+  ) => Promise<RollbackProbeResponse>;
+  readonly readExactMarker: (
+    marker: string,
+  ) => Promise<MarkerObservation>;
+}
+
+The future live adapter is the only place allowed to translate runtime
+environment values into credential-bearing headers. The pure evaluator accepts
+only sanitized response facts. It must never accept a boolean such as
+rollbackSupported supplied by the caller.
+
+FAIL-CLOSED ERROR TYPES
+-----------------------
+Suggested typed errors:
+- RollbackPreconditionError: exact identity, function, or marker absence
+  cannot be proven.
+- RollbackPreferenceError: Preference-Applied is missing, wrong, or
+  contradictory.
+- RollbackResponseError: status/body semantics are not accepted.
+- RollbackResidueError: exact marker is present after the request.
+- RollbackTransportError: request or postcondition read cannot be completed.
+
+Every error maps to a terminal result. No error handler may issue a retry with
+tx=commit or call cleanup.
+
+ORCHESTRATION RULE
+------------------
+The future runner must perform:
+
+  before = readExactMarker(marker)
+  require before.rowCount === 0
+  response = postSecurityEvent(input with tx=rollback)
+  after = readExactMarker(marker)
+  result = evaluateRollbackResult(before, response, after)
+
+Only the evaluator's exact VERIFIED result may satisfy the existing
+assertRollbackLaneReady gate. The evaluator must reject a missing header even
+when the response is 200.
+
+REDACTED LOGGING
+----------------
+Use the existing redaction boundary from safety.ts. Log only:
+- status enum;
+- HTTP status;
+- requestIssued boolean;
+- header-present boolean;
+- normalized preference classification;
+- before/after row counts;
+- typed hard-stop category.
+
+Never log:
+- apikey or Authorization values;
+- SUPABASE_URL value;
+- response headers wholesale;
+- response body wholesale;
+- raw transport/provider error text;
+- profile secrets, Auth tokens, TOTP values, or MFA identifiers.
+
+MOCK STRATEGY
+-------------
+The local mock transport should:
+1. capture request method category, endpoint category, and preference value;
+2. return a controlled 2xx response with exact tx=rollback;
+3. return a controlled wrong-header response;
+4. return a missing-header response;
+5. return a pre-existing marker observation;
+6. return a post-request marker row;
+7. return a read failure;
+8. return a contradictory body;
+9. assert that no cleanup method exists or is called;
+10. assert that no Auth/MFA/client factory seam is entered.
+
+DIRECT NEGATIVE CONTROLS
+------------------------
+- 200 response with no Preference-Applied => AMBIGUOUS.
+- Preference-Applied = tx=commit => NOT_SUPPORTED.
+- Preference-Applied = "tx=rollback, tx=commit" => AMBIGUOUS.
+- 2xx with one exact-marker row afterward => RESIDUE_DETECTED.
+- Pre-existing exact marker => RESIDUE_DETECTED before POST.
+- Request failure with unreadable after state => AMBIGUOUS.
+- Wrong fixed profile/firm ownership => AMBIGUOUS before POST.
+- Any attempt to call cleanup or a second POST => test failure.
+
+LOCAL-ONLY VALIDATION PLAN
+--------------------------
+When implementation is separately approved:
+- pure TypeScript type-check;
+- mock-only unit tests for all statuses and negative controls;
+- source scan proving no new live client construction occurs in the evaluator;
+- secret-pattern scan of artifacts and generated logs;
+- existing harness dry-run only if that run remains explicitly within the
+  approved local-only scope.
+
+The current Task #20 authorization stops before this implementation.

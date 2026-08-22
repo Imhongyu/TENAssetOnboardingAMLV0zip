@@ -1,0 +1,141 @@
+PHASE 3E-2 — TASK #20
+ROLLBACK-SUPPORT VERIFICATION PRE-FLIGHT
+REVIEW ARTIFACT: REQUEST / RESPONSE CONTRACT
+
+STATUS
+------
+This is a future-live contract only. It was not sent or tested. No secret
+value, access token, URL value, or credential is stored in this artifact.
+
+PRECONDITIONS
+-------------
+- A separately authorized future run supplies a valid run ID.
+- The exact synthetic marker is absent from security_events.
+- A read-only identity check proves the fixed synthetic profile is active and
+  belongs to the fixed synthetic firm.
+- The target function exists with the reviewed signature from the accepted
+  security-event migrations.
+- The caller has an approved runtime service-role request path. Credentials
+  are read from the runtime environment only and are never logged.
+- No Mutation 023 object is required.
+
+REQUEST
+-------
+Method:
+
+  POST
+
+Endpoint category:
+
+  PostgREST RPC endpoint in the public schema
+
+URL shape:
+
+  {SUPABASE_URL}/rest/v1/rpc/fn_log_security_event
+
+Required headers:
+
+  apikey: <SUPABASE_SERVICE_ROLE_KEY from runtime environment>
+  Authorization: Bearer <SUPABASE_SERVICE_ROLE_KEY from runtime environment>
+  Content-Type: application/json
+  Accept: application/json
+  Content-Profile: public
+  Prefer: tx=rollback
+
+The two credential-bearing header values are placeholders only. They must be
+constructed in memory by the future runtime and must never appear in logs,
+artifacts, error strings, snapshots, or test fixtures.
+
+JSON body shape:
+
+  {
+    "p_user_id": "dc9e4c55-21a2-4048-833a-3adfdafb8fc1",
+    "p_firm_id": "f1000000-0000-0000-0000-000000000001",
+    "p_event_type": "PERMISSION_DENIED",
+    "p_case_id": null,
+    "p_metadata": {
+      "phase3e2_rollback_probe_marker": "PHASE3E2_ROLLBACK_PROBE_<RUN_ID>",
+      "probe": "task20-rollback-support"
+    }
+  }
+
+The body contains no client name, case ID, document ID, Auth/MFA data, secret,
+or external-provider payload. The marker must be generated from the validated
+run ID; it must not be caller-supplied independently of that run.
+
+RESPONSE HEADER VALIDATION
+--------------------------
+Read the header case-insensitively as Preference-Applied. The accepted value
+is exactly the trimmed string:
+
+  tx=rollback
+
+The following are not accepted:
+- missing header;
+- empty header;
+- tx=commit;
+- return=minimal without tx=rollback;
+- a value containing a different or ambiguous preference;
+- a response object that cannot expose the header unambiguously.
+
+RESPONSE STATUS AND BODY
+------------------------
+The future transport must require a 2xx response. The function returns VOID,
+so an empty response or a JSON null result is the only acceptable body shape
+after parsing rules for the selected PostgREST version are applied. A
+non-empty or contradictory body is ambiguous and stops the run; it cannot be
+used to infer commit or rollback.
+
+POST-REQUEST OBSERVATION
+------------------------
+Issue a read-only exact-marker query:
+
+  GET {SUPABASE_URL}/rest/v1/security_events
+      ?select=id,event_type,user_id,firm_id,case_id,metadata
+      &metadata->>phase3e2_rollback_probe_marker=eq.<URL-encoded-marker>
+
+Required read headers use the same runtime-only credential policy:
+
+  apikey: <SUPABASE_SERVICE_ROLE_KEY>
+  Authorization: Bearer <SUPABASE_SERVICE_ROLE_KEY>
+  Accept: application/json
+  Content-Profile: public
+
+The read must return HTTP 200 and a JSON array containing zero rows. Any row
+with the exact marker is residue, regardless of its event ID or count. The
+probe must not query by wildcard, date, event type alone, or broad run prefix.
+
+BEFORE ASSERTIONS
+-----------------
+1. Run ID matches the repository's accepted grammar.
+2. Derived marker equals PHASE3E2_ROLLBACK_PROBE_<RUN_ID>.
+3. Fixed profile exists, is active, and belongs to the fixed firm.
+4. Exact marker query returns an empty array.
+5. No conflicting probe ownership or pre-existing marker is observed.
+6. Function signature and required privilege are confirmed by the approved
+   preflight/catalog state; do not infer them from a success code.
+
+DURING ASSERTIONS
+-----------------
+1. Exactly one POST is sent to the exact RPC endpoint.
+2. Method, path, body keys, event type, null case ID, and marker are exact.
+3. Prefer header contains only tx=rollback.
+4. No retry, commit fallback, cleanup request, Auth request, MFA request, or
+   Migration 023 operation is issued by this probe.
+5. HTTP status and response body meet the contract.
+
+AFTER ASSERTIONS
+----------------
+1. Preference-Applied equals exactly tx=rollback.
+2. Exact marker query returns zero rows.
+3. No unexplained security event carries the marker.
+4. No business row, case row, Auth resource, MFA factor, or external side
+   effect was targeted by the probe.
+5. The result is ROLLBACK_SUPPORT_VERIFIED only if all assertions pass.
+
+REDACTION
+---------
+Log only status, method category, endpoint category, marker hash or redacted
+marker, header-presence booleans, row counts, and typed result status. Never
+log request headers, body credentials, response headers wholesale, response
+body wholesale, or raw provider/network errors.

@@ -1,0 +1,91 @@
+PHASE 3E-2 — TASK #20
+ROLLBACK-SUPPORT VERIFICATION PRE-FLIGHT
+REVIEW ARTIFACT: TASK #21 BOUNDARY
+
+TASK #20 CAN PROVE
+------------------
+Task #20 can be designed to prove, for one exact controlled request:
+- a PostgREST RPC request was shaped with Prefer: tx=rollback;
+- the response exposes Preference-Applied;
+- the header value is exactly tx=rollback;
+- the controlled request returned an accepted HTTP/body result;
+- the exact run marker was absent before the request and absent afterward;
+- the probe can stop before Lane 1 when any result is missing or ambiguous.
+
+This is a transaction-boundary and response-observation proof. It is not a
+general guarantee that every endpoint, RPC, trigger, Auth operation, or
+external service is atomic.
+
+TASK #20 CANNOT PROVE
+---------------------
+Task #20 cannot safely prove any of the following:
+
+1. TABLE OWNERSHIP PREDICATES
+   The probe cannot establish that a future DELETE predicate identifies only
+   rows created by this run. An exact UUID is not sufficient without a
+   table-specific ownership condition and current-row proof.
+
+2. DEPENDENCY / FOREIGN-KEY OWNERSHIP
+   The probe cannot establish the complete dependency graph for a row, the
+   ownership of referencing rows, or whether a delete would invoke an
+   acceptable cascade.
+
+3. SAFE DELETION
+   The probe must not delete security_events or any other row to repair an
+   ambiguous transaction result. It cannot approve a cleanup SQL statement,
+   infer a safe order, or convert a residue result into success.
+
+4. CATALOG-LEVEL CLEANUP PROOF
+   The repository explicitly records that there is no universal run-marker
+   column across fixture tables. A future read-only catalog check must supply
+   table-specific ownership predicates before any cleanup operation can become
+   executable.
+
+5. RETAINED EVIDENCE OWNERSHIP
+   Task #20 cannot decide whether an audit/security row should be retained in
+   a committed Lane 2 run, whether it has synthetic profile/case/firm foreign
+   keys, or whether its retention is within an approved count budget.
+
+6. AUTH PROFILE / CASCADE LIFECYCLE
+   The probe has no authority to prove Auth-user ownership, profile cascade
+   behavior, MFA-factor cleanup, or a checked Auth deletion path. Those are
+   separate lifecycle concerns.
+
+EXPLICIT TASK #21 HANDOFF
+-------------------------
+If the marker row appears after the request, Task #20 returns
+ROLLBACK_PROBE_RESIDUE_DETECTED and stops. It hands the following questions
+to Task #21 rather than answering them:
+- Is the row owned by this run and not a pre-existing record?
+- What exact catalog and foreign-key predicates prove ownership?
+- Is deletion allowed for this table and event category?
+- What dependent rows, if any, are also owned by this run?
+- Can any retained evidence be shown to have no synthetic profile, case, or
+  firm reference?
+- What final count and audit/security retention treatment is approved?
+
+NO SILENT ABSORPTION
+--------------------
+Task #20 must not:
+- invoke cleanup after a missing or wrong Preference-Applied header;
+- query broad marker prefixes to find a row that can be deleted;
+- delete immutable audit/security evidence;
+- use Task #21's future proof as if it already exists;
+- start Task #21, create its artifacts, or perform its live operations;
+- use Lane 2 committed behavior as a fallback for failed rollback support.
+
+CURRENT REPOSITORY ALIGNMENT
+----------------------------
+This boundary follows the existing cleanup-design.ts rules:
+- cleanup representations remain non-executable until catalog verification;
+- immutable audit/security evidence is not a deletion target;
+- Lane 1 requires zero retained immutable evidence;
+- Lane 2 retains only explicitly declared bounded evidence;
+- Auth deletion requires checked ownership and is separate from ordinary
+  fixture cleanup.
+
+FINAL BOUNDARY DECISION
+-----------------------
+Task #20 ends at a marker-specific rollback observation and fail-closed
+classification. Ownership, deletion, dependency, catalog, and retained
+evidence decisions remain Task #21 or later approved work.

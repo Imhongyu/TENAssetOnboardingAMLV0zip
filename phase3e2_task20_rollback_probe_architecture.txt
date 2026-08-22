@@ -1,0 +1,118 @@
+PHASE 3E-2 — TASK #20
+ROLLBACK-SUPPORT VERIFICATION PRE-FLIGHT
+REVIEW ARTIFACT: ROLLBACK PROBE ARCHITECTURE
+
+STATUS
+------
+Design / review only. No Supabase access, network request, live client
+construction, live database query, live mutation, Auth/MFA operation, harness
+execution, cleanup execution, Migration 023 application, deployment, or push
+was performed for this artifact.
+
+CURRENT REPOSITORY FACTS
+------------------------
+- HEAD at review start: ab5b53be3b1c1fe3dc545621d39389e7d8a64021
+- Branch: main
+- Task #18 R3.2 is applied to local main; its local safety suite and Migration
+  023 static checks are recorded as passing in the project checkpoint.
+- Migration 023 remains DRAFT / UNACCEPTED / NOT APPLIED.
+- Migration 024 is absent.
+- The existing harness has a pure header evaluator in
+  scripts/phase3e2-harness/preapply-design.ts. It does not issue a request.
+- The behavior stage in scripts/phase3e2-harness/stages.ts requires verified
+  rollback support before rollback-isolated acceptance.
+
+PROPOSED PROBE TARGET
+---------------------
+Use the existing SECURITY DEFINER RPC fn_log_security_event, exposed through
+the PostgREST RPC endpoint:
+
+  POST /rest/v1/rpc/fn_log_security_event
+
+The request would ask the function to insert exactly one synthetic
+PERMISSION_DENIED security event carrying a unique probe marker in metadata.
+The request would carry Prefer: tx=rollback. The function's insert is the
+controlled database effect being tested. No case, document, Auth user, MFA
+factor, Storage object, external provider, or Migration 023 object is touched.
+
+This target is preferred over direct table DML because the current security
+architecture deliberately removes broad table writes. It is preferred over
+fn_create_case because the latter is introduced by Migration 023 and requires
+an AAL2 user-session role path. It is also safer than a case mutation because
+the probe has no case foreign key and therefore no business-row cascade.
+
+The target is an immutable security record. That is acceptable only because:
+1. rollback success must leave zero marker rows; and
+2. if rollback is unsupported or ambiguous, the probe must stop and must not
+   attempt deletion of security_events. Any resulting residue is an incident
+   for controlled review, not a reason to assume rollback.
+
+DETERMINISTIC SYNTHETIC IDENTITY
+--------------------------------
+The future probe run ID must match the existing narrow run-ID grammar and the
+marker must be:
+
+  PHASE3E2_ROLLBACK_PROBE_<RUN_ID>
+
+The function requires a non-null active profile and matching firm. The
+currently documented synthetic demo identity is the only permitted candidate
+for this design:
+
+  p_user_id = dc9e4c55-21a2-4048-833a-3adfdafb8fc1
+  p_firm_id = f1000000-0000-0000-0000-000000000001
+
+Those values are not trusted merely because documentation names them. A
+future read-only precondition must prove that the profile exists, is active,
+and belongs to that firm. If that proof fails or a different ownership result
+is returned, the probe stops before the mutation request. The request uses
+p_case_id = null, so no case or client fixture is involved.
+
+The marker is a new metadata value for this run, not a wildcard or date
+range. The preflight must prove that no existing security event carries the
+exact marker before issuing the request.
+
+SEQUENCE
+--------
+1. Validate the run ID and derive the exact marker.
+2. Verify the fixed profile/firm identity with a read-only request.
+3. Verify the exact marker is absent from security_events.
+4. Capture the relevant baseline observations without logging credentials.
+5. Issue exactly one PostgREST RPC request with Prefer: tx=rollback.
+6. Read the exact marker after the response.
+7. Return ROLLBACK_SUPPORT_VERIFIED only when every contract assertion passes.
+8. For every other outcome, return a failure status and prevent all Lane 1
+   behavior from starting.
+
+POSTCONDITION
+------------
+The exact marker query must return an empty array. A successful HTTP status
+alone is insufficient. Preference-Applied must be present and equal, after
+trimming, to exactly:
+
+  tx=rollback
+
+No fallback to a committed request, no retry with a different preference, and
+no cleanup DELETE is permitted from this probe.
+
+LANE GATE
+---------
+The future runner may call the existing assertRollbackLaneReady-equivalent
+only after this independent result is ROLLBACK_SUPPORT_VERIFIED. UNKNOWN,
+UNSUPPORTED, AMBIGUOUS, and RESIDUE_DETECTED all stop before behavior. Lane 2
+has a separate bounded committed-concurrency design and must not be used as a
+fallback for a failed rollback preflight.
+
+TASK #21 SEPARATION
+-------------------
+This artifact proves only a transaction-preference observation and a
+marker-specific postcondition. It does not prove ownership predicates,
+foreign-key ownership, safe deletion, catalog cleanup, Auth cascade behavior,
+or retained-evidence ownership. Those facts remain outside Task #20 and
+require the separately authorized Task #21 boundary.
+
+FINAL DESIGN DECISION
+---------------------
+The future live probe is design-ready only as a fail-closed preflight. It is
+not authorized to run in the current state. The first live acceptance lane
+must remain blocked until the exact response header and zero-marker-row
+postcondition are proven.

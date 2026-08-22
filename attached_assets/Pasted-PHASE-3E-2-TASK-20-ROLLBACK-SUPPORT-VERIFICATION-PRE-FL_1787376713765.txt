@@ -1,0 +1,353 @@
+PHASE 3E-2 — TASK #20
+ROLLBACK-SUPPORT VERIFICATION PRE-FLIGHT DESIGN
+DESIGN / REVIEW ONLY — NO LIVE OPERATIONS
+
+AUTHORITATIVE CURRENT STATE
+
+Task #18 — Phase 3E-2 Harness Safety Repair:
+- IMPLEMENTED
+- APPLIED TO LOCAL main
+- EXTERNAL ACTUAL-FILE REVIEW PASS
+- LOCAL VALIDATION PASS
+- approved technical scope: 19 paths
+- harness safety suite: 192/192 PASS
+- Migration 023 static checks: 455/455 PASS
+
+Migration state:
+- 001–022 accepted/applied/immutable as already recorded
+- 023 DRAFT / UNACCEPTED / NOT APPLIED
+- 024 ABSENT
+
+Task #20 was previously NOT APPROVED / NOT EXECUTED.
+Task #20 is now approved ONLY for DESIGN / REVIEW / LOCAL STATIC WORK.
+
+LIVE ACCEPTANCE IS NOT AUTHORIZED.
+
+============================================================
+1. TASK PURPOSE
+============================================================
+
+Design the controlled verification required to determine whether the live
+Supabase/PostgREST environment genuinely supports transaction rollback via:
+
+Prefer: tx=rollback
+
+and returns/verifiably exposes:
+
+Preference-Applied: tx=rollback
+
+The future live harness MUST NOT rely on rollback isolation unless this is
+proven first.
+
+This task must design that proof without performing it.
+
+============================================================
+2. HARD PROHIBITIONS
+============================================================
+
+DO NOT:
+
+- access Supabase
+- construct a live Supabase client
+- make network requests
+- query the live database
+- mutate any live database row
+- create/delete Auth users
+- perform MFA
+- execute the live harness
+- run a tx=rollback probe
+- run cleanup ownership live proof
+- apply Migration 023
+- modify Migration 023
+- create Migration 024
+- deploy
+- publish
+- push
+- alter Git remotes
+- start Task #21
+- modify application/UI/API behavior
+
+Synthetic/local reasoning only.
+
+============================================================
+3. SOURCE REVIEW
+============================================================
+
+Read the actual current repository state, including as relevant:
+
+- scripts/phase3e2-harness/
+- Migration 023 draft
+- phase3e2_harness_R3_2_* final review artifacts
+- docs/PROJECT_HANDOVER.md
+- docs/MIGRATION_REGISTER.md
+- docs/DEVELOPMENT_ROADMAP.md
+- existing pre-apply/catalog/harness review artifacts
+
+Do not trust prior prose summaries where actual current source is available.
+
+Report the exact files inspected.
+
+============================================================
+4. DESIGN THE FUTURE LIVE PROBE
+============================================================
+
+Produce a concrete, minimal, fail-closed design for a future authorized
+tx=rollback capability probe.
+
+The design must specify:
+
+A. CONNECTION / REQUEST SHAPE
+
+- exact PostgREST/Supabase request style
+- exact headers required
+- exact method
+- exact endpoint category
+- how Prefer: tx=rollback will be sent
+- how Preference-Applied: tx=rollback will be read and validated
+
+B. SYNTHETIC TARGET
+
+Choose/design the safest possible existing business-table or controlled
+fixture target for the future probe.
+
+Requirements:
+
+- synthetic-only marker
+- exact deterministic fixture identity
+- no real client data
+- no Auth/MFA dependency
+- no external side effects
+- no irreversible function
+- no immutable audit/security residue if rollback succeeds
+- no dependence on Migration 023 being applied unless explicitly justified
+
+Do NOT execute the target.
+
+C. BEFORE / DURING / AFTER ASSERTIONS
+
+Define the exact observations required:
+
+BEFORE:
+- fixture absent
+- environment/version assumptions known
+- no conflicting fixture ownership
+
+REQUEST:
+- transaction rollback preference sent
+- response success criteria defined
+- Preference-Applied header must equal tx=rollback
+
+AFTER:
+- fixture must be absent
+- dependent business rows absent
+- immutable audit/security residue expectations explicitly defined
+- no unexplained residue
+
+D. HARD-STOP CONDITIONS
+
+The future live probe must FAIL CLOSED if ANY of these occurs:
+
+- Preference-Applied header missing
+- Preference-Applied does not confirm tx=rollback
+- response semantics ambiguous
+- synthetic fixture pre-exists
+- residue exists after probe
+- unexpected audit/security events appear
+- ownership is ambiguous
+- endpoint/function cannot be proven rollback-safe
+- required privileges exceed approved scope
+
+No fallback to “assume rollback works”.
+
+============================================================
+5. FAILURE / RESIDUE MODEL
+============================================================
+
+Design the exact response if rollback support is absent or ambiguous.
+
+The future probe must never silently continue to Lane 1 acceptance.
+
+Define statuses such as:
+
+ROLLBACK_SUPPORT_VERIFIED
+ROLLBACK_SUPPORT_NOT_SUPPORTED
+ROLLBACK_SUPPORT_AMBIGUOUS
+ROLLBACK_PROBE_RESIDUE_DETECTED
+
+If residue could theoretically remain after a failed probe, define the
+future cleanup requirement, but DO NOT implement or execute live cleanup.
+
+Any cleanup must remain dependent on Task #21 ownership proof.
+
+============================================================
+6. TASK #21 BOUNDARY
+============================================================
+
+Explicitly identify which facts Task #20 cannot safely prove alone and
+therefore must defer to Task #21, especially:
+
+- table ownership predicates
+- dependency/FK ownership confirmation
+- safe deletion predicates
+- catalog-level cleanup proof
+- exact retained evidence ownership
+
+Task #20 must NOT silently absorb or execute Task #21.
+
+============================================================
+7. LOCAL IMPLEMENTATION PROPOSAL
+============================================================
+
+Propose, but do not yet build unless strictly necessary for review:
+
+- future script/module names
+- function interfaces
+- typed result objects
+- fail-closed error types
+- redacted logging behavior
+- local mock strategy
+- direct negative controls
+
+Prefer a design that can later be exercised entirely against mocks before
+any live call is authorized.
+
+No live credentials may be embedded or persisted.
+
+============================================================
+8. REQUIRED REVIEW ARTIFACTS
+============================================================
+
+Create review-only artifacts with names beginning:
+
+phase3e2_task20_
+
+Suggested minimum:
+
+1.
+phase3e2_task20_rollback_probe_architecture.txt
+
+2.
+phase3e2_task20_request_response_contract.txt
+
+3.
+phase3e2_task20_failure_residue_matrix.txt
+
+4.
+phase3e2_task20_task21_boundary.txt
+
+5.
+phase3e2_task20_implementation_proposal.txt
+
+6.
+phase3e2_task20_static_review.txt
+
+If the actual source review shows additional artifacts are necessary,
+explain why before adding them.
+
+============================================================
+9. REPOSITORY HYGIENE
+============================================================
+
+Do not include this prompt/instruction attachment in any task checkpoint,
+review package, or eventual apply scope.
+
+If Replit materializes this prompt under attached_assets:
+
+- leave it untracked if possible
+- exclude it from task scope
+- do not commit it
+- report it explicitly
+
+Do not modify:
+
+- Task #18 final review artifacts
+- Task #18 harness source
+- migrations
+- application/UI/API code
+- .replit
+- scripts/post-merge.sh
+- governance docs
+
+unless a documentation-only note is explicitly required later.
+
+============================================================
+10. LOCAL VALIDATION
+============================================================
+
+Because this is design/static work only:
+
+- no Supabase connectivity
+- no network probe
+- no live client construction
+
+Run only appropriate local/static checks.
+
+At minimum:
+
+- git diff --check
+- secret-pattern scan of new Task #20 artifacts
+- confirm no environment/credential material added
+- confirm no migration files changed
+- confirm no Task #18 technical files changed
+- confirm no application/API/UI files changed
+
+============================================================
+11. FINAL REPORT
+============================================================
+
+Report:
+
+A. CURRENT BASELINE
+- HEAD
+- branch
+- working-tree state
+
+B. SOURCE FILES INSPECTED
+
+C. PROPOSED FUTURE LIVE PROBE
+- request
+- header
+- target
+- before/after assertions
+
+D. HARD-STOP CONDITIONS
+
+E. FAILURE / RESIDUE MODEL
+
+F. TASK #21 BOUNDARY
+
+G. PROPOSED LOCAL IMPLEMENTATION
+
+H. REVIEW ARTIFACTS CREATED
+- path
+- line count
+- byte count
+- SHA-256
+
+I. FILES CHANGED
+
+J. PROMPT ATTACHMENT STATUS
+
+K. LOCAL VALIDATION
+
+L. LIVE OPERATIONS
+All must be NO.
+
+M. MIGRATION STATE
+- 023 DRAFT / UNACCEPTED / NOT APPLIED
+- 024 ABSENT
+
+N. TASK #21
+NOT APPROVED / NOT EXECUTED
+
+O. FINAL GATE
+
+Report exactly one:
+
+TASK #20 DESIGN READY FOR REVIEW
+
+or
+
+TASK #20 DESIGN NOT READY FOR REVIEW
+
+Do not perform the future live rollback probe.

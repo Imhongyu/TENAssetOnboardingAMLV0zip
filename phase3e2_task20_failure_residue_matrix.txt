@@ -1,0 +1,87 @@
+PHASE 3E-2 — TASK #20
+ROLLBACK-SUPPORT VERIFICATION PRE-FLIGHT
+REVIEW ARTIFACT: FAILURE / RESIDUE MATRIX
+
+GENERAL RULE
+------------
+Only ROLLBACK_SUPPORT_VERIFIED may unlock rollback-isolated Lane 1 behavior.
+Every other status is terminal for the current run. The future runner must
+never continue to Lane 1 by assuming that a successful HTTP response means
+rollback.
+
+STATUS DEFINITIONS
+------------------
+
+ROLLBACK_SUPPORT_VERIFIED
+- Preconditions pass.
+- Exact RPC request was issued once.
+- HTTP response is 2xx.
+- Preference-Applied exists and equals exactly tx=rollback.
+- Exact marker post-query is HTTP 200 with zero rows.
+- No contradictory response semantics or unexpected marker event exists.
+- Lane 1 may be considered for a separately authorized run; this status does
+  not authorize the broader acceptance harness by itself.
+
+ROLLBACK_SUPPORT_NOT_SUPPORTED
+- A well-formed response explicitly proves a different transaction preference
+  or the reviewed endpoint explicitly reports that tx=rollback is not
+  supported.
+- No marker residue is observed.
+- Stop. Do not retry with tx=commit and do not continue to behavior.
+- Record that the environment cannot be used for rollback-isolated acceptance.
+
+ROLLBACK_SUPPORT_AMBIGUOUS
+- Preference-Applied is missing, malformed, or cannot be read exactly.
+- Response status/body semantics are contradictory or inconclusive.
+- Network timeout, transport failure, unexpected endpoint response, or a
+  failed read prevents a reliable postcondition.
+- Profile/function precondition is not provable.
+- Stop immediately. If the post-query cannot be completed, the final state is
+  unknown and must not be called zero residue.
+
+ROLLBACK_PROBE_RESIDUE_DETECTED
+- The exact marker existed before the request.
+- The post-query returns one or more exact-marker rows.
+- An unexpected marker-bearing security event appears.
+- Baseline and after observations cannot reconcile the marker-specific state.
+- Stop. Never delete security_events and never hide the residue behind a
+  synthetic zero count.
+
+MATRIX
+------
+
+Condition | Status | Continue to Lane 1 | Required action
+----------|--------|---------------------|----------------
+Exact header, 2xx, zero after rows | ROLLBACK_SUPPORT_VERIFIED | No automatic continuation; may unlock only after other approvals | Persist redacted proof
+Header explicitly says another preference | ROLLBACK_SUPPORT_NOT_SUPPORTED | No | Block rollback lane
+Header missing | ROLLBACK_SUPPORT_AMBIGUOUS | No | Stop; no fallback
+Header contains tx=rollback plus an unreviewed/contradictory value | ROLLBACK_SUPPORT_AMBIGUOUS | No | Stop; do not parse optimistically
+HTTP error with no reliable transaction conclusion | ROLLBACK_SUPPORT_AMBIGUOUS | No | Stop; read only if safe and possible
+Exact marker pre-exists | ROLLBACK_PROBE_RESIDUE_DETECTED | No | Do not issue mutation; escalate ownership/residue review
+Exact marker appears after request | ROLLBACK_PROBE_RESIDUE_DETECTED | No | Do not delete; defer to controlled cleanup review
+Post-query fails or is not an array | ROLLBACK_SUPPORT_AMBIGUOUS | No | Treat final state as unknown
+Unexpected marker event or count mismatch | ROLLBACK_PROBE_RESIDUE_DETECTED | No | Stop and preserve evidence for review
+Identity/function/privilege cannot be proven | ROLLBACK_SUPPORT_AMBIGUOUS | No | Do not issue request
+
+RESIDUE MODEL
+-------------
+The probe target is security_events, an append-only immutable record. If an
+unsupported or ambiguous implementation commits the event, Task #20 must
+report residue and stop. It must not issue a compensating DELETE, use a broad
+cleanup predicate, or claim that the row is harmless.
+
+Any future cleanup decision would require:
+- exact row identity and run-marker proof;
+- catalog-level ownership and dependency proof;
+- confirmation that deletion is legally and architecturally permitted;
+- the separately authorized Task #21 ownership/cleanup work.
+
+If immutable security residue cannot be safely removed, the correct outcome
+is a retained incident record with a blocked acceptance run, not a forced
+zero-residue claim.
+
+AUTH / MFA AND MIGRATION BOUNDARY
+---------------------------------
+This probe does not create/delete Auth users, enroll or verify MFA, or apply
+Migration 023. It must not be expanded to absorb those concerns when a
+transport or header result is ambiguous.

@@ -1,0 +1,109 @@
+PHASE 3E-2 — TASK #20
+ROLLBACK-SUPPORT VERIFICATION PRE-FLIGHT
+REVIEW ARTIFACT: STATIC REVIEW
+
+REVIEW MODE
+-----------
+Design / review / local static work only. The review did not access Supabase,
+construct a live Supabase client, make a network request, query the live
+database, mutate a row, create/delete an Auth user, perform MFA, execute the
+live harness, run a tx=rollback probe, run cleanup ownership proof, apply or
+modify Migration 023, create Migration 024, deploy, publish, push, alter Git
+remotes, start Task #21, or modify application/UI/API behavior.
+
+BASELINE
+--------
+- HEAD: ab5b53be3b1c1fe3dc545621d39389e7d8a64021
+- Branch: main
+- Working tree before artifacts: only the user-provided Task #20 prompt
+  attachment was untracked.
+- Migration 023: DRAFT / UNACCEPTED / NOT APPLIED.
+- Migration 024: ABSENT.
+
+SOURCE FILES INSPECTED
+----------------------
+Repository source and review artifacts inspected:
+1. scripts/phase3e2-harness/types.ts
+2. scripts/phase3e2-harness/stages.ts
+3. scripts/phase3e2-harness/cleanup-design.ts
+4. scripts/phase3e2-harness/dry-run.ts
+5. scripts/phase3e2-harness/safety.ts
+6. scripts/phase3e2-harness/acceptance-design.ts
+7. scripts/phase3e2-harness/provisioning-design.ts
+8. scripts/phase3e2-harness/preapply-design.ts
+9. scripts/phase3e2-harness/r3-local-tests.ts (local isolation section)
+10. 023_phase3e2_case_mutation_hardening.sql.txt
+11. phase3e2_023_preapply_catalog.txt
+12. phase3e2_harness_R3_2_architecture_review.txt
+13. phase3e2_harness_R3_2_auth_cleanup_review.txt
+14. phase3e2_harness_R3_2_cleanup_architecture_review.txt
+15. phase3e2_harness_R3_2_lane2_final_state_review.txt
+16. phase3e2_harness_R3_2_preclient_guard_review.txt
+17. phase3e2_harness_R3_2_transaction_invariants.txt
+18. docs/PROJECT_HANDOVER.md
+19. docs/MIGRATION_REGISTER.md
+20. docs/DEVELOPMENT_ROADMAP.md
+21. supabase/migrations/009_add_replay_attempt_reason.sql
+
+SOURCE REVIEW FINDINGS
+----------------------
+- preapply-design.ts evaluates only an observed Preference-Applied value and
+  returns UNKNOWN when it is absent; it performs no request.
+- stages.ts makes verified rollback support an explicit prerequisite for the
+  behavior stage and requires stop-on-failure for every stage.
+- acceptance-design.ts classifies audit-producing behavior as requiring the
+  rollback-isolated lane.
+- cleanup-design.ts produces non-executable parameterized representations
+  until table-specific marker predicates are catalog-verified; raw cleanup is
+  rejected and immutable evidence is not a deletion target.
+- types.ts binds synthetic identities to a narrow run marker and deterministic
+  UUID manifest.
+- safety.ts blocks review-only execution and provides redaction boundaries.
+- provisioning-design.ts contains the live Auth/MFA factory behind separate
+  authorization guards; Task #20 deliberately does not invoke it.
+- Migration 023 is draft-only and introduces the case mutation RPCs; the
+  proposed probe therefore does not depend on it.
+- Migration 009 documents fn_log_security_event(UUID, UUID, TEXT, UUID,
+  JSONB), SECURITY DEFINER behavior, and service-role-only execution.
+- Existing R3.2 reviews state that actual Supabase Auth/MFA and live cleanup
+  behavior remain unexecuted.
+
+DESIGN REVIEW CONCLUSION
+------------------------
+The proposed target is the existing fn_log_security_event RPC with p_case_id
+NULL and an exact synthetic metadata marker. The design is narrower than a
+case mutation, avoids Auth/MFA lifecycle calls, avoids Migration 023, and
+tests the actual PostgREST transaction preference on a single database effect.
+
+The design is fail-closed:
+- missing/wrong Preference-Applied never unlocks Lane 1;
+- ambiguous response semantics never unlocks Lane 1;
+- any exact-marker residue is reported and never deleted by Task #20;
+- cleanup and evidence ownership are explicitly deferred to Task #21.
+
+STATIC REVIEW CHECKLIST
+-----------------------
+- [x] Required six review artifacts have the phase3e2_task20_ prefix.
+- [x] No live request or client construction was performed.
+- [x] No credentials or credential values were added.
+- [x] No application/API/UI source was changed.
+- [x] No harness source was changed.
+- [x] No migration was changed or applied.
+- [x] No .replit or scripts/post-merge.sh change was made.
+- [x] No Task #18 review artifact was modified.
+- [x] Prompt attachment remains excluded from these artifacts.
+- [x] Task #21 was not started or absorbed.
+
+VALIDATION TO RUN AFTER ARTIFACT CREATION
+-----------------------------------------
+The enclosing local review must run:
+- git diff --check;
+- secret-pattern scan against all six new artifacts;
+- confirmation that no environment/credential material was added;
+- confirmation that no migration, Task #18 technical, application/API/UI,
+  .replit, or post-merge file changed;
+- exact artifact path, line count, byte count, and SHA-256 report.
+
+FINAL GATE
+----------
+TASK #20 DESIGN READY FOR REVIEW
