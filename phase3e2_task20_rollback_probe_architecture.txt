@@ -1,13 +1,14 @@
 PHASE 3E-2 — TASK #20
-ROLLBACK-SUPPORT VERIFICATION PRE-FLIGHT
+ROLLBACK-SUPPORT VERIFICATION DESIGN R2
 REVIEW ARTIFACT: ROLLBACK PROBE ARCHITECTURE
 
 STATUS
 ------
-Design / review only. No Supabase access, network request, live client
+Design repair / review only. No Supabase access, network request, live client
 construction, live database query, live mutation, Auth/MFA operation, harness
 execution, cleanup execution, Migration 023 application, deployment, or push
-was performed for this artifact.
+was performed for this artifact. R1's fn_log_security_event target is
+rejected below.
 
 CURRENT REPOSITORY FACTS
 ------------------------
@@ -22,77 +23,88 @@ CURRENT REPOSITORY FACTS
 - The behavior stage in scripts/phase3e2-harness/stages.ts requires verified
   rollback support before rollback-isolated acceptance.
 
-PROPOSED PROBE TARGET
+R1 TARGET DISPOSITION
 ---------------------
-Use the existing SECURITY DEFINER RPC fn_log_security_event, exposed through
-the PostgREST RPC endpoint:
+R1's proposed fn_log_security_event target is:
 
-  POST /rest/v1/rpc/fn_log_security_event
+  REJECTED AS PRIMARY CAPABILITY PROBE TARGET
 
-The request would ask the function to insert exactly one synthetic
-PERMISSION_DENIED security event carrying a unique probe marker in metadata.
-The request would carry Prefer: tx=rollback. The function's insert is the
-controlled database effect being tested. No case, document, Auth user, MFA
-factor, Storage object, external provider, or Migration 023 object is touched.
+If tx=rollback is unsupported, the RPC can commit immutable security evidence.
+Task #20 forbids deleting that evidence, and Task #21 is not authority to
+delete immutable audit/security evidence. A capability probe must not risk
+non-removable production residue merely because the capability is absent.
 
-This target is preferred over direct table DML because the current security
-architecture deliberately removes broad table writes. It is preferred over
-fn_create_case because the latter is introduced by Migration 023 and requires
-an AAL2 user-session role path. It is also safer than a case mutation because
-the probe has no case foreign key and therefore no business-row cascade.
+NO EXISTING LIVE-SAFE ROLLBACK PROBE TARGET
+-------------------------------------------
+The static candidate review in phase3e2_task20_target_selection.txt found no
+existing target that simultaneously has:
+- no immutable audit/security/compliance side effect;
+- no external side effect;
+- an exact deterministic synthetic identity;
+- no Auth/MFA requirement;
+- a minimum dependency footprint;
+- a clearly removable committed row; and
+- exact before/after read capability.
 
-The target is an immutable security record. That is acceptable only because:
-1. rollback success must leave zero marker rows; and
-2. if rollback is unsupported or ambiguous, the probe must stop and must not
-   attempt deletion of security_events. Any resulting residue is an incident
-   for controlled review, not a reason to assume rollback.
+No weaker existing target is selected.
+
+MINIMUM FUTURE DEDICATED PRIMITIVE
+----------------------------------
+A separately reviewed future migration may create a private ordinary
+rollback-probe table and a service-role-only SECURITY DEFINER insert RPC. It
+must not be Migration 023 or Migration 024 in this task. The minimum shape is:
+
+- one UUID primary key derived deterministically from the run ID;
+- one exact run marker with a unique constraint;
+- created_at only as non-sensitive diagnostic metadata;
+- no foreign keys to firms, profiles, cases, documents, Auth, or evidence;
+- no triggers and no calls to audit/security logging;
+- no Storage, HTTP, queue, email, or other external side effect;
+- exact service-role-only insert/read/delete grants;
+- a catalog-verifiable ownership predicate on (probe_id, run_marker).
+
+The insert RPC is the only mutation used by the capability probe. Because a
+future unsupported transaction could commit this ordinary row, Task #21
+cleanup ownership/catalog proof must pass before the future live probe. The
+cleanup path must be exact and separately authorized; Task #20 does not
+implement or invoke it.
 
 DETERMINISTIC SYNTHETIC IDENTITY
 --------------------------------
-The future probe run ID must match the existing narrow run-ID grammar and the
-marker must be:
+The future probe run ID must match the existing narrow run-ID grammar. Derive:
 
-  PHASE3E2_ROLLBACK_PROBE_<RUN_ID>
+  marker  = PHASE3E2_ROLLBACK_PROBE_<RUN_ID>
+  probeId = deterministic UUID derived from the same validated run ID
 
-The function requires a non-null active profile and matching firm. The
-currently documented synthetic demo identity is the only permitted candidate
-for this design:
-
-  p_user_id = dc9e4c55-21a2-4048-833a-3adfdafb8fc1
-  p_firm_id = f1000000-0000-0000-0000-000000000001
-
-Those values are not trusted merely because documentation names them. A
-future read-only precondition must prove that the profile exists, is active,
-and belongs to that firm. If that proof fails or a different ownership result
-is returned, the probe stops before the mutation request. The request uses
-p_case_id = null, so no case or client fixture is involved.
-
-The marker is a new metadata value for this run, not a wildcard or date
-range. The preflight must prove that no existing security event carries the
-exact marker before issuing the request.
+The dedicated primitive must use only this probeId/marker pair. No profile,
+firm, case, document, Auth user, MFA factor, or existing business fixture is
+required. The exact probeId and marker must be absent before the mutation.
+Any pre-existing row, duplicate marker, or ambiguous ownership result is a
+terminal precondition failure.
 
 SEQUENCE
 --------
-1. Validate the run ID and derive the exact marker.
-2. Verify the fixed profile/firm identity with a read-only request.
-3. Verify the exact marker is absent from security_events.
+1. Validate the run ID and derive the exact marker and probeId.
+2. Verify the future dedicated primitive's catalog/privilege/no-side-effect
+   preconditions and the already accepted Task #21 recovery proof.
+3. Verify the exact probeId/marker pair is absent from the dedicated table.
 4. Capture the relevant baseline observations without logging credentials.
 5. Issue exactly one PostgREST RPC request with Prefer: tx=rollback.
-6. Read the exact marker after the response.
+6. Read the exact probeId/marker pair after the response.
 7. Return ROLLBACK_SUPPORT_VERIFIED only when every contract assertion passes.
 8. For every other outcome, return a failure status and prevent all Lane 1
    behavior from starting.
 
 POSTCONDITION
 ------------
-The exact marker query must return an empty array. A successful HTTP status
-alone is insufficient. Preference-Applied must be present and equal, after
-trimming, to exactly:
-
-  tx=rollback
+The exact probeId/marker query must return an empty array. A successful HTTP
+status alone is insufficient. Preference-Applied must contain one
+unambiguous, case-insensitive tx=rollback token after OWS trimming and
+comma-separated token parsing. tx=commit, conflicting transaction tokens,
+malformed values, or absence of tx=rollback are failures.
 
 No fallback to a committed request, no retry with a different preference, and
-no cleanup DELETE is permitted from this probe.
+no cleanup DELETE is permitted from Task #20.
 
 LANE GATE
 ---------
@@ -102,17 +114,27 @@ UNSUPPORTED, AMBIGUOUS, and RESIDUE_DETECTED all stop before behavior. Lane 2
 has a separate bounded committed-concurrency design and must not be used as a
 fallback for a failed rollback preflight.
 
-TASK #21 SEPARATION
--------------------
-This artifact proves only a transaction-preference observation and a
-marker-specific postcondition. It does not prove ownership predicates,
-foreign-key ownership, safe deletion, catalog cleanup, Auth cascade behavior,
-or retained-evidence ownership. Those facts remain outside Task #20 and
-require the separately authorized Task #21 boundary.
+TASK #20 / TASK #21 ORDERING
+----------------------------
+The future dedicated row is ordinary and removable, so unsupported or
+ambiguous behavior could leave committed state. Therefore Task #21's
+ownership/catalog proof for the exact (probeId, marker) deletion predicate
+must pass before the future live Task #20 probe.
+
+Task #21 may not delete or authorize deletion of immutable audit/security
+evidence. If a future design cannot provide an exact removable target and an
+approved recovery path, the live probe remains prohibited.
+
+Task #20 itself proves only transaction-preference observation and the
+probe-specific zero-residue postcondition. It does not prove foreign-key
+ownership, safe deletion, catalog cleanup, Auth cascade behavior, or retained
+evidence ownership.
 
 FINAL DESIGN DECISION
 ---------------------
-The future live probe is design-ready only as a fail-closed preflight. It is
-not authorized to run in the current state. The first live acceptance lane
-must remain blocked until the exact response header and zero-marker-row
-postcondition are proven.
+NO EXISTING LIVE-SAFE ROLLBACK PROBE TARGET.
+
+The future dedicated primitive and Task #21 ordering are design prerequisites.
+No live probe is authorized in the current state. The first live acceptance
+lane must remain blocked until an approved reversible target, cleanup proof,
+header parser, and zero-residue postcondition are all present.

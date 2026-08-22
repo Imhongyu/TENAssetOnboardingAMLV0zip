@@ -1,5 +1,5 @@
 PHASE 3E-2 — TASK #20
-ROLLBACK-SUPPORT VERIFICATION PRE-FLIGHT
+ROLLBACK-SUPPORT VERIFICATION DESIGN R2
 REVIEW ARTIFACT: TASK #21 BOUNDARY
 
 TASK #20 CAN PROVE
@@ -7,7 +7,7 @@ TASK #20 CAN PROVE
 Task #20 can be designed to prove, for one exact controlled request:
 - a PostgREST RPC request was shaped with Prefer: tx=rollback;
 - the response exposes Preference-Applied;
-- the header value is exactly tx=rollback;
+- the parsed header contains one unambiguous tx=rollback token;
 - the controlled request returned an accepted HTTP/body result;
 - the exact run marker was absent before the request and absent afterward;
 - the probe can stop before Lane 1 when any result is missing or ambiguous.
@@ -31,9 +31,9 @@ Task #20 cannot safely prove any of the following:
    acceptable cascade.
 
 3. SAFE DELETION
-   The probe must not delete security_events or any other row to repair an
-   ambiguous transaction result. It cannot approve a cleanup SQL statement,
-   infer a safe order, or convert a residue result into success.
+   The probe must not delete immutable audit/security evidence or any row to
+   repair an ambiguous transaction result. It cannot approve a cleanup SQL
+   statement, infer a safe order, or convert a residue result into success.
 
 4. CATALOG-LEVEL CLEANUP PROOF
    The repository explicitly records that there is no universal run-marker
@@ -51,14 +51,27 @@ Task #20 cannot safely prove any of the following:
    behavior, MFA-factor cleanup, or a checked Auth deletion path. Those are
    separate lifecycle concerns.
 
+R2 ORDERING REQUIREMENT
+-----------------------
+The R1 security-event target is rejected because it can leave immutable
+evidence if rollback is unsupported. The R2 review found no existing
+live-safe target. A future dedicated ordinary probe row could be removable,
+but it could still persist after an unsupported or ambiguous request.
+
+Therefore Task #21 cleanup ownership/catalog proof MUST PASS BEFORE any future
+Task #20 live rollback probe. Task #20 cannot intentionally create potentially
+persistent business or probe state unless an already-reviewed, exact recovery
+path exists. This dependency does not authorize Task #21 to delete immutable
+audit/security evidence.
+
 EXPLICIT TASK #21 HANDOFF
 -------------------------
-If the marker row appears after the request, Task #20 returns
+If a future dedicated probe row appears after the request, Task #20 returns
 ROLLBACK_PROBE_RESIDUE_DETECTED and stops. It hands the following questions
 to Task #21 rather than answering them:
 - Is the row owned by this run and not a pre-existing record?
 - What exact catalog and foreign-key predicates prove ownership?
-- Is deletion allowed for this table and event category?
+- Is deletion allowed for this exact ordinary probe table and row category?
 - What dependent rows, if any, are also owned by this run?
 - Can any retained evidence be shown to have no synthetic profile, case, or
   firm reference?
@@ -70,7 +83,7 @@ Task #20 must not:
 - invoke cleanup after a missing or wrong Preference-Applied header;
 - query broad marker prefixes to find a row that can be deleted;
 - delete immutable audit/security evidence;
-- use Task #21's future proof as if it already exists;
+- issue the live request until Task #21's proof is accepted;
 - start Task #21, create its artifacts, or perform its live operations;
 - use Lane 2 committed behavior as a fallback for failed rollback support.
 

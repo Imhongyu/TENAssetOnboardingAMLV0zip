@@ -1,5 +1,5 @@
 PHASE 3E-2 — TASK #20
-ROLLBACK-SUPPORT VERIFICATION PRE-FLIGHT
+ROLLBACK-SUPPORT VERIFICATION DESIGN R2
 REVIEW ARTIFACT: STATIC REVIEW
 
 REVIEW MODE
@@ -15,8 +15,12 @@ BASELINE
 --------
 - HEAD: ab5b53be3b1c1fe3dc545621d39389e7d8a64021
 - Branch: main
-- Working tree before artifacts: only the user-provided Task #20 prompt
-  attachment was untracked.
+- R2 changed only the six existing Task #20 R1 review artifacts and added
+  phase3e2_task20_target_selection.txt.
+- The existing Phase 3E-2 rollback-acceptance memory note was updated to
+  preserve the immutable-evidence prohibition for future agents; no runnable
+  code, configuration, migration, or task scope changed.
+- The user-provided R2 instruction attachment remains untracked and excluded.
 - Migration 023: DRAFT / UNACCEPTED / NOT APPLIED.
 - Migration 024: ABSENT.
 
@@ -43,7 +47,18 @@ Repository source and review artifacts inspected:
 18. docs/PROJECT_HANDOVER.md
 19. docs/MIGRATION_REGISTER.md
 20. docs/DEVELOPMENT_ROADMAP.md
-21. supabase/migrations/009_add_replay_attempt_reason.sql
+21. supabase/migrations/001_v1_phase1.sql
+22. supabase/migrations/002_audit_triggers.sql
+23. supabase/migrations/003_security_event_logging.sql
+24. supabase/migrations/005_secure_documents.sql
+25. supabase/migrations/006_document_extraction.sql
+26. supabase/migrations/009_add_replay_attempt_reason.sql
+27. supabase/migrations/010_kyc_evidence_model.sql
+28. supabase/migrations/018_aml_questionnaire_foundation.sql
+29. supabase/migrations/019_fix_aml_supersession_fk_order.sql
+30. supabase/migrations/020_aml_sow_sof_evidence_cdd_foundation.sql
+31. supabase/migrations/021_aml_screening_risk_cdd_ro_approval_foundation.sql
+32. supabase/migrations/022_phase3e_exceptions_holds_multi_role_foundation.sql
 
 SOURCE REVIEW FINDINGS
 ----------------------
@@ -61,29 +76,48 @@ SOURCE REVIEW FINDINGS
 - safety.ts blocks review-only execution and provides redaction boundaries.
 - provisioning-design.ts contains the live Auth/MFA factory behind separate
   authorization guards; Task #20 deliberately does not invoke it.
-- Migration 023 is draft-only and introduces the case mutation RPCs; the
-  proposed probe therefore does not depend on it.
+- Migration 023 is draft-only and introduces hardened case/CPI mutation RPCs,
+  each requiring a secured business/compliance context.
 - Migration 009 documents fn_log_security_event(UUID, UUID, TEXT, UUID,
   JSONB), SECURITY DEFINER behavior, and service-role-only execution.
+- The case and document paths have audit/security, storage, role, or
+  dependency effects that prevent them from being a minimal isolated probe.
+- The CPI, AML, KYC, and profile paths require business/compliance fixture
+  graphs, profile/firm context, or unproven cleanup predicates.
 - Existing R3.2 reviews state that actual Supabase Auth/MFA and live cleanup
   behavior remain unexecuted.
 
-DESIGN REVIEW CONCLUSION
-------------------------
-The proposed target is the existing fn_log_security_event RPC with p_case_id
-NULL and an exact synthetic metadata marker. The design is narrower than a
-case mutation, avoids Auth/MFA lifecycle calls, avoids Migration 023, and
-tests the actual PostgREST transaction preference on a single database effect.
+R1 TARGET DISPOSITION
+---------------------
+fn_log_security_event is REJECTED AS PRIMARY CAPABILITY PROBE TARGET. If
+tx=rollback is unsupported, it can create permanent synthetic security
+evidence. Task #20 must not take that risk, and Task #21 is not allowed to
+delete immutable audit/security evidence.
 
-The design is fail-closed:
+R2 DESIGN REVIEW CONCLUSION
+---------------------------
+NO EXISTING LIVE-SAFE ROLLBACK PROBE TARGET.
+
+The candidate matrix is recorded in phase3e2_task20_target_selection.txt. The
+future recommendation is a separately reviewed, purpose-built ordinary probe
+table plus a service-role-only insert RPC with no FKs, triggers, audit/security
+effects, external effects, or Auth/MFA dependency.
+
+The repaired design is fail-closed:
 - missing/wrong Preference-Applied never unlocks Lane 1;
+- a comma-separated preference parser accepts only one unambiguous tx=rollback
+  token and rejects tx=commit, duplicates, malformed tokens, and conflicts;
 - ambiguous response semantics never unlocks Lane 1;
-- any exact-marker residue is reported and never deleted by Task #20;
-- cleanup and evidence ownership are explicitly deferred to Task #21.
+- any exact probe-row residue is reported and never deleted by Task #20;
+- Task #21 cleanup ownership/catalog proof must pass before a future live
+  probe that could leave a removable committed row;
+- immutable audit/security evidence is never an approved probe or cleanup
+  target.
 
 STATIC REVIEW CHECKLIST
 -----------------------
-- [x] Required six review artifacts have the phase3e2_task20_ prefix.
+- [x] Required R2 review artifacts, including target selection, have the
+  phase3e2_task20_ prefix.
 - [x] No live request or client construction was performed.
 - [x] No credentials or credential values were added.
 - [x] No application/API/UI source was changed.
@@ -94,16 +128,19 @@ STATIC REVIEW CHECKLIST
 - [x] Prompt attachment remains excluded from these artifacts.
 - [x] Task #21 was not started or absorbed.
 
-VALIDATION TO RUN AFTER ARTIFACT CREATION
------------------------------------------
-The enclosing local review must run:
-- git diff --check;
-- secret-pattern scan against all six new artifacts;
-- confirmation that no environment/credential material was added;
-- confirmation that no migration, Task #18 technical, application/API/UI,
-  .replit, or post-merge file changed;
-- exact artifact path, line count, byte count, and SHA-256 report.
+LOCAL VALIDATION RESULTS
+------------------------
+- git diff --check: PASS.
+- All seven review artifacts passed the trailing-whitespace scan.
+- All seven review artifacts passed the credential-shaped-value scan.
+- Stale R1 active-target scan: PASS; no active security-event request contract
+  remains.
+- No migration, harness source, application/API/UI source, .replit, or
+  post-merge file was modified.
+- No credential material, environment value, or prompt content was added.
+- Artifact metadata (path, line count, byte count, and SHA-256) is reported in
+  the enclosing Task #20 R2 review report.
 
 FINAL GATE
 ----------
-TASK #20 DESIGN READY FOR REVIEW
+TASK #20 R2 DESIGN READY FOR REVIEW

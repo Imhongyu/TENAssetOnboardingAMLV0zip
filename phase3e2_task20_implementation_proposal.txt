@@ -1,12 +1,13 @@
 PHASE 3E-2 — TASK #20
-ROLLBACK-SUPPORT VERIFICATION PRE-FLIGHT
+ROLLBACK-SUPPORT VERIFICATION DESIGN R2
 REVIEW ARTIFACT: LOCAL IMPLEMENTATION PROPOSAL
 
 STATUS
 ------
 Proposal only. No implementation was added. No live adapter, request helper,
 Supabase client, environment access, network call, migration operation, or
-cleanup function was created by Task #20.
+cleanup function was created by Task #20. R1's immutable-security-event
+implementation direction is rejected.
 
 PROPOSED MODULES
 ----------------
@@ -15,6 +16,7 @@ Future names, subject to a separate implementation review:
   scripts/phase3e2-harness/rollback-probe.ts
   scripts/phase3e2-harness/rollback-probe-types.ts
   scripts/phase3e2-harness/rollback-probe-local-tests.ts
+  <separately reviewed future migration for the dedicated primitive>
 
 The proposal intentionally does not modify the current harness source until a
 future implementation scope is approved.
@@ -30,8 +32,7 @@ type RollbackProbeStatus =
 
 interface RollbackProbeInput {
   readonly runId: string;
-  readonly userId: string;
-  readonly firmId: string;
+  readonly probeId: string;
   readonly marker: string;
 }
 
@@ -44,12 +45,9 @@ interface RollbackProbeResponse {
 interface MarkerObservation {
   readonly httpStatus: number;
   readonly rowCount: number;
-  readonly exactMarkerRows: readonly {
-    readonly id: string;
-    readonly eventType: string;
-    readonly userId: string;
-    readonly firmId: string;
-    readonly caseId: string | null;
+  readonly exactProbeRows: readonly {
+    readonly probeId: string;
+    readonly marker: string;
   }[];
 }
 
@@ -57,8 +55,8 @@ interface RollbackProbeResult {
   readonly status: RollbackProbeStatus;
   readonly requestIssued: boolean;
   readonly preferenceApplied: string | undefined;
-  readonly beforeMarkerCount: number;
-  readonly afterMarkerCount: number | undefined;
+  readonly beforeProbeCount: number;
+  readonly afterProbeCount: number | undefined;
   readonly hardStopReason: string | undefined;
 }
 
@@ -68,11 +66,11 @@ Use an injected transport rather than importing or constructing a Supabase
 client in the pure evaluator:
 
 interface RollbackProbeTransport {
-  readonly postSecurityEvent: (
+  readonly postDedicatedProbe: (
     request: RollbackProbeInput,
   ) => Promise<RollbackProbeResponse>;
-  readonly readExactMarker: (
-    marker: string,
+  readonly readExactProbe: (
+    probe: Pick<RollbackProbeInput, "probeId" | "marker">,
   ) => Promise<MarkerObservation>;
 }
 
@@ -81,11 +79,15 @@ environment values into credential-bearing headers. The pure evaluator accepts
 only sanitized response facts. It must never accept a boolean such as
 rollbackSupported supplied by the caller.
 
+The dedicated insert/read adapter is service-role-only. That scopes the future
+proof to PostgREST transaction preference on this privileged RPC path, not to
+all authenticated/RLS paths. It must not construct or call Auth/MFA clients.
+
 FAIL-CLOSED ERROR TYPES
 -----------------------
 Suggested typed errors:
-- RollbackPreconditionError: exact identity, function, or marker absence
-  cannot be proven.
+- RollbackPreconditionError: exact probe identity, dedicated function/table,
+  Task #21 ownership proof, or pre-request absence cannot be proven.
 - RollbackPreferenceError: Preference-Applied is missing, wrong, or
   contradictory.
 - RollbackResponseError: status/body semantics are not accepted.
@@ -99,15 +101,17 @@ ORCHESTRATION RULE
 ------------------
 The future runner must perform:
 
-  before = readExactMarker(marker)
+  before = readExactProbe({ probeId, marker })
   require before.rowCount === 0
-  response = postSecurityEvent(input with tx=rollback)
-  after = readExactMarker(marker)
+  response = postDedicatedProbe(input with tx=rollback)
+  after = readExactProbe({ probeId, marker })
   result = evaluateRollbackResult(before, response, after)
 
 Only the evaluator's exact VERIFIED result may satisfy the existing
 assertRollbackLaneReady gate. The evaluator must reject a missing header even
-when the response is 200.
+when the response is 200. It must parse case-insensitive, comma-separated
+Preference-Applied tokens, require exactly one tx=rollback token, and reject
+tx=commit, duplicate tx tokens, malformed tokens, and conflicts.
 
 REDACTED LOGGING
 ----------------
@@ -132,25 +136,30 @@ MOCK STRATEGY
 -------------
 The local mock transport should:
 1. capture request method category, endpoint category, and preference value;
-2. return a controlled 2xx response with exact tx=rollback;
+2. return a controlled 2xx response with tx=rollback alongside a non-tx
+   applied preference;
 3. return a controlled wrong-header response;
 4. return a missing-header response;
 5. return a pre-existing marker observation;
 6. return a post-request marker row;
 7. return a read failure;
 8. return a contradictory body;
-9. assert that no cleanup method exists or is called;
-10. assert that no Auth/MFA/client factory seam is entered.
+9. return conflicting, duplicate, malformed, and mixed-case preference tokens;
+10. assert that no cleanup method is exposed or called;
+11. assert that no Auth/MFA/client factory seam is entered.
 
 DIRECT NEGATIVE CONTROLS
 ------------------------
 - 200 response with no Preference-Applied => AMBIGUOUS.
 - Preference-Applied = tx=commit => NOT_SUPPORTED.
 - Preference-Applied = "tx=rollback, tx=commit" => AMBIGUOUS.
-- 2xx with one exact-marker row afterward => RESIDUE_DETECTED.
-- Pre-existing exact marker => RESIDUE_DETECTED before POST.
+- Preference-Applied = "return=minimal, TX=ROLLBACK" => VERIFIED only with
+  2xx and zero exact probe rows.
+- Preference-Applied = "tx=rollback, tx=rollback" => AMBIGUOUS.
+- 2xx with one exact probe row afterward => RESIDUE_DETECTED.
+- Pre-existing exact probe row => RESIDUE_DETECTED before POST.
 - Request failure with unreadable after state => AMBIGUOUS.
-- Wrong fixed profile/firm ownership => AMBIGUOUS before POST.
+- Missing Task #21 ownership/catalog proof => AMBIGUOUS before POST.
 - Any attempt to call cleanup or a second POST => test failure.
 
 LOCAL-ONLY VALIDATION PLAN

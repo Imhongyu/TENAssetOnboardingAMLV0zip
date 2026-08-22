@@ -1,0 +1,416 @@
+PHASE 3E-2 — TASK #20
+ROLLBACK-SUPPORT VERIFICATION DESIGN R2
+TARGET-SELECTION / CONTRACT REPAIR ONLY
+NO LIVE OPERATIONS
+
+Task #20 R1 design/static work is complete.
+
+Independent design review result:
+
+NOT YET APPROVED FOR IMPLEMENTATION
+
+The overall fail-closed architecture is accepted, but the proposed live
+probe target:
+
+fn_log_security_event
+
+is NOT accepted as the final probe target.
+
+Reason:
+
+The purpose of Task #20 is to discover whether tx=rollback is supported.
+
+If rollback is NOT supported, calling an immutable security-event logging
+RPC may permanently commit synthetic security evidence.
+
+Task #20 itself prohibits deleting immutable security/security-event
+evidence, and Task #21 must not be treated as authority to delete immutable
+audit/security evidence.
+
+A capability probe must not create non-removable production residue merely
+because the capability being tested is absent.
+
+This is DESIGN REPAIR ONLY.
+
+DO NOT implement code.
+DO NOT access Supabase.
+DO NOT make network calls.
+DO NOT modify migrations.
+DO NOT start Task #21.
+DO NOT modify Task #18 source.
+DO NOT modify application/API/UI code.
+
+============================================================
+1. PRESERVE ACCEPTED R1 DESIGN PRINCIPLES
+============================================================
+
+Preserve:
+
+- explicit Prefer: tx=rollback request
+- positive confirmation of Preference-Applied
+- deterministic synthetic identity/marker
+- precondition read
+- postcondition read
+- fail-closed behavior
+- no fallback to tx=commit
+- explicit status model
+- no live cleanup in Task #20
+- no Auth/MFA dependency where avoidable
+- no real client data
+- no live operation during this task
+
+Do not weaken these controls.
+
+============================================================
+2. REJECT IMMUTABLE-EVIDENCE TARGETS
+============================================================
+
+Do not use as the live capability probe target any endpoint/table/function
+whose failure-to-rollback could create non-removable:
+
+- security_events
+- audit_events
+- immutable evidence
+- compliance evidence
+- authentication/MFA residue
+
+unless a later explicit governance decision intentionally authorizes
+permanent synthetic evidence.
+
+No such authorization exists in this task.
+
+Therefore:
+
+fn_log_security_event
+
+must be classified as:
+
+REJECTED AS PRIMARY ROLLBACK CAPABILITY PROBE TARGET
+
+Record the reason explicitly.
+
+============================================================
+3. PERFORM STATIC TARGET-SELECTION REVIEW
+============================================================
+
+Using repository source only, review existing candidate tables/functions for
+a safer probe target.
+
+For each candidate, record:
+
+- table/function
+- mutation type
+- deterministic synthetic key possible YES/NO
+- existing-row dependency
+- Auth/MFA dependency
+- tenant/profile/firm dependency
+- FK dependencies
+- triggers
+- audit/security side effects
+- immutable side effects
+- external side effects
+- removable if committed YES/NO
+- ownership predicate statically knowable YES/NO
+- Task #21 proof required YES/NO
+- suitable for rollback probe YES/NO
+
+Prefer the smallest ordinary synthetic business-state mutation with:
+
+- no immutable audit/security side effect
+- no external side effect
+- exact deterministic fixture identity
+- minimum FK/dependency footprint
+- no Auth/MFA requirement
+- clearly removable committed state
+- exact pre/post read capability
+
+Do not execute any candidate.
+
+============================================================
+4. IF NO EXISTING SAFE TARGET EXISTS
+============================================================
+
+If repository evidence shows NO existing target can safely satisfy the
+requirements:
+
+DO NOT choose a weaker target.
+
+Report:
+
+NO EXISTING LIVE-SAFE ROLLBACK PROBE TARGET
+
+Then design, but DO NOT create, the minimum future dedicated rollback-probe
+primitive that would be required.
+
+This may imply a future separately reviewed migration.
+
+Do NOT modify Migration 023.
+Do NOT create Migration 024 in this task.
+
+The purpose here is to identify the architecture, not implement it.
+
+============================================================
+5. TASK #20 / TASK #21 ORDERING
+============================================================
+
+Clarify the sequencing rule.
+
+If the selected future probe target could leave REMOVABLE committed state
+when rollback is unsupported or ambiguous, then:
+
+Task #21 cleanup ownership/catalog proof
+MUST PASS BEFORE
+Task #20 live rollback probe
+
+because Task #20 cannot intentionally create potentially persistent business
+state without an already-reviewed ownership-safe recovery path.
+
+Task #21 may NEVER be used to delete immutable audit/security evidence.
+
+Record this dependency explicitly.
+
+If a future dedicated probe target is inherently isolated/recoverable without
+Task #21, explain the evidence supporting that conclusion.
+
+============================================================
+6. REQUEST / RESPONSE HEADER CONTRACT
+============================================================
+
+Retain:
+
+Prefer: tx=rollback
+
+But improve Preference-Applied validation.
+
+Do not assume the entire response header must necessarily equal one raw
+string if HTTP/PostgREST may represent multiple applied preference tokens.
+
+Design a parser that:
+
+- treats preference names/tokens case-insensitively where appropriate
+- splits valid comma-separated applied preferences
+- trims OWS
+- positively identifies tx=rollback
+- rejects tx=commit
+- rejects conflicting tx preferences
+- rejects malformed/ambiguous values
+- rejects absence of tx=rollback
+
+The result must still fail closed.
+
+Document examples of:
+
+PASS:
+Preference-Applied contains an unambiguous tx=rollback token
+
+FAIL:
+header absent
+
+FAIL:
+tx=commit
+
+FAIL:
+conflicting tx=rollback and tx=commit
+
+FAIL:
+malformed/ambiguous transaction preference
+
+No live HTTP call.
+
+============================================================
+7. EXACT IDENTITY / PRIVILEGE CONTRACT
+============================================================
+
+The design must specify the exact future execution identity model.
+
+Record:
+
+- which role performs the mutation
+- which role performs the BEFORE observation
+- which role performs the AFTER observation
+- why those reads are authorized
+- whether service-role access is required
+- whether using a privileged role changes what the probe proves
+- whether the transaction preference is server capability versus
+  user-role-specific behavior
+
+Do not leave this as "profile/firm identity must be proven."
+
+Define the exact contract or mark it as a prerequisite.
+
+Do not create credentials.
+
+============================================================
+8. PRE / POST OBSERVATION CONTRACT
+============================================================
+
+For the selected candidate target, define:
+
+BEFORE:
+- exact deterministic key absent
+- exact ownership namespace unused
+- no matching dependency rows
+- observation itself has no side effect
+
+MUTATION:
+- one minimum synthetic mutation only
+- Prefer: tx=rollback
+- exact applied-preference validation
+
+AFTER:
+- exact target row absent
+- exact dependent rows absent
+- immutable audit/security evidence expectation = ZERO for the selected
+  capability probe
+- no unexpected marker-bearing residue
+
+If immutable evidence may legitimately be generated even when rollback works,
+the candidate is not suitable for this probe.
+
+============================================================
+9. FAILURE MODEL
+============================================================
+
+Preserve statuses:
+
+ROLLBACK_SUPPORT_VERIFIED
+ROLLBACK_SUPPORT_NOT_SUPPORTED
+ROLLBACK_SUPPORT_AMBIGUOUS
+ROLLBACK_PROBE_RESIDUE_DETECTED
+
+Clarify:
+
+ROLLBACK_SUPPORT_VERIFIED
+requires BOTH:
+- positive applied-preference proof
+- exact zero-residue postcondition
+
+Header confirmation alone is insufficient.
+
+If header confirms rollback but residue exists:
+ROLLBACK_PROBE_RESIDUE_DETECTED
+
+If no header confirmation but no residue exists:
+ROLLBACK_SUPPORT_NOT_SUPPORTED or AMBIGUOUS
+according to the contract, never VERIFIED.
+
+============================================================
+10. UPDATE REVIEW ARTIFACTS
+============================================================
+
+Update the existing Task #20 design artifacts rather than creating a new
+implementation.
+
+At minimum update:
+
+phase3e2_task20_rollback_probe_architecture.txt
+phase3e2_task20_request_response_contract.txt
+phase3e2_task20_failure_residue_matrix.txt
+phase3e2_task20_task21_boundary.txt
+phase3e2_task20_implementation_proposal.txt
+phase3e2_task20_static_review.txt
+
+Add a target-selection artifact if necessary:
+
+phase3e2_task20_target_selection.txt
+
+Do not create an implementation package yet.
+
+============================================================
+11. REPOSITORY HYGIENE
+============================================================
+
+Do not commit/package the Task #20 instruction attachment.
+
+Do not modify:
+
+scripts/phase3e2-harness/
+Migration 023
+application/API/UI code
+.replit
+scripts/post-merge.sh
+Task #18 artifacts
+
+Review artifacts only.
+
+============================================================
+12. LOCAL VALIDATION
+============================================================
+
+Run:
+
+git diff --check
+
+Perform:
+
+- review-artifact whitespace scan
+- secret-pattern scan
+- confirm no migration changed
+- confirm no harness source changed
+- confirm no application/API/UI code changed
+- confirm no network/live client construction
+- confirm prompt attachment excluded
+
+============================================================
+13. FINAL REPORT
+============================================================
+
+Report:
+
+A. R1 TARGET DISPOSITION
+
+fn_log_security_event:
+ACCEPTED / REJECTED
+
+Expected:
+REJECTED AS PRIMARY CAPABILITY PROBE TARGET
+
+B. CANDIDATE TARGET MATRIX
+
+C. FINAL RECOMMENDED TARGET
+
+or:
+
+NO EXISTING LIVE-SAFE ROLLBACK PROBE TARGET
+
+D. IMMUTABLE-EVIDENCE RISK
+
+E. TASK #20 / #21 ORDERING
+
+F. HEADER PARSING CONTRACT
+
+G. EXECUTION IDENTITY / PRIVILEGE CONTRACT
+
+H. BEFORE / AFTER CONTRACT
+
+I. FAILURE STATUS CONTRACT
+
+J. ARTIFACTS UPDATED / CREATED
+- path
+- lines
+- bytes
+- SHA-256
+
+K. FILES CHANGED
+
+L. LOCAL VALIDATION
+
+M. LIVE OPERATIONS
+ALL NO
+
+N. MIGRATION STATE
+023 DRAFT / UNACCEPTED / NOT APPLIED
+024 ABSENT
+
+O. TASK #21
+NOT APPROVED / NOT EXECUTED
+
+P. FINAL GATE
+
+Report exactly one:
+
+TASK #20 R2 DESIGN READY FOR REVIEW
+
+or
+
+TASK #20 R2 DESIGN NOT READY FOR REVIEW

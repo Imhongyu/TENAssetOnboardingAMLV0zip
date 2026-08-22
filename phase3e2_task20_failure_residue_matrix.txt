@@ -1,5 +1,5 @@
 PHASE 3E-2 — TASK #20
-ROLLBACK-SUPPORT VERIFICATION PRE-FLIGHT
+ROLLBACK-SUPPORT VERIFICATION DESIGN R2
 REVIEW ARTIFACT: FAILURE / RESIDUE MATRIX
 
 GENERAL RULE
@@ -16,9 +16,10 @@ ROLLBACK_SUPPORT_VERIFIED
 - Preconditions pass.
 - Exact RPC request was issued once.
 - HTTP response is 2xx.
-- Preference-Applied exists and equals exactly tx=rollback.
-- Exact marker post-query is HTTP 200 with zero rows.
-- No contradictory response semantics or unexpected marker event exists.
+- Parsed Preference-Applied contains exactly one unambiguous tx=rollback token.
+- Exact probeId/marker post-query is HTTP 200 with zero rows.
+- No contradictory response semantics or unexpected dependent/audit/security
+  evidence exists.
 - Lane 1 may be considered for a separately authorized run; this status does
   not authorize the broader acceptance harness by itself.
 
@@ -35,16 +36,16 @@ ROLLBACK_SUPPORT_AMBIGUOUS
 - Response status/body semantics are contradictory or inconclusive.
 - Network timeout, transport failure, unexpected endpoint response, or a
   failed read prevents a reliable postcondition.
-- Profile/function precondition is not provable.
+- Dedicated-table/function/privilege/Task #21 precondition is not provable.
 - Stop immediately. If the post-query cannot be completed, the final state is
   unknown and must not be called zero residue.
 
 ROLLBACK_PROBE_RESIDUE_DETECTED
-- The exact marker existed before the request.
-- The post-query returns one or more exact-marker rows.
-- An unexpected marker-bearing security event appears.
-- Baseline and after observations cannot reconcile the marker-specific state.
-- Stop. Never delete security_events and never hide the residue behind a
+- The exact probeId/marker pair existed before the request.
+- The post-query returns one or more exact probeId/marker rows.
+- An unexpected marker-bearing dependent, audit, or security row appears.
+- Baseline and after observations cannot reconcile the probe-specific state.
+- Stop. Do not invoke cleanup from Task #20 and never hide residue behind a
   synthetic zero count.
 
 MATRIX
@@ -52,33 +53,36 @@ MATRIX
 
 Condition | Status | Continue to Lane 1 | Required action
 ----------|--------|---------------------|----------------
-Exact header, 2xx, zero after rows | ROLLBACK_SUPPORT_VERIFIED | No automatic continuation; may unlock only after other approvals | Persist redacted proof
+Parsed unambiguous tx=rollback, 2xx, zero after rows | ROLLBACK_SUPPORT_VERIFIED | No automatic continuation; may unlock only after other approvals | Persist redacted proof
 Header explicitly says another preference | ROLLBACK_SUPPORT_NOT_SUPPORTED | No | Block rollback lane
 Header missing | ROLLBACK_SUPPORT_AMBIGUOUS | No | Stop; no fallback
-Header contains tx=rollback plus an unreviewed/contradictory value | ROLLBACK_SUPPORT_AMBIGUOUS | No | Stop; do not parse optimistically
+Header contains malformed, duplicate, or conflicting tx values | ROLLBACK_SUPPORT_AMBIGUOUS | No | Stop; do not parse optimistically
 HTTP error with no reliable transaction conclusion | ROLLBACK_SUPPORT_AMBIGUOUS | No | Stop; read only if safe and possible
 Exact marker pre-exists | ROLLBACK_PROBE_RESIDUE_DETECTED | No | Do not issue mutation; escalate ownership/residue review
-Exact marker appears after request | ROLLBACK_PROBE_RESIDUE_DETECTED | No | Do not delete; defer to controlled cleanup review
+Exact probe row appears after request | ROLLBACK_PROBE_RESIDUE_DETECTED | No | Do not delete from Task #20; use only already-approved recovery path
 Post-query fails or is not an array | ROLLBACK_SUPPORT_AMBIGUOUS | No | Treat final state as unknown
-Unexpected marker event or count mismatch | ROLLBACK_PROBE_RESIDUE_DETECTED | No | Stop and preserve evidence for review
-Identity/function/privilege cannot be proven | ROLLBACK_SUPPORT_AMBIGUOUS | No | Do not issue request
+Unexpected dependent/audit/security evidence or count mismatch | ROLLBACK_PROBE_RESIDUE_DETECTED | No | Stop and preserve evidence for review
+Dedicated target/function/privilege/Task #21 proof cannot be proven | ROLLBACK_SUPPORT_AMBIGUOUS | No | Do not issue request
 
-RESIDUE MODEL
--------------
-The probe target is security_events, an append-only immutable record. If an
-unsupported or ambiguous implementation commits the event, Task #20 must
-report residue and stop. It must not issue a compensating DELETE, use a broad
-cleanup predicate, or claim that the row is harmless.
+R1 IMMUTABLE-EVIDENCE RISK
+--------------------------
+R1's security_events target is rejected. A capability probe cannot use
+immutable audit/security/compliance evidence merely because it expects
+tx=rollback to work. If rollback is unavailable, that decision would create
+non-removable production residue.
 
-Any future cleanup decision would require:
-- exact row identity and run-marker proof;
-- catalog-level ownership and dependency proof;
-- confirmation that deletion is legally and architecturally permitted;
-- the separately authorized Task #21 ownership/cleanup work.
+FUTURE DEDICATED-TARGET RESIDUE MODEL
+-------------------------------------
+The future dedicated probe row may be removable, but it can still become
+persistent if rollback is unsupported or ambiguous. Before the live request:
+- Task #21 must prove the exact probeId/marker ownership predicate;
+- catalog review must prove zero foreign keys, triggers, immutable evidence,
+  and external side effects;
+- a separately authorized recovery path must be available for only that exact
+  ordinary probe row.
 
-If immutable security residue cannot be safely removed, the correct outcome
-is a retained incident record with a blocked acceptance run, not a forced
-zero-residue claim.
+Task #20 must not invoke that recovery path. Immutable evidence is never an
+acceptable recovery target. Any unexpected immutable residue blocks the run.
 
 AUTH / MFA AND MIGRATION BOUNDARY
 ---------------------------------

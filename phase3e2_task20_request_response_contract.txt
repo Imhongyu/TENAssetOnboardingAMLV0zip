@@ -1,23 +1,27 @@
 PHASE 3E-2 — TASK #20
-ROLLBACK-SUPPORT VERIFICATION PRE-FLIGHT
+ROLLBACK-SUPPORT VERIFICATION DESIGN R2
 REVIEW ARTIFACT: REQUEST / RESPONSE CONTRACT
 
 STATUS
 ------
-This is a future-live contract only. It was not sent or tested. No secret
-value, access token, URL value, or credential is stored in this artifact.
+This is a future-live contract for a dedicated primitive that does not yet
+exist. It was not sent or tested. No secret value, access token, URL value, or
+credential is stored in this artifact. R1's fn_log_security_event contract is
+withdrawn because immutable evidence is not a safe capability-probe target.
 
 PRECONDITIONS
 -------------
 - A separately authorized future run supplies a valid run ID.
-- The exact synthetic marker is absent from security_events.
-- A read-only identity check proves the fixed synthetic profile is active and
-  belongs to the fixed synthetic firm.
-- The target function exists with the reviewed signature from the accepted
-  security-event migrations.
+- The future dedicated rollback-probe table and insert RPC exist after a
+  separately reviewed migration; no such migration is created by Task #20.
+- The exact deterministic (probeId, marker) pair is absent from that table.
+- Task #21 has already passed the catalog/ownership proof for the exact
+  dedicated-table recovery predicate in case a committed row must be removed.
+- Catalog review confirms no trigger, audit/security write, external effect,
+  foreign key, or policy path outside the dedicated primitive is involved.
 - The caller has an approved runtime service-role request path. Credentials
   are read from the runtime environment only and are never logged.
-- No Mutation 023 object is required.
+- Neither Auth/MFA nor Migration 023 is required.
 
 REQUEST
 -------
@@ -31,7 +35,7 @@ Endpoint category:
 
 URL shape:
 
-  {SUPABASE_URL}/rest/v1/rpc/fn_log_security_event
+  {SUPABASE_URL}/rest/v1/rpc/fn_phase3e2_rollback_probe_insert
 
 Required headers:
 
@@ -49,50 +53,61 @@ artifacts, error strings, snapshots, or test fixtures.
 JSON body shape:
 
   {
-    "p_user_id": "dc9e4c55-21a2-4048-833a-3adfdafb8fc1",
-    "p_firm_id": "f1000000-0000-0000-0000-000000000001",
-    "p_event_type": "PERMISSION_DENIED",
-    "p_case_id": null,
-    "p_metadata": {
-      "phase3e2_rollback_probe_marker": "PHASE3E2_ROLLBACK_PROBE_<RUN_ID>",
-      "probe": "task20-rollback-support"
-    }
+    "p_probe_id": "<DETERMINISTIC_UUID_FROM_RUN_ID>",
+    "p_run_marker": "PHASE3E2_ROLLBACK_PROBE_<RUN_ID>"
   }
 
-The body contains no client name, case ID, document ID, Auth/MFA data, secret,
-or external-provider payload. The marker must be generated from the validated
-run ID; it must not be caller-supplied independently of that run.
+The body contains no client name, case ID, document ID, profile/firm identity,
+Auth/MFA data, secret, or external-provider payload. Both values must be
+derived internally from the validated run ID; they must not be independently
+caller-supplied.
 
 RESPONSE HEADER VALIDATION
 --------------------------
-Read the header case-insensitively as Preference-Applied. The accepted value
-is exactly the trimmed string:
+Read Preference-Applied case-insensitively. The parser must:
+1. collect all header field values under that case-insensitive name;
+2. split valid comma-separated preference tokens;
+3. trim optional whitespace around every token;
+4. require every token to be a strict ASCII name=value pair;
+5. compare token names and values case-insensitively;
+6. collect transaction preference tokens by name tx;
+7. require exactly one tx token with value rollback; and
+8. reject any malformed, duplicate, conflicting, or non-rollback tx token.
 
-  tx=rollback
+Non-transaction tokens such as return=minimal may appear beside one valid
+tx=rollback token. They do not weaken the requirement.
 
-The following are not accepted:
-- missing header;
-- empty header;
-- tx=commit;
-- return=minimal without tx=rollback;
-- a value containing a different or ambiguous preference;
-- a response object that cannot expose the header unambiguously.
+PASS examples:
+
+  Preference-Applied: tx=rollback
+  Preference-Applied: return=minimal, tx=rollback
+  Preference-Applied: TX=ROLLBACK, return=MINIMAL
+
+FAIL examples:
+
+  <header absent>
+  Preference-Applied: tx=commit
+  Preference-Applied: tx=rollback, tx=commit
+  Preference-Applied: tx=rollback, tx=rollback
+  Preference-Applied: tx
+  Preference-Applied: tx=rollback=commit
+  Preference-Applied: return=minimal
 
 RESPONSE STATUS AND BODY
 ------------------------
-The future transport must require a 2xx response. The function returns VOID,
-so an empty response or a JSON null result is the only acceptable body shape
-after parsing rules for the selected PostgREST version are applied. A
-non-empty or contradictory body is ambiguous and stops the run; it cannot be
-used to infer commit or rollback.
+The future transport must require a 2xx response. The dedicated function may
+return VOID, so an empty response or JSON null is acceptable after the selected
+PostgREST version is reviewed. A non-empty or contradictory body is ambiguous
+and stops the run; it cannot be used to infer commit or rollback.
 
 POST-REQUEST OBSERVATION
 ------------------------
-Issue a read-only exact-marker query:
+Issue a read-only exact-key query against the future dedicated table:
 
-  GET {SUPABASE_URL}/rest/v1/security_events
-      ?select=id,event_type,user_id,firm_id,case_id,metadata
-      &metadata->>phase3e2_rollback_probe_marker=eq.<URL-encoded-marker>
+  GET {SUPABASE_URL}/rest/v1/phase3e2_rollback_probe_rows
+      ?select=probe_id,run_marker
+      &probe_id=eq.<URL-encoded-probe-id>
+      &run_marker=eq.<URL-encoded-marker>
 
 Required read headers use the same runtime-only credential policy:
 
@@ -102,23 +117,25 @@ Required read headers use the same runtime-only credential policy:
   Content-Profile: public
 
 The read must return HTTP 200 and a JSON array containing zero rows. Any row
-with the exact marker is residue, regardless of its event ID or count. The
-probe must not query by wildcard, date, event type alone, or broad run prefix.
+with the exact probeId/marker pair is residue, regardless of count. The probe
+must not query by wildcard, date, or broad run prefix.
 
 BEFORE ASSERTIONS
 -----------------
 1. Run ID matches the repository's accepted grammar.
 2. Derived marker equals PHASE3E2_ROLLBACK_PROBE_<RUN_ID>.
-3. Fixed profile exists, is active, and belongs to the fixed firm.
-4. Exact marker query returns an empty array.
+3. Derived probeId is the deterministic UUID for that same run.
+4. Exact probeId/marker query returns an empty array.
 5. No conflicting probe ownership or pre-existing marker is observed.
-6. Function signature and required privilege are confirmed by the approved
-   preflight/catalog state; do not infer them from a success code.
+6. The future function/table signature, service-role-only privilege, no-FK
+   shape, and no-trigger/no-audit/no-external-effect properties are confirmed
+   by approved catalog review; do not infer them from a success code.
+7. Task #21's exact cleanup ownership/catalog proof is already accepted.
 
 DURING ASSERTIONS
 -----------------
 1. Exactly one POST is sent to the exact RPC endpoint.
-2. Method, path, body keys, event type, null case ID, and marker are exact.
+2. Method, path, body keys, deterministic probeId, and marker are exact.
 3. Prefer header contains only tx=rollback.
 4. No retry, commit fallback, cleanup request, Auth request, MFA request, or
    Migration 023 operation is issued by this probe.
@@ -126,12 +143,29 @@ DURING ASSERTIONS
 
 AFTER ASSERTIONS
 ----------------
-1. Preference-Applied equals exactly tx=rollback.
-2. Exact marker query returns zero rows.
-3. No unexplained security event carries the marker.
+1. Parsed Preference-Applied contains exactly one unambiguous tx=rollback.
+2. Exact probeId/marker query returns zero rows.
+3. No dependent row, immutable audit/security evidence, or external effect is
+   expected or observed for the dedicated primitive.
 4. No business row, case row, Auth resource, MFA factor, or external side
    effect was targeted by the probe.
 5. The result is ROLLBACK_SUPPORT_VERIFIED only if all assertions pass.
+
+EXECUTION IDENTITY / PRIVILEGE CONTRACT
+---------------------------------------
+The future mutation, BEFORE observation, and AFTER observation all use the
+same runtime-only service-role request path. The future dedicated table is not
+exposed to anon or authenticated roles; service-role-only access prevents a
+normal application user from discovering or writing probe rows.
+
+This is deliberately a proof of PostgREST transaction-preference behavior for
+the service-role RPC path. It is not proof that every application user role,
+RLS policy, or unrelated RPC has identical behavior. A later user-role probe
+would require its own safe target and contract.
+
+Service-role reads are authorized only because the future table is purpose-
+built for this private probe. The exact probeId/marker predicate prevents the
+observer from using the probe as a broad data-read mechanism.
 
 REDACTION
 ---------

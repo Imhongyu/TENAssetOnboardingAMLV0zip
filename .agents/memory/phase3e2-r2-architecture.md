@@ -17,3 +17,17 @@ evidence.
 For committed concurrency, declare exact synthetic fixture/run attribution,
 removable business rows, retained immutable evidence, and final count bounds.
 Never delete immutable audit/security rows merely to simulate zero residue.
+
+For a rollback-capability probe specifically, never use an immutable
+audit/security/compliance endpoint as the test mutation. If no existing
+ordinary mutation has a proven exact recovery path, require a purpose-built
+isolated primitive and complete the ownership/catalog proof before any live
+probe.
+
+**Why:** A failed capability probe is precisely when rollback may be absent;
+using immutable evidence would create non-removable residue in the failure
+case.
+
+**How to apply:** Treat this as a precondition for live rollback verification,
+not as a cleanup exception. Scope any resulting proof to the exact role and
+endpoint tested; do not infer it applies to unrelated Auth, RLS, or RPC paths.
