@@ -2,6 +2,7 @@ PHASE 3E-2 — TASK #21
 CLEANUP OWNERSHIP PROOF
 DESIGN / STATIC REVIEW ONLY
 REVIEW ARTIFACT: STATIC REVIEW
+R2 HARDENING REVIEW
 
 REVIEW MODE
 -----------
@@ -98,6 +99,11 @@ SOURCE FINDINGS
   compliance graphs.
 - Task #20 R2 rejects immutable security-event probing and requires a future
   ordinary dedicated probe primitive plus prior ownership/catalog proof.
+- R2 adds a dedicated exact observation RPC, private-schema privilege boundary,
+  exact table/insert/delete contracts, and the required negative controls.
+- Roadmap/governance evidence supports the POST-023 interpretation: the future
+  probe primitive follows separate Migration 023 acceptance/application, so
+  Task #20 live rollback verification is not a prerequisite for Migration 023.
 
 STATIC CONCLUSION
 -----------------
@@ -107,6 +113,11 @@ The Task #21 design is internally consistent with the repository:
 - dependency ownership is recursive and reverse-ordered;
 - immutable evidence is never a cleanup target;
 - the future Task #20 primitive remains private, ordinary, and dependency-free;
+- BEFORE/AFTER observation uses a restricted exact-pair read RPC;
+- insert is one ordinary INSERT and recovery is one exact-pair DELETE requiring
+  affected_count = 1;
+- private table/RPC security facts are explicitly catalog-proof obligations;
+- Migration 023 ordering is resolved as POST-023, with no Migration 024 assigned;
 - cleanup remains non-executable until future proof passes;
 - no live operation is authorized by these artifacts.
 
@@ -114,8 +125,8 @@ LOCAL REVIEW CHECKLIST
 ----------------------
 - [x] Seven Task #21 review artifacts are review-only text files.
 - [x] Existing Task #20 artifacts were not modified.
-- [x] No .agents/memory content was modified for Task #21; comparison against
-  the pre-existing note is identical apart from end-of-file newline metadata.
+- [x] `.agents/memory/phase3e2-r2-architecture.md` restored byte-for-byte to
+  the pre-Task #21 baseline (blob `613c7d0…`); no semantic memory change.
 - [x] No migration was modified or created.
 - [x] No harness source was modified.
 - [x] No application/API/UI or governance document was modified.
@@ -124,4 +135,4 @@ LOCAL REVIEW CHECKLIST
 
 FINAL GATE
 ----------
-TASK #21 DESIGN READY FOR REVIEW
+TASK #21 R2 DESIGN READY FOR REVIEW

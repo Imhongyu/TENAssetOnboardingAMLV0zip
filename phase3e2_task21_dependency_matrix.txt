@@ -106,6 +106,23 @@ Its cleanup still requires a prior Task #21 proof because unsupported rollback
 could commit it. The dedicated row must never be joined to broad business
 cleanup or used to justify deleting immutable evidence.
 
+OBSERVATION AND PRIVILEGE BOUNDARY
+----------------------------------
+The dedicated row is observed only through the future restricted
+fn_phase3e2_rollback_probe_get(probe_id, run_marker) RPC. It returns an exact
+match count of 0 or 1; greater than 1 is an integrity failure. It is not a
+general table-read capability. The private table and all three RPCs require
+catalog proof for the private schema, restricted grants, reviewed
+SECURITY DEFINER owner/search_path, and absence of dynamic SQL.
+
+MIGRATION ORDERING
+------------------
+The current roadmap places the future probe primitive after the current
+Migration 023 draft is accepted/applied. Under that supported interpretation,
+Task #20 live rollback verification is a POST-023 harness capability gate and
+not a prerequisite for Migration 023. No future migration number is assigned
+in Task #21.
+
 HARD STOPS
 ----------
 - Unknown FK or trigger

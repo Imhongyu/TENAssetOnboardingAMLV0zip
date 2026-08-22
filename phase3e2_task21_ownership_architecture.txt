@@ -138,3 +138,40 @@ DEFAULT
 The default state is CLEANUP_NOT_AUTHORIZED. It changes to
 OWNERSHIP_PROOF_VERIFIED only after all required source, manifest, catalog,
 dependency, immutable-evidence, and count gates pass.
+
+G. EXACT OBSERVATION INTERFACE
+------------------------------
+The future Task #20 probe must use a dedicated restricted read RPC for both
+BEFORE and AFTER observation:
+
+  fn_phase3e2_rollback_probe_get(
+    p_probe_id UUID,
+    p_run_marker TEXT
+  )
+
+The RPC accepts only the exact typed pair, performs no mutation, uses no
+dynamic SQL or wildcard matching, and returns only exact_match_count. Valid
+results are 0 or 1; a result greater than 1 is an impossible duplicate state
+and a hard integrity failure. It must not expose table browsing.
+
+H. PRIVATE RPC BOUNDARY
+-----------------------
+The future ordinary probe table belongs in a private/non-client-facing schema.
+The intended path is PostgREST to restricted RPC to SECURITY DEFINER to the
+fully qualified private table. The table has no direct PUBLIC, anon,
+authenticated, or preferably application-facing service_role DML grant.
+Each RPC has EXECUTE revoked from PUBLIC/anon/authenticated and granted only
+to service_role, subject to live role-semantics verification.
+
+Any SECURITY DEFINER function requires an explicitly reviewed owner, fixed safe
+search_path, fully qualified private-table references, no caller-controlled
+object names, no dynamic SQL, and no arbitrary predicates.
+
+I. MIGRATION ORDERING
+---------------------
+Repository roadmap and governance evidence support the POST-023 interpretation:
+the dedicated probe primitive is future capability infrastructure introduced
+only after Migration 023 is separately accepted and applied. Therefore Task
+#20 live rollback verification is a POST-023 harness capability gate and is
+not a prerequisite to applying Migration 023. A future probe migration number
+must be assigned separately at a later review; this task assigns none.

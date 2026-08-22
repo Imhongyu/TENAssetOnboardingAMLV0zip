@@ -80,3 +80,29 @@ Instantiate an otherwise valid cleanup plan with catalog proof absent. The
 plan must remain non-executable and return CLEANUP_NOT_AUTHORIZED. This
 protects the current repository rule that generated cleanup operations carry
 executable=false until a future read-only catalog check passes.
+
+R2 PROBE / PRIVILEGE CONTROLS
+-----------------------------
+Add future mock cases for:
+
+65. Direct private-table access → rejected.
+66. anon RPC execution → rejected.
+67. authenticated RPC execution → rejected.
+68. Malformed run_marker → CLEANUP_NOT_AUTHORIZED.
+69. Duplicate run_marker → CLEANUP_COUNT_MISMATCH.
+70. Pre-existing probe_id → CLEANUP_COUNT_MISMATCH.
+71. UPSERT, DO UPDATE, or silent conflict suppression → CLEANUP_NOT_AUTHORIZED.
+72. Insert returns ambiguous identity → CLEANUP_COUNT_MISMATCH.
+73. Observation count greater than one → CLEANUP_COUNT_MISMATCH.
+74. Delete by probe_id only → CLEANUP_NOT_AUTHORIZED.
+75. Delete by run_marker only → CLEANUP_NOT_AUTHORIZED.
+76. Exact delete affected_count zero → CLEANUP_COUNT_MISMATCH.
+77. Exact delete affected_count greater than one → CLEANUP_COUNT_MISMATCH.
+78. Unsafe SECURITY DEFINER owner/search_path → CATALOG_MISMATCH.
+79. Dynamic SQL or caller-controlled object name → CLEANUP_NOT_AUTHORIZED.
+80. Task #20 before Task #21 proof → CLEANUP_NOT_AUTHORIZED.
+81. Migration-ordering prerequisite contradiction → MIGRATION_ORDERING_BLOCKER.
+
+The mocks must also assert that the observation RPC is read-only, accepts only
+the exact typed pair, returns only the bounded exact count, and rejects any
+general browsing or wildcard behavior.

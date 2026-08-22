@@ -104,3 +104,25 @@ FAILURE BEHAVIOR
 ----------------
 On any error, stop the group and preserve typed evidence. Do not continue to
 later cleanup phases, hide the error, or claim zero residue.
+
+TASK #20 OBSERVATION / RECOVERY SPECIAL CASE
+---------------------------------------------
+The dedicated ordinary probe uses only the future restricted
+fn_phase3e2_rollback_probe_get(probe_id, run_marker) RPC for BEFORE and AFTER
+observations. The RPC returns exact_match_count only: 0 and 1 are valid, while
+greater than 1 is an integrity failure. It is read-only, exact-pair scoped, and
+not a table-browsing interface.
+
+The future insert RPC performs one ordinary INSERT only, with no UPSERT or
+conflict suppression, and requires the preceding exact count to be zero. The
+future recovery RPC requires both probe_id and run_marker, deletes only their
+conjunctive equality match, and returns affected_count. Exactly one affected
+row is required; zero or greater than one is CLEANUP_COUNT_MISMATCH. These RPCs
+remain unavailable until the Task #21 ownership and catalog gates pass.
+
+MIGRATION ORDERING
+------------------
+The supported roadmap interpretation is POST-023: the future private probe
+primitive is introduced only after Migration 023 is accepted/applied. Task
+#20 live rollback verification is therefore a post-023 harness gate, not a
+Migration 023 prerequisite. No future migration number is assigned here.

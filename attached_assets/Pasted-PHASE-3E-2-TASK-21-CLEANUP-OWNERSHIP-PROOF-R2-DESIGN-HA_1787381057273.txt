@@ -1,0 +1,467 @@
+PHASE 3E-2 — TASK #21
+CLEANUP OWNERSHIP PROOF — R2 DESIGN HARDENING
+DESIGN / STATIC REVIEW ONLY
+NO LIVE OPERATIONS
+
+Task #21 R1 design direction is accepted.
+
+Independent review result:
+
+DESIGN DIRECTION: PASS
+IMPLEMENTATION / LIVE GATE: NOT OPEN
+
+This R2 step addresses only:
+
+1. missing exact read/observation interface for the future rollback probe
+2. stronger private-table / RPC privilege isolation
+3. explicit Migration 023 / future probe-migration ordering
+4. exact insert/delete semantics and table constraints
+5. repository hygiene for the EOF-only .agents/memory delta
+
+DO NOT implement the probe primitive.
+DO NOT create a migration.
+DO NOT access Supabase.
+DO NOT execute cleanup.
+DO NOT execute Task #20 live probe.
+
+============================================================
+1. PRESERVE ACCEPTED TASK #21 PRINCIPLES
+============================================================
+
+Preserve without weakening:
+
+- default CLEANUP_NOT_AUTHORIZED
+- exact approved run identity
+- exact manifest fixture identity
+- allowlisted table/key model
+- exact row/marker ownership
+- dependency ownership proof
+- live catalog expectation-vs-observation proof
+- immutable audit/security exclusion
+- bounded counts
+- before=1 / affected=1 / after=0 for one-row recovery
+- no broad SQL
+- no wildcard ownership
+- no automatic predicate broadening
+- no live operations in Task #21 design
+
+============================================================
+2. ADD A RESTRICTED OBSERVATION RPC CONTRACT
+============================================================
+
+The future Task #20 rollback probe requires exact BEFORE and AFTER
+observations.
+
+The current Task #21 R1 primitive contract identifies insert and delete RPCs
+but does not define a dedicated read interface.
+
+Add a future restricted observation RPC, for example:
+
+fn_phase3e2_rollback_probe_get(
+  p_probe_id UUID,
+  p_run_marker TEXT
+)
+
+or an equivalent exact existence/count RPC.
+
+The interface must:
+
+- accept only exact typed probe_id + run_marker
+- perform no mutation
+- use no dynamic SQL
+- perform no wildcard/prefix matching
+- return only the minimum data required to prove exact absence/presence
+- distinguish zero rows, exactly one exact match, and impossible duplicate state
+- expose no general table-browsing capability
+
+Prefer a result contract such as:
+
+exact_match_count = 0 or 1
+
+with >1 treated as a hard integrity failure.
+
+Task #20 BEFORE and AFTER checks must use this exact interface.
+
+============================================================
+3. PRIVATE TABLE / RPC SECURITY MODEL
+============================================================
+
+Strengthen the future primitive architecture.
+
+The ordinary probe table should be placed in a private/non-client-facing
+schema rather than exposed as a normal application table.
+
+The intended model should be:
+
+PostgREST
+    |
+public/exposed restricted RPC
+    |
+SECURITY DEFINER
+    |
+private rollback-probe table
+
+Do not rely on application-facing RLS as the primary protection boundary.
+
+For the private table:
+
+- no direct grant to PUBLIC
+- no direct grant to anon
+- no direct grant to authenticated
+- preferably no direct application-facing DML grant to service_role either
+- access should occur through the approved RPC boundary
+
+For the RPCs:
+
+REVOKE EXECUTE FROM PUBLIC
+REVOKE EXECUTE FROM anon
+REVOKE EXECUTE FROM authenticated
+
+GRANT EXECUTE only to service_role
+
+if repository/Supabase role semantics support that exact model.
+
+Do not make unsupported claims; label anything requiring future live catalog
+proof.
+
+If SECURITY DEFINER is used:
+
+- owner must be explicitly reviewed
+- safe fixed search_path required
+- fully qualify private table references
+- no caller-controlled object names
+- no dynamic SQL
+- no arbitrary predicates
+
+Update the future catalog contract to verify all of these properties.
+
+============================================================
+4. EXACT FUTURE TABLE CONTRACT
+============================================================
+
+Refine the conceptual private probe table.
+
+Require at minimum:
+
+probe_id UUID PRIMARY KEY
+
+run_marker TEXT NOT NULL UNIQUE
+
+Optional timestamp metadata may exist only if it has no trigger/external
+side effect and is justified.
+
+Define a strict run_marker format/length constraint if practical.
+
+No:
+
+- foreign keys
+- triggers
+- audit/security triggers
+- RLS dependency for security correctness
+- Auth/profile/firm/case/document/evidence dependency
+- Storage dependency
+- external effect
+- update workflow
+
+The primitive should exist only to support rollback capability verification.
+
+Do NOT create it.
+
+============================================================
+5. EXACT INSERT CONTRACT
+============================================================
+
+The future insert RPC must:
+
+- require exact probe_id + run_marker
+- perform exactly one ordinary INSERT
+- never use UPSERT
+- never use ON CONFLICT DO UPDATE
+- never silently use ON CONFLICT DO NOTHING
+- fail if the deterministic identity already exists
+- return enough information to confirm the exact intended row was the
+  mutation target
+- have no other DML or side effect
+
+The BEFORE observation must already have proven zero exact matches.
+
+============================================================
+6. EXACT DELETE / RECOVERY CONTRACT
+============================================================
+
+The future delete RPC remains a recovery primitive only.
+
+It must require BOTH:
+
+- exact probe_id
+- exact run_marker
+
+It must:
+
+- delete only the exact conjunctive match
+- never delete by marker alone
+- never delete by probe_id alone
+- never accept caller SQL
+- never broaden the predicate
+- return exact affected-row count or deleted identity
+- require exactly 1 affected row when recovery is authorized
+
+0 or >1 must be:
+
+CLEANUP_COUNT_MISMATCH
+
+The delete RPC is NOT authorization to perform cleanup.
+
+Task #21 ownership/catalog gates still control whether it may ever be invoked.
+
+============================================================
+7. MIGRATION-SEQUENCE DECISION
+============================================================
+
+Explicitly resolve the relationship among:
+
+Migration 023
+future rollback-probe primitive
+future migration number
+Task #21 live catalog proof
+Task #20 live rollback probe
+
+Current state:
+
+Migration 023:
+DRAFT / UNACCEPTED / NOT APPLIED
+
+Migration 024:
+ABSENT
+
+Do NOT assign or create Migration 024 in this task.
+
+Document one explicit rule:
+
+If the dedicated rollback-probe primitive is introduced only AFTER Migration
+023 is accepted/applied, then Task #20 live rollback verification is a
+POST-023 harness capability gate and must NOT be described as a prerequisite
+to applying Migration 023.
+
+OR
+
+If Task #20 rollback verification is genuinely required BEFORE Migration 023
+may be applied, then the current future-migration sequence is circular and
+must be reported as:
+
+MIGRATION ORDERING BLOCKER
+
+Do not silently choose both assumptions.
+
+The R2 review must state which interpretation is supported by the current
+roadmap/governance evidence.
+
+If repository evidence is insufficient to decide, report:
+
+MIGRATION ORDERING DECISION REQUIRED
+
+and block implementation.
+
+============================================================
+8. FUTURE LIVE ORDER
+============================================================
+
+Once migration ordering is resolved, preserve the safe sequence:
+
+approved primitive design
+    ↓
+separately reviewed migration
+    ↓
+migration accepted/applied at its proper sequential gate
+    ↓
+Task #21 read-only live catalog proof
+    ↓
+exact observation/recovery predicates proven
+    ↓
+Task #20 live rollback capability probe
+    ↓
+Preference-Applied proof + zero residue
+    ↓
+rollback lane may be considered verified
+
+Task #20 may never:
+
+try first → clean later
+
+without the recovery ownership proof already established.
+
+============================================================
+9. UPDATE TASK #21 REVIEW ARTIFACTS
+============================================================
+
+Update the existing seven Task #21 artifacts as required.
+
+At minimum update:
+
+phase3e2_task21_ownership_architecture.txt
+phase3e2_task21_catalog_contract.txt
+phase3e2_task21_dependency_matrix.txt
+phase3e2_task21_probe_primitive_contract.txt
+phase3e2_task21_cleanup_execution_contract.txt
+phase3e2_task21_negative_control_plan.txt
+phase3e2_task21_static_review.txt
+
+Add one artifact only if necessary:
+
+phase3e2_task21_migration_ordering.txt
+
+Do not add executable source.
+
+============================================================
+10. NEGATIVE-CONTROL PLAN ADDITIONS
+============================================================
+
+Add future local controls covering at minimum:
+
+- direct table access rejected
+- anon RPC execution rejected
+- authenticated RPC execution rejected
+- malformed run_marker rejected
+- duplicate run_marker rejected
+- pre-existing probe_id rejected
+- UPSERT behavior prohibited
+- insert returning ambiguous identity rejected
+- read count >1 rejected
+- delete by id only prohibited
+- delete by marker only prohibited
+- delete exact pair with affected=0 rejected
+- delete exact pair with affected>1 rejected
+- unsafe SECURITY DEFINER owner/search_path rejected
+- dynamic SQL rejected
+- Task #20 execution before Task #21 proof rejected
+- migration-ordering prerequisite contradiction rejected
+
+Do not implement live versions.
+
+============================================================
+11. REPOSITORY HYGIENE
+============================================================
+
+The current report notes:
+
+.agents/memory/phase3e2-r2-architecture.md
+
+differs only by EOF newline normalization.
+
+Restore that exact file byte-for-byte to its pre-Task-21 baseline.
+
+Do not alter semantic memory content.
+
+The Task #21 prompt attachment must remain excluded/untracked.
+
+Do not modify:
+
+- application/API/UI source
+- Task #18 harness/source
+- Task #18 artifacts
+- Task #20 artifacts
+- migrations
+- governance documents
+- .replit
+- scripts/post-merge.sh
+
+============================================================
+12. LOCAL VALIDATION
+============================================================
+
+Run:
+
+git diff --check
+
+Also verify:
+
+- review artifact whitespace PASS
+- secret-pattern scan PASS
+- only intended Task #21 review artifacts changed
+- .agents/memory delta = ZERO
+- prompt attachment excluded
+- no migration change
+- no harness change
+- no app/API/UI change
+- no Task #20 artifact change
+- no live/network code executed
+
+============================================================
+13. LIVE OPERATIONS
+============================================================
+
+All NO:
+
+- Supabase
+- network
+- catalog
+- database query
+- mutation
+- Auth
+- MFA
+- rollback probe
+- cleanup
+- migration apply
+- migration creation
+- deployment
+- publish
+- push
+
+============================================================
+14. FINAL REPORT
+============================================================
+
+Report:
+
+A. R1 DESIGN DISPOSITION
+
+B. OBSERVATION RPC CONTRACT
+
+C. PRIVATE TABLE / PRIVILEGE MODEL
+
+D. TABLE CONSTRAINT MODEL
+
+E. INSERT CONTRACT
+
+F. DELETE / RECOVERY CONTRACT
+
+G. MIGRATION ORDERING DECISION
+
+H. FUTURE LIVE ORDER
+
+I. NEGATIVE CONTROLS ADDED TO PLAN
+
+J. REVIEW ARTIFACTS UPDATED
+- file
+- lines
+- bytes
+- SHA-256
+
+K. FILES CHANGED
+
+L. .AGENTS/MEMORY HYGIENE
+Expected: ZERO DELTA
+
+M. PROMPT ATTACHMENT STATUS
+
+N. LOCAL VALIDATION
+
+O. LIVE OPERATIONS
+ALL NO
+
+P. MIGRATION STATE
+023 DRAFT / UNACCEPTED / NOT APPLIED
+024 ABSENT
+
+Q. TASK #20 LIVE PROBE
+NOT AUTHORIZED / NOT EXECUTED
+
+R. FINAL GATE
+
+Report exactly one:
+
+TASK #21 R2 DESIGN READY FOR REVIEW
+
+or
+
+TASK #21 R2 DESIGN NOT READY FOR REVIEW

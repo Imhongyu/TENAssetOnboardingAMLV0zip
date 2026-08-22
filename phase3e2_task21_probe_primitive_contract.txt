@@ -16,7 +16,8 @@ table with a minimum shape equivalent to:
   phase3e2_rollback_probe_rows
   - probe_id UUID PRIMARY KEY
   - run_marker TEXT NOT NULL UNIQUE
-  - created_at TIMESTAMPTZ NOT NULL
+  - optional created_at TIMESTAMPTZ NOT NULL, only when separately justified
+    and free of trigger or external side effects
 
 Required properties:
 - no foreign keys;
@@ -111,3 +112,53 @@ present, Task #20 reports residue and stops. A future restricted delete may be
 considered only after the already-approved exact ownership proof, expected
 count check, and cleanup execution contract. Task #21 never deletes immutable
 evidence.
+
+PRIVATE TABLE CONTRACT
+----------------------
+The table belongs in a private/non-client-facing schema and has the minimum
+conceptual shape:
+
+  probe_id UUID PRIMARY KEY
+  run_marker TEXT NOT NULL UNIQUE
+  optional created_at TIMESTAMPTZ NOT NULL, only when separately justified
+  and free of trigger or external side effects
+
+A strict run_marker length/format CHECK may be added only if justified and
+reviewed. The table has no foreign keys, triggers, audit/security triggers,
+RLS-dependent security assumption, Auth/profile/firm/case/document/evidence
+dependency, Storage dependency, external effect, or update workflow.
+
+OBSERVATION RPC
+---------------
+Add the future restricted read RPC:
+
+  fn_phase3e2_rollback_probe_get(p_probe_id UUID, p_run_marker TEXT)
+
+It performs no mutation or dynamic SQL, matches the exact conjunctive pair
+only, and returns only exact_match_count. Zero and one are valid; greater than
+one is an impossible duplicate integrity failure. It provides no browsing
+capability. Task #20 must use it for both BEFORE and AFTER checks.
+
+EXACT INSERT CONTRACT
+---------------------
+The insert RPC performs exactly one ordinary INSERT after BEFORE proves zero
+exact matches. It never uses UPSERT, ON CONFLICT DO UPDATE, or silently
+ignores conflicts. An existing deterministic identity fails. Its bounded
+return must identify the exact inserted pair and contain no other DML or side
+effect.
+
+EXACT DELETE CONTRACT
+---------------------
+The recovery RPC requires both exact values and deletes only the conjunctive
+equality pair. It never accepts id-only, marker-only, caller SQL, broadening,
+or arbitrary table names. It returns affected_count or deleted identity and
+requires exactly one affected row. Zero or greater than one is
+CLEANUP_COUNT_MISMATCH. Invocation remains gated by Task #21 proof.
+
+PRIVATE PRIVILEGE MODEL
+-----------------------
+The private table receives no direct PUBLIC, anon, authenticated, or
+application-facing service_role DML grant where role semantics permit. Each
+RPC revokes EXECUTE from PUBLIC/anon/authenticated and grants it only to
+service_role. SECURITY DEFINER owner, fixed safe search_path, fully qualified
+references, and absence of dynamic SQL require future catalog proof.

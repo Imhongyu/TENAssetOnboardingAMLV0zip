@@ -118,3 +118,33 @@ Expected repository facts and observed catalog facts form one conjunction.
 Any mismatch, unreviewed object, unknown dependency, missing marker predicate,
 or privilege broadening returns CATALOG_MISMATCH and prevents cleanup
 authorization. This contract does not perform the catalog read now.
+
+PROBE OBSERVATION RPC CONTRACT
+------------------------------
+The future live preflight must verify a dedicated exact read interface:
+
+  fn_phase3e2_rollback_probe_get(UUID, TEXT)
+
+It must accept only exact probe_id and run_marker, perform no mutation, use no
+dynamic SQL, wildcard, prefix, arbitrary predicate, or caller-selected object,
+and return only exact_match_count. Counts 0 and 1 are valid; any count greater
+than 1 is an integrity failure. Task #20 BEFORE and AFTER checks must call this
+interface, not direct table browsing.
+
+PRIVATE TABLE / RPC SECURITY FACTS
+----------------------------------
+The future probe table is expected in a private/non-client-facing schema. The
+catalog must verify:
+
+- no direct table grant to PUBLIC, anon, or authenticated;
+- no broad application-facing service_role INSERT/UPDATE/DELETE/TRUNCATE grant;
+- EXECUTE revoked from PUBLIC, anon, and authenticated for every probe RPC;
+- EXECUTE granted only to service_role, if repository role semantics support it;
+- SECURITY DEFINER owner is the explicitly reviewed owner;
+- fixed safe search_path is present;
+- private table references are fully qualified;
+- no dynamic SQL, caller-controlled object names, or arbitrary predicates;
+- get performs no DML and insert/delete perform only their specified single DML.
+
+These are expected facts only until a future read-only catalog observation
+matches them. Any mismatch is CATALOG_MISMATCH.
