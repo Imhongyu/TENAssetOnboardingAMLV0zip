@@ -1,0 +1,55 @@
+PHASE 3E-2 — MIGRATION 023
+STATIC COMPATIBILITY REVIEW
+
+CANONICAL CANDIDATE
+-------------------
+The compatibility findings below target:
+supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+SHA-256 810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46.
+They cannot be transferred to the 547-line root draft.
+
+001–022 REPOSITORY COMPATIBILITY
+--------------------------------
+Dependency | Repository-defined expectation | Static result
+-----------|---------------------------------|--------------
+Migration 001 | public.cases, profiles, funds, client_type, original cases policies, set_case_number trigger | Referenced by Sections 6A–6D; live schema/trigger/policy state still required
+Migration 002 | fn_audit_case_changes and cases audit trigger/audit_events schema | Replaced in place; trigger attachment and exact columns require live confirmation
+Migration 004 | Ready for Approval case_status value | Used by transition allowlist; live enum must match
+Migration 012 | PI classification table/function and related audit behavior | Function is replaced with effective-role authorization; signature/dependencies require catalog confirmation
+Migration 014 | CPI assessments/config/responses/decision makers/evidence links and write functions | Functions are replaced; table columns, constraints, indexes, and signatures require catalog confirmation
+Migration 016 | Latest decision-maker behavior | Replaced function retains the latest accepted interface; exact source signature must be confirmed
+Migration 017 | Active CPI-evidence-link uniqueness/currentness behavior | Link function replacement relies on its partial unique/index lifecycle
+Migration 021 | user_role including RESPONSIBLE_OFFICER and related final-decision path | Transition RPC excludes generic RO/terminal action as designed
+Migration 022 | fn_profile_has_effective_role plus hold/release paths | Required by all authorization changes; exact helper contract is a required preflight fact
+
+APPLICATION / DEPLOYMENT COMPATIBILITY
+--------------------------------------
+- Task #18 harness and the local static checker expect the canonical-path
+  candidate, including the Section 6E operations.
+- Direct cases DML revocation means deployed human case-write paths must use the
+  reviewed RPC contracts; preflight must confirm application coordination before
+  applying.
+- The canonical candidate retains the existing public function signatures for
+  each replaced PI/CPI function and adds no table/enum/seed migration.
+- No existing rows are rewritten or deleted at apply time. Future invocations
+  may change authorization outcomes: active additional ADMIN/CO roles gain
+  effective-role parity, and invalid/stale CPI evidence links fail closed.
+- The audit privacy replacement changes future CASE_UPDATED event generation:
+  internal_note-only edits no longer generate that generic audit event and
+  internal_note is excluded from the corresponding payload.
+
+TASK #18 / TASK #20 / TASK #21
+-------------------------------
+Task #18's static checker reproduces 455/455 only for the canonical-path
+candidate. Task #20 rollback capability verification and Task #21 future
+private-probe catalog proof are POST-023. Their absence does not invalidate
+Migration 023 itself because no reviewed operation in the canonical candidate
+requires tx=rollback for safe application.
+
+COMPATIBILITY BLOCKER
+---------------------
+The repository cannot currently prove which of the two divergent tracked
+Migration 023 candidates is intended for application. This is a deployment and
+compatibility blocker: selecting the 547-line root draft would omit the
+canonical candidate's audit, effective-role, and CPI hardening operations
+covered by the 455/455 static result.

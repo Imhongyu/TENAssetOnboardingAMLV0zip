@@ -1,0 +1,464 @@
+PHASE 3E-2 — MIGRATION 023
+FINAL ACCEPTANCE-READINESS REVIEW
+ACTUAL-FILE / STATIC REVIEW ONLY — NO LIVE OPERATIONS
+
+AUTHORITATIVE CURRENT STATE
+
+Task #18:
+- IMPLEMENTED on local main
+- external actual-file review PASS
+- local harness validation 192/192 PASS
+- Migration 023 static validation 455/455 PASS
+
+Task #20 R2:
+- rollback capability design completed
+- no existing live-safe rollback probe target
+- Task #20 live probe is POST-Migration-023
+- no live rollback probe authorized
+
+Task #21 R2:
+- cleanup ownership design PASS
+- future private probe primitive contract defined
+- Task #20 / Task #21 ordering resolved
+- no implementation/live operations authorized
+
+Migration state:
+
+001–022:
+APPLIED / ACCEPTED / IMMUTABLE according to existing authoritative records
+
+023:
+DRAFT / UNACCEPTED / NOT APPLIED
+
+024:
+ABSENT
+
+PURPOSE
+
+Perform the final repository-based acceptance-readiness review for Migration
+023 before any live preflight or application can be considered.
+
+This task MUST NOT access Supabase.
+
+============================================================
+1. HARD PROHIBITIONS
+============================================================
+
+DO NOT:
+
+- access live Supabase
+- make network requests
+- construct a live Supabase client
+- query live database/catalog
+- mutate any database
+- apply Migration 023
+- modify Migration 023
+- create Migration 024
+- perform Auth/MFA
+- run live harness acceptance
+- run Task #20 rollback probe
+- execute Task #21 cleanup/catalog proof
+- deploy
+- publish
+- push
+- modify application/API/UI behavior
+
+READ / REVIEW ONLY except review artifacts.
+
+============================================================
+2. AUTHORITATIVE MIGRATION FILE
+============================================================
+
+Identify and inspect the exact Migration 023 draft file.
+
+Expected current file:
+
+023_phase3e2_case_mutation_hardening.sql.txt
+
+Confirm:
+
+- exact path
+- byte count
+- line count
+- SHA-256
+- no duplicate competing Migration 023 file
+- no actual 023 migration already placed in supabase/migrations unless
+  repository evidence explicitly shows otherwise
+
+Report any discrepancy as a blocker.
+
+============================================================
+3. REVIEW ALL MIGRATION 023 OPERATIONS
+============================================================
+
+Enumerate every meaningful operation in Migration 023.
+
+For each:
+
+- object affected
+- CREATE / ALTER / DROP / REVOKE / GRANT / FUNCTION / POLICY / etc.
+- security consequence
+- data consequence
+- dependency
+- rollback/recovery consideration
+- expected live precondition
+- expected live postcondition
+
+Pay particular attention to:
+
+- case mutation paths
+- RPC security
+- direct DML restrictions
+- role/privilege changes
+- SECURITY DEFINER
+- search_path
+- RLS interaction
+- audit/security behavior
+- existing data compatibility
+- FK/dependency impact
+
+Do not rely only on prior summary prose.
+
+============================================================
+4. RE-VALIDATE STATIC CHECK EVIDENCE
+============================================================
+
+Inspect the actual existing Migration 023 static-check mechanism and evidence.
+
+Confirm whether:
+
+455/455 PASS
+
+is reproducible from current repository state.
+
+If safe and purely local, rerun the existing static checker.
+
+Report:
+
+- command
+- result
+- exact pass count
+
+No network/live access.
+
+============================================================
+5. PRE-APPLY CATALOG EXPECTATIONS
+============================================================
+
+Review:
+
+phase3e2_023_preapply_catalog.txt
+
+and any source from which it was generated.
+
+For each expected live precondition identify:
+
+- object
+- expected schema
+- expected existence/non-existence
+- expected signature
+- expected privilege
+- expected policy/RLS state
+- expected trigger/FK/dependency state
+
+Classify each as:
+
+REQUIRED BEFORE APPLY
+EXPECTED BUT NON-BLOCKING
+POST-APPLY VALIDATION ONLY
+
+Do not query live catalog.
+
+============================================================
+6. MIGRATIONS 001–022 COMPATIBILITY
+============================================================
+
+Using the actual accepted migration files 001–022:
+
+verify Migration 023 assumptions against repository-defined schema state.
+
+Identify:
+
+- referenced tables
+- referenced columns
+- functions
+- roles
+- enums
+- constraints
+- triggers
+- policies
+- dependencies
+
+Flag any assumption that cannot be derived from accepted repository history.
+
+============================================================
+7. TASK #18 COMPATIBILITY
+============================================================
+
+Review the current Task #18 R3.2 harness/source and final review artifacts.
+
+Confirm:
+
+- Migration 023 contract expected by the harness
+- relevant RPC/function names and signatures
+- audit/security behavior assumptions
+- rollback Lane 1 remains gated separately
+- bounded committed Lane 2 assumptions
+- no Task #20/21 design decision invalidates Migration 023 itself
+
+Important:
+
+Task #20 rollback verification is now explicitly POST-Migration-023.
+
+Therefore absence of live rollback verification must NOT itself fail Migration
+023 acceptance-readiness unless Migration 023 directly relies on
+tx=rollback for safe application.
+
+State this conclusion explicitly.
+
+============================================================
+8. SECURITY REVIEW
+============================================================
+
+Perform a fresh static security review of Migration 023.
+
+At minimum check:
+
+- SECURITY DEFINER safety
+- fixed/controlled search_path
+- fully-qualified relations where needed
+- dynamic SQL
+- SQL injection surface
+- caller-controlled identifiers
+- privilege escalation
+- PUBLIC grants
+- anon/authenticated grants
+- service-role assumptions
+- direct DML bypass
+- tenant/firm isolation
+- AAL2/MFA requirements
+- audit/security-event integrity
+- mutable vs immutable evidence
+- replay/idempotency behavior
+- exception paths
+
+Classify findings:
+
+BLOCKER
+NON-BLOCKING
+NONE
+
+============================================================
+9. DATA / BACKWARD-COMPATIBILITY REVIEW
+============================================================
+
+Determine whether Migration 023:
+
+- rewrites existing data
+- deletes existing data
+- changes constraints against existing rows
+- revokes an application path currently required
+- changes function signatures
+- changes authorization semantics
+- introduces a dependency requiring application deployment coordination
+
+Identify any deployment-order dependency.
+
+Do not modify application code.
+
+============================================================
+10. LIVE PREFLIGHT PLAN
+============================================================
+
+Design the exact future READ-ONLY live preflight required before applying
+Migration 023.
+
+For each query/proof specify:
+
+- purpose
+- catalog/data source
+- expected result
+- blocker condition
+- whether result contains client data
+- required privilege
+
+Prefer catalog/metadata checks.
+
+Avoid retrieving real client/customer data unless strictly necessary.
+
+If row-state validation is required, specify aggregate/existence proof rather
+than exposing business content wherever possible.
+
+DO NOT execute the plan.
+
+============================================================
+11. APPLY / ACCEPTANCE PLAN
+============================================================
+
+Design, but do NOT execute, the future controlled apply sequence.
+
+Include:
+
+PRE-APPLY
+→ final backup/recovery prerequisite
+→ live catalog preflight PASS
+→ exact migration hash confirmation
+→ authorized application
+→ immediate post-apply structural validation
+→ synthetic acceptance only
+→ harness acceptance gates
+→ documentation
+→ migration acceptance/freeze
+→ Git checkpoint
+
+State explicitly where a hard stop occurs.
+
+Do not assume rollback of DDL is the operational recovery strategy unless
+repository/design evidence proves it.
+
+============================================================
+12. TASK #20 / #21 BOUNDARY
+============================================================
+
+Record:
+
+- Task #20 live rollback probe is POST-023
+- Task #21 live catalog proof for the future rollback primitive is POST-023
+- future probe primitive requires separately reviewed later migration
+- no Migration 024 exists
+- neither Task #20 nor #21 currently authorizes any live action
+
+Do not implement the future primitive.
+
+============================================================
+13. REQUIRED REVIEW ARTIFACTS
+============================================================
+
+Create review-only artifacts:
+
+phase3e2_023_final_readiness_review.txt
+
+phase3e2_023_operation_inventory.txt
+
+phase3e2_023_security_review.txt
+
+phase3e2_023_preflight_plan.txt
+
+phase3e2_023_apply_acceptance_plan.txt
+
+phase3e2_023_compatibility_review.txt
+
+Do not create a ZIP yet unless explicitly needed.
+
+============================================================
+14. REPOSITORY HYGIENE
+============================================================
+
+Do not commit/include this prompt attachment.
+
+Do not modify:
+
+- Migration 023
+- migrations 001–022
+- application/API/UI
+- Task #18 harness/source
+- Task #20 artifacts
+- Task #21 artifacts
+- .agents/memory
+- .replit
+- scripts/post-merge.sh
+- governance documents
+
+Only the six review artifacts may be created.
+
+============================================================
+15. LOCAL VALIDATION
+============================================================
+
+Run:
+
+git diff --check
+
+and appropriate local-only checks.
+
+Confirm:
+
+- Migration 023 unchanged
+- migrations 001–022 unchanged
+- Task #18 source unchanged
+- Task #20 artifacts unchanged
+- Task #21 artifacts unchanged
+- app/API/UI unchanged
+- .agents/memory unchanged
+- no secret-like content
+- no network/live execution
+- prompt attachment excluded
+
+============================================================
+16. FINAL REPORT
+============================================================
+
+Report:
+
+A. BASELINE
+- HEAD
+- branch
+- working-tree state
+
+B. MIGRATION 023 IDENTITY
+- path
+- lines
+- bytes
+- SHA-256
+
+C. MIGRATION OPERATION INVENTORY
+
+D. STATIC VALIDATION
+- 455/455 or actual result
+
+E. PRE-APPLY EXPECTATIONS
+
+F. 001–022 COMPATIBILITY
+
+G. TASK #18 COMPATIBILITY
+
+H. SECURITY REVIEW
+
+I. DATA / BACKWARD-COMPATIBILITY REVIEW
+
+J. FUTURE LIVE PREFLIGHT PLAN
+
+K. FUTURE APPLY / ACCEPTANCE PLAN
+
+L. TASK #20/#21 BOUNDARY
+
+M. REVIEW ARTIFACTS CREATED
+- path
+- lines
+- bytes
+- SHA-256
+
+N. FILES CHANGED
+
+O. LOCAL VALIDATION
+
+P. LIVE OPERATIONS
+ALL NO
+
+Q. MIGRATION STATE
+
+023:
+DRAFT / UNACCEPTED / NOT APPLIED
+
+024:
+ABSENT
+
+R. FINAL GATE
+
+Report exactly one:
+
+MIGRATION 023 READY FOR CONTROLLED LIVE PREFLIGHT REVIEW
+
+or
+
+MIGRATION 023 NOT READY FOR CONTROLLED LIVE PREFLIGHT REVIEW

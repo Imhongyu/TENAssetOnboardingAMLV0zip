@@ -1,0 +1,48 @@
+PHASE 3E-2 — MIGRATION 023
+FUTURE READ-ONLY LIVE PREFLIGHT PLAN
+DO NOT EXECUTE FROM THIS ARTIFACT
+
+HISTORICAL PREAPPLY ARTIFACT
+----------------------------
+phase3e2_023_preapply_catalog.txt is a historical synthetic-fixture safety
+output, not a current structural catalog proof. It records permission failures,
+fixture gaps, and a stale/mismatched plural config-table lookup. It must not be
+used as authority to apply Migration 023. It is EXPECTED BUT NON-BLOCKING as
+historical evidence; a new authorized read-only preflight is required.
+
+REQUIRED BEFORE APPLY
+---------------------
+Proof | Source | Expected result | Blocker condition | Client data | Privilege
+------|--------|-----------------|-------------------|-------------|----------
+Canonical identity | Repository file/hash | One authorized path and SHA-256 | Root draft/canonical candidate ambiguity or hash mismatch | No | Local read
+Migration ledger | Supabase migration history metadata | 001–022 applied; 023 absent | Missing/out-of-order history or 023 already applied | No | Approved metadata read
+Cases table | pg_class/pg_attribute | public.cases exists; required id/firm/status and editable columns/types exist | Missing/mismatched column/type | No | Catalog read
+Case enums | pg_type/pg_enum | client_type and case_status contain expected labels | Missing enum/label | No | Catalog read
+Case RLS/policies | pg_class/pg_policies | RLS enabled; existing select policy expected; cases_aal2 absent before apply | Unexpected policy state or name collision | No | Catalog read
+Case privileges | information_schema/ACL metadata | Existing grants match reviewed baseline; authenticated SELECT remains available | Unreviewed grant/revoke state | No | Catalog read
+Case triggers | pg_trigger/pg_proc | set_case_number BEFORE INSERT and case audit trigger attached/enabled | Missing/unexpected trigger | No | Catalog read
+Audit schema | pg_attribute/pg_proc | audit_events columns and fn_audit_case_changes signature/trigger owner match expectations | Column/signature/attachment mismatch | No | Catalog read
+Effective role helper | pg_proc and ACL metadata | fn_profile_has_effective_role exact signature, security, owner, and required execute behavior | Missing/mismatched helper | No | Catalog read
+PI/CPI objects | pg_class/pg_attribute/pg_constraint | All tables/columns/indexes used by Section 6E exist as expected | Any missing/mismatched dependency | No | Catalog read
+PI/CPI functions | pg_proc/ACL metadata | Exact old signatures exist and no unexpected overload survives | Missing/ambiguous overload/grant | No | Catalog read
+Function owners/config | pg_proc/proconfig/role metadata | Approved owner and expected pre-apply function config | Owner/config mismatch | No | Catalog read
+Existing row compatibility | Aggregate/existence checks only if needed | Existing data satisfies newly enforced future path assumptions | Constraint/policy would reject required existing state | Aggregate only | Approved read
+
+POST-APPLY VALIDATION ONLY
+--------------------------
+- cases_aal2 exists as RESTRICTIVE FOR ALL TO authenticated with the reviewed
+  AAL2 expression.
+- Direct cases INSERT/UPDATE/DELETE grants are absent for PUBLIC, anon,
+  authenticated, and service_role; authenticated SELECT remains.
+- All ten function signatures are present once with SECURITY DEFINER and
+  empty search_path.
+- Human RPC grants are authenticated-only; trigger-only audit function has no
+  callable grants.
+- Existing cases audit trigger still points to fn_audit_case_changes.
+- No unexpected tables, enums, seed rows, or migration-history anomaly exists.
+
+DATA-MINIMIZATION RULE
+----------------------
+Use catalog metadata first. If a row-state check is indispensable, retrieve
+only aggregate count/existence evidence and never business names, notes,
+documents, evidence values, or audit payloads.

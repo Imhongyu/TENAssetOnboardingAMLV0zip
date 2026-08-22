@@ -1,0 +1,172 @@
+PHASE 3E-2 — MIGRATION 023
+CANONICAL-PATH CANDIDATE OPERATION INVENTORY
+STATIC REVIEW ONLY
+
+SCOPE NOTE
+----------
+This inventory describes supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+(1758 lines, SHA-256 810901d4...). It is not an inventory of the shorter
+root draft, which is an unresolved competing candidate.
+
+1. CASE DML PRIVILEGE REVOCATION
+--------------------------------
+Operation: REVOKE INSERT, UPDATE, DELETE on public.cases from PUBLIC, anon,
+authenticated, and service_role.
+Security: closes direct case-write bypass; SELECT is not revoked.
+Data: no row change.
+Dependencies: public.cases and existing grants from Migration 001.
+Recovery: privilege recovery requires an explicit, separately reviewed GRANT;
+do not use ad hoc live grants.
+Precondition: exact existing table and expected application/RPC cutover path.
+Postcondition: direct case DML is unavailable to the listed principals.
+
+2. RESTRICTIVE AAL2 POLICY
+--------------------------
+Operation: CREATE POLICY public.cases_aal2 AS RESTRICTIVE FOR ALL TO
+authenticated, requiring JWT AAL2.
+Security: applies an additional MFA gate alongside applicable permissive
+policies.
+Data: no row change.
+Dependencies: public.cases, RLS enabled, auth.jwt(), and existing cases_select.
+Recovery: policy changes require separately authorized DDL; do not assume
+operational rollback.
+Precondition: policy name absent and expected existing RLS policy set known.
+Postcondition: authenticated case operations require AAL2.
+
+3. fn_create_case
+-----------------
+Operation: CREATE OR REPLACE SECURITY DEFINER function; REVOKE EXECUTE from
+PUBLIC/anon/service_role; GRANT EXECUTE to authenticated.
+Security: active profile, AAL2, effective ADMIN/CO/RM role, same-firm fund and
+assignee checks; caller cannot supply firm, status, case number, or creator.
+Data: one ordinary case INSERT; existing BEFORE trigger assigns case number;
+existing AFTER trigger emits CASE_CREATED audit event.
+Dependencies: profiles, funds, cases, client_type, effective-role helper,
+set_case_number, and fn_audit_case_changes.
+Recovery: transactional failure rolls back the insert; later business reversal
+must use an approved lifecycle path.
+Precondition: exact trigger/function signatures and authenticated EXECUTE
+model exist.
+Postcondition: only the controlled RPC creates a Draft case for caller firm.
+
+4. fn_update_case_details
+-------------------------
+Operation: CREATE OR REPLACE SECURITY DEFINER function; signature-specific
+REVOKE/GRANT as above.
+Security: active/AAL2/effective-role checks; same-firm FOR UPDATE lock;
+allowlisted non-system JSONB fields only; unknown keys rejected.
+Data: updates only approved non-status fields; nullable values may be cleared.
+Dependencies: cases, profiles, funds, client_type, effective-role helper, and
+case audit trigger.
+Recovery: transaction failure rolls back; no automatic compensating update.
+Precondition: exact case columns/types and trigger behavior exist.
+Postcondition: CASE_UPDATED audit behavior remains trigger-owned; internal_note
+must not enter generic audit payloads.
+
+5. fn_transition_case_workflow_status
+--------------------------------------
+Operation: CREATE OR REPLACE SECURITY DEFINER function; signature-specific
+REVOKE/GRANT as above.
+Security: active/AAL2/effective-role checks; same-firm FOR UPDATE lock;
+terminal, hold, rejected, and no-op transitions rejected; RM cannot set Ready
+for Approval.
+Data: updates only cases.status to an allowed non-terminal state.
+Dependencies: cases, case_status, profiles, effective-role helper, hold and RO
+decision RPC boundaries, and case audit trigger.
+Recovery: transactional failure rolls back; status changes remain auditable.
+Precondition: exact enum labels and existing specialized hold/approval paths.
+Postcondition: CASE_STATUS_CHANGED remains trigger-written.
+
+6. fn_audit_case_changes PRIVACY REPLACEMENT
+--------------------------------------------
+Operation: CREATE OR REPLACE SECURITY DEFINER trigger function; REVOKE
+EXECUTE from PUBLIC, anon, authenticated, and service_role; no GRANT.
+Security: trigger-only; fixed empty search_path; internal_note excluded from
+material-change detection and CASE_UPDATED old/new JSON payloads.
+Data: changes future audit behavior only; no audit-row rewrite or deletion.
+Dependencies: existing public.cases trigger attachment and public.audit_events
+schema from Migrations 001/002.
+Recovery: do not mutate audit history; any future function replacement needs
+separate review.
+Precondition: exact trigger attachment and audit column schema exist.
+Postcondition: CASE_CREATED, CASE_UPDATED, and CASE_STATUS_CHANGED behavior
+persists without leaking internal_note in CASE_UPDATED payloads.
+
+7. fn_set_pi_case_classification REPLACEMENT
+--------------------------------------------
+Operation: CREATE OR REPLACE SECURITY DEFINER function; signature-specific
+REVOKE/GRANT.
+Security: changes authorization from primary-role-only to effective ADMIN/CO;
+retains active profile, AAL2, firm, advisory-lock, and audit constraints.
+Data: may supersede and insert PI classification rows on future calls.
+Dependencies: PI tables/config, cases, profiles, audit_events, user_role, and
+fn_profile_has_effective_role.
+Recovery: normal business history is supersession-based; no data is changed at
+migration apply time.
+Precondition: exact source signature and dependent objects exist.
+Postcondition: active additional ADMIN/CO roles receive parity with application
+authorization.
+
+8. fn_record_cpi_readiness_response REPLACEMENT
+------------------------------------------------
+Operation: CREATE OR REPLACE SECURITY DEFINER function; signature-specific
+REVOKE/GRANT.
+Security: effective ADMIN/CO, AAL2, firm, active assessment/config, version,
+and response-shape validation; advisory lock.
+Data: future calls supersede one active response and insert one replacement,
+then write bounded audit metadata excluding response_value.
+Dependencies: CPI assessment/config/response tables, audit_events, profiles,
+user_role, and effective-role helper.
+Recovery: normal supersession lifecycle; no apply-time data change.
+Precondition: exact table columns and response constraints exist.
+Postcondition: effective-role parity and fail-closed config/version behavior.
+
+9. fn_manage_cpi_decision_maker REPLACEMENT
+--------------------------------------------
+Operation: CREATE OR REPLACE SECURITY DEFINER function; signature-specific
+REVOKE/GRANT.
+Security: effective ADMIN/CO, AAL2, firm, active-assessment validation, and
+advisory/row locks.
+Data: future ADD_NEW/REVISE/REMOVE calls insert or supersede decision-maker
+records; audit excludes biographical fields.
+Dependencies: CPI decision-maker/assessment tables, audit_events, profiles,
+user_role, and effective-role helper.
+Recovery: supersession history is business data; no apply-time data change.
+Precondition: exact function signature and table fields exist.
+Postcondition: corrected audit entity identity and effective-role parity.
+
+10. fn_link_cpi_evidence REPLACEMENT / HARDENING
+------------------------------------------------
+Operation: CREATE OR REPLACE SECURITY DEFINER function; signature-specific
+REVOKE/GRANT.
+Security: effective ADMIN/CO and AAL2; assessment FOR UPDATE plus advisory
+lock; active same-version config; same-case source ownership; DOCUMENT status
+allowlist; KYC/PI extraction-currentness checks; duplicate-active-link guard.
+Data: future calls insert CPI evidence links and bounded audit metadata, not
+link_note.
+Dependencies: CPI tables, documents, KYC facts, PI evidence, extractions,
+audit_events, profiles, user_role, and effective-role helper.
+Recovery: link removal uses the separately controlled soft-delete RPC.
+Precondition: all source-table columns, partial unique indexes, and currentness
+semantics match repository history.
+Postcondition: only current, same-case, valid sources may be linked.
+
+11. fn_remove_cpi_evidence_link REPLACEMENT
+--------------------------------------------
+Operation: CREATE OR REPLACE SECURITY DEFINER function; signature-specific
+REVOKE/GRANT.
+Security: effective ADMIN/CO, AAL2, same-firm FOR UPDATE, active-link check,
+and advisory lock.
+Data: future calls soft-delete one active link and audit bounded metadata.
+Dependencies: CPI evidence links/assessments, audit_events, profiles,
+user_role, and effective-role helper.
+Recovery: link remains historical rather than hard-deleted.
+Precondition: exact source signature and removed_at/removed_by lifecycle exist.
+Postcondition: only authorized same-firm active links can be unlinked.
+
+GLOBAL APPLY PROPERTIES
+-----------------------
+The canonical-path candidate creates/replaces no tables or enums, inserts no
+seed data, and wraps all listed operations in one transaction. Its live impact
+is DDL, privileges, policy state, and future function behavior; it does not
+rewrite or delete existing business rows during apply.

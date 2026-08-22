@@ -1,0 +1,61 @@
+PHASE 3E-2 — MIGRATION 023
+STATIC SECURITY REVIEW
+
+REVIEW TARGET
+-------------
+The security review targets the canonical-path candidate:
+supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+SHA-256 810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46.
+The unresolved competing root draft is a separate readiness blocker.
+
+STATIC FINDINGS
+---------------
+Area | Finding | Classification
+-----|---------|---------------
+Migration identity | 547-line root draft and 1758-line canonical-path candidate differ materially | BLOCKER
+Transaction | Single BEGIN/COMMIT; no executable statement after COMMIT | NONE
+SECURITY DEFINER | Ten functions use SECURITY DEFINER with SET search_path = '' | NONE, subject to live owner/signature check
+Qualification | Database relations/functions in reviewed bodies are schema-qualified where needed | NONE
+Dynamic SQL | No dynamic SQL, EXECUTE string, caller-controlled relation, or arbitrary predicate path found | NONE
+Function grants | Human write RPCs revoke PUBLIC/anon/service_role and grant authenticated; trigger-only audit function grants none | NONE, subject to live grant check
+Direct DML | Cases INSERT/UPDATE/DELETE revoked from PUBLIC/anon/authenticated/service_role | NONE, subject to live privilege check
+RLS/AAL2 | RESTRICTIVE cases_aal2 policy plus in-RPC AAL2 checks | NONE, subject to live policy/RLS check
+Tenant isolation | Caller profile, firm predicates, and same-firm dependent checks occur before mutation | NONE
+Role control | Effective-role helper replaces primary-role-only authorization in all targeted PI/CPI paths | NONE
+Input safety | Case patch is an allowlist; CPI source/operation/status values are constrained | NONE
+Concurrency | Case locks, CPI row locks/advisory locks, and duplicate-active-link checks are explicit | NONE
+Audit integrity | Case audit remains trigger-owned; CPI/PI writes include bounded audit records | NONE
+Sensitive data | internal_note excluded from CASE_UPDATED audit detection/payload; CPI response value, link note, and decision-maker biography excluded from reviewed audit payloads | NONE
+Immutable evidence | Migration does not delete audit_events or security_events | NONE
+Replay/idempotency | CPI active-record supersession/duplicate checks and locks are explicit; live behavior remains to be proven | NON-BLOCKING static limitation
+Existing-data compatibility | CREATE OR REPLACE preserves signatures only if live function objects match; policy name must be absent | REQUIRED BEFORE APPLY
+
+SECURITY DEFINER REVIEW
+-----------------------
+All ten function definitions set search_path to the empty string. Reviewed table
+references use public qualification, and auth functions use auth qualification.
+The bodies contain no dynamic SQL or caller-supplied identifier interpolation.
+Before an authorized apply, catalog preflight must still verify:
+
+- exact function signatures and existing ownership;
+- expected language, volatility, SECURITY DEFINER flags, and config;
+- no unexpected overload that leaves an older callable route;
+- exact EXECUTE grants after application;
+- expected trigger attachment for fn_audit_case_changes;
+- RLS enabled and expected cases policy set.
+
+SECURITY CONSEQUENCES OF APPLY
+------------------------------
+- Direct case DML becomes unavailable to the listed roles.
+- Human case writes depend on the three new authenticated RPC contracts.
+- Human PI/CPI writes depend on the replaced effective-role contracts.
+- AAL2 becomes required both by policy and by write RPC checks.
+- Existing audit mechanism changes prospectively to omit internal_note from
+  CASE_UPDATED events; audit history is not altered.
+
+CONCLUSION
+----------
+No additional static implementation security defect was found in the canonical
+candidate beyond the identity ambiguity. The identity ambiguity is a BLOCKER
+because security review, static proof, and future live hash confirmation must
+all bind to one exact file.

@@ -1,0 +1,77 @@
+PHASE 3E-2 — MIGRATION 023
+FUTURE CONTROLLED APPLY / ACCEPTANCE PLAN
+DESIGN ONLY — DO NOT EXECUTE
+
+HARD STOP 0 — CANONICAL IDENTITY
+--------------------------------
+An authorized owner must select one Migration 023 candidate and record its
+exact repository path and SHA-256. Until then, stop: the current root draft and
+supabase/migrations candidate differ materially.
+
+1. PRE-APPLY AUTHORIZATION
+--------------------------
+- Confirm approved maintenance/change authority and synthetic-data-only scope.
+- Confirm 001–022 accepted/applied and 023 absent from live migration history.
+- Confirm no unreviewed application deployment is required to preserve case
+  write availability after direct DML revocation.
+- Record the exact chosen migration hash.
+
+Hard stop: missing authorization, ambiguous file, hash mismatch, or no
+operational recovery/backup prerequisite.
+
+2. BACKUP / RECOVERY PREREQUISITE
+---------------------------------
+Obtain the authorized backup/recovery assurance for the live environment.
+Do not assume a DDL rollback runbook is the operational recovery strategy.
+The migration itself is transactional, but operational recovery must be
+approved independently.
+
+Hard stop: recovery assurance absent.
+
+3. READ-ONLY PREFLIGHT
+----------------------
+Run only the approved metadata/aggregate proofs in
+phase3e2_023_preflight_plan.txt.
+
+Hard stop: any catalog, owner, signature, privilege, policy, trigger, enum,
+dependency, migration-history, or compatibility mismatch.
+
+4. AUTHORIZED APPLICATION
+-------------------------
+Apply only the authorized canonical file whose hash passed preflight. Capture
+the migration tool result and resulting migration-history identity.
+
+Hard stop: apply error, partial/unexpected result, or history mismatch. Do not
+substitute the other candidate or edit the migration during the change window.
+
+5. IMMEDIATE POST-APPLY STRUCTURAL VALIDATION
+---------------------------------------------
+Verify catalog facts only:
+
+- direct case DML grants revoked as designed;
+- authenticated SELECT retained;
+- cases_aal2 policy exact;
+- all ten function signatures/security/search_path/grants exact;
+- trigger-only audit function non-callable;
+- cases trigger attachment intact;
+- no unreviewed object created.
+
+Hard stop: any mismatch. Escalate under the approved recovery process; do not
+perform improvised grants, policy changes, or manual SQL repairs.
+
+6. SYNTHETIC ACCEPTANCE ONLY
+----------------------------
+After structural validation and separate authorization, use only approved
+synthetic fixtures to test the intended RPC paths, role/AAL2 checks, firm
+isolation, audit privacy, hold/terminal restrictions, effective-role parity,
+and CPI currentness/duplicate-link guards.
+
+Hard stop: any authorization, audit, isolation, or residue failure.
+
+7. HARNESS / DOCUMENTATION / FREEZE
+-----------------------------------
+Run the separately authorized harness acceptance gates. Task #20 rollback
+probe and Task #21 catalog proof remain later POST-023 work and are not part
+of applying this migration. Record results, update the migration ledger only
+after acceptance, freeze the accepted hash, then create the authorized Git
+checkpoint.

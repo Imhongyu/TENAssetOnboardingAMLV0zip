@@ -1,0 +1,89 @@
+PHASE 3E-2 — MIGRATION 023
+FINAL ACCEPTANCE-READINESS REVIEW
+ACTUAL-FILE / STATIC REVIEW ONLY
+
+SCOPE
+-----
+This review created no migration, changed no source, and made no live
+Supabase, database, Auth/MFA, cleanup, deployment, publish, or push operation.
+
+PROCESS COMPLIANCE EXCEPTION — BLOCKER
+--------------------------------------
+The local checker was invoked with `npx tsx scripts/static-check-023.ts`.
+Its output states that the missing tsx package would be installed, so an npm
+registry network access may have occurred. No live Supabase or database access
+occurred, and no repository source/package file changed, but the strict
+no-network requirement cannot be claimed as satisfied. Do not rerun this
+command without a preinstalled, verified local checker runtime.
+
+BASELINE
+--------
+- Branch: main
+- Migration state: 023 DRAFT / UNACCEPTED / NOT APPLIED; 024 ABSENT.
+- Task #18 recorded local/static validation: harness 192/192 and Migration 023
+  static checker 455/455.
+- Task #20 live rollback verification is POST-023.
+- Task #21 live catalog proof for the future private probe primitive is POST-023.
+
+IDENTITY FINDING — BLOCKER
+--------------------------
+Two tracked, materially different Migration 023 candidates exist:
+
+Candidate | Path | Lines | Bytes | SHA-256 | Role
+----------|------|-------|-------|---------|-----
+Root draft | 023_phase3e2_case_mutation_hardening.sql.txt | 547 | 25050 | 8d14524c5d9536b502cbaaab11f3b84372521c3a3392b7a4ad19c984e8f7b463 | Expected by this review prompt
+Canonical-path candidate | supabase/migrations/023_phase3e2_case_mutation_hardening.sql | 1758 | 79371 | 810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46 | Consumed by scripts/static-check-023.ts
+
+The candidates differ. The root draft covers only 6A–6D; the canonical-path
+candidate also contains the audit privacy replacement and Section 6E PI/CPI
+RPC replacements/hardening. A controlled live preflight or apply cannot
+proceed until an authorized decision identifies one exact canonical file and
+its SHA-256. This review does not make that decision or change either file.
+
+STATIC RESULT
+-------------
+Local command:
+
+  npx tsx scripts/static-check-023.ts
+
+Result: Phase 3E-2 (R12) static check complete: 455/455 passed, 0 failed.
+The checker reads the canonical-path candidate, not the root draft. The result
+therefore validates only SHA-256 810901d4... and must not be applied to the
+547-line root draft by inference.
+
+CONDITIONAL FINDINGS FOR THE CANONICAL-PATH CANDIDATE
+-----------------------------------------------------
+- One BEGIN/COMMIT transaction; COMMIT is the final executable statement.
+- No new tables, enums, seed rows, or direct existing-data rewrite.
+- Revokes direct cases INSERT/UPDATE/DELETE from PUBLIC, anon, authenticated,
+  and service_role while preserving authenticated SELECT.
+- Adds RESTRICTIVE AAL2 cases policy.
+- Adds/replaces ten SECURITY DEFINER functions with empty search_path and
+  signature-specific privilege changes.
+- Uses active-profile, AAL2, same-firm, and effective-role checks on human
+  write paths.
+- Preserves trigger-written case audit behavior and removes sensitive
+  internal_note from CASE_UPDATED audit detection/payloads.
+- Adds PI/CPI effective-role parity and CPI evidence source/currentness checks.
+
+READINESS DISPOSITION
+---------------------
+MIGRATION 023 IS NOT READY FOR CONTROLLED LIVE PREFLIGHT REVIEW.
+
+Blockers:
+1. Repository identity ambiguity: two materially different Migration 023
+   candidates exist.
+2. Process compliance exception: the checker invocation may have made a
+   registry network request.
+
+The canonical-path candidate itself did not fail the local static checker.
+Resolve the exact canonical migration candidate/hash and re-establish a
+preinstalled local checker runtime before conducting a new read-only review.
+
+TASK #20 / #21 BOUNDARY
+------------------------
+Neither Task #20 nor Task #21 authorizes a live action here. The future private
+rollback-probe primitive requires its own later reviewed migration. Lack of
+live tx=rollback verification does not itself block Migration 023
+acceptance-readiness because the supported ordering makes it POST-023; no
+evidence indicates Migration 023 application itself relies on tx=rollback.
