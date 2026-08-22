@@ -1,0 +1,54 @@
+PHASE 3E-2 — R3.2 CLEANUP ARCHITECTURE REVIEW
+Scope: repository migration/schema source and non-executable cleanup design.
+
+CASCADE EVIDENCE
+Repository source proves the required cascade:
+  supabase/migrations/001_v1_phase1.sql:47-58
+  profiles.id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE
+
+This is repository source evidence, not a live catalog claim.
+
+INTERNALLY CONSISTENT CLEANUP MODEL
+1. Roll back open behavioral/concurrency transactions.
+2. Remove ordinary dependent synthetic fixtures in reverse dependency order.
+3. Remove profile_additional_roles where the manifest permits it.
+4. Prove the exact synthetic Auth binding, then delete that Auth user.
+5. Let the migration-proven Auth → profile cascade remove the profile.
+6. Verify the Auth user and cascade-owned profile are absent.
+7. Remove the synthetic firm after Auth/profile dependents are absent.
+
+ACTUAL SOURCE EVIDENCE
+- scripts/phase3e2-harness/cleanup-design.ts:12-31 records the rules and
+  order. Its order has no standalone profile deletion and places Auth users
+  before synthetic firms.
+- cleanup-design.ts:37-41 explicitly records the migration-proven cascade.
+- cleanup-design.ts:97-112 requires final verification of both Auth user and
+  cascade-owned profile absence.
+- provisioning-design.ts:298-307 re-reads and validates user/persona/marker
+  before deletion.
+
+CONTRADICTION CHECK
+PASS. The obsolete condition "profiles must already be absent before Auth
+deletion" is absent. The current model relies on Auth deletion to cascade the
+matching profile, then verifies its absence afterward; it does not demand the
+effect before its cause.
+
+ACTUAL TEST EVIDENCE
+- r3-local-tests.ts:594-608 rejects the old rule, confirms profiles are not
+  independent fixture targets, confirms Auth cleanup precedes firm cleanup,
+  and checks the recorded ON DELETE CASCADE evidence.
+
+LANE-SPECIFIC IMMUTABLE-EVIDENCE POLICY
+- Lane 1: rollback-isolated; it must retain no immutable evidence and may not
+  commit audit-producing acceptance.
+- Lane 2: may commit only reviewed bounded effects; immutable audit/security
+  evidence is retained, never deleted, and must have no synthetic
+  profile/case/firm FK reference before synthetic cleanup.
+- Evidence: cleanup-design.ts:12-20 and 106-112; stages.ts:88-100 and
+  149-168.
+
+STATUS: PASS for repository-backed cleanup architecture.
+LIVE LIMITATION
+No catalog query or deletion was run. A future authorized read-only catalog
+proof remains necessary before any live cleanup operation; current typed
+cleanup representations are explicitly non-executable.

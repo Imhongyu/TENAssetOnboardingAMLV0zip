@@ -1,0 +1,48 @@
+PHASE 3E-2 — R3.2 LANE 2 FINAL-STATE REVIEW
+Scope: typed local observations; no live event counts.
+
+MODEL
+- BoundedCommittedConcurrencyPlan declares fixture keys/UUIDs, removable
+  effects, retained immutable evidence, and typed final counts:
+  stages.ts:46-76.
+- Lane2FinalState requires residualFixtureRows=0, observed removable effects,
+  and retained immutable evidence: lines 198-205.
+- assertLaneFinalState() verifies the approved plan before reconciliation:
+  lines 213-302.
+
+REMOVABLE-EFFECT RECONCILIATION
+The validator requires:
+- fixtureKey and exact fixtureId matching the manifest: lines 238-243.
+- nonempty effect identity: lines 238-243.
+- observedResidualState="absent": lines 238-243.
+- exactly one match to the approved effect triple
+  fixtureKey/fixtureId/effect: lines 232-255.
+- no missing effects (length equality), no duplicate/undeclared effect (unique
+  unmatched approved lookup), and no effect outside the approved plan.
+
+REJECTION/ACCEPTANCE EVIDENCE
+- Missing effect: local test lines 913-919.
+- Extra undeclared effect: lines 920-934.
+- Duplicate effect: lines 935-944.
+- Wrong fixture UUID: lines 945-954.
+- Still-present residual: lines 955-964.
+- Wrong fixture key / plan-external attachment: source matching at
+  stages.ts:244-254 rejects it; plan-level direct test at r3-local-tests.ts:
+  821-841 rejects an effect outside declared fixture keys and a mismatched UUID.
+- Incorrect effect identity: source matching at lines 244-254 rejects it;
+  undeclared-effect local vector exercises that rejection path.
+- Accepted local observation: lines 898-908 represents every declared effect
+  once, exact UUID, absent state, no undeclared effect, and exact retained
+  immutable evidence.
+
+IMMUTABLE EVIDENCE
+- Retained evidence must match the approved plan exactly and reconcile typed
+  audit/security totals: stages.ts:256-301.
+- actorProfileId, caseId, and firmId must not reference synthetic cleanup
+  targets: lines 88-100 and 266-290.
+- Local tests reject synthetic profile/case/firm references at
+  r3-local-tests.ts:860-889 and 1015-1044.
+
+STATUS: PASS for the local typed final-state model and its direct controls.
+LIVE VERIFICATION REQUIRED: actual committed rows and audit/security event
+counts remain unobserved until controlled-live acceptance.

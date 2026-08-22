@@ -1,0 +1,105 @@
+PHASE 3E-2 — R3.2 SAFETY NEGATIVE-CONTROL REVIEW
+Scope: meaningful R3.2 additions in the actual local suite.
+
+BASELINE COUNT
+Externally reviewed R3 reported 144 local assertions. Current R3.2 dry-run
+reports 192 passed / 0 failed: a net increase of 48 assertions. The R3.2.1
+direct-evidence completion adds 10 local assertions over the prior 182.
+
+CONTROL: signout failure does not suppress deletion
+ACTUAL SOURCE FUNCTION: endOfRunPersonaCleanup(),
+  provisioning-design.ts:470-500.
+ACTUAL TEST: r3-local-tests.ts:386-398.
+REAL PATH: actual lifecycle to AAL1 → signOut mock throws → checked deletion
+  still runs.
+EXPECTED/ACTUAL: typed degraded cleanup and zero mock users remain.
+RESULT: PASS.
+
+CONTROL: combined signout/delete failure retains both outcomes
+ACTUAL SOURCE FUNCTION: EndOfRunCleanupError and endOfRunPersonaCleanup().
+ACTUAL TEST: lines 435-450.
+REAL PATH: both injected calls fail.
+EXPECTED/ACTUAL: signout-failed plus deletion-failed are surfaced.
+RESULT: PASS.
+
+CONTROL: foreign-owner deletion prevention
+ACTUAL SOURCE FUNCTION: compensateCreatedUser() and deleteBoundSyntheticUser().
+ACTUAL TEST: lines 289-319 and 400-418.
+REAL PATH: binding read proves wrong run/persona; deleteUser is not called.
+EXPECTED/ACTUAL: unreconciled residue/failure; no unsafe deletion.
+RESULT: PASS.
+
+CONTROL: G2 missing WRITE
+ACTUAL SOURCE FUNCTION: assertTransactionallyPossibleTimeline().
+ACTUAL TEST: lines 690-700.
+REAL PATH: actual generic validator sees A COMMIT without A WRITE.
+EXPECTED/ACTUAL: throw.
+RESULT: PASS.
+
+CONTROL: cleanup-before-observe and cleanup-before-B-rollback
+ACTUAL SOURCE FUNCTION: same validator, concurrency-design.ts:137-153.
+ACTUAL TEST: lines 701-724.
+EXPECTED/ACTUAL: throw for both ordering violations.
+RESULT: PASS.
+
+CONTROL: exact Lane 2 removable-effect equality
+ACTUAL SOURCE FUNCTION: assertLaneFinalState(), stages.ts:232-255.
+ACTUAL TEST: r3-local-tests.ts:913-964.
+REAL PATH: missing, extra, duplicate, wrong-ID, and still-present effects.
+EXPECTED/ACTUAL: each rejected.
+RESULT: PASS.
+
+CONTROL: retained evidence cannot reference synthetic cleanup targets
+ACTUAL SOURCE FUNCTION: retainedEvidenceReferencesSyntheticCleanupTarget()
+  and Lane 2 validators, stages.ts:88-100 and 149-168.
+ACTUAL TEST: lines 860-889 and 1015-1044.
+EXPECTED/ACTUAL: synthetic profile/case/firm references rejected.
+RESULT: PASS.
+
+CONTROL: opaque authorization and pre-client failure
+ACTUAL SOURCE FUNCTION: createLiveAuthMutationGuard() and live factory,
+  provisioning-design.ts:137-216 and 509-527.
+ACTUAL TEST: r3-local-tests.ts:216-253.
+REAL PATH: factory with missing authorization; production pre-client guard
+  with fake local authorization and wrong email/foreign delete target.
+EXPECTED/ACTUAL: reject before a Supabase client is constructed.
+RESULT: PASS.
+
+CONTROL: lifecycle authorization hook before mutation
+ACTUAL SOURCE FUNCTION: runMfaLifecycle(), lines 385-455.
+ACTUAL TEST: r3-local-tests.ts:255-274.
+REAL PATH: injected live-shaped mock rejects assertMutationAuthorized().
+EXPECTED/ACTUAL: user-create failure before createUser adapter call.
+RESULT: PASS for initial mutation gate.
+
+CONTROL: authorization invalidated after an earlier success
+ACTUAL SOURCE FUNCTION: runMfaLifecycle(), provisioning-design.ts:370-462.
+ACTUAL TEST: r3-local-tests.ts:287-315.
+REAL PATH: injected local authorization permits createUser, becomes revoked,
+then the actual lifecycle rechecks before signIn.
+EXPECTED/ACTUAL: signIn adapter and all MFA adapters remain uncalled; the
+local-mock adapter proves no client/network seam is entered.
+RESULT: PASS.
+
+CONTROL: direct R3.2.1 G2 missing-vector completion
+ACTUAL SOURCE FUNCTION: assertTransactionallyPossibleTimeline(),
+  concurrency-design.ts:70-196.
+ACTUAL TEST: r3-local-tests.ts directR321G2Controls.
+REAL PATH: direct calls provide cleanup-before-A-commit, B-observe-after-
+cleanup, and A-commit-after-A-rollback sequences.
+EXPECTED/ACTUAL: every sequence throws through the actual validator.
+RESULT: PASS.
+
+CONTROL: session revalidation
+ACTUAL SOURCE FUNCTION: future live MFA methods re-prove bound session,
+  provisioning-design.ts:529-553 and 627-648.
+ACTUAL TEST: local lifecycle directly tests wrong session identity before MFA
+  at r3-local-tests.ts:315-333.
+EXPECTED/ACTUAL: MFA calls are absent and checked compensation occurs.
+RESULT: PASS for lifecycle session identity; future live re-proof remains
+  source-reviewed only.
+
+CONCLUSION
+The net 48 R3.2/R3.2.1 assertions add meaningful cleanup, G2, Lane 2,
+immutable-FK, and authorization controls. The requested post-success
+authorization-revocation and G2 direct controls are present and pass.

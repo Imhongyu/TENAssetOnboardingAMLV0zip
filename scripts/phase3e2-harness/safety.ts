@@ -17,7 +17,19 @@ const SENSITIVE_KEY_PARTS = new Set([
   "totp",
   "factorid",
   "challengeid",
+  "otp",
+  "recoverycodes",
 ]);
+
+/**
+ * MFA-shaped generic code keys. Supabase SDK responses carry verification
+ * codes under generic names like `code`, so any key whose normalized form is
+ * or ends with "code" is structurally redacted. Over-redaction is the safe
+ * direction for harness artifacts.
+ */
+function isMfaShapedCodeKey(normalized: string): boolean {
+  return normalized === "code" || normalized === "otp" || normalized.endsWith("code");
+}
 
 export const NEVER_PRINT_KEYS = new Set([
   "PHASE3E2_DATABASE_URL",
@@ -31,6 +43,9 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3
 const JWT_PATTERN = /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g;
 const DATABASE_URL_PATTERN = /\b(?:postgres(?:ql)?|supabase):\/\/[^\s'"`]+/gi;
 const BEARER_PATTERN = /\bBearer\s+[A-Za-z0-9._~+/-]+=*/gi;
+const OTPAUTH_URI_PATTERN = /\botpauth:\/\/[^\s'"`]+/gi;
+const SUPABASE_SECRET_KEY_PATTERN = /\bsb_(?:secret|publishable)_[A-Za-z0-9_-]+/g;
+const SUPABASE_ACCESS_TOKEN_PATTERN = /\bsbp_[A-Za-z0-9]{8,}\b/g;
 
 function normalizedKey(key: string): string {
   return key.replace(/[^a-z0-9]/gi, "").toLowerCase();
@@ -38,12 +53,16 @@ function normalizedKey(key: string): string {
 
 function isSensitiveKey(key: string): boolean {
   const normalized = normalizedKey(key);
+  if (isMfaShapedCodeKey(normalized)) return true;
   return [...SENSITIVE_KEY_PARTS].some((part) => normalized.includes(part));
 }
 
 function redactString(value: string): string {
   return value
     .replace(DATABASE_URL_PATTERN, REDACTED)
+    .replace(OTPAUTH_URI_PATTERN, REDACTED)
+    .replace(SUPABASE_SECRET_KEY_PATTERN, REDACTED)
+    .replace(SUPABASE_ACCESS_TOKEN_PATTERN, REDACTED)
     .replace(BEARER_PATTERN, `Bearer ${REDACTED}`)
     .replace(JWT_PATTERN, REDACTED);
 }
@@ -171,7 +190,8 @@ export type CleanupTable =
   | "documents"
   | "cases"
   | "funds"
-  | "firms";
+  | "firms"
+  | "profile_additional_roles";
 
 interface CleanupTableSpec {
   readonly primaryKey: "id";
@@ -193,6 +213,7 @@ const CLEANUP_TABLES: Readonly<Record<CleanupTable, CleanupTableSpec>> = {
   cases: { primaryKey: "id", allowedFixtureKinds: ["case"] },
   funds: { primaryKey: "id", allowedFixtureKinds: ["fund"] },
   firms: { primaryKey: "id", allowedFixtureKinds: ["firm"] },
+  profile_additional_roles: { primaryKey: "id", allowedFixtureKinds: ["profile-role"] },
 };
 
 export interface TypedCleanupTarget {

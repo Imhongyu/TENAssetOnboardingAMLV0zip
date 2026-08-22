@@ -41,7 +41,8 @@ export type FixtureKey =
   | "piCurrent"
   | "piStale"
   | "activeEvidenceLink"
-  | "removedEvidenceLink";
+  | "removedEvidenceLink"
+  | "effectiveRoleGrant";
 
 export type FixtureKind =
   | "firm"
@@ -55,7 +56,8 @@ export type FixtureKind =
   | "document-field"
   | "kyc-fact"
   | "pi-evidence"
-  | "evidence-link";
+  | "evidence-link"
+  | "profile-role";
 
 export interface FixtureDescriptor {
   readonly key: FixtureKey;
@@ -148,6 +150,7 @@ export function createFixtureManifest(runId: string): FixtureManifest {
     "piStale",
     "activeEvidenceLink",
     "removedEvidenceLink",
+    "effectiveRoleGrant",
   ];
 
   const users = Object.fromEntries(
@@ -187,6 +190,10 @@ export function createFixtureManifest(runId: string): FixtureManifest {
     piStale: ["primaryFirm", "primaryCase", "documentEligible", "documentExtractionStale"],
     activeEvidenceLink: ["primaryFirm", "activeAssessment", "kycCurrent", "piCurrent"],
     removedEvidenceLink: ["primaryFirm", "activeAssessment", "kycCurrent"],
+    // F7 effective additional-role matrix. The granted profile row itself is
+    // persona-owned (profiles.id = auth user id) and is cleaned through the
+    // checked Auth lifecycle, not through the fixture cleanup plan.
+    effectiveRoleGrant: ["primaryFirm"],
   };
   const kinds: Record<FixtureKey, FixtureKind> = {
     primaryFirm: "firm",
@@ -215,6 +222,7 @@ export function createFixtureManifest(runId: string): FixtureManifest {
     piStale: "pi-evidence",
     activeEvidenceLink: "evidence-link",
     removedEvidenceLink: "evidence-link",
+    effectiveRoleGrant: "profile-role",
   };
   const cleanupPhase: Record<FixtureKey, number> = {
     primaryFirm: 90,
@@ -243,6 +251,9 @@ export function createFixtureManifest(runId: string): FixtureManifest {
     piStale: 15,
     activeEvidenceLink: 10,
     removedEvidenceLink: 10,
+    // Deleted before firms (90) and before persona-owned profiles, which the
+    // Auth lifecycle removes only after all fixture rows are gone.
+    effectiveRoleGrant: 85,
   };
   const fixtureDescriptors = Object.fromEntries(
     fixtureKeys.map((key) => [

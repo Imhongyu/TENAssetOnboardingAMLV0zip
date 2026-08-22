@@ -1,0 +1,31 @@
+PHASE 3E-2 — R3.2 REDACTION REVIEW
+Scope: production redactor with fake local sentinels only.
+
+ACTUAL REDACTOR
+- safety.ts:6-22 defines sensitive structured-key fragments including
+  password, service role, anon key, access/refresh token, authorization,
+  JWT, TOTP, factorId, challengeId, OTP, and recovery codes.
+- safety.ts:24-32 structurally treats generic MFA-shaped code keys (code,
+  otp, or normalized keys ending in code) as sensitive.
+- safety.ts:42-67 redacts database URLs, bearer values, otpauth URIs,
+  Supabase-shaped secret/publishable/access tokens, and JWT-shaped strings.
+- safety.ts:74-100 recursively redacts arrays and object properties without
+  mutating the original object.
+
+DIRECT LOCAL TEST EVIDENCE
+- r3-local-tests.ts:474-506 sends fake password, access/refresh, bearer,
+  JWT, database URL, TOTP secret/code, factor/challenge, and API-key values
+  through redact() and asserts they do not survive.
+- lines 508-532 exercise generic code, verification_code, otp,
+  recoveryCodes, otpauth URI, and SDK-shaped sb_secret/sbp fake strings.
+- All values are clearly synthetic local sentinels; no environment values are
+  read or printed.
+
+R3.2 ASSESSMENT
+No R3.2 redaction regression appears in the source-pair delta. R3.2 retains
+the existing recursive structural behavior and direct coverage for the
+required MFA/SDK-shaped forms.
+
+STATUS: PASS for local source behavior.
+LIMITATION: this is not a claim that every future SDK response shape is
+covered; external service responses were not requested or observed.

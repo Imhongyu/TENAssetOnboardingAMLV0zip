@@ -1,0 +1,61 @@
+PHASE 3E-2 — R3.2 AUTHORIZATION / PRE-CLIENT GUARD REVIEW
+Scope: actual source and local fake-sentinel guard tests. No Supabase client
+is constructed by the local test path.
+
+AUTHORIZATION CAPABILITY
+- Future live authorization is a base64url HMAC-SHA256 value validated by
+  assertLiveAuthMutationAuthorization(), provisioning-design.ts:137-166.
+- It requires PHASE3E2_HARNESS_EXECUTE exactly "AUTHORIZED_LIVE_ONLY", a
+  separately provisioned authorization secret, and a supplied authorization.
+- The HMAC binds runId, marker, and persona (line 160), then uses
+  timingSafeEqual (line 163).
+- It is opaque to a caller with only the manifest. It is not an unforgeable
+  runtime object to a holder of the dedicated secret; that secret is the
+  privileged boundary and was not accessed here.
+
+PRE-CLIENT GUARANTEE
+- createLiveAuthLifecycleAdapters() validates manifest, ordinary run approval,
+  then createLiveAuthMutationGuard().assertAuthorized() before reading
+  Supabase configuration or calling createClient:
+  lines 509-527.
+- The ordinary review-only assertion is no longer a permit condition.
+- Local test r3-local-tests.ts:216-222 calls the factory with missing opaque
+  authorization; it throws at the guard before configuration/client creation.
+
+FACTORY BINDING
+- create requests require exact manifest user ID, deterministic synthetic
+  email, marker, and persona: lines 178-190 and 560-568.
+- delete requests require exact manifest user ID and re-read/verify
+  user/persona/marker before the service-role deletion: lines 572-585.
+- sign-in requires exact synthetic email and validates the returned session
+  identity before setting bound-session state: lines 596-617.
+- MFA enroll/challenge/verify each recheck authorization and freshly prove
+  the factory-bound session: lines 627-648.
+- signout rechecks authorization and clears session state in finally:
+  lines 658-665.
+
+CALLER-CONTROLLED OBJECTS
+TypeScript interfaces are not a cross-process security capability; local
+tests can supply a mock adapter by design. The actual live factory captures
+its own clients and guard. A caller cannot obtain factory-backed service-role
+or user-session methods without first satisfying the pre-client guard.
+This is source-level harness safety, not a claim about deployed runtime
+isolation or Supabase service behavior.
+
+LOCAL TEST EVIDENCE
+- Fake local authorization material reaches only createLiveAuthMutationGuard,
+  not createLiveAuthLifecycleAdapters: r3-local-tests.ts:224-253.
+- Wrong deterministic email and foreign delete ID are rejected by the actual
+  pre-client production guard: lines 235-248.
+- A live-shaped injected mock whose mutation authorization throws is stopped
+  before createUser: lines 255-274.
+- The R3.2.1 local authorization model permits createUser, revokes immediately
+  after that success, then the actual runMfaLifecycle() fails closed at the
+  later signIn guard: lines 287-315. The signIn and all MFA adapter calls are
+  absent, and the adapter remains local-mock, so no client/network seam is
+  entered.
+
+STATUS: PASS FOR LOCAL DIRECT TEST EVIDENCE — the requested
+post-success authorization-revocation transition now has a direct local
+control through the actual lifecycle's injected authorization seam.
+Actual Supabase client, Auth, and MFA behavior remains unexecuted.

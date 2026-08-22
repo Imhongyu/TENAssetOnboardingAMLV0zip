@@ -1,0 +1,99 @@
+PHASE 3E-2 — R3.2 AUTH CLEANUP REVIEW
+Scope: actual lifecycle source plus injected local mock tests only.
+
+LIFECYCLE BINDING AND AUTHORIZATION
+- runMfaLifecycle() validates a test-scoped manifest and ordinary run approval
+  before any adapter mutation: provisioning-design.ts:370-395.
+- The creation request carries the exact manifest user ID, marker, persona,
+  and deterministic synthetic email: lines 383-395.
+- After sign-in, currentSessionIdentity() is checked against exact
+  user/persona/marker before any MFA mutation: lines 416-428.
+- Every lifecycle mutation path invokes assertMutationAuthorized() immediately
+  before creation, sign-in, MFA enrollment/challenge/verification, signout,
+  or deletion: lines 298-307, 316-337, 385-455, and 470-500.
+- Compensation reads the actual returned created-user ID and only deletes
+  after its exact marker/persona binding is proven: lines 316-343.
+
+END-OF-RUN MODEL
+- signOut is attempted first but its failure is typed rather than terminal.
+- Checked bound-user deletion is attempted independently afterward.
+- Success returns cleaned or cleaned-with-signout-failure.
+- A failed deletion returns EndOfRunCleanupError containing both typed
+  signout and deletion outcomes; adapter error text is not exposed.
+
+BRANCH REVIEW MATRIX
+
+A. NORMAL SIGNOUT + NORMAL EXACT-USER DELETION
+- Test: r3-local-tests.ts:191-204.
+- Deletion attempted: YES. Deletion permitted: YES.
+- Failure surfaced: NO. Persistent synthetic user expected: NO.
+
+B. SIGNOUT FAILURE + DELETION SUCCEEDS
+- Test: lines 386-398.
+- Deletion attempted: YES. Deletion permitted: YES.
+- Failure surfaced: YES, as cleaned-with-signout-failure.
+- Persistent synthetic user expected: NO.
+
+C. SIGNOUT SUCCEEDS + DELETION FAILS
+- Test: lines 420-433.
+- Deletion attempted: YES. Deletion permitted: YES before adapter failure.
+- Failure surfaced: YES, EndOfRunCleanupError/deletion-failed.
+- Persistent synthetic user expected: YES/unknown until future reconciliation.
+
+D. SIGNOUT FAILS + DELETION FAILS
+- Test: lines 435-450.
+- Deletion attempted: YES. Deletion permitted: YES before adapter failure.
+- Failure surfaced: YES, both typed outcomes are retained.
+- Persistent synthetic user expected: YES/unknown until future reconciliation.
+
+E. WRONG/FOREIGN USER OWNERSHIP
+- Tests: lines 335-368 and 400-418.
+- Deletion attempted: NO after binding proof fails.
+- Deletion permitted: NO. Failure surfaced: YES.
+- Persistent synthetic user expected: YES; it is deliberately not deleted.
+
+F. WRONG PERSONA
+- Tests: lines 370-384 and 400-418.
+- Deletion attempted: NO after binding proof fails.
+- Deletion permitted: NO. Failure surfaced: YES.
+- Persistent synthetic user expected: YES/unknown; no unsafe deletion occurs.
+
+G. WRONG MARKER
+- Test: lines 315-333, wrongSessionIdentity="marker".
+- Deletion attempted: YES only for the actual created locally owned user
+  during compensation; MFA is not attempted.
+- Deletion permitted: YES for that separately re-read owned created user.
+- Failure surfaced: YES. Persistent synthetic user expected: NO in mock.
+
+H. WRONG SESSION USER
+- Test: lines 315-333, wrongSessionIdentity="userId".
+- Same compensation behavior as G; no MFA mutation precedes failure.
+
+I. MISSING/INVALID AUTHORIZATION
+- Tests: lines 206-222 (ordinary approval missing) and 255-274
+  (live-shaped adapter authorization missing).
+- Deletion attempted: NO because creation is blocked.
+- Deletion permitted: NO. Failure surfaced: YES.
+- Persistent synthetic user expected: NO.
+
+J. AUTHORIZATION INVALIDATED BEFORE A LATER MUTATION
+- Source: provisioning-design.ts invokes the adapter authorization hook before
+  every lifecycle mutation; the future live adapter rechecks its opaque guard
+  at each direct mutation, lines 555-666.
+- Direct test: r3-local-tests.ts:287-315 permits createUser through the
+  actual lifecycle, revokes the injected local authorization after that
+  success, then calls the actual later signIn lifecycle step.
+- Later mutation adapter invoked: NO. MFA adapter invoked: NO. Client/network
+  seam entered: NO; the adapter is explicitly local-mock.
+- Compensation re-reads the local binding but fails closed at its own deletion
+  authorization recheck, producing LifecycleError at sign-in with typed
+  compensation-failed instead of an unsafe delete. The isolated test-owned
+  mock set is cleared only after those assertions; no Auth resource exists.
+- STATUS: PASS FOR LOCAL DIRECT TEST EVIDENCE.
+
+CONCLUSION
+The R3.2/R3.2.1 source proves that signout failure alone no longer prevents
+an independently checked deletion attempt, and directly proves later
+authorization revocation blocks the next lifecycle mutation before its
+adapter, MFA, or client/network seam. All results are local mock results;
+actual Supabase Auth/MFA behavior remains unexecuted.

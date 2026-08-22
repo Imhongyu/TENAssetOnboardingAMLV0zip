@@ -1,0 +1,70 @@
+PHASE 3E-2 — R3.2.1 LOCAL VALIDATION TRANSCRIPT (REDACTED)
+Scope: local-only commands. No database, Supabase, Auth, MFA, or network
+operation was performed.
+
+COMMAND: npx tsc --noEmit
+EXIT STATUS: 0
+RESULT: PASS.
+
+COMMAND: npx tsx scripts/phase3e2-harness/dry-run.ts
+EXIT STATUS: 0
+RESULT: PASS.
+- Stages validated: 8.
+- Acceptance groups: E1-E6, F1-F12, G1, G2.
+- TOTAL ASSERTIONS: 192.
+- PASSED: 192.
+- FAILED: 0.
+- Reported result: Live connectivity: not attempted.
+- New direct controls: cleanup before A COMMIT; B OBSERVE after cleanup;
+  A COMMIT after A ROLLBACK; authorization revoked after earlier createUser
+  success blocks later signIn before its adapter, MFA adapters, or any
+  client/network seam.
+
+COMMAND: npm run build
+EXIT STATUS: 0
+RESULT: PASS.
+- Next.js production build compiled and generated the application routes.
+
+COMMAND: npx tsx scripts/static-check-023.ts
+EXIT STATUS: 0
+RESULT: PASS.
+- Migration 023 static checks: 455/455 passed, 0 failed.
+- No migration was applied.
+
+COMMAND: git diff --check
+EXIT STATUS: 0
+RESULT: PASS.
+
+COMMAND: source-pair trailing-whitespace scan
+EXIT STATUS: 0
+RESULT: PASS.
+- Checked frozen R3 baseline and current R3.2 source pairs only.
+- The unified-diff artifact was not treated as source for this check.
+
+COMMAND: static live-isolation inspection
+EXIT STATUS: 0
+RESULT: PASS.
+- The only local test factory call supplies missing opaque authorization and
+  fails at the pre-client guard.
+- The local identity-binding control invokes only the production pre-client
+  guard with fake local material; it does not construct a Supabase client.
+
+COMMAND: source/review secret scan
+EXIT STATUS: 0
+RESULT: PASS.
+- No actual secret or environment value is included.
+- Clearly fake local sentinels in the genuine source diff are permitted.
+
+FROZEN R3 INTEGRITY
+- phase3e2_harness_R3_review_bundle.zip hash verified unchanged.
+- phase3e2_harness_R3_review_manifest.txt hash verified unchanged.
+- Existing R3 review artifacts remain unchanged.
+
+LIVE OPERATIONS
+- Supabase access: NO.
+- Supabase network client construction: NO.
+- Database query or mutation: NO.
+- Auth user creation/deletion/sign-in: NO.
+- MFA enrollment/challenge/verification: NO.
+- Migration application/modification: NO.
+- Deployment/publish/push/apply-to-main: NO.

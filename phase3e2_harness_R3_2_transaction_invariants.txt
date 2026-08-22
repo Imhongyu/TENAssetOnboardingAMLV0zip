@@ -1,0 +1,96 @@
+PHASE 3E-2 — R3.2 G2 TRANSACTION INVARIANTS REVIEW
+Scope: generic validator and local direct test vectors only.
+
+CANONICAL G2
+The accepted plan at concurrency-design.ts:42-54 is:
+  A BEGIN
+  A WRITE
+  A COMMIT
+  B BEGIN
+  B OBSERVE
+  B ROLLBACK
+  A BUSINESS CLEANUP
+  BOUNDED IMMUTABLE EVIDENCE RETAINED BY THE APPROVED PLAN
+
+The generic validator enforces this state machine at lines 70-196.
+Canonical G1 remains valid and rollback-isolated at lines 26-40 and 163-175.
+
+REQUESTED REJECTION MATRIX
+
+- G2 without Session A BEGIN
+  Source: WRITE requires begun/open transaction, lines 110-118.
+  Direct test: "work before BEGIN", r3-local-tests.ts:637-643.
+  STATUS: PASS.
+
+- G2 without Session A WRITE
+  Source: lines 180-182.
+  Direct test: "G2 without committed A WRITE", lines 690-700.
+  STATUS: PASS.
+
+- G2 without Session A COMMIT
+  Source: B BEGIN requires aCommitted, lines 93-95; final check lines 183-184.
+  Direct test: "B observes before A commit", lines 627-636.
+  STATUS: PASS.
+
+- B OBSERVE before A COMMIT
+  Source: B BEGIN guard lines 93-95 and OBSERVE guard lines 126-135.
+  Direct test: lines 627-636.
+  STATUS: PASS.
+
+- CLEANUP before A COMMIT
+  Source: CLEANUP guard lines 137-153.
+  Direct test: "R3.2.1 G2 cleanup before Session A COMMIT",
+  r3-local-tests.ts directR321G2Controls.
+  STATUS: PASS.
+
+- CLEANUP before B OBSERVE
+  Source: lines 144-150.
+  Direct test: "G2 cleanup before B observe", lines 701-712.
+  STATUS: PASS.
+
+- CLEANUP before B terminal ROLLBACK
+  Source: lines 146-151.
+  Direct test: "G2 cleanup before B rollback", lines 713-724.
+  STATUS: PASS.
+
+- B OBSERVE after committed removable state was already cleaned
+  Source: OBSERVE rejects committedStateCleaned, lines 126-135.
+  Direct test: "R3.2.1 G2 Session B OBSERVE after CLEANUP",
+  r3-local-tests.ts directR321G2Controls.
+  The actual validator rejects the sequence at its earlier, stronger G2
+  cleanup-ordering guard before B reaches OBSERVE.
+  STATUS: PASS.
+
+- G2 missing required cleanup where removable effects exist
+  Source: lines 193-195.
+  Direct test: "G2 without required cleanup", lines 725-728.
+  STATUS: PASS.
+
+- A ROLLBACK after A COMMIT
+  Source: terminal guard lines 100-109.
+  Direct test: "G2 repeated terminal state", lines 729-738.
+  STATUS: PASS.
+
+- A COMMIT after A ROLLBACK
+  Source: same terminal guard, lines 100-109.
+  Direct test: "R3.2.1 G2 Session A COMMIT after Session A ROLLBACK",
+  r3-local-tests.ts directR321G2Controls.
+  STATUS: PASS.
+
+- WRITE after transaction termination
+  Source: lines 110-113.
+  Direct test: "work after terminal COMMIT", lines 651-658.
+  STATUS: PASS.
+
+- Impossible repeated terminal state
+  Source: lines 100-109.
+  Direct test: lines 729-738.
+  STATUS: PASS.
+
+CONCLUSION
+The actual generic validator rejects all listed impossible states by source
+logic, and the canonical G1/G2 plans pass locally. All three requested direct
+negative vectors now call the actual validator and reject. No database session
+was executed.
+
+STATUS: PASS FOR LOCAL DIRECT TEST EVIDENCE.

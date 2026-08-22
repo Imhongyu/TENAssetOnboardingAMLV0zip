@@ -1,0 +1,118 @@
+PHASE 3E-2 — R3.2 ARCHITECTURE REVIEW
+Scope: actual current harness source only; no database, Auth, MFA, or network operation.
+
+BASELINE
+- Frozen external R3 source was extracted from phase3e2_harness_R3_review_bundle.zip.
+- R3 baseline → current R3.2 source changes are limited to:
+  cleanup-design.ts, concurrency-design.ts, provisioning-design.ts,
+  stages.ts, and r3-local-tests.ts.
+- No harness file was added or removed. No application, API, UI, migration,
+  dependency, package, or frozen-R3-package file is in the source-pair delta.
+
+R3.2-1 — GENERIC G2 VALIDATOR ACCEPTED INCOMPLETE/IMPOSSIBLE SEQUENCES
+EXTERNAL R3 FINDING
+The generic G2 validator could accept an incomplete sequence, including no
+Session A WRITE and cleanup before Session B observation.
+
+R3.2 REPAIR
+assertTransactionallyPossibleTimeline() now tracks A write/commit, B
+observation/rollback, and cleanup. G2 requires:
+  A BEGIN → A WRITE → A COMMIT → B BEGIN → B OBSERVE → B ROLLBACK → CLEANUP.
+It rejects B start before A commit, B writes/commits, cleanup before
+observation or B rollback, repeated cleanup, and missing final cleanup.
+
+ACTUAL SOURCE EVIDENCE
+- scripts/phase3e2-harness/concurrency-design.ts:70-196.
+- G2 canonical plan: lines 42-54.
+- Required A WRITE: lines 180-195.
+- B begins only after A commit: lines 88-99.
+- Observation and cleanup ordering: lines 126-153.
+
+ACTUAL TEST EVIDENCE
+- scripts/phase3e2-harness/r3-local-tests.ts directly calls the actual
+  validator against malformed local timelines, including the dedicated R3.2.1
+  vectors added after this review.
+- Dedicated R3.2.1 vectors reject cleanup before A COMMIT, B OBSERVE after a
+  cleanup attempt, and A COMMIT after A ROLLBACK.
+
+STATUS: PASS for the original R3 finding.
+LIVE VERIFICATION REQUIRED: actual two-session database behavior remains
+unexecuted.
+
+R3.2-2 — PROFILE/AUTH CLEANUP ORDERING WAS CONTRADICTORY
+EXTERNAL R3 FINDING
+The former order required profile absence before Auth deletion while also
+relying on the auth.users → profiles cascade.
+
+R3.2 REPAIR
+Cleanup now removes ordinary dependent rows and profile additional roles,
+then deletes the exact ownership-proven Auth user, relies on the confirmed
+profile cascade, verifies both identities absent, and only then removes the
+synthetic firm. Profiles are not independent cleanup targets.
+
+ACTUAL SOURCE EVIDENCE
+- scripts/phase3e2-harness/cleanup-design.ts:12-41 and 92-112.
+- supabase/migrations/001_v1_phase1.sql:47-58 states
+  profiles.id REFERENCES auth.users(id) ON DELETE CASCADE.
+- scripts/phase3e2-harness/provisioning-design.ts:298-307 performs checked
+  identity binding before deletion.
+
+ACTUAL TEST EVIDENCE
+- r3-local-tests.ts:594-608 rejects the old profile-before-Auth model,
+  confirms profile additional-role handling, Auth-before-firm order, cascade
+  source evidence, and lane-specific audit policy.
+
+STATUS: PASS for repository-backed cleanup architecture.
+LIVE VERIFICATION REQUIRED: a future authorized catalog/cleanup proof is
+needed before any live deletion.
+
+R3.2-3 — SIGNOUT FAILURE COULD SUPPRESS AUTH DELETION
+EXTERNAL R3 FINDING
+End-of-run cleanup could stop at signOut() and never attempt persistent
+synthetic-user deletion.
+
+R3.2 REPAIR
+endOfRunPersonaCleanup() catches signout failure into a typed outcome and
+always independently attempts checked deletion. Deletion failure carries
+both the signout and deletion outcomes through EndOfRunCleanupError.
+
+ACTUAL SOURCE EVIDENCE
+- provisioning-design.ts:470-500.
+- Signout is attempted at lines 477-482; checked deletion still runs at
+  lines 484-493.
+
+ACTUAL TEST EVIDENCE
+- r3-local-tests.ts:386-450 covers:
+  signout failure/deletion success; signout failure/foreign binding; deletion
+  failure; and combined signout/deletion failure.
+
+STATUS: PASS for local lifecycle behavior.
+LIVE VERIFICATION REQUIRED: actual Supabase signout and Auth deletion are
+not executed in this review-only package.
+
+R3.2-4 — LANE 2 OMITTED EXACT REMOVABLE-EFFECT RECONCILIATION
+EXTERNAL R3 FINDING
+The model reconciled immutable evidence but did not require every declared
+removable committed business effect exactly once.
+
+R3.2 REPAIR
+Lane2FinalState now carries typed ObservedRemovableBusinessEffect entries.
+The final-state validator requires exact count, fixture key/UUID/effect
+identity equality, declared-plan membership, and observedResidualState=absent.
+
+ACTUAL SOURCE EVIDENCE
+- scripts/phase3e2-harness/stages.ts:46-59, 198-203, and 213-302.
+- Exact removable-effect matching: lines 232-255.
+
+ACTUAL TEST EVIDENCE
+- r3-local-tests.ts:898-964 creates the accepted local observation and
+  rejects missing, extra, duplicate, wrong-UUID, and still-present effects.
+
+STATUS: PASS for local model and direct local observations.
+LIVE VERIFICATION REQUIRED: actual Lane 2 business/audit/security effects
+require a future authorized controlled-live acceptance.
+
+CONCLUSION
+All four external R3 findings are repaired in the actual R3.2/R3.2.1 source
+and are exercised through local code paths. This does not establish live
+service, database, rollback, catalog ownership, or Auth/MFA behavior.

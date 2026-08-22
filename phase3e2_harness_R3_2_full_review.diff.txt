@@ -1,0 +1,981 @@
+diff --git a/scripts/phase3e2-harness/cleanup-design.ts b/scripts/phase3e2-harness/cleanup-design.ts
+index 945ef44..eb9b15f 100644
+--- a/scripts/phase3e2-harness/cleanup-design.ts
++++ b/scripts/phase3e2-harness/cleanup-design.ts
+@@ -15 +15 @@ export const CLEANUP_RULES = [
+-  "Do not delete or mutate audit_events or security_events. Audit-producing behavior must instead be rolled back.",
++  "Do not delete or mutate audit_events or security_events. Lane 1 audit-producing acceptance must roll back; Lane 2 may commit only its reviewed bounded mutation and retain only approved immutable evidence.",
+@@ -17 +17 @@ export const CLEANUP_RULES = [
+-  "Delete synthetic Auth users last; their profile rows must already be absent.",
++  "Before any synthetic cleanup, prove retained immutable evidence has no foreign-key reference to a synthetic profile, case, or firm. Then remove profile_additional_roles and dependent ordinary fixture rows; delete each exact ownership-proven synthetic Auth user, allow the confirmed cascade to remove its profile, and delete the now-unreferenced synthetic firm afterward.",
+@@ -27,2 +27,3 @@ export const CLEANUP_ORDER = [
+-  "synthetic cases, funds, profile additional roles, profiles, and firms",
+-  "synthetic Auth users",
++  "synthetic cases, funds, and profile additional roles",
++  "synthetic Auth users (checked ownership proof; profiles cascade)",
++  "synthetic firms after their Auth/profile dependents are absent",
+@@ -37 +38 @@ export const UNRESOLVED_REPOSITORY_DEPENDENCIES = [
+-  "profiles rows equal synthetic Auth-user IDs (profiles.id references auth.users), so they are cleaned through the checked Auth lifecycle deletion (ON DELETE CASCADE per migration 001), not through the fixture cleanup plan.",
++  "Migration 001 confirms profiles.id references auth.users.id ON DELETE CASCADE. Synthetic profiles are not independent fixture cleanup targets: after ordinary fixture rows and profile_additional_roles are removed, checked ownership-proven Auth deletion removes the matching profile.",
+@@ -99 +100 @@ export function verifyLaneFinalState(
+-    `no synthetic Auth user remains with phase3e2_marker=${manifest.marker}`,
++    `no synthetic Auth user or cascade-owned profile remains with phase3e2_marker=${manifest.marker}`,
+@@ -108,0 +110 @@ export function verifyLaneFinalState(
++    "every retained event row has no synthetic profile, case, or firm foreign-key reference before synthetic cleanup",
+diff --git a/scripts/phase3e2-harness/concurrency-design.ts b/scripts/phase3e2-harness/concurrency-design.ts
+index 93d8028..e474127 100644
+--- a/scripts/phase3e2-harness/concurrency-design.ts
++++ b/scripts/phase3e2-harness/concurrency-design.ts
+@@ -66,3 +66,3 @@ const LANE_BY_SCENARIO: Record<ConcurrencyScenario["id"], ConcurrencyScenario["l
+- * TIMEOUT without a preceding BLOCK, observation of pre-commit state,
+- * observation of rolled-back state, any COMMIT in Lane 1, and unbounded
+- * committed visibility in Lane 2.
++ * TIMEOUT without a preceding BLOCK, observation of pre-commit or cleaned
++ * state, any COMMIT in Lane 1, and incomplete or unbounded committed
++ * visibility in Lane 2.
+@@ -79,0 +80,4 @@ export function assertTransactionallyPossibleTimeline(scenario: ConcurrencyScena
++  let aWroteCommittedState = false;
++  let bObservedCommittedState = false;
++  let bRolledBack = false;
++  let committedStateCleaned = false;
+@@ -85,0 +90,6 @@ export function assertTransactionallyPossibleTimeline(scenario: ConcurrencyScena
++        if (scenario.id === "G2" && began[s]) {
++          throw new Error("G2 permits one transaction per session; a terminated transaction cannot be reopened.");
++        }
++        if (scenario.id === "G2" && s === "B" && !aCommitted) {
++          throw new Error("G2 Session B must begin only after Session A commits the supersession.");
++        }
+@@ -97,0 +108,10 @@ export function assertTransactionallyPossibleTimeline(scenario: ConcurrencyScena
++        if (s === "B" && step.event === "ROLLBACK") bRolledBack = true;
++        break;
++      case "WRITE":
++        if (!began[s] || terminal[s]) {
++          throw new Error(`${scenario.id}: session ${s} worked outside an open transaction.`);
++        }
++        if (scenario.id === "G2" && s !== "A") {
++          throw new Error("G2 Session B is observation-only and cannot write.");
++        }
++        if (scenario.id === "G2" && s === "A") aWroteCommittedState = true;
+@@ -110,0 +131,4 @@ export function assertTransactionallyPossibleTimeline(scenario: ConcurrencyScena
++          if (committedStateCleaned) {
++            throw new Error("Session B cannot observe committed state after its removable effects were cleaned.");
++          }
++          bObservedCommittedState = true;
+@@ -113,0 +138,3 @@ export function assertTransactionallyPossibleTimeline(scenario: ConcurrencyScena
++        if (committedStateCleaned) {
++          throw new Error(`${scenario.id}: committed removable state was cleaned more than once.`);
++        }
+@@ -116,0 +144,10 @@ export function assertTransactionallyPossibleTimeline(scenario: ConcurrencyScena
++        if (scenario.id === "G2") {
++          if (s !== "A") throw new Error("G2 cleanup must be performed by Session A.");
++          if (!bObservedCommittedState) {
++            throw new Error("G2 cleanup must occur only after Session B observes the committed supersession.");
++          }
++          if (!bRolledBack) {
++            throw new Error("G2 cleanup must occur only after Session B rolls back its observation transaction.");
++          }
++        }
++        committedStateCleaned = true;
+@@ -142,0 +180,3 @@ export function assertTransactionallyPossibleTimeline(scenario: ConcurrencyScena
++    if (!aWroteCommittedState) {
++      throw new Error("G2 requires Session A to write the committed supersession before commit.");
++    }
+@@ -144 +184 @@ export function assertTransactionallyPossibleTimeline(scenario: ConcurrencyScena
+-    if (!scenario.steps.some((step) => step.session === "B" && step.event === "OBSERVE")) {
++    if (!bObservedCommittedState) {
+@@ -150 +190 @@ export function assertTransactionallyPossibleTimeline(scenario: ConcurrencyScena
+-    if (!scenario.steps.some((step) => step.session === "B" && step.event === "ROLLBACK")) {
++    if (!bRolledBack) {
+@@ -152,0 +193,3 @@ export function assertTransactionallyPossibleTimeline(scenario: ConcurrencyScena
++    if (!committedStateCleaned) {
++      throw new Error("G2 must clean every removable committed business effect after observation rollback.");
++    }
+diff --git a/scripts/phase3e2-harness/provisioning-design.ts b/scripts/phase3e2-harness/provisioning-design.ts
+index c5333fa..3f375bf 100644
+--- a/scripts/phase3e2-harness/provisioning-design.ts
++++ b/scripts/phase3e2-harness/provisioning-design.ts
+@@ -2 +2 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+-import { randomBytes, createHmac } from "node:crypto";
++import { randomBytes, createHmac, timingSafeEqual } from "node:crypto";
+@@ -7 +6,0 @@ import {
+-  assertReviewOnlyMode,
+@@ -64,0 +64,5 @@ export interface AuthLifecycleAdapters {
++  /**
++   * Rechecked immediately before every mutation-capable adapter call. Local
++   * mocks no-op; the only live factory supplies an opaque authorization gate.
++   */
++  assertMutationAuthorized(): void;
+@@ -83,0 +88,8 @@ export interface AuthLifecycleAdapters {
++export type CreateSyntheticUserRequest = {
++  readonly id: string;
++  readonly email: string;
++  readonly password: string;
++  readonly marker: string;
++  readonly persona: PersonaKey;
++};
++
+@@ -99,0 +112,116 @@ export class LifecycleError extends Error {
++export type EndOfRunSignOutOutcome =
++  | { readonly status: "signed-out" }
++  | { readonly status: "signout-failed"; readonly reason: "signout-failed" };
++
++export type EndOfRunDeletionOutcome =
++  | { readonly status: "deleted"; readonly deletedUserId: string }
++  | { readonly status: "deletion-failed"; readonly reason: "checked-bound-user-deletion-failed" };
++
++export interface EndOfRunCleanupResult {
++  readonly status: "cleaned" | "cleaned-with-signout-failure";
++  readonly deletedUserId: string;
++  readonly signOut: EndOfRunSignOutOutcome;
++  readonly deletion: Extract<EndOfRunDeletionOutcome, { readonly status: "deleted" }>;
++}
++
++export class EndOfRunCleanupError extends Error {
++  constructor(readonly outcome: {
++    readonly signOut: EndOfRunSignOutOutcome;
++    readonly deletion: Extract<EndOfRunDeletionOutcome, { readonly status: "deletion-failed" }>;
++  }) {
++    super("End-of-run checked synthetic-user deletion failed; persistent synthetic resource requires review.");
++    this.name = "EndOfRunCleanupError";
++  }
++}
++
++const LIVE_EXECUTION_ENABLEMENT = "AUTHORIZED_LIVE_ONLY";
++
++/**
++ * A future live run needs two independent approvals: the reviewed run-scoped
++ * approval and an opaque HMAC authorization derived from a dedicated secret.
++ * The authorization is run/persona/marker-bound, cannot be derived from a
++ * manifest, and is intentionally absent in review/local environments.
++ */
++function assertLiveAuthMutationAuthorization(
++  manifest: FixtureManifest,
++  persona: PersonaKey,
++  liveAuthorization: string | undefined,
++): void {
++  const enabled = process.env.PHASE3E2_HARNESS_EXECUTE;
++  const authorizationSecret = process.env.PHASE3E2_HARNESS_LIVE_AUTHORIZATION;
++  if (
++    enabled !== LIVE_EXECUTION_ENABLEMENT
++    || !authorizationSecret
++    || !liveAuthorization
++  ) {
++    throw new Error("Live Auth mutation requires separately provisioned execution authorization.");
++  }
++  const expected = createHmac("sha256", authorizationSecret)
++    .update(`${manifest.runId}\u0000${manifest.marker}\u0000${persona}`)
++    .digest();
++  const supplied = Buffer.from(liveAuthorization, "base64url");
++  if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
++    throw new Error("Live Auth mutation authorization is invalid for this run and persona.");
++  }
++}
++
++function assertAdapterMutationAuthorized(adapters: AuthLifecycleAdapters): void {
++  adapters.assertMutationAuthorized();
++}
++
++export interface LiveAuthMutationGuard {
++  assertAuthorized(): void;
++  assertCreateRequest(request: CreateSyntheticUserRequest): void;
++  assertDeleteUserId(userId: string): void;
++}
++
++function assertFactoryBoundCreateRequest(
++  manifest: FixtureManifest,
++  persona: PersonaKey,
++  request: CreateSyntheticUserRequest,
++): void {
++  if (
++    request.id !== manifest.users[persona]
++    || request.email !== syntheticEmail(manifest, persona)
++    || request.marker !== manifest.marker
++    || request.persona !== persona
++  ) {
++    throw new Error("Live Auth creation request is not bound to this factory's exact manifest user and persona.");
++  }
++}
++
++/**
++ * Factory seam evaluated before any Supabase client is created. It is also
++ * re-used by every live mutation, allowing local tests to prove the exact
++ * authorization and identity binding without constructing a client.
++ */
++export function createLiveAuthMutationGuard(
++  manifest: FixtureManifest,
++  persona: PersonaKey,
++  liveAuthorization: string | undefined,
++): LiveAuthMutationGuard {
++  return {
++    assertAuthorized() {
++      assertLiveAuthMutationAuthorization(manifest, persona, liveAuthorization);
++    },
++    assertCreateRequest(request) {
++      assertLiveAuthMutationAuthorization(manifest, persona, liveAuthorization);
++      assertFactoryBoundCreateRequest(manifest, persona, request);
++    },
++    assertDeleteUserId(userId) {
++      assertLiveAuthMutationAuthorization(manifest, persona, liveAuthorization);
++      assertFactoryBoundDeleteUserId(manifest, persona, userId);
++    },
++  };
++}
++
++function assertFactoryBoundDeleteUserId(
++  manifest: FixtureManifest,
++  persona: PersonaKey,
++  userId: string,
++): void {
++  if (userId !== manifest.users[persona]) {
++    throw new Error("Live Auth deletion request is not bound to this factory's exact manifest user.");
++  }
++}
++
+@@ -176,0 +305 @@ export async function deleteBoundSyntheticUser(
++  assertAdapterMutationAuthorized(adapters);
+@@ -205,0 +335 @@ async function compensateCreatedUser(
++    assertAdapterMutationAuthorized(adapters);
+@@ -257,0 +388 @@ export async function runMfaLifecycle(
++    assertAdapterMutationAuthorized(adapters);
+@@ -285 +416,4 @@ export async function runMfaLifecycle(
+-  await step("sign-in", compensate, () => adapters.signIn(email, password));
++  await step("sign-in", compensate, () => {
++    assertAdapterMutationAuthorized(adapters);
++    return adapters.signIn(email, password);
++  });
+@@ -305 +439,4 @@ export async function runMfaLifecycle(
+-  const factor = await step("mfa-enroll", compensate, () => adapters.mfaEnroll());
++  const factor = await step("mfa-enroll", compensate, () => {
++    assertAdapterMutationAuthorized(adapters);
++    return adapters.mfaEnroll();
++  });
+@@ -310 +447,4 @@ export async function runMfaLifecycle(
+-  const challenge = await step("mfa-challenge", compensate, () => adapters.mfaChallenge(factor.factorId));
++  const challenge = await step("mfa-challenge", compensate, () => {
++    assertAdapterMutationAuthorized(adapters);
++    return adapters.mfaChallenge(factor.factorId);
++  });
+@@ -312 +452,4 @@ export async function runMfaLifecycle(
+-    adapters.mfaVerify(factor.factorId, challenge.challengeId, totpCode(factor.totpSecret)));
++    {
++      assertAdapterMutationAuthorized(adapters);
++      return adapters.mfaVerify(factor.factorId, challenge.challengeId, totpCode(factor.totpSecret));
++    });
+@@ -322,3 +465,4 @@ export async function runMfaLifecycle(
+- * End-of-run cleanup: sign out, then checked ownership-bound deletion. A
+- * cleanup failure is a LifecycleError, so a failed cleanup can never be
+- * reported as cleaned.
++ * End-of-run cleanup: after proving the exact session binding, attempt sign
++ * out and checked ownership-bound deletion independently. A signout failure
++ * never suppresses deletion; a deletion failure remains a typed persistent
++ * synthetic-resource cleanup error.
+@@ -330 +474 @@ export async function endOfRunPersonaCleanup(
+-): Promise<{ readonly status: "cleaned"; readonly deletedUserId: string }> {
++): Promise<EndOfRunCleanupResult> {
+@@ -331,0 +476 @@ export async function endOfRunPersonaCleanup(
++  let signOut: EndOfRunSignOutOutcome = { status: "signed-out" };
+@@ -332,0 +478 @@ export async function endOfRunPersonaCleanup(
++    assertAdapterMutationAuthorized(adapters);
+@@ -333,0 +480,5 @@ export async function endOfRunPersonaCleanup(
++  } catch {
++    signOut = { status: "signout-failed", reason: "signout-failed" };
++  }
++
++  try {
+@@ -335,6 +486,8 @@ export async function endOfRunPersonaCleanup(
+-  } catch (error) {
+-    throw new LifecycleError(
+-      "delete-user",
+-      error instanceof Error ? error.message : "End-of-run Auth cleanup failed.",
+-      { status: "compensation-failed", reason: "end-of-run deletion failed" },
+-    );
++  } catch {
++    throw new EndOfRunCleanupError({
++      signOut,
++      deletion: {
++        status: "deletion-failed",
++        reason: "checked-bound-user-deletion-failed",
++      },
++    });
+@@ -342 +495,6 @@ export async function endOfRunPersonaCleanup(
+-  return { status: "cleaned", deletedUserId: session.userId };
++  return {
++    status: signOut.status === "signed-out" ? "cleaned" : "cleaned-with-signout-failure",
++    deletedUserId: session.userId,
++    signOut,
++    deletion: { status: "deleted", deletedUserId: session.userId },
++  };
+@@ -346,3 +504,4 @@ export async function endOfRunPersonaCleanup(
+- * Proposed, uninvoked live adapter factory. It is the only place a Supabase
+- * client is constructed and it requires review-only mode to be off-limits:
+- * the factory itself re-checks approval and never runs in this package.
++ * Proposed, uninvoked live adapter factory. It creates no client unless both
++ * the normal run approval and a separate opaque live authorization succeed.
++ * The returned adapter rechecks that opaque gate immediately before every
++ * mutation, so review-only mode is never treated as a permit condition.
+@@ -353,0 +513 @@ export function createLiveAuthLifecycleAdapters(
++  liveAuthorization: string | undefined,
+@@ -355 +514,0 @@ export function createLiveAuthLifecycleAdapters(
+-  assertReviewOnlyMode();
+@@ -357,0 +517,2 @@ export function createLiveAuthLifecycleAdapters(
++  const mutationGuard = createLiveAuthMutationGuard(manifest, persona, liveAuthorization);
++  mutationGuard.assertAuthorized();
+@@ -366,0 +528,26 @@ export function createLiveAuthLifecycleAdapters(
++  const assertLiveMutationAuthorized = () => mutationGuard.assertAuthorized();
++  let hasFactoryBoundSession = false;
++  const assertFactoryBoundLiveSession = async (): Promise<void> => {
++    if (!hasFactoryBoundSession) {
++      throw new Error("Live MFA mutation requires a previously verified factory-bound session.");
++    }
++    const { data, error } = await userClient.auth.getUser();
++    if (error || !data.user) {
++      hasFactoryBoundSession = false;
++      throw new Error("Factory-bound session could not be re-proven before live MFA mutation.");
++    }
++    try {
++      assertSyntheticPersonaBinding(
++        {
++          userId: data.user.id,
++          persona: String(data.user.user_metadata?.persona ?? "") as PersonaKey,
++          marker: String(data.user.user_metadata?.phase3e2_marker ?? ""),
++        },
++        manifest,
++        persona,
++      );
++    } catch {
++      hasFactoryBoundSession = false;
++      throw new Error("Live MFA session is not bound to this factory's exact manifest user and persona.");
++    }
++  };
+@@ -369,0 +557,3 @@ export function createLiveAuthLifecycleAdapters(
++    assertMutationAuthorized() {
++      assertLiveMutationAuthorized();
++    },
+@@ -370,0 +561 @@ export function createLiveAuthLifecycleAdapters(
++      mutationGuard.assertCreateRequest(request);
+@@ -381,0 +573,11 @@ export function createLiveAuthLifecycleAdapters(
++      mutationGuard.assertDeleteUserId(userId);
++      const { data, error: readError } = await admin.auth.admin.getUserById(userId);
++      if (
++        readError
++        || !data.user
++        || data.user.id !== manifest.users[persona]
++        || String(data.user.user_metadata?.persona ?? "") !== persona
++        || String(data.user.user_metadata?.phase3e2_marker ?? "") !== manifest.marker
++      ) {
++        throw new Error("Live Auth deletion ownership proof failed.");
++      }
+@@ -394,0 +597,4 @@ export function createLiveAuthLifecycleAdapters(
++      assertLiveMutationAuthorized();
++      if (email !== syntheticEmail(manifest, persona)) {
++        throw new Error("Live Auth sign-in request is not bound to this factory's exact synthetic persona.");
++      }
+@@ -396,0 +603,14 @@ export function createLiveAuthLifecycleAdapters(
++      const { data: identity, error: identityError } = await userClient.auth.getUser();
++      if (identityError || !identity.user) {
++        throw new Error("Factory-bound session identity could not be read after sign-in.");
++      }
++      assertSyntheticPersonaBinding(
++        {
++          userId: identity.user.id,
++          persona: String(identity.user.user_metadata?.persona ?? "") as PersonaKey,
++          marker: String(identity.user.user_metadata?.phase3e2_marker ?? ""),
++        },
++        manifest,
++        persona,
++      );
++      hasFactoryBoundSession = true;
+@@ -407,0 +628,2 @@ export function createLiveAuthLifecycleAdapters(
++      assertLiveMutationAuthorized();
++      await assertFactoryBoundLiveSession();
+@@ -415,0 +638,2 @@ export function createLiveAuthLifecycleAdapters(
++      assertLiveMutationAuthorized();
++      await assertFactoryBoundLiveSession();
+@@ -420,0 +645,2 @@ export function createLiveAuthLifecycleAdapters(
++      assertLiveMutationAuthorized();
++      await assertFactoryBoundLiveSession();
+@@ -433,2 +659,7 @@ export function createLiveAuthLifecycleAdapters(
+-      const { error } = await userClient.auth.signOut();
+-      if (error) throw new Error("Synthetic session sign-out failed.");
++      assertLiveMutationAuthorized();
++      try {
++        const { error } = await userClient.auth.signOut();
++        if (error) throw new Error("Synthetic session sign-out failed.");
++      } finally {
++        hasFactoryBoundSession = false;
++      }
+diff --git a/scripts/phase3e2-harness/stages.ts b/scripts/phase3e2-harness/stages.ts
+index 9095f6e..6cc9d93 100644
+--- a/scripts/phase3e2-harness/stages.ts
++++ b/scripts/phase3e2-harness/stages.ts
+@@ -35,0 +36,6 @@ export interface RetainedImmutableEvidence {
++  /** Observed immutable-event actor profile, or null when no profile FK exists. */
++  readonly actorProfileId: string | null;
++  /** Observed immutable-event case FK, or null when no case FK exists. */
++  readonly caseId: string | null;
++  /** Observed immutable-event firm FK, or null when no firm FK exists. */
++  readonly firmId: string | null;
+@@ -46,0 +53,8 @@ export interface RemovableBusinessEffect {
++/** A local or future-live observation of one declared removable effect. */
++export interface ObservedRemovableBusinessEffect {
++  readonly fixtureKey: FixtureKey;
++  readonly fixtureId: string;
++  readonly effect: string;
++  readonly observedResidualState: "absent" | "present";
++}
++
+@@ -73,0 +88,14 @@ export function assertRollbackLaneReady(result: RollbackPreflightResult): void {
++function retainedEvidenceReferencesSyntheticCleanupTarget(
++  evidence: RetainedImmutableEvidence,
++  manifest: FixtureManifest,
++): boolean {
++  const syntheticProfileIds = new Set(Object.values(manifest.users));
++  const syntheticFixtureIds = new Set(Object.values(manifest.fixtures));
++  const references = [
++    { id: evidence.actorProfileId, syntheticIds: syntheticProfileIds },
++    { id: evidence.caseId, syntheticIds: syntheticFixtureIds },
++    { id: evidence.firmId, syntheticIds: syntheticFixtureIds },
++  ];
++  return references.some(({ id, syntheticIds }) => id !== null && (!id || syntheticIds.has(id)));
++}
++
+@@ -98,0 +127 @@ export function assertBoundedCommittedConcurrencyPlan(
++  const removableEffectIdentities = new Set<string>();
+@@ -108,0 +138,5 @@ export function assertBoundedCommittedConcurrencyPlan(
++    const identity = `${effect.fixtureKey}\u0000${effect.fixtureId}\u0000${effect.effect}`;
++    if (removableEffectIdentities.has(identity)) {
++      throw new Error("Committed concurrency plan declares a removable business effect more than once.");
++    }
++    removableEffectIdentities.add(identity);
+@@ -121,0 +156 @@ export function assertBoundedCommittedConcurrencyPlan(
++      || retainedEvidenceReferencesSyntheticCleanupTarget(evidence, manifest)
+@@ -123 +158 @@ export function assertBoundedCommittedConcurrencyPlan(
+-      throw new Error("Retained immutable evidence is not bounded and attributable.");
++      throw new Error("Retained immutable evidence is not bounded, attributable, or safe to retain after synthetic profile/case/firm cleanup.");
+@@ -165,0 +201 @@ export interface Lane2FinalState {
++  readonly removableBusinessEffects: readonly ObservedRemovableBusinessEffect[];
+@@ -195,0 +232,24 @@ export function assertLaneFinalState(
++  if (state.removableBusinessEffects.length !== approvedPlan.removableBusinessEffects.length) {
++    throw new Error("Lane 2 final state does not represent every approved removable business effect exactly once.");
++  }
++  const matchedRemovableEffects = new Set<number>();
++  for (const effect of state.removableBusinessEffects) {
++    if (
++      !effect.effect
++      || effect.fixtureId !== manifest.fixtures[effect.fixtureKey]
++      || effect.observedResidualState !== "absent"
++    ) {
++      throw new Error("Lane 2 removable business effect is not proven absent against its exact manifest fixture.");
++    }
++    const index = approvedPlan.removableBusinessEffects.findIndex(
++      (approved, position) =>
++        !matchedRemovableEffects.has(position)
++        && approved.fixtureKey === effect.fixtureKey
++        && approved.fixtureId === effect.fixtureId
++        && approved.effect === effect.effect,
++    );
++    if (index < 0) {
++      throw new Error("Lane 2 final state includes an undeclared or duplicate removable business effect.");
++    }
++    matchedRemovableEffects.add(index);
++  }
+@@ -212,0 +273 @@ export function assertLaneFinalState(
++      || retainedEvidenceReferencesSyntheticCleanupTarget(evidence, manifest)
+@@ -214 +275 @@ export function assertLaneFinalState(
+-      throw new Error("Lane 2 retained evidence is not explicitly bounded to the manifest.");
++      throw new Error("Lane 2 retained evidence is not bounded to the manifest or safe to retain after synthetic profile/case/firm cleanup.");
+@@ -222,0 +284,3 @@ export function assertLaneFinalState(
++        && approved.actorProfileId === evidence.actorProfileId
++        && approved.caseId === evidence.caseId
++        && approved.firmId === evidence.firmId
+diff --git a/scripts/phase3e2-harness/r3-local-tests.ts b/scripts/phase3e2-harness/r3-local-tests.ts
+index 25d2a5b..a1df993 100644
+--- a/scripts/phase3e2-harness/r3-local-tests.ts
++++ b/scripts/phase3e2-harness/r3-local-tests.ts
+@@ -1,0 +2 @@ import { spawnSync } from "node:child_process";
++import { createHmac } from "node:crypto";
+@@ -13,0 +15,3 @@ import {
++  createLiveAuthLifecycleAdapters,
++  createLiveAuthMutationGuard,
++  EndOfRunCleanupError,
+@@ -35 +39,7 @@ import {
+-import { buildTypedCleanupPlan, verifyLaneFinalState } from "./cleanup-design";
++import {
++  buildTypedCleanupPlan,
++  CLEANUP_ORDER,
++  CLEANUP_RULES,
++  UNRESOLVED_REPOSITORY_DEPENDENCIES,
++  verifyLaneFinalState,
++} from "./cleanup-design";
+@@ -75,0 +86,10 @@ type MockCall =
++type MockFailurePoint =
++  | "createUser"
++  | "signIn"
++  | "mfaEnroll"
++  | "mfaChallenge"
++  | "mfaVerify"
++  | "currentAal"
++  | "signOut"
++  | "deleteUser";
++
+@@ -77,8 +97,2 @@ interface MockAdapterOptions {
+-  readonly failAt?:
+-    | "createUser"
+-    | "signIn"
+-    | "mfaEnroll"
+-    | "mfaChallenge"
+-    | "mfaVerify"
+-    | "currentAal"
+-    | "deleteUser";
++  readonly failAt?: MockFailurePoint;
++  readonly alsoFailAt?: MockFailurePoint;
+@@ -90,0 +105,4 @@ interface MockAdapterOptions {
++  readonly authorizationState?: {
++    revoked: boolean;
++    readonly revokeAfterCreateUser?: boolean;
++  };
+@@ -100,0 +119,2 @@ function createMockAdapters(
++  const fails = (failurePoint: MockFailurePoint): boolean =>
++    options.failAt === failurePoint || options.alsoFailAt === failurePoint;
+@@ -102,0 +123,5 @@ function createMockAdapters(
++    assertMutationAuthorized() {
++      if (options.authorizationState?.revoked) {
++        throw new Error("local authorization model is revoked");
++      }
++    },
+@@ -104 +129 @@ function createMockAdapters(
+-      if (options.failAt === "createUser") throw new Error("mock create failure");
++      if (fails("createUser")) throw new Error("mock create failure");
+@@ -107,0 +133,3 @@ function createMockAdapters(
++      if (options.authorizationState?.revokeAfterCreateUser) {
++        options.authorizationState.revoked = true;
++      }
+@@ -112 +140 @@ function createMockAdapters(
+-      if (options.failAt === "deleteUser") throw new Error("mock delete failure");
++      if (fails("deleteUser")) throw new Error("mock delete failure");
+@@ -127 +155 @@ function createMockAdapters(
+-      if (options.failAt === "signIn") throw new Error("mock sign-in failure");
++      if (fails("signIn")) throw new Error("mock sign-in failure");
+@@ -145 +173 @@ function createMockAdapters(
+-      if (options.failAt === "mfaEnroll") throw new Error("mock enroll failure");
++      if (fails("mfaEnroll")) throw new Error("mock enroll failure");
+@@ -150 +178 @@ function createMockAdapters(
+-      if (options.failAt === "mfaChallenge") throw new Error("mock challenge failure");
++      if (fails("mfaChallenge")) throw new Error("mock challenge failure");
+@@ -155 +183 @@ function createMockAdapters(
+-      if (options.failAt === "mfaVerify") throw new Error("mock verify failure");
++      if (fails("mfaVerify")) throw new Error("mock verify failure");
+@@ -159 +187 @@ function createMockAdapters(
+-      if (options.failAt === "currentAal") throw new Error("mock AAL read failure");
++      if (fails("currentAal")) throw new Error("mock AAL read failure");
+@@ -164,0 +193 @@ function createMockAdapters(
++      if (fails("signOut")) throw new Error("mock signout failure");
+@@ -197,0 +227,90 @@ async function runLifecycleControls(manifest: FixtureManifest): Promise<void> {
++  // The real live-adapter factory fails before constructing any client unless
++  // it receives the separate opaque live authorization; the ordinary
++  // run-scoped approval is deliberately insufficient.
++  expectThrows(
++    () => createLiveAuthLifecycleAdapters(manifest, "admin", approval, undefined),
++    "Live Auth adapter factory accepted a missing opaque live authorization.",
++  );
++
++  // The production factory guard is tested directly before client creation:
++  // fake local authorization material proves that every exact identity field
++  // is bound without constructing a Supabase client.
++  {
++    process.env.PHASE3E2_HARNESS_EXECUTE = "AUTHORIZED_LIVE_ONLY";
++    process.env.PHASE3E2_HARNESS_LIVE_AUTHORIZATION = "FAKE_LOCAL_LIVE_GATE_SECRET";
++    try {
++      const liveAuthorization = createHmac("sha256", "FAKE_LOCAL_LIVE_GATE_SECRET")
++        .update(`${manifest.runId}\u0000${manifest.marker}\u0000admin`)
++        .digest("base64url");
++      const guard = createLiveAuthMutationGuard(manifest, "admin", liveAuthorization);
++      expectThrows(
++        () => guard.assertCreateRequest({
++          id: manifest.users.admin,
++          email: "admin-with-wrong-email@invalid.example",
++          password: "FAKE_LOCAL_PASSWORD_SENTINEL",
++          marker: manifest.marker,
++          persona: "admin",
++        }),
++        "Factory-bound live mutation guard accepted creation with a non-synthetic email.",
++      );
++      expectThrows(
++        () => guard.assertDeleteUserId(manifest.users.viewer),
++        "Factory-bound live mutation guard accepted deletion for a foreign user.",
++      );
++    } finally {
++      delete process.env.PHASE3E2_HARNESS_EXECUTE;
++      delete process.env.PHASE3E2_HARNESS_LIVE_AUTHORIZATION;
++    }
++  }
++
++  // The actual lifecycle checks the adapter authorization immediately before
++  // createUser, so even a live-shaped adapter cannot begin an Auth mutation
++  // when its gate is absent.
++  {
++    const { adapters, calls } = createMockAdapters(manifest, "admin");
++    const liveShapedBlockedAdapter: AuthLifecycleAdapters = {
++      ...adapters,
++      kind: "live",
++      assertMutationAuthorized() {
++        throw new Error("local live-mutation gate intentionally absent");
++      },
++    };
++    const error = await expectRejects(
++      () => runMfaLifecycle(manifest, "admin", approval, liveShapedBlockedAdapter),
++      "Lifecycle accepted a live-shaped adapter without mutation authorization.",
++    );
++    expect(error instanceof LifecycleError && error.failurePoint === "user-create",
++      "Blocked live-shaped mutation was not classified before user creation.");
++    expect(calls.length === 0, "Lifecycle invoked a mutation-capable adapter despite a missing live gate.");
++  }
++
++  // Direct R3.2.1 authorization-revocation control: createUser succeeds while
++  // authorized, the injected local authorization is then revoked, and the
++  // real lifecycle blocks its next mutation-capable step before that adapter,
++  // any MFA adapter, or a client/network seam can run.
++  {
++    const authorizationState = { revoked: false, revokeAfterCreateUser: true };
++    const { adapters, calls, createdUsers } = createMockAdapters(manifest, "viewer", {
++      authorizationState,
++    });
++    const error = await expectRejects(
++      () => runMfaLifecycle(manifest, "viewer", approval, adapters),
++      "Lifecycle continued after authorization was revoked between mutations.",
++    );
++    expect(authorizationState.revoked, "Local authorization model did not revoke after the earlier mutation.");
++    expect(error instanceof LifecycleError && error.failurePoint === "sign-in"
++      && error.compensation.status === "compensation-failed",
++    "Revoked authorization was not rejected at the later lifecycle mutation step.");
++    expect(calls.some((call) => call.op === "createUser"),
++      "The earlier authorized lifecycle mutation did not succeed.");
++    expect(!calls.some((call) => call.op === "signIn"),
++      "The later sign-in mutation adapter ran after authorization was revoked.");
++    expect(!calls.some((call) => call.op === "mfaEnroll"
++      || call.op === "mfaChallenge"
++      || call.op === "mfaVerify"),
++    "An MFA mutation ran after authorization was revoked.");
++    expect(adapters.kind === "local-mock",
++      "Authorization-revocation control entered a non-local adapter seam.");
++    createdUsers.clear();
++  }
++
+@@ -308 +427,36 @@ async function runLifecycleControls(manifest: FixtureManifest): Promise<void> {
+-  // A failed compensation deletion is surfaced, never reported as cleaned.
++  // A signout failure still attempts exact checked deletion and returns a
++  // typed degraded-cleanup result rather than claiming a fully clean session.
++  {
++    const { adapters, calls, createdUsers } = createMockAdapters(manifest, "viewer", { failAt: "signOut" });
++    const session = await runMfaLifecycle(manifest, "viewer", approval, adapters, "aal1");
++    const result = await endOfRunPersonaCleanup(session, manifest, adapters);
++    expect(result.status === "cleaned-with-signout-failure" && result.signOut.status === "signout-failed",
++      "Signout failure was not surfaced through the typed cleanup result.");
++    expect(calls.some((call) => call.op === "deleteUser" && call.userId === manifest.users.viewer),
++      "Signout failure did not still attempt exact bound-user deletion.");
++    expect(createdUsers.size === 0 && result.deletion.status === "deleted",
++      "Signout failure with successful deletion left a synthetic user behind.");
++  }
++
++  // Even after signout fails, an unproven binding still blocks deletion.
++  {
++    const { adapters, calls, createdUsers } = createMockAdapters(manifest, "viewer", {
++      failAt: "signOut",
++      wrongBindingPersona: true,
++    });
++    const session = await runMfaLifecycle(manifest, "viewer", approval, adapters, "aal1");
++    const error = await expectRejects(
++      () => endOfRunPersonaCleanup(session, manifest, adapters),
++      "Signout failure with a foreign binding was reported as cleaned.",
++    );
++    expect(error instanceof EndOfRunCleanupError
++      && error.outcome.signOut.status === "signout-failed"
++      && error.outcome.deletion.status === "deletion-failed",
++    "Foreign binding plus signout failure did not preserve both typed outcomes.");
++    expect(!calls.some((call) => call.op === "deleteUser"),
++      "Signout failure caused deletion despite a foreign ownership binding.");
++    expect(createdUsers.size === 1, "Foreign-owned synthetic user was silently treated as deleted.");
++  }
++
++  // A failed checked deletion is surfaced as persistent synthetic-resource
++  // cleanup failure, never reported as cleaned.
+@@ -316,2 +470,21 @@ async function runLifecycleControls(manifest: FixtureManifest): Promise<void> {
+-    expect(error instanceof LifecycleError && error.failurePoint === "delete-user",
+-      "End-of-run deletion failure was misclassified.");
++    expect(error instanceof EndOfRunCleanupError
++      && error.outcome.signOut.status === "signed-out"
++      && error.outcome.deletion.status === "deletion-failed",
++    "End-of-run deletion failure was not surfaced as typed persistent residue.");
++  }
++
++  // Both failures remain reviewable without exposing adapter error text.
++  {
++    const { adapters } = createMockAdapters(manifest, "viewer", {
++      failAt: "signOut",
++      alsoFailAt: "deleteUser",
++    });
++    const session = await runMfaLifecycle(manifest, "viewer", approval, adapters, "aal1");
++    const error = await expectRejects(
++      () => endOfRunPersonaCleanup(session, manifest, adapters),
++      "Combined signout and deletion failure was reported as cleaned.",
++    );
++    expect(error instanceof EndOfRunCleanupError
++      && error.outcome.signOut.status === "signout-failed"
++      && error.outcome.deletion.status === "deletion-failed",
++    "Combined cleanup failure did not preserve both typed outcomes.");
+@@ -461,0 +635,15 @@ export async function runR3LocalSafetyTests(): Promise<number> {
++  expect(!CLEANUP_RULES.some((rule) => rule.includes("profile rows must already be absent")),
++    "Cleanup rules still require profile absence before the Auth cascade deletion.");
++  expect(CLEANUP_ORDER.some((step) => step.includes("profile additional roles"))
++    && !CLEANUP_ORDER.some((step) => step.includes(", profiles,")),
++  "Cleanup order still treats profiles as independent fixture targets.");
++  expect(
++    CLEANUP_ORDER.findIndex((step) => step.includes("synthetic Auth users"))
++      < CLEANUP_ORDER.findIndex((step) => step.includes("synthetic firms")),
++    "Cleanup order deletes firms before the checked Auth/profile cascade can remove their profile dependents.",
++  );
++  expect(UNRESOLVED_REPOSITORY_DEPENDENCIES.some((dependency) => dependency.includes("ON DELETE CASCADE")),
++    "Cleanup architecture does not record the migration-proven Auth-to-profile cascade.");
++  expect(CLEANUP_RULES.some((rule) => rule.includes("Lane 1 audit-producing acceptance must roll back"))
++    && CLEANUP_RULES.some((rule) => rule.includes("Lane 2 may commit")),
++  "Cleanup architecture does not represent lane-specific audit policy.");
+@@ -542,0 +731,48 @@ export async function runR3LocalSafetyTests(): Promise<number> {
++    ["G2 without committed A WRITE", {
++      ...g2Base,
++      steps: [
++        { session: "A", event: "BEGIN", detail: "start" },
++        { session: "A", event: "COMMIT", detail: "invalid empty commit" },
++        { session: "B", event: "BEGIN", detail: "start" },
++        { session: "B", event: "OBSERVE", detail: "invalid missing supersession" },
++        { session: "B", event: "ROLLBACK", detail: "end" },
++        { session: "A", event: "CLEANUP", detail: "cleanup" },
++      ],
++    }],
++    ["G2 cleanup before B observe", {
++      ...g2Base,
++      steps: [
++        { session: "A", event: "BEGIN", detail: "start" },
++        { session: "A", event: "WRITE", detail: "supersede" },
++        { session: "A", event: "COMMIT", detail: "commit" },
++        { session: "B", event: "BEGIN", detail: "start" },
++        { session: "A", event: "CLEANUP", detail: "invalid early cleanup" },
++        { session: "B", event: "OBSERVE", detail: "would observe cleaned state" },
++        { session: "B", event: "ROLLBACK", detail: "end" },
++      ],
++    }],
++    ["G2 cleanup before B rollback", {
++      ...g2Base,
++      steps: [
++        { session: "A", event: "BEGIN", detail: "start" },
++        { session: "A", event: "WRITE", detail: "supersede" },
++        { session: "A", event: "COMMIT", detail: "commit" },
++        { session: "B", event: "BEGIN", detail: "start" },
++        { session: "B", event: "OBSERVE", detail: "observe" },
++        { session: "A", event: "CLEANUP", detail: "invalid early cleanup" },
++        { session: "B", event: "ROLLBACK", detail: "end" },
++      ],
++    }],
++    ["G2 without required cleanup", {
++      ...g2Base,
++      steps: g2Base.steps.slice(0, -1),
++    }],
++    ["G2 repeated terminal state", {
++      ...g2Base,
++      steps: [
++        { session: "A", event: "BEGIN", detail: "start" },
++        { session: "A", event: "WRITE", detail: "supersede" },
++        { session: "A", event: "COMMIT", detail: "commit" },
++        { session: "A", event: "ROLLBACK", detail: "invalid second terminal state" },
++      ],
++    }],
+@@ -549,0 +786,41 @@ export async function runR3LocalSafetyTests(): Promise<number> {
++  const directR321G2Controls: readonly [string, ConcurrencyScenario][] = [
++    ["R3.2.1 G2 cleanup before Session A COMMIT", {
++      ...g2Base,
++      steps: [
++        { session: "A", event: "BEGIN", detail: "start" },
++        { session: "A", event: "WRITE", detail: "supersede" },
++        { session: "A", event: "CLEANUP", detail: "invalid before A commit" },
++        { session: "A", event: "COMMIT", detail: "late commit" },
++        { session: "B", event: "BEGIN", detail: "start" },
++        { session: "B", event: "OBSERVE", detail: "would observe cleaned state" },
++        { session: "B", event: "ROLLBACK", detail: "end" },
++      ],
++    }],
++    ["R3.2.1 G2 Session B OBSERVE after CLEANUP", {
++      ...g2Base,
++      steps: [
++        { session: "A", event: "BEGIN", detail: "start" },
++        { session: "A", event: "WRITE", detail: "supersede" },
++        { session: "A", event: "COMMIT", detail: "commit" },
++        { session: "B", event: "BEGIN", detail: "start" },
++        { session: "A", event: "CLEANUP", detail: "cleanup before B observe" },
++        { session: "B", event: "OBSERVE", detail: "invalid after cleanup" },
++        { session: "B", event: "ROLLBACK", detail: "end" },
++      ],
++    }],
++    ["R3.2.1 G2 Session A COMMIT after Session A ROLLBACK", {
++      ...g2Base,
++      steps: [
++        { session: "A", event: "BEGIN", detail: "start" },
++        { session: "A", event: "WRITE", detail: "supersede" },
++        { session: "A", event: "ROLLBACK", detail: "discard" },
++        { session: "A", event: "COMMIT", detail: "invalid after rollback" },
++      ],
++    }],
++  ];
++  for (const [label, scenario] of directR321G2Controls) {
++    expectThrows(
++      () => assertTransactionallyPossibleTimeline(scenario),
++      `R3.2.1 direct G2 control was accepted: ${label}`,
++    );
++  }
+@@ -570,0 +848,3 @@ export async function runR3LocalSafetyTests(): Promise<number> {
++      actorProfileId: null,
++      caseId: null,
++      firmId: null,
+@@ -661,0 +942,30 @@ export async function runR3LocalSafetyTests(): Promise<number> {
++  expectThrows(
++    () => assertBoundedCommittedConcurrencyPlan(manifest, {
++      ...validLane2Plan,
++      retainedImmutableEvidence: [{
++        ...validLane2Plan.retainedImmutableEvidence[0],
++        actorProfileId: manifest.users.admin,
++      }],
++    }),
++    "A retained immutable event referencing a synthetic profile was accepted.",
++  );
++  expectThrows(
++    () => assertBoundedCommittedConcurrencyPlan(manifest, {
++      ...validLane2Plan,
++      retainedImmutableEvidence: [{
++        ...validLane2Plan.retainedImmutableEvidence[0],
++        caseId: manifest.fixtures.primaryCase,
++      }],
++    }),
++    "A retained immutable event referencing a synthetic case was accepted.",
++  );
++  expectThrows(
++    () => assertBoundedCommittedConcurrencyPlan(manifest, {
++      ...validLane2Plan,
++      retainedImmutableEvidence: [{
++        ...validLane2Plan.retainedImmutableEvidence[0],
++        firmId: manifest.fixtures.primaryFirm,
++      }],
++    }),
++    "A retained immutable event referencing a synthetic firm was accepted.",
++  );
+@@ -672,0 +983,4 @@ export async function runR3LocalSafetyTests(): Promise<number> {
++    removableBusinessEffects: validLane2Plan.removableBusinessEffects.map((effect) => ({
++      ...effect,
++      observedResidualState: "absent" as const,
++    })),
+@@ -680,0 +995,52 @@ export async function runR3LocalSafetyTests(): Promise<number> {
++  expectThrows(
++    () => assertLaneFinalState(manifest, {
++      ...lane2Final,
++      removableBusinessEffects: [],
++    }, validLane2Plan),
++    "Lane 2 final state accepted a missing approved removable effect.",
++  );
++  expectThrows(
++    () => assertLaneFinalState(manifest, {
++      ...lane2Final,
++      removableBusinessEffects: [
++        ...lane2Final.removableBusinessEffects,
++        {
++          fixtureKey: "activeAssessment",
++          fixtureId: manifest.fixtures.activeAssessment,
++          effect: "undeclared synthetic effect",
++          observedResidualState: "absent",
++        },
++      ],
++    }, validLane2Plan),
++    "Lane 2 final state accepted an undeclared removable effect.",
++  );
++  expectThrows(
++    () => assertLaneFinalState(manifest, {
++      ...lane2Final,
++      removableBusinessEffects: [
++        lane2Final.removableBusinessEffects[0],
++        lane2Final.removableBusinessEffects[0],
++      ],
++    }, validLane2Plan),
++    "Lane 2 final state accepted a duplicate removable effect.",
++  );
++  expectThrows(
++    () => assertLaneFinalState(manifest, {
++      ...lane2Final,
++      removableBusinessEffects: [{
++        ...lane2Final.removableBusinessEffects[0],
++        fixtureId: manifest.fixtures.primaryCase,
++      }],
++    }, validLane2Plan),
++    "Lane 2 final state accepted a removable effect bound to the wrong fixture UUID.",
++  );
++  expectThrows(
++    () => assertLaneFinalState(manifest, {
++      ...lane2Final,
++      removableBusinessEffects: [{
++        ...lane2Final.removableBusinessEffects[0],
++        observedResidualState: "present",
++      }],
++    }, validLane2Plan),
++    "Lane 2 final state accepted a removable effect still present after cleanup.",
++  );
+@@ -690,0 +1057,3 @@ export async function runR3LocalSafetyTests(): Promise<number> {
++          actorProfileId: null,
++          caseId: null,
++          firmId: null,
+@@ -727,0 +1097,30 @@ export async function runR3LocalSafetyTests(): Promise<number> {
++  expectThrows(
++    () => assertLaneFinalState(manifest, {
++      ...lane2Final,
++      retainedImmutableEvidence: [{
++        ...validLane2Plan.retainedImmutableEvidence[0],
++        actorProfileId: manifest.users.admin,
++      }],
++    }, validLane2Plan),
++    "Lane 2 final state accepted retained immutable evidence referencing a synthetic profile.",
++  );
++  expectThrows(
++    () => assertLaneFinalState(manifest, {
++      ...lane2Final,
++      retainedImmutableEvidence: [{
++        ...validLane2Plan.retainedImmutableEvidence[0],
++        caseId: manifest.fixtures.primaryCase,
++      }],
++    }, validLane2Plan),
++    "Lane 2 final state accepted retained immutable evidence referencing a synthetic case.",
++  );
++  expectThrows(
++    () => assertLaneFinalState(manifest, {
++      ...lane2Final,
++      retainedImmutableEvidence: [{
++        ...validLane2Plan.retainedImmutableEvidence[0],
++        firmId: manifest.fixtures.primaryFirm,
++      }],
++    }, validLane2Plan),
++    "Lane 2 final state accepted retained immutable evidence referencing a synthetic firm.",
++  );
+@@ -739,0 +1139 @@ export async function runR3LocalSafetyTests(): Promise<number> {
++      removableBusinessEffects: [],
+@@ -754,0 +1155,2 @@ export async function runR3LocalSafetyTests(): Promise<number> {
++  expect(lane1Checks.some((line) => line.includes("cascade-owned profile")),
++    "Final-state verification does not prove the cascade-owned profile is absent.");
+@@ -757,0 +1160,2 @@ export async function runR3LocalSafetyTests(): Promise<number> {
++  expect(lane2Checks.some((line) => line.includes("no synthetic profile, case, or firm foreign-key reference")),
++    "Lane 2 verification does not prove retained evidence can survive synthetic cleanup.");
+@@ -837,0 +1242 @@ export async function runR3LocalSafetyTests(): Promise<number> {
++    "lane2-exact-removable-effect-final-state",
+@@ -839,0 +1245,2 @@ export async function runR3LocalSafetyTests(): Promise<number> {
++    "live-auth-adapter-opaque-mutation-gate",
++    "live-auth-adapter-factory-bound-direct-mutations",
+@@ -843,0 +1251,7 @@ export async function runR3LocalSafetyTests(): Promise<number> {
++    "g2-semantic-timeline-completeness",
++    "g2-cleanup-before-session-a-commit",
++    "g2-session-b-observe-after-cleanup",
++    "g2-session-a-commit-after-rollback",
++    "authorization-revocation-before-later-mutation",
++    "signout-independent-checked-auth-cleanup",
++    "profile-auth-cascade-cleanup-architecture",

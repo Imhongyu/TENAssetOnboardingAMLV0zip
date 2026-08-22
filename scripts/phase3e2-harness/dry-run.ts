@@ -1,7 +1,7 @@
 import { assertManifestIsTestScoped, assertReviewOnlyMode } from "./safety";
 import { ACCEPTANCE_CASE_IDS, HARNESS_STAGES, planForReview } from "./stages";
 import { assertRunId, createFixtureManifest, testMarker } from "./types";
-import { runR2LocalSafetyTests } from "./r2-local-tests";
+import { runR3LocalSafetyTests } from "./r3-local-tests";
 
 function expect(condition: boolean, message: string): void {
   if (!condition) throw new Error(message);
@@ -16,7 +16,7 @@ function expectThrows(fn: () => void, message: string): void {
   throw new Error(message);
 }
 
-function main(): void {
+async function main(): Promise<void> {
   assertReviewOnlyMode();
   const manifest = createFixtureManifest("REVIEW_20260819");
   const plan = planForReview(manifest);
@@ -31,13 +31,16 @@ function main(): void {
     () => assertManifestIsTestScoped({ ...manifest, marker: "NOT_A_TEST_MARKER" }),
     "wrong fixture marker was accepted",
   );
-  const r2Checks = runR2LocalSafetyTests();
+  const r3Checks = await runR3LocalSafetyTests();
 
   console.log("Phase 3E-2 harness local dry-run: PASS");
   console.log(`Stages validated: ${plan.length}`);
   console.log(`Acceptance groups validated: ${ACCEPTANCE_CASE_IDS.join(", ")}`);
-  console.log(`R2 local negative controls validated: ${r2Checks}`);
+  console.log(`R3 local safety controls validated: ${r3Checks}`);
   console.log("Live connectivity: not attempted");
 }
 
-main();
+main().catch((error) => {
+  console.error(error instanceof Error ? error.message : error);
+  process.exit(1);
+});
