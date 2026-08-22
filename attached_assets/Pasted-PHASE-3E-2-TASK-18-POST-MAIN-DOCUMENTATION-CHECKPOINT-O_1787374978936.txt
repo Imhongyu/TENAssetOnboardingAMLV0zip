@@ -1,0 +1,87 @@
+PHASE 3E-2 — TASK #18
+POST-MAIN DOCUMENTATION CHECKPOINT ONLY
+
+Task #18 R3.2 has now been applied to local main and passed final local
+validation.
+
+This is DOCUMENTATION ONLY.
+
+Do not change application code.
+Do not change harness code.
+Do not change migrations.
+Do not access Supabase.
+Do not start Task #20 or #21.
+Do not push to GitHub/origin.
+
+Update ONLY:
+
+docs/PROJECT_HANDOVER.md
+docs/MIGRATION_REGISTER.md
+docs/DEVELOPMENT_ROADMAP.md
+
+Record the following accurately:
+
+TASK #18 — Phase 3E-2 Harness Safety Repair
+
+STATUS:
+IMPLEMENTED
+APPLIED TO LOCAL MAIN
+EXTERNAL ACTUAL-FILE REVIEW PASS
+LOCAL VALIDATION PASS
+LIVE ACCEPTANCE NOT YET AUTHORIZED
+
+Technical Task #18 main commit:
+5be3fd2
+
+Separate Replit operational/post-merge checkpoint:
+87e3d16
+
+Task #18 approved technical scope:
+19 paths
+
+Final local validation:
+- TypeScript PASS
+- harness dry run / safety suite 192/192 PASS
+- production build PASS
+- Migration 023 static checks 455/455 PASS
+- git diff --check PASS
+- working tree clean
+- branch main
+
+Migration state:
+001–022 accepted/applied/immutable as previously recorded
+023 DRAFT / UNACCEPTED / NOT APPLIED
+024 ABSENT
+
+Remaining live-verification limitations:
+- tx=rollback support remains unverified live
+- cleanup ownership/catalog predicates remain unverified live
+- actual Lane 2 audit/security observations remain unverified live
+- actual Supabase Auth/MFA service behavior remains unexecuted
+
+Task #20:
+NOT APPROVED / NOT EXECUTED
+
+Task #21:
+NOT APPROVED / NOT EXECUTED
+
+Also record that the Replit post-merge operational hook:
+- modifies .replit
+- adds scripts/post-merge.sh
+- runs npm ci --ignore-scripts --no-audit --no-fund
+- runs npm run build
+- is a separate operational checkpoint, not part of the externally reviewed
+  Task #18 19-path technical scope.
+
+Do not rewrite prior accepted history.
+
+After editing, report:
+1. exact files changed
+2. exact sections changed
+3. git diff --check result
+4. git status --short
+5. whether any file other than the three documentation files changed
+
+Final gate:
+
+DOCUMENTATION CHECKPOINT READY FOR REVIEW

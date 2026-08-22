@@ -5,8 +5,8 @@
 
 | Field | Value |
 |---|---|
-| **Official checkpoint** | POST-PHASE-3E1-PASS |
-| **Current phase** | Phase 3E-1 — COMPLETE / ACCEPTED |
+| **Official checkpoint** | POST-TASK-18-R3.2-DOCUMENTATION-CHECKPOINT |
+| **Current phase** | Phase 3E-2 — Task #18 IMPLEMENTED / LIVE ACCEPTANCE NOT YET AUTHORIZED |
 | **Next phase** | Phase 3E-2 — Application/API/UI Integration source review and architecture design |
 | **Latest applied migration** | `022_phase3e_exceptions_holds_multi_role_foundation.sql` |
 | **Next migration number** | **023** |
@@ -69,7 +69,7 @@ Account Opening / AML Assessment Workbench
 **Phase 3C-1 — COMPLETE.** PI Financial Evidence & Monetary Threshold Assessment Engine. Live acceptance 116/116 PASS. Migrations 012–013 applied.
 
 ### Next
-**Phase 3E-2 — Application/API/UI Integration** (source review and architecture design only). No implementation or Migration 023 authorized. Migration number when ready: **023**.
+**Phase 3E-2 — Application/API/UI Integration** (Task #18 harness safety repair implemented; live verification remains pending authorization). Migration 023 remains draft/unaccepted/not applied.
 
 ---
 
@@ -462,6 +462,43 @@ Rules-based documentary completeness and consistency evaluation. Evaluates wheth
 - `chk_req_kind_evidence_present` — requires `document_type IS NULL`
 - `chk_req_kind_evidence_freshness` — requires `document_type IS NULL`
 - DOCUMENT_PRESENT filter changed from negative exclusion (`!== 'Rejected'`) to explicit positive allowlist (`['Uploaded','Processing','Verified'].includes(status)`)
+
+---
+
+### Phase 3E-2 — Task #18 Harness Safety Repair
+
+**Status: IMPLEMENTED / APPLIED TO LOCAL MAIN / EXTERNAL ACTUAL-FILE REVIEW PASS / LOCAL VALIDATION PASS / LIVE ACCEPTANCE NOT YET AUTHORIZED**
+
+Task #18 R3.2 is applied to local `main`. The approved technical scope contains **19 paths**. This checkpoint records the post-main documentation state only; it does not authorize live acceptance or any migration application.
+
+**Technical Task #18 main commit:** `5be3fd2`
+
+**Final local validation:**
+- TypeScript: PASS
+- Harness dry run / safety suite: **192 / 192 PASS**
+- Production build: PASS
+- Migration 023 static checks: **455 / 455 PASS**
+- `git diff --check`: PASS
+- Working tree: clean at the technical checkpoint
+- Branch: `main`
+
+**Migration state:**
+- Migrations 001–022: accepted/applied/immutable as previously recorded
+- Migration 023: **DRAFT / UNACCEPTED / NOT APPLIED**
+- Migration 024: **ABSENT**
+
+**Remaining live-verification limitations:**
+- `tx=rollback` support remains unverified live
+- Cleanup ownership/catalog predicates remain unverified live
+- Actual Lane 2 audit/security observations remain unverified live
+- Actual Supabase Auth/MFA service behavior remains unexecuted
+
+**Task #20:** NOT APPROVED / NOT EXECUTED
+**Task #21:** NOT APPROVED / NOT EXECUTED
+
+**Separate Replit operational/post-merge checkpoint:** `87e3d16`
+
+The Replit post-merge operational hook is separate from Task #18's externally reviewed 19-path technical scope. It modifies `.replit`, adds `scripts/post-merge.sh`, runs `npm ci --ignore-scripts --no-audit --no-fund`, and runs `npm run build`.
 
 ---
 
@@ -864,6 +901,8 @@ The following are explicitly NOT production-ready and must not be used with real
 | **AML screening, risk determination, CDD follow-up, RO approval (Phase 3D-3)** | ✅ Implemented | Phase 3D-3 — COMPLETE (9 tables, 12 write RPCs, 1 readiness RPC, 9 trigger functions, Migration 021; live 33/33 PASS; functional testing self-rolled back) |
 | **Forms engine** | ❌ Not implemented | Phase 3F |
 | **Exception / missing information DB foundation (Phase 3E-1)** | ✅ DB foundation implemented | Migration 022 — COMPLETE / ACCEPTED; application/API/UI integration is Phase 3E-2 |
+| **Phase 3E-2 Task #18 harness safety repair** | ✅ Implemented locally | R3.2 applied to local `main`; local validation passed; live acceptance not yet authorized |
+| **Phase 3E-2 live verification** | ⏳ Pending authorization | Rollback support, cleanup ownership/catalog predicates, Lane 2 observations, and actual Auth/MFA behavior remain unverified |
 | **Approval workflow (maker-checker)** | ❌ Not implemented | Phase 4 |
 | **AI reasoning / assistance layer** | ❌ Not implemented | Phase 5 |
 | **OCR for scanned documents** | ❌ Not implemented | Image PDFs, JPEG, PNG produce OCR_REQUIRED status only |
@@ -966,11 +1005,13 @@ The following architectural decisions are compliance-critical and must not be we
 
 ## Next Development Step
 
-**Phase 3E-2 — Application/API/UI Integration (source review and architecture design only)**
+**Phase 3E-2 — Application/API/UI Integration (Task #18 implemented; live acceptance pending authorization)**
 
-Phase 3E-1 is complete and accepted (Migration 022; static 115/115 PASS; live structural 28/28 PASS; live functional 27/27 PASS; 2026-08-18). Migrations 001–022 are frozen and immutable.
+Phase 3E-1 is complete and accepted (Migration 022; static 115/115 PASS; live structural 28/28 PASS; live functional 27/27 PASS; 2026-08-18). Task #18 R3.2 is implemented on local `main`, with external actual-file review and local validation passed. Migrations 001–022 are frozen and immutable.
 
-The next step is Phase 3E-2: source review of the Phase 3E-1 database foundation and architecture/design for the application, API, and UI integration layer. No implementation and no Migration 023 are authorized until a source review and design are completed and approved. Next migration number when ready: **023**.
+Live acceptance is not yet authorized. `tx=rollback` support, cleanup ownership/catalog predicates, Lane 2 audit/security observations, and actual Supabase Auth/MFA service behavior remain unverified. Task #20 and Task #21 are not approved and were not executed. Migration 023 remains draft/unaccepted/not applied; Migration 024 is absent.
+
+The separate Replit post-merge operational checkpoint (`87e3d16`) configured `.replit` and `scripts/post-merge.sh` to run dependency synchronization and a production build. It is not part of Task #18's externally reviewed 19-path technical scope.
 
 Five unresolved production-governance holds remain open across Phase 3D-1 through 3E-1 (see compliance holds in the Phase 3D-3 and Phase 3E-1 sections above). None are Phase 3E-2 technical blockers, but all must be resolved before production go-live.
 

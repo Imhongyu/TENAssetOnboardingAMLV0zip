@@ -766,12 +766,47 @@ Trigger-only SECURITY DEFINER validation functions (7, no EXECUTE grant to any a
 
 ---
 
+## Phase 3E-2 — Task #18 Harness Safety Repair
+
+Task #18 R3.2 is an application/harness safety repair, not an applied database migration. It is implemented and applied to local `main`; external actual-file review and final local validation passed. Live acceptance is not yet authorized.
+
+| Field | Value |
+|---|---|
+| **Technical task** | Phase 3E-2 — Task #18 Harness Safety Repair |
+| **Technical main commit** | `5be3fd2` |
+| **Approved technical scope** | 19 paths |
+| **TypeScript** | PASS |
+| **Harness dry run / safety suite** | 192 / 192 PASS |
+| **Production build** | PASS |
+| **Migration 023 static checks** | 455 / 455 PASS |
+| **`git diff --check`** | PASS |
+| **Branch** | `main` |
+| **Live acceptance** | NOT YET AUTHORIZED |
+
+**Migration state:**
+- Migrations 001–022: accepted/applied/immutable as previously recorded
+- Migration 023: **DRAFT / UNACCEPTED / NOT APPLIED**
+- Migration 024: **ABSENT**
+
+**Remaining live-verification limitations:**
+- `tx=rollback` support remains unverified live
+- Cleanup ownership/catalog predicates remain unverified live
+- Actual Lane 2 audit/security observations remain unverified live
+- Actual Supabase Auth/MFA service behavior remains unexecuted
+
+**Task #20:** NOT APPROVED / NOT EXECUTED
+**Task #21:** NOT APPROVED / NOT EXECUTED
+
+The separate Replit post-merge operational checkpoint (`87e3d16`) is not a migration and is not part of Task #18's externally reviewed 19-path technical scope. It modifies `.replit`, adds `scripts/post-merge.sh`, runs `npm ci --ignore-scripts --no-audit --no-fund`, and runs `npm run build`.
+
+---
+
 ## Future Migration Slots
 
 | Number | Status | Notes |
 |---|---|---|
-| 023 | Available | Phase 3E-2 or subsequent — no implementation authorized until source review and design complete |
-| 024+ | Available | |
+| 023 | DRAFT / UNACCEPTED / NOT APPLIED | Phase 3E-2 or subsequent; no live application authorized |
+| 024 | ABSENT | No migration file or applied migration |
 
 ---
 

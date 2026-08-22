@@ -13,6 +13,7 @@
 | Symbol | Meaning |
 |---|---|
 | ✅ COMPLETE | Formally accepted; live in the codebase and database |
+| 🟡 IMPLEMENTED | Applied locally; live acceptance or production authorization remains pending |
 | 🔜 NEXT | The immediate next development phase; not yet started |
 | 🔲 FUTURE | Planned; sequence and scope not yet detailed |
 
@@ -470,11 +471,41 @@ Database foundation for the exception workflow, case hold management, and multi-
 
 ---
 
-## 🔜 PHASE 3E-2 — Application/API/UI Integration
+## 🟡 PHASE 3E-2 — Application/API/UI Integration
 
-**Status: NEXT — Source review and architecture/design only**
+**Status: IMPLEMENTED LOCALLY — LIVE ACCEPTANCE NOT YET AUTHORIZED**
 
-Phase 3E-2 — application/API/UI integration source review and architecture design. Not yet source-locked. No implementation or Migration 023 authorized.
+### Task #18 — Harness Safety Repair
+
+Task #18 R3.2 is implemented and applied to local `main`. External actual-file review passed, and final local validation passed.
+
+**Technical Task #18 main commit:** `5be3fd2`
+**Approved technical scope:** 19 paths
+
+**Final local validation:**
+- TypeScript: PASS
+- Harness dry run / safety suite: **192 / 192 PASS**
+- Production build: PASS
+- Migration 023 static checks: **455 / 455 PASS**
+- `git diff --check`: PASS
+- Working tree: clean at the technical checkpoint
+- Branch: `main`
+
+**Migration state:**
+- Migrations 001–022: accepted/applied/immutable as previously recorded
+- Migration 023: **DRAFT / UNACCEPTED / NOT APPLIED**
+- Migration 024: **ABSENT**
+
+**Live acceptance limitations:**
+- `tx=rollback` support remains unverified live
+- Cleanup ownership/catalog predicates remain unverified live
+- Actual Lane 2 audit/security observations remain unverified live
+- Actual Supabase Auth/MFA service behavior remains unexecuted
+
+**Task #20:** NOT APPROVED / NOT EXECUTED
+**Task #21:** NOT APPROVED / NOT EXECUTED
+
+The separate Replit post-merge operational checkpoint (`87e3d16`) modifies `.replit`, adds `scripts/post-merge.sh`, runs `npm ci --ignore-scripts --no-audit --no-fund`, and runs `npm run build`. It is not part of Task #18's externally reviewed 19-path technical scope.
 
 ---
 
