@@ -1,0 +1,294 @@
+PHASE 3E-2 — TASK #24
+MIGRATION 023 CONTROLLED READ-ONLY LIVE PREFLIGHT
+QUERY MANIFEST — CREATED BEFORE LIVE ACCESS
+
+AUTHORIZATION
+-------------
+READ-ONLY LIVE PREFLIGHT ONLY.
+No migration application, DDL, DML, RPC/function invocation, Auth/MFA
+operation, grant/policy change, cleanup, deployment, or repair is authorized.
+
+CANONICAL BINDING
+-----------------
+Path:
+  supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+SHA-256:
+  810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+CONNECTION SAFETY
+-----------------
+The only permitted connection is the project's existing authorized live
+Supabase/PostgreSQL mechanism using the already-provisioned database secret.
+The secret must be passed through the process environment only and never
+printed. Every query must run with a read-only transaction guard in addition
+to the query's catalog/aggregate-only nature.
+
+QUERY REGISTRATION
+------------------
+All queries below are single read-only SELECT statements. The execution
+wrapper may use BEGIN READ ONLY and COMMIT around one registered SELECT.
+No query may invoke a function from the application schema. PostgreSQL
+catalog helper functions used only to render metadata are permitted.
+
+Q01
+Purpose: Confirm the live migration-history relation exists.
+Source: information_schema / pg_catalog.
+Sanitized query:
+  SELECT to_regclass('supabase_migrations.schema_migrations') AS migration_history_relation;
+Read-only justification: Relation metadata only.
+Expected: supabase_migrations.schema_migrations.
+Hard stop: NULL or unexpected migration-history source.
+Client-data exposure: NONE.
+
+Q02
+Purpose: Read applied migration identifiers/names for the accepted 001–022
+  family, without retrieving SQL bodies.
+Source: supabase_migrations.schema_migrations.
+Sanitized query:
+  SELECT version, name FROM supabase_migrations.schema_migrations
+  WHERE name ~ '^(001|002|003|004|005|006|007|008|009|010|011|012|013|014|015|016|017|018|019|020|021|022)(_|$)'
+  ORDER BY version;
+Read-only justification: Migration-history metadata only.
+Expected: One expected applied row for each 001–022 migration family.
+Hard stop: Missing, duplicate, unexpected, or unexplained sequence divergence.
+Client-data exposure: NONE.
+
+Q03
+Purpose: Verify 023 and 024 migration-history status and detect conflicts.
+Source: supabase_migrations.schema_migrations.
+Sanitized query:
+  SELECT version, name FROM supabase_migrations.schema_migrations
+  WHERE name ~ '^(023|024)(_|$)' OR version ~ '^(023|024)(_|$)'
+  ORDER BY version;
+Read-only justification: Migration identifiers and names only.
+Expected: Zero rows for both 023 and 024.
+Hard stop: Any 023/024 row or conflicting numbered 023 metadata.
+Client-data exposure: NONE.
+
+Q04
+Purpose: Verify public.cases relation and required column/type baseline.
+Source: pg_catalog / information_schema.
+Sanitized query:
+  SELECT table_schema, table_name, column_name, data_type, udt_schema,
+  udt_name, is_nullable, ordinal_position
+  FROM information_schema.columns
+  WHERE table_schema='public' AND table_name='cases'
+  ORDER BY ordinal_position;
+Read-only justification: Schema metadata only.
+Expected: public.cases exists with the 001–022-required columns/types.
+Hard stop: Missing relation, missing required column, or incompatible type.
+Client-data exposure: NONE; column metadata only.
+
+Q05
+Purpose: Verify public.cases constraints, indexes, and foreign keys.
+Source: pg_catalog / information_schema.
+Sanitized query:
+  SELECT c.conname, c.contype, pg_get_constraintdef(c.oid, true),
+  i.relname AS index_name
+  FROM pg_constraint c
+  LEFT JOIN pg_class i ON i.oid = c.conindid
+  WHERE c.conrelid='public.cases'::regclass
+  ORDER BY c.conname;
+Read-only justification: Constraint/index metadata only.
+Expected: Accepted primary/unique/FK baseline and no incompatible constraint.
+Hard stop: Missing, changed, or unexpected critical constraint/FK.
+Client-data exposure: NONE.
+
+Q06
+Purpose: Verify public.cases RLS state, policies, and current ACL.
+Source: pg_catalog / pg_policies.
+Sanitized query:
+  SELECT c.relrowsecurity, c.relforcerowsecurity, p.policyname,
+  p.permissive, p.cmd, p.roles, c.relacl::text
+  FROM pg_class c
+  LEFT JOIN pg_policies p ON p.schemaname='public' AND p.tablename='cases'
+  WHERE c.oid='public.cases'::regclass
+  ORDER BY p.policyname NULLS FIRST;
+Read-only justification: RLS/policy/ACL metadata only; policy expressions omitted.
+Expected: Baseline policies present, RLS state matches accepted history, and
+  cases_aal2 is absent before 023.
+Hard stop: RLS/policy/ACL mismatch or unexpected privilege.
+Client-data exposure: NONE.
+
+Q07
+Purpose: Verify relevant enum labels.
+Source: pg_catalog.
+Sanitized query:
+  SELECT n.nspname, t.typname, e.enumsortorder, e.enumlabel
+  FROM pg_type t JOIN pg_namespace n ON n.oid=t.typnamespace
+  JOIN pg_enum e ON e.enumtypid=t.oid
+  WHERE n.nspname='public' AND t.typname IN ('client_type','case_status','user_role')
+  ORDER BY t.typname, e.enumsortorder;
+Read-only justification: Type metadata only.
+Expected: Required enum types and labels from accepted migrations.
+Hard stop: Missing/incompatible type or required label.
+Client-data exposure: NONE.
+
+Q08
+Purpose: Verify case-number/audit triggers and audit function metadata.
+Source: pg_catalog.
+Sanitized query:
+  SELECT t.tgname, t.tgenabled, t.tgisinternal,
+  pg_get_triggerdef(t.oid, true), p.oid::regprocedure,
+  p.proowner::regrole, p.prosecdef, p.proconfig, p.proacl::text
+  FROM pg_trigger t JOIN pg_proc p ON p.oid=t.tgfoid
+  WHERE t.tgrelid='public.cases'::regclass
+  ORDER BY t.tgname;
+Read-only justification: Trigger/function metadata only; no trigger invocation.
+Expected: set_case_number and audit_case_changes attachments/enabled state
+  match accepted migrations; audit function is trigger-only.
+Hard stop: Missing/unexpected trigger, unsafe function metadata, or ACL mismatch.
+Client-data exposure: NONE.
+
+Q09
+Purpose: Verify effective-role helper metadata from Migration 022.
+Source: pg_catalog.
+Sanitized query:
+  SELECT p.oid::regprocedure, pg_get_function_identity_arguments(p.oid),
+  pg_get_function_result(p.oid), p.proowner::regrole, p.prosecdef,
+  p.proconfig, p.proacl::text
+  FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+  WHERE n.nspname='public' AND p.proname='fn_profile_has_effective_role';
+Read-only justification: Function catalog metadata only; function not invoked.
+Expected: One exact accepted signature, owner/security/config/grants match 022.
+Hard stop: Missing, overloaded, or materially mismatched helper.
+Client-data exposure: NONE.
+
+Q10
+Purpose: Verify PI/CPI structural foundation tables and required columns.
+Source: information_schema.
+Sanitized query:
+  SELECT table_schema, table_name, column_name, data_type, udt_schema,
+  udt_name, is_nullable
+  FROM information_schema.columns
+  WHERE table_schema='public' AND table_name IN
+  ('pi_case_classifications','pi_financial_evidence',
+   'pi_evidence_policy_config','cpi_assessments',
+   'cpi_readiness_item_config','cpi_readiness_responses',
+   'cpi_decision_makers','cpi_evidence_links',
+   'documents','document_extractions','kyc_evidence_facts')
+  ORDER BY table_name, ordinal_position;
+Read-only justification: Structural metadata only.
+Expected: All canonical 023-referenced tables and required fields exist.
+Hard stop: Missing/incompatible critical table or column.
+Client-data exposure: NONE; no rows selected.
+
+Q11
+Purpose: Verify PI/CPI constraints, indexes, and foreign keys required by 023.
+Source: pg_catalog.
+Sanitized query:
+  SELECT c.conrelid::regclass, c.conname, c.contype,
+  pg_get_constraintdef(c.oid, true)
+  FROM pg_constraint c
+  WHERE c.conrelid IN
+  ('public.pi_case_classifications'::regclass,
+   'public.pi_financial_evidence'::regclass,
+   'public.cpi_assessments'::regclass,
+   'public.cpi_readiness_item_config'::regclass,
+   'public.cpi_readiness_responses'::regclass,
+   'public.cpi_decision_makers'::regclass,
+   'public.cpi_evidence_links'::regclass)
+  ORDER BY c.conrelid::regclass::text, c.conname;
+Read-only justification: Constraint metadata only.
+Expected: Accepted uniqueness/FK/lifecycle constraints with safe delete actions.
+Hard stop: Missing or unexpected critical dependency/constraint.
+Client-data exposure: NONE.
+
+Q12
+Purpose: Verify every 023-created/replaced function has exact live overload,
+  owner, security, configuration, and ACL metadata.
+Source: pg_catalog.
+Sanitized query:
+  SELECT n.nspname, p.oid::regprocedure,
+  pg_get_function_identity_arguments(p.oid), pg_get_function_result(p.oid),
+  p.proowner::regrole, p.prosecdef, p.proconfig, p.proacl::text
+  FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+  WHERE n.nspname='public' AND p.proname IN
+  ('fn_create_case','fn_update_case_details',
+   'fn_transition_case_workflow_status','fn_audit_case_changes',
+   'fn_set_pi_case_classification','fn_record_cpi_readiness_response',
+   'fn_manage_cpi_decision_maker','fn_link_cpi_evidence',
+   'fn_remove_cpi_evidence_link')
+  ORDER BY p.proname, p.oid::regprocedure::text;
+Read-only justification: Function metadata only; no function is invoked.
+Expected: Exact expected signatures and no unexpected overload collisions.
+Hard stop: Missing, overloaded, unsafe, or ACL-incompatible function.
+Client-data exposure: NONE.
+
+Q13
+Purpose: Verify current privilege baseline for public.cases and reviewed RPCs.
+Source: information_schema / pg_catalog.
+Sanitized query:
+  SELECT routine_schema, routine_name, specific_name, privilege_type,
+  grantee FROM information_schema.routine_privileges
+  WHERE routine_schema='public' AND routine_name IN
+  ('fn_create_case','fn_update_case_details',
+   'fn_transition_case_workflow_status','fn_audit_case_changes',
+   'fn_set_pi_case_classification','fn_record_cpi_readiness_response',
+   'fn_manage_cpi_decision_maker','fn_link_cpi_evidence',
+   'fn_remove_cpi_evidence_link')
+  ORDER BY routine_name, specific_name, grantee, privilege_type;
+Read-only justification: Grant metadata only.
+Expected: Pre-023 baseline recorded; no unexpected principal/security state.
+Hard stop: Privilege state changes Migration 023 assumptions.
+Client-data exposure: NONE.
+
+Q14
+Purpose: Detect critical catalog dependencies on functions/policies/triggers
+  that could make CREATE OR REPLACE or privilege revocation unsafe.
+Source: pg_catalog pg_depend.
+Sanitized query:
+  SELECT d.refobjid::regprocedure AS referenced_function,
+  d.deptype, d.classid::regclass AS dependent_catalog,
+  d.objid, d.refclassid::regclass AS referenced_catalog
+  FROM pg_depend d
+  WHERE d.refobjid IN
+  (SELECT p.oid FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+   WHERE n.nspname='public' AND p.proname IN
+   ('fn_audit_case_changes','fn_profile_has_effective_role',
+    'fn_create_case','fn_update_case_details',
+    'fn_transition_case_workflow_status'))
+  ORDER BY referenced_function, d.objid;
+Read-only justification: Dependency metadata only.
+Expected: Known trigger/policy dependencies; no unknown critical blocker.
+Hard stop: Unknown critical dependent object.
+Client-data exposure: NONE.
+
+Q15
+Purpose: Establish whether business-row reads are necessary.
+Source: Local repository review; no live SQL planned.
+Sanitized query: NONE.
+Read-only justification: Canonical 023 performs no row rewrite/delete and
+  structural compatibility is provable from catalog metadata.
+Expected: NO BUSINESS-ROW READ REQUIRED.
+Hard stop: If content-level proof becomes necessary, stop and classify
+  CLIENT-DATA READ REQUIRED — NOT AUTHORIZED.
+Client-data exposure: NONE.
+
+Q16
+Purpose: Establish deployed application revision.
+Source: Existing non-mutating Replit/deployment metadata, only if available
+  without configuration/tooling changes.
+Sanitized query: NONE PRE-REGISTERED; observation is not a database query.
+Read-only justification: Release metadata only.
+Expected: Revision may be verified; otherwise report NOT VERIFIED — APPLY PREREQUISITE.
+Hard stop: No deployment or configuration action is permitted.
+Client-data exposure: NONE.
+
+Q17
+Purpose: Establish backup/recovery assurance.
+Source: Existing read-only metadata only, if available without configuration
+  or permission changes.
+Sanitized query: NONE PRE-REGISTERED; no backup operation permitted.
+Read-only justification: Status metadata only.
+Expected: May be verified; otherwise report NOT VERIFIED — APPLY PREREQUISITE.
+Hard stop: No backup creation or settings change.
+Client-data exposure: NONE.
+
+EXECUTION RULE
+--------------
+Only Q01–Q14 may be sent to the live database. Q15–Q17 are explicit
+non-query classifications. If a query fails because the expected catalog
+source is absent, record the failure and stop; do not improvise a replacement
+query. Every executed query must be recorded with its result metadata and
+PASS / NON-BLOCKING OBSERVATION / BLOCKER / NOT VERIFIED classification.

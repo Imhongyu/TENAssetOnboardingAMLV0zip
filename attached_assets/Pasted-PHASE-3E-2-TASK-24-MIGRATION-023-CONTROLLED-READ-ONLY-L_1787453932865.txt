@@ -1,0 +1,912 @@
+PHASE 3E-2 — TASK #24
+MIGRATION 023 CONTROLLED READ-ONLY LIVE PREFLIGHT
+
+LIVE SUPABASE READ ACCESS AUTHORIZED
+ALL LIVE MUTATION REMAINS PROHIBITED
+
+============================================================
+0. EXPLICIT USER AUTHORIZATION
+============================================================
+
+The user has explicitly authorized:
+
+TASK #24 — CONTROLLED READ-ONLY LIVE PREFLIGHT
+
+This authorization permits ONLY the live read-only verification described
+in this task.
+
+It does NOT authorize:
+
+- applying Migration 023
+- applying any migration
+- modifying live database objects
+- inserting/updating/deleting data
+- creating/deleting Auth users
+- MFA operations
+- changing grants/policies/RLS
+- executing cleanup
+- running the Task #20 rollback probe
+- deploying application changes
+- creating Migration 024
+- live repair or remediation
+
+Any required live change discovered during this task must be reported and
+left unperformed.
+
+============================================================
+1. AUTHORITATIVE MIGRATION IDENTITY
+============================================================
+
+Canonical Migration 023:
+
+Path:
+
+supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+
+Expected SHA-256:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Status:
+
+DRAFT / UNACCEPTED / NOT APPLIED
+
+Superseded historical draft:
+
+023_phase3e2_case_mutation_hardening.sql.txt
+
+Classification:
+
+SUPERSEDED DRAFT / NON-CANONICAL / MUST NOT BE APPLIED
+
+Migration 024:
+
+ABSENT
+
+Before any live query:
+
+- verify canonical file SHA-256 locally
+- verify governance docs still bind Migration 023 to this exact path/hash
+- confirm superseded draft is not being treated as executable
+
+Any mismatch:
+
+STOP.
+
+============================================================
+2. CURRENT APPROVED SEQUENCE
+============================================================
+
+Current project gates:
+
+Task #18:
+IMPLEMENTED / LOCAL REVIEW PASS
+
+Task #20:
+DESIGN PASS
+LIVE ROLLBACK PROBE = POST-023 / NOT AUTHORIZED
+
+Task #21:
+DESIGN PASS
+FUTURE LIVE PROBE-PRIMITIVE CATALOG PROOF = POST-023
+
+Migration 023:
+READY FOR CONTROLLED READ-ONLY LIVE PREFLIGHT REVIEW
+NOT YET AUTHORIZED FOR APPLICATION
+
+Current repository application audit:
+APPLICATION CASE MUTATION COMPATIBLE
+
+Future release ordering:
+COORDINATED RELEASE REQUIRED
+
+Do not change any of these statuses unless this task discovers evidence that
+requires a FAIL/blocker report.
+
+============================================================
+3. READ-ONLY LIVE SAFETY ENVELOPE
+============================================================
+
+The only permitted live operations are read-only observations.
+
+Permitted categories:
+
+- SELECT against PostgreSQL/Supabase catalog metadata
+- migration-history metadata reads
+- information_schema reads
+- pg_catalog reads
+- ACL/grant metadata reads
+- RLS/policy metadata reads
+- trigger/function/index/constraint metadata reads
+- COUNT / EXISTS / aggregate-only validation where strictly necessary
+
+Prohibited live statements include, without limitation:
+
+INSERT
+UPDATE
+DELETE
+UPSERT
+MERGE
+TRUNCATE
+ALTER
+CREATE
+DROP
+GRANT
+REVOKE
+COMMENT
+VACUUM
+ANALYZE
+REFRESH
+COPY FROM
+CALL
+DO
+SET ROLE
+SECURITY changes
+DDL of any kind
+
+Do not invoke application RPCs/functions merely to test them.
+
+Do not execute:
+
+SELECT some_mutating_function(...)
+
+even if syntactically a SELECT.
+
+Do not use EXPLAIN ANALYZE on statements that could mutate or execute
+application logic.
+
+Do not start a writable transaction.
+
+If the chosen database access method supports a transaction-level read-only
+mode safely, use it as an additional guard.
+
+Do not rely on read-only transaction mode as the sole safety mechanism.
+
+============================================================
+4. CONNECTION SAFETY
+============================================================
+
+Use only the project's already-authorized existing live Supabase connection
+mechanism.
+
+Do NOT:
+
+- create a new credential
+- rotate a credential
+- expose a credential
+- print a database password
+- print an API secret
+- print JWTs
+- print service-role keys
+- print connection strings containing secrets
+- install a new database client/package
+- use npx to download tooling
+
+If existing live access cannot be established without changing credentials,
+packages, permissions, or project configuration:
+
+STOP and report:
+
+LIVE PREFLIGHT CONNECTION BLOCKED
+
+Do not improvise.
+
+============================================================
+5. CLIENT-DATA PRIVACY BOUNDARY
+============================================================
+
+Do not retrieve client/customer business content.
+
+Do not output:
+
+- client names
+- addresses
+- identity-document data
+- document text/content
+- AML responses
+- PI financial values
+- CPI response values
+- notes
+- internal_note
+- evidence contents
+- audit payload contents
+- security-event payload contents
+- Auth user details
+
+Prefer:
+
+COUNT(*)
+EXISTS(...)
+catalog metadata
+object names
+column types
+constraint metadata
+function metadata
+
+If a compatibility question can only be answered by reading business content:
+
+STOP and classify it as:
+
+CLIENT-DATA READ REQUIRED — NOT AUTHORIZED
+
+Do not perform the read.
+
+============================================================
+6. CREATE A PRE-FLIGHT QUERY MANIFEST FIRST
+============================================================
+
+Before issuing live queries, build a local query manifest.
+
+For every proposed live query record:
+
+QUERY ID
+
+PURPOSE
+
+SOURCE:
+pg_catalog / information_schema / supabase_migrations / aggregate business
+metadata etc.
+
+READ-ONLY JUSTIFICATION
+
+EXPECTED RESULT
+
+HARD-STOP CONDITION
+
+CLIENT-DATA EXPOSURE:
+NONE / AGGREGATE ONLY
+
+Do not execute any query not present in the manifest.
+
+If another query becomes necessary later:
+
+- add it to the manifest
+- explain why
+- verify it is read-only
+- then execute it
+
+No ad-hoc SQL improvisation.
+
+============================================================
+7. LIVE CHECK 1 — MIGRATION HISTORY
+============================================================
+
+Read the live Supabase migration-history metadata only.
+
+Verify the live applied migration sequence.
+
+Required conclusions:
+
+- Migrations 001–022 are present/applied as expected
+- Migration 023 is NOT applied
+- Migration 024 is NOT applied
+- no unexpected conflicting migration numbered 023 exists
+- no unexplained sequence divergence relevant to 023 exists
+
+Return migration identifiers/version metadata only.
+
+Do not retrieve migration SQL bodies if the live history table contains them.
+
+If live history contradicts governance:
+
+HARD STOP:
+
+LIVE_MIGRATION_HISTORY_MISMATCH
+
+============================================================
+8. LIVE CHECK 2 — PUBLIC.CASES BASELINE
+============================================================
+
+Verify catalog metadata for:
+
+public.cases
+
+At minimum:
+
+- relation exists
+- relation kind expected
+- required columns exist
+- required data types match
+- expected primary/unique constraints
+- expected relevant foreign keys
+- RLS enabled/forced state
+- current policies
+- current ACL/grant state
+
+Compare:
+
+EXPECTED FROM 001–022 REPOSITORY HISTORY
+
+vs
+
+OBSERVED LIVE
+
+Do NOT mutate policies or grants.
+
+Record exact differences.
+
+Unknown or material difference:
+
+CATALOG_MISMATCH
+and STOP before apply authorization.
+
+============================================================
+9. LIVE CHECK 3 — ENUMS / TYPES
+============================================================
+
+Verify relevant enum/type metadata required by canonical Migration 023,
+including as applicable:
+
+client_type
+case_status
+user_role
+
+and any other exact type Migration 023 references.
+
+Verify required enum labels exist.
+
+Do not add enum values.
+
+Any required missing or incompatible type/label:
+
+CATALOG_MISMATCH.
+
+============================================================
+10. LIVE CHECK 4 — CASE TRIGGERS / AUDIT BASELINE
+============================================================
+
+Verify metadata only for the case-number and case-audit paths expected from
+accepted migrations.
+
+At minimum verify:
+
+- expected trigger attachment
+- enabled/disabled state
+- trigger function identity
+- audit function signature
+- audit function owner
+- SECURITY DEFINER state if applicable
+- search_path/function configuration
+- relevant execution ACLs
+- audit_events schema columns required by Migration 023
+
+Do not inspect audit payload contents.
+
+Do not invoke the audit function.
+
+Unexpected trigger/function/ACL/schema state:
+
+CATALOG_MISMATCH.
+
+============================================================
+11. LIVE CHECK 5 — EFFECTIVE ROLE FOUNDATION
+============================================================
+
+Verify the live metadata contract for:
+
+fn_profile_has_effective_role
+
+including:
+
+- exact signature
+- namespace
+- return type
+- owner
+- SECURITY DEFINER/security mode
+- search_path/configuration
+- execution grants
+
+Compare against accepted Migration 022 expectations.
+
+Do not invoke the function.
+
+Any material mismatch:
+
+CATALOG_MISMATCH.
+
+============================================================
+12. LIVE CHECK 6 — PI FOUNDATION
+============================================================
+
+Verify only the live catalog objects required by Migration 023's PI
+hardening.
+
+Derive the exact required list from canonical Migration 023 and accepted
+Migration 012/013 history.
+
+Verify metadata such as:
+
+- required tables
+- required columns
+- types
+- constraints/indexes
+- existing function signatures
+- relevant owner/security/search_path/grants
+
+Do not retrieve PI client financial data.
+
+Do not call PI write RPCs.
+
+Any Migration-023-critical mismatch:
+
+CATALOG_MISMATCH.
+
+============================================================
+13. LIVE CHECK 7 — CPI FOUNDATION
+============================================================
+
+Verify the live catalog foundation required for Migration 023's CPI
+hardening.
+
+Derive the exact list from:
+
+Migration 014
+Migration 015
+Migration 016
+Migration 017
+canonical Migration 023
+
+Check as applicable:
+
+- CPI assessment tables
+- response tables
+- decision-maker tables
+- evidence-link tables
+- lifecycle/currentness columns
+- config/version columns
+- source/status columns
+- uniqueness constraints/indexes
+- FK relationships and delete actions
+- current function signatures
+- relevant grants/security metadata
+
+Do not retrieve CPI response values, evidence values, notes, or identities.
+
+Any critical mismatch:
+
+CATALOG_MISMATCH.
+
+============================================================
+14. LIVE CHECK 8 — FUNCTION OVERLOAD / SIGNATURE COLLISION
+============================================================
+
+For every function that canonical Migration 023 creates/replaces, inspect
+live pg_proc metadata for:
+
+- existing overloads
+- exact argument types
+- return types
+- namespace
+- owner
+- security mode
+- function configuration
+- ACL
+
+Migration 023 operations include the reviewed case-write, audit, PI and CPI
+functions.
+
+Build an exact table:
+
+FUNCTION
+EXPECTED PRE-023 STATE
+OBSERVED LIVE STATE
+MATCH / MISMATCH
+
+An unexpected overload or signature collision is a hard stop unless the
+readiness plan explicitly classified it otherwise.
+
+Do not drop or alter functions.
+
+============================================================
+15. LIVE CHECK 9 — PRIVILEGE BASELINE
+============================================================
+
+Verify live privileges relevant to Migration 023.
+
+This includes, as applicable:
+
+- public.cases table privileges
+- existing human-write RPC privileges
+- trigger-only function privileges
+- effective-role helper privileges
+- PI/CPI RPC privileges
+
+Record roles/grants as catalog metadata only.
+
+No GRANT or REVOKE may be executed.
+
+Any unexpected privilege that changes Migration 023's security assumptions
+must be classified as a blocker.
+
+============================================================
+16. LIVE CHECK 10 — STRUCTURAL DEPENDENCY REVIEW
+============================================================
+
+Use catalog metadata only to detect unexpected dependencies that could make
+CREATE OR REPLACE, policy replacement, grant changes, or direct-DML
+revocation unsafe.
+
+Check as relevant:
+
+- referencing objects
+- dependent views/functions
+- triggers
+- policies
+- FK paths
+- unexpected overloads
+
+Do not execute dependency-changing commands.
+
+Unknown critical dependency:
+
+CATALOG_MISMATCH.
+
+============================================================
+17. EXISTING-DATA COMPATIBILITY
+============================================================
+
+Canonical Migration 023 is not expected to rewrite/delete existing business
+data at apply time.
+
+Only if necessary to prove structural compatibility, use aggregate/existence
+queries such as:
+
+COUNT
+EXISTS
+GROUPED COUNT without business identifiers
+
+Do not output underlying rows.
+
+If repository analysis shows no row-state proof is actually necessary,
+perform none and state:
+
+NO BUSINESS-ROW READ REQUIRED
+
+If a constraint/function replacement requires content-level inspection:
+
+STOP.
+
+Do not retrieve client content.
+
+============================================================
+18. APPLICATION RELEASE VERSION BOUNDARY
+============================================================
+
+The repository application is statically compatible with Migration 023, but
+the currently deployed application revision was not proven by static review.
+
+Task #24 may perform a read-only release/version observation ONLY if an
+existing, non-mutating Replit/deployment metadata mechanism is available
+without installing tooling or changing configuration.
+
+If exact deployed revision can be established safely, report:
+
+DEPLOYED REVISION VERIFIED:
+<revision identifier>
+
+and compare it to the repository-compatible revision.
+
+If it cannot be established within this task's authorized read-only
+mechanisms, report:
+
+DEPLOYED APPLICATION REVISION NOT VERIFIED
+
+This is NOT permission to deploy.
+
+It remains a pre-apply coordinated-release prerequisite.
+
+Do not fail the database catalog preflight solely because deployment revision
+cannot be proven, but do NOT declare Migration 023 ready to APPLY while this
+operational prerequisite remains unresolved.
+
+============================================================
+19. BACKUP / RECOVERY BOUNDARY
+============================================================
+
+Do not create backups or modify backup settings.
+
+If existing backup/recovery status can be observed read-only without
+additional permissions/configuration, record it.
+
+Otherwise report:
+
+BACKUP / RECOVERY ASSURANCE NOT VERIFIED IN TASK #24
+
+This remains mandatory before actual migration application.
+
+It does not by itself invalidate the catalog preflight result.
+
+============================================================
+20. RESULT CLASSIFICATION
+============================================================
+
+For every preflight item classify:
+
+PASS
+
+NON-BLOCKING OBSERVATION
+
+BLOCKER
+
+NOT VERIFIED — APPLY PREREQUISITE
+
+Do not blur these categories.
+
+The catalog preflight may PASS while operational apply prerequisites remain
+unverified.
+
+============================================================
+21. REQUIRED HARD-STOPS
+============================================================
+
+Immediately stop further progression toward application if any of these is
+found:
+
+- canonical local hash mismatch
+- live migration history mismatch
+- Migration 023 already applied unexpectedly
+- unknown/conflicting 023 migration
+- missing required table/column/type
+- incompatible enum state
+- unexpected critical FK/dependency
+- unexpected trigger
+- unexpected function overload/signature collision
+- unsafe function owner/security/search_path state
+- unexpected privilege affecting security assumptions
+- required effective-role foundation mismatch
+- PI/CPI foundation mismatch
+- query would require business/client content
+- credential/configuration modification required
+- any accidental mutation occurs
+
+If an accidental mutation is suspected:
+
+STOP IMMEDIATELY.
+
+Do not attempt cleanup.
+
+Report exactly what occurred.
+
+============================================================
+22. NO REPAIR DURING PREFLIGHT
+============================================================
+
+If any mismatch is found:
+
+DO NOT FIX IT.
+
+No:
+
+- ALTER
+- CREATE
+- DROP
+- GRANT
+- REVOKE
+- UPDATE
+- DELETE
+- INSERT
+- manual SQL patch
+- workaround
+- migration edit
+- permission edit
+
+Return the blocker for review.
+
+============================================================
+23. EVIDENCE / REVIEW ARTIFACTS
+============================================================
+
+Create only review/evidence artifacts.
+
+At minimum:
+
+phase3e2_023_task24_query_manifest.txt
+
+phase3e2_023_task24_live_catalog_evidence.txt
+
+phase3e2_023_task24_migration_history_evidence.txt
+
+phase3e2_023_task24_function_privilege_evidence.txt
+
+phase3e2_023_task24_preflight_result.txt
+
+Do NOT create Migration 024.
+
+Do not overwrite accepted Task #18/#20/#21/readiness artifacts.
+
+Evidence must contain:
+
+- query ID
+- sanitized query text
+- result metadata
+- PASS/FAIL classification
+
+Do not include:
+
+- passwords
+- connection strings
+- JWTs
+- service keys
+- client business content
+- personal information
+- document/evidence contents
+
+============================================================
+24. REPOSITORY HYGIENE
+============================================================
+
+Do not modify:
+
+- canonical Migration 023
+- superseded Migration 023 draft
+- migrations 001–022
+- static checker
+- application/API/UI
+- Task #18 source/artifacts
+- Task #20 artifacts
+- Task #21 artifacts
+- prior readiness artifacts
+- governance docs
+- .agents/memory
+- .replit
+- scripts/post-merge.sh
+- package files
+- lockfiles
+
+Only Task #24 evidence/review artifacts may be created.
+
+Exclude the prompt attachment.
+
+Do not commit.
+Do not push.
+
+============================================================
+25. LOCAL POST-PREFLIGHT VALIDATION
+============================================================
+
+After completing live READ-ONLY checks, run locally:
+
+git diff --check
+
+Verify:
+
+- canonical Migration 023 SHA unchanged
+- superseded draft SHA unchanged
+- no migration changed
+- no app/API/UI changed
+- no harness changed
+- no governance changed
+- no Task #20/#21 changed
+- no package/lockfile changed
+- no .agents/memory changed
+- no secret-like data in artifacts
+- no client-content data in artifacts
+- only Task #24 artifacts created
+- prompt attachment excluded
+
+============================================================
+26. MIGRATION 023 STATUS
+============================================================
+
+Regardless of a successful preflight, Migration 023 remains:
+
+DRAFT / UNACCEPTED / NOT APPLIED
+
+Task #24 must NEVER change this to APPLIED.
+
+Migration 024 remains:
+
+ABSENT
+
+============================================================
+27. FINAL REPORT
+============================================================
+
+Report:
+
+A. AUTHORIZATION BOUNDARY
+
+Confirm:
+READ-ONLY LIVE PREFLIGHT ONLY
+
+B. LOCAL BASELINE
+- HEAD
+- branch
+- working tree
+- canonical hash verification
+
+C. LIVE CONNECTION METHOD
+- sanitized description only
+- no credentials
+
+D. QUERY MANIFEST
+- total query count
+- confirm every executed query was pre-registered
+
+E. LIVE MIGRATION HISTORY
+- 001–022 status
+- 023 status
+- 024 status
+- discrepancies
+
+F. CASES CATALOG
+- relation
+- columns/types
+- constraints
+- RLS
+- policies
+- ACLs
+
+G. ENUMS / TYPES
+
+H. CASE TRIGGERS / AUDIT FOUNDATION
+
+I. EFFECTIVE-ROLE FOUNDATION
+
+J. PI FOUNDATION
+
+K. CPI FOUNDATION
+
+L. FUNCTION SIGNATURE / OVERLOAD REVIEW
+
+M. PRIVILEGE REVIEW
+
+N. DEPENDENCY REVIEW
+
+O. EXISTING-DATA COMPATIBILITY
+State whether any business rows were read.
+Expected preferably:
+NO BUSINESS-ROW READ REQUIRED
+
+P. DEPLOYED APPLICATION REVISION
+VERIFIED or NOT VERIFIED — APPLY PREREQUISITE
+
+Q. BACKUP / RECOVERY ASSURANCE
+VERIFIED or NOT VERIFIED — APPLY PREREQUISITE
+
+R. BLOCKERS
+List exactly.
+
+S. NON-BLOCKING OBSERVATIONS
+
+T. TASK #24 ARTIFACTS
+For each:
+- path
+- lines
+- bytes
+- SHA-256
+
+U. FILES CHANGED
+
+V. CLIENT DATA
+Expected:
+NO CLIENT BUSINESS CONTENT READ OR RECORDED
+
+W. LIVE MUTATIONS
+Expected:
+ZERO
+
+X. LOCAL VALIDATION
+
+Y. MIGRATION STATE
+
+023:
+DRAFT / UNACCEPTED / NOT APPLIED
+
+024:
+ABSENT
+
+Z. FINAL GATE
+
+Report exactly one of:
+
+MIGRATION 023 CONTROLLED LIVE PREFLIGHT PASS — APPLY AUTHORIZATION NOT YET GRANTED
+
+or
+
+MIGRATION 023 CONTROLLED LIVE PREFLIGHT FAIL — APPLY BLOCKED
+
+Even on PASS:
+
+DO NOT APPLY MIGRATION 023.
+STOP AND RETURN THE REPORT.

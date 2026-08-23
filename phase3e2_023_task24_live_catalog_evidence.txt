@@ -1,0 +1,44 @@
+PHASE 3E-2 — TASK #24
+MIGRATION 023 CONTROLLED READ-ONLY LIVE PREFLIGHT
+LIVE CATALOG EVIDENCE — SANITIZED METADATA ONLY
+
+AUTHORIZATION / QUERY SCOPE
+---------------------------
+Only the 14 queries registered in
+phase3e2_023_task24_query_manifest.txt were executed. All were SELECT-only
+catalog/metadata observations inside read-only transactions. No application
+function/RPC was invoked. No business rows or client content were selected.
+
+The migration-history failure in Q02 is independently recorded in
+phase3e2_023_task24_migration_history_evidence.txt and is the controlling
+hard stop. The following observations were already captured in the same
+preconstructed batch and do not authorize application.
+
+QUERY | OBSERVED METADATA | CLASSIFICATION
+------|-------------------|---------------
+Q01 | Expected migration-history relation resolves | PASS
+Q02 | No 001–022 migration-name rows returned | BLOCKER — LIVE_MIGRATION_HISTORY_MISMATCH
+Q03 | No 023 or 024 identifier/name rows returned | PASS for scoped absence; history sequence unresolved
+Q04 | public.cases exists. Fourteen expected columns returned: id uuid; firm_id uuid; case_number text; client_name text; client_type public.client_type; fund_id uuid nullable; subscription_amount numeric nullable; subscription_currency text; status public.case_status; assigned_to uuid nullable; created_by uuid nullable; internal_note text nullable; created_at timestamptz; updated_at timestamptz | PASS
+Q05 | public.cases primary key and four expected foreign keys returned: profiles for assigned_to/created_by, firms for firm_id, funds for fund_id | PASS for returned constraint metadata; standalone index inventory was not separately returned by this query
+Q06 | RLS enabled, not forced; baseline cases_insert, cases_select, cases_update policies returned; baseline ACL includes postgres full access and anon/authenticated/service_role baseline grants | PASS as pre-023 baseline observation
+Q07 | public.case_status, public.client_type, and public.user_role returned with required accepted labels, including Ready for Approval and Responsible Officer | PASS
+Q08 | set_case_number BEFORE INSERT → generate_case_number; audit_case_changes AFTER INSERT/UPDATE → fn_audit_case_changes; cases_updated_at BEFORE UPDATE; expected 022 hold trigger also present. Audit function is SECURITY DEFINER, empty search_path, postgres-only EXECUTE | PASS for observed trigger/audit metadata
+Q09 | fn_profile_has_effective_role(uuid,uuid,user_role) returns boolean; owner postgres; SECURITY DEFINER; search_path empty; postgres-only EXECUTE | PASS
+Q10 | All 11 registered PI/CPI/document/KYC tables returned columns: cpi_assessments 18, cpi_decision_makers 16, cpi_evidence_links 13, cpi_readiness_item_config 14, cpi_readiness_responses 11, document_extractions 16, documents 14, kyc_evidence_facts 18, pi_case_classifications 11, pi_evidence_policy_config 10, pi_financial_evidence 13 | PASS for table/column existence observation
+Q11 | Constraint metadata returned for all seven registered PI/CPI tables: cpi_assessments 8, cpi_decision_makers 4, cpi_evidence_links 11, cpi_readiness_item_config 6, cpi_readiness_responses 6, pi_case_classifications 5, pi_financial_evidence 12 | PASS for returned constraint metadata
+Q12 | Six expected pre-023 replaced functions present with exact observed signatures: audit trigger function plus fn_set_pi_case_classification, fn_record_cpi_readiness_response, fn_manage_cpi_decision_maker, fn_link_cpi_evidence, fn_remove_cpi_evidence_link. New case-write RPCs are absent, as expected before 023 | PASS for pre-023 function baseline
+Q13 | Existing EXECUTE grants returned for postgres on audit and postgres/authenticated on the five pre-existing PI/CPI RPCs; no case-write RPC grants exist before 023 | PASS for pre-023 privilege baseline
+Q14 | Known audit trigger dependency returned for fn_audit_case_changes; no unknown dependency was established by this limited query | PASS for observed dependency metadata; not an application clearance
+
+DATA PRIVACY
+------------
+No client/customer names, addresses, document text, AML responses, PI/CPI
+values, notes, evidence contents, audit payloads, security-event payloads, or
+Auth user details were selected, output, or recorded.
+
+CONCLUSION
+----------
+The catalog observations are useful baseline evidence, but the live migration
+sequence failure controls the result. No observation in this file overrides
+LIVE_MIGRATION_HISTORY_MISMATCH.

@@ -1,0 +1,61 @@
+PHASE 3E-2 — TASK #24
+MIGRATION 023 CONTROLLED READ-ONLY LIVE PREFLIGHT
+MIGRATION-HISTORY EVIDENCE
+
+AUTHORIZATION / SCOPE
+---------------------
+READ-ONLY LIVE PREFLIGHT ONLY.
+No migration, DDL, DML, RPC invocation, Auth/MFA operation, grant/policy
+change, cleanup, deployment, or repair was performed.
+
+CANONICAL LOCAL BINDING
+-----------------------
+Path:
+  supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+SHA-256:
+  810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+Local hash verification: PASS.
+Governance path/hash verification: PASS.
+Superseded root draft remained present and was not treated as executable.
+
+LIVE CONNECTION METHOD
+----------------------
+Existing authorized PHASE3E2_DATABASE_URL environment secret passed to the
+already-installed psql client without printing its value. Queries used a
+BEGIN READ ONLY / COMMIT wrapper. No credential, package, configuration, or
+permission change occurred.
+
+QUERY RESULTS
+-------------
+Query ID | Sanitized result metadata | Classification
+---------|----------------------------|---------------
+Q01 | supabase_migrations.schema_migrations resolves to the expected relation | PASS
+Q02 | Zero rows matched the registered 001–022 migration-name family query; expected one applied row per 001–022 family | BLOCKER: LIVE_MIGRATION_HISTORY_MISMATCH
+Q03 | Zero rows matched registered 023/024 identifier/name query | PASS for the scoped absence observation; overall history remains untrusted because Q02 failed
+
+FIRST HARD STOP
+---------------
+Q02 is the first material mismatch. The live source did not prove that
+Migrations 001–022 are present/applied as expected. Under the approved task
+rules this is:
+
+LIVE_MIGRATION_HISTORY_MISMATCH
+
+No broad or replacement migration-history query was issued after this result.
+The empty result may indicate absent history rows or a naming/sequence
+divergence, but this task does not diagnose or repair that condition.
+
+EXECUTION CONTAINMENT NOTE
+--------------------------
+Q02–Q14 were submitted as one preconstructed, manifest-registered batch.
+Because the wrapper returned the batch output only after the batch completed,
+Q03–Q14 had already executed when Q02's empty result became visible. They were
+all SELECT-only catalog/metadata queries inside read-only transactions. No
+query was added ad hoc, no mutation occurred, and no further live query was
+issued after the batch result was reviewed.
+
+REQUIRED STATUS
+---------------
+Migration 023 remains DRAFT / UNACCEPTED / NOT APPLIED.
+Migration 024 remains ABSENT.
+Application authorization is NOT GRANTED.

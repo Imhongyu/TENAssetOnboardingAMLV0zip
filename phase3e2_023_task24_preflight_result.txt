@@ -1,0 +1,221 @@
+PHASE 3E-2 — TASK #24
+MIGRATION 023 CONTROLLED READ-ONLY LIVE PREFLIGHT
+FINAL RESULT
+
+A. AUTHORIZATION BOUNDARY
+-------------------------
+READ-ONLY LIVE PREFLIGHT ONLY.
+
+The explicit authorization did not permit applying Migration 023 or any other
+migration, modifying database objects/data, invoking application RPCs,
+changing grants/policies/RLS, Auth/MFA operations, cleanup, rollback probes,
+deployment, repair, or creating Migration 024. None occurred.
+
+B. LOCAL BASELINE
+-----------------
+- HEAD: be1f27a78d1ba438616aa5b1fb45e6bd4b5b5504
+- Branch: main
+- Canonical SHA verification: PASS
+- Canonical path/hash governance binding: PASS
+- Superseded draft present and excluded from execution: PASS
+- Migration 024 repository file: absent
+- Existing Task #24 artifacts before this run: none
+
+C. LIVE CONNECTION METHOD
+-------------------------
+Existing authorized PHASE3E2_DATABASE_URL passed to the already-installed
+psql client through the process environment. The value was never printed.
+No credential, package, configuration, or permission change occurred.
+
+D. QUERY MANIFEST
+-----------------
+- Manifest: phase3e2_023_task24_query_manifest.txt
+- Registered database queries: Q01–Q14
+- Non-query classifications: Q15–Q17
+- Executed database queries: 14
+- Every executed query was pre-registered.
+- Q01 was executed first. Q02–Q14 were submitted as one preconstructed
+  registered batch; Q02's mismatch was visible after that batch completed.
+- No query was issued after the batch was reviewed.
+
+E. LIVE MIGRATION HISTORY
+-------------------------
+- Q01: expected migration-history relation exists — PASS
+- Q02: zero rows matched the required 001–022 migration-name families —
+  BLOCKER: LIVE_MIGRATION_HISTORY_MISMATCH
+- Q03: zero rows matched 023 or 024 identifiers/names — PASS for scoped
+  absence, but it cannot establish a valid preceding sequence
+- 001–022 applied status: NOT VERIFIED; required history evidence missing
+- 023 status: NOT APPLIED in the scoped query; governance remains unaltered
+- 024 status: ABSENT in the scoped query and repository
+- Conflicting/unexplained sequence divergence: PRESENT as the Q02 mismatch
+
+F. CASES CATALOG
+----------------
+Q04 observed public.cases with the expected 14-column baseline and types.
+Q05 observed the expected primary key and four foreign keys. Q06 observed
+RLS enabled/not forced, baseline policies cases_insert/cases_select/cases_update,
+and the pre-023 ACL baseline.
+
+Classification: PASS for captured baseline metadata, subject to the history
+hard stop. Standalone index inventory was not separately returned by Q05.
+
+G. ENUMS / TYPES
+----------------
+Q07 observed public.client_type, public.case_status, and public.user_role with
+required labels, including Ready for Approval and Responsible Officer.
+
+Classification: PASS for captured type metadata.
+
+H. CASE TRIGGERS / AUDIT FOUNDATION
+-----------------------------------
+Q08 observed set_case_number, audit_case_changes, cases_updated_at, and the
+022 hold trigger. fn_audit_case_changes was SECURITY DEFINER with empty
+search_path and postgres-only observed EXECUTE.
+
+Classification: PASS for captured trigger/audit metadata.
+
+I. EFFECTIVE-ROLE FOUNDATION
+----------------------------
+Q09 observed the exact fn_profile_has_effective_role(uuid,uuid,user_role)
+→ boolean contract, SECURITY DEFINER, empty search_path, postgres owner, and
+postgres-only observed EXECUTE.
+
+Classification: PASS for captured metadata.
+
+J. PI FOUNDATION
+----------------
+Q10 observed the registered PI tables and required column metadata.
+Q11 observed constraint metadata for pi_case_classifications and
+pi_financial_evidence.
+
+Classification: PASS for captured metadata; no PI financial values were read.
+
+K. CPI FOUNDATION
+-----------------
+Q10 observed the registered CPI tables and required column metadata.
+Q11 observed constraint metadata for all seven registered PI/CPI tables.
+
+Classification: PASS for captured metadata; no CPI response values, notes,
+evidence, or identities were read.
+
+L. FUNCTION SIGNATURE / OVERLOAD REVIEW
+---------------------------------------
+Q12 observed the six expected pre-023 replaced functions with one expected
+signature each. The three new case-write RPCs were absent, as expected before
+Migration 023.
+
+Classification: PASS for captured pre-023 state. Overall apply remains blocked
+by migration history.
+
+M. PRIVILEGE REVIEW
+-------------------
+Q13 observed the expected pre-023 EXECUTE baseline: postgres-only audit
+function and postgres/authenticated access to the five existing PI/CPI RPCs.
+No pre-023 case-write RPC grants exist because those RPCs are not yet present.
+
+Classification: PASS for captured pre-023 privilege metadata.
+
+N. DEPENDENCY REVIEW
+--------------------
+Q14 returned the known audit trigger dependency and no unknown dependency in
+the limited registered function set.
+
+Classification: PASS for captured dependency metadata; not an application
+clearance while migration history is unresolved.
+
+O. EXISTING-DATA COMPATIBILITY
+------------------------------
+NO BUSINESS-ROW READ REQUIRED.
+
+No COUNT, EXISTS, grouped business-row query, or content query was executed.
+Migration 023 was evaluated structurally only.
+
+P. DEPLOYED APPLICATION REVISION
+--------------------------------
+DEPLOYED APPLICATION REVISION NOT VERIFIED — APPLY PREREQUISITE.
+
+No deployment change or configuration observation was attempted.
+
+Q. BACKUP / RECOVERY ASSURANCE
+------------------------------
+BACKUP / RECOVERY ASSURANCE NOT VERIFIED IN TASK #24.
+
+No backup operation or setting change was attempted. This remains mandatory
+before actual application but does not alter the catalog mismatch result.
+
+R. BLOCKERS
+-----------
+1. LIVE_MIGRATION_HISTORY_MISMATCH:
+   Q02 returned zero live migration-history rows matching required 001–022
+   migration families. The accepted dependency sequence is not proven live.
+2. Migration application is blocked. No repair, alternate history query,
+   migration edit, or remediation was attempted.
+
+S. NON-BLOCKING OBSERVATIONS
+----------------------------
+- Q03 scoped absence observation found no 023/024 rows.
+- Cases, enums, triggers, effective-role, PI/CPI structures, and pre-023
+  function/privilege baselines matched the captured repository expectations.
+- Q05 did not separately enumerate standalone indexes.
+- Deployed revision and backup/recovery assurance remain apply prerequisites.
+- Q02–Q14 were submitted as one preconstructed batch before Q02's mismatch was
+  visible; all were read-only and no mutation occurred.
+
+T. TASK #24 ARTIFACTS
+---------------------
+phase3e2_023_task24_query_manifest.txt
+phase3e2_023_task24_live_catalog_evidence.txt
+phase3e2_023_task24_migration_history_evidence.txt
+phase3e2_023_task24_function_privilege_evidence.txt
+phase3e2_023_task24_preflight_result.txt
+
+The final line, byte, and SHA-256 metadata for each artifact is provided in
+the delivery report after local validation. These values cannot be embedded
+in this self-referential final-result artifact without changing its hash.
+
+U. FILES CHANGED
+----------------
+Only the five Task #24 evidence/review artifacts listed in section T were
+created. The prompt attachment was excluded. No migration, application/API/UI,
+harness, governance, Task #18/#20/#21 artifact, package, lockfile, memory, or
+configuration file was modified. No commit or push occurred.
+
+V. CLIENT DATA
+----------------
+NO CLIENT BUSINESS CONTENT READ OR RECORDED.
+
+W. LIVE MUTATIONS
+-----------------
+ZERO.
+
+X. LOCAL VALIDATION
+-------------------
+After the read-only queries:
+
+- git diff --check: PASS
+- Canonical Migration 023 SHA unchanged: PASS
+- Superseded draft SHA unchanged: PASS
+- No migration changed: PASS
+- No app/API/UI changed: PASS
+- No harness changed: PASS
+- No governance changed: PASS
+- No Task #20/#21 artifacts changed: PASS
+- No package/lockfile changed: PASS
+- No .agents/memory changed: PASS
+- No secret-like data in artifacts: PASS
+- No client-content data in artifacts: PASS
+- Only five Task #24 artifacts created: PASS
+- Prompt attachment excluded: PASS
+
+Y. MIGRATION STATE
+------------------
+023:
+DRAFT / UNACCEPTED / NOT APPLIED
+
+024:
+ABSENT
+
+Z. FINAL GATE
+------------
+MIGRATION 023 CONTROLLED LIVE PREFLIGHT FAIL — APPLY BLOCKED

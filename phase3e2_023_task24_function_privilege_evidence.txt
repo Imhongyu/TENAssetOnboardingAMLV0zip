@@ -1,0 +1,83 @@
+PHASE 3E-2 — TASK #24
+MIGRATION 023 CONTROLLED READ-ONLY LIVE PREFLIGHT
+FUNCTION / PRIVILEGE EVIDENCE
+
+AUTHORIZATION
+-------------
+READ-ONLY LIVE PREFLIGHT ONLY. No function was invoked. All evidence below
+comes from registered pg_proc, pg_trigger, and information_schema privilege
+metadata queries. No grant or revoke was executed.
+
+CANONICAL BINDING
+-----------------
+supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+SHA-256 810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+TRIGGER / FUNCTION BASELINE
+---------------------------
+Query Q08 returned:
+
+- set_case_number: BEFORE INSERT on cases → generate_case_number()
+- audit_case_changes: AFTER INSERT OR UPDATE on cases → fn_audit_case_changes()
+- cases_updated_at: BEFORE UPDATE on cases → update_updated_at()
+- trg_enforce_hold_on_case_status: BEFORE UPDATE on cases → 022 hold function
+
+fn_audit_case_changes() was observed as:
+
+- owner: postgres
+- SECURITY DEFINER: true
+- configuration: search_path=""
+- observed EXECUTE ACL: postgres only
+
+EFFECTIVE-ROLE FOUNDATION
+-------------------------
+Query Q09 returned exactly:
+
+  fn_profile_has_effective_role(uuid, uuid, user_role) → boolean
+
+Observed metadata:
+
+- owner: postgres
+- SECURITY DEFINER: true
+- configuration: search_path=""
+- observed EXECUTE ACL: postgres only
+
+PRE-023 REPLACED PI/CPI FUNCTIONS
+---------------------------------
+Query Q12 returned one observed overload for each of these expected
+pre-existing functions:
+
+- fn_set_pi_case_classification(uuid, text, text) → jsonb
+- fn_record_cpi_readiness_response(uuid, uuid, text, text) → uuid
+- fn_manage_cpi_decision_maker(text, uuid, uuid, text, text, text, text, text, numeric, text, text, text) → uuid
+- fn_link_cpi_evidence(uuid, uuid, text, uuid, text) → uuid
+- fn_remove_cpi_evidence_link(uuid) → void
+
+All observed functions were SECURITY DEFINER with search_path="" and owner
+postgres.
+
+PRE-023 PRIVILEGE BASELINE
+--------------------------
+Query Q13 observed:
+
+- fn_audit_case_changes: EXECUTE for postgres only
+- Each of the five existing PI/CPI RPCs: EXECUTE for postgres and
+  authenticated
+- New case-write RPCs: absent before Migration 023, therefore no pre-023
+  EXECUTE grant exists
+
+This is the expected pre-023 baseline for the canonical migration's
+CREATE/REPLACE and grant/revoke operations. The migration-history mismatch
+still blocks any application authorization.
+
+PRIVACY
+-------
+Only function names, signatures, owners, security flags, configuration, ACL
+metadata, trigger identities, and role names were recorded. No function was
+called and no client/business content was read.
+
+CLASSIFICATION
+--------------
+PASS for the captured pre-023 function/privilege observations.
+Overall Task #24 result remains FAIL because Q02 returned the required
+LIVE_MIGRATION_HISTORY_MISMATCH.
