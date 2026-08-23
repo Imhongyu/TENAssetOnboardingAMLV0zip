@@ -1,0 +1,308 @@
+PHASE 3E-2 — MIGRATION 023
+CANONICAL IDENTITY GOVERNANCE CHECKPOINT
+DOCUMENTATION ONLY — NO LIVE OPERATIONS
+
+BACKGROUND
+
+Repository provenance review has established:
+
+CANONICAL CANDIDATE B PROVEN
+
+Canonical Migration 023:
+
+Path:
+supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+
+SHA-256:
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Non-canonical historical candidate:
+
+023_phase3e2_case_mutation_hardening.sql.txt
+
+Classification:
+
+SUPERSEDED DRAFT
+
+Evidence:
+
+- Candidate B is the original migration lineage.
+- Candidate A is byte-for-byte identical to Candidate B's original
+  547-line state.
+- Candidate B received all subsequent Migration 023 hardening.
+- Task #18 application design targets Candidate B.
+- scripts/static-check-023.ts hard-codes Candidate B's exact path.
+- the checker also pins Candidate B's exact SHA-256.
+- Candidate A contains no operations absent from Candidate B.
+
+This governance checkpoint records that decision.
+
+Migration 023 remains:
+
+DRAFT / UNACCEPTED / NOT APPLIED
+
+Migration 024 remains:
+
+ABSENT
+
+============================================================
+1. HARD PROHIBITIONS
+============================================================
+
+DO NOT:
+
+- modify either Migration 023 candidate
+- rename/move/delete Candidate A
+- modify Migration 001–022
+- create Migration 024
+- access Supabase
+- use network
+- query database/catalog
+- apply any migration
+- perform Auth/MFA
+- run live harness
+- run Task #20 live rollback probe
+- run Task #21 live catalog/cleanup proof
+- modify application/API/UI
+- modify harness source
+- deploy
+- publish
+- push
+
+DOCUMENTATION ONLY.
+
+============================================================
+2. UPDATE AUTHORITATIVE GOVERNANCE DOCUMENTS
+============================================================
+
+Modify only:
+
+docs/PROJECT_HANDOVER.md
+docs/MIGRATION_REGISTER.md
+docs/DEVELOPMENT_ROADMAP.md
+
+Record consistently:
+
+Migration 023 canonical path:
+
+supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+
+Canonical SHA-256:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Status:
+
+DRAFT / UNACCEPTED / NOT APPLIED
+
+Historical root file:
+
+023_phase3e2_case_mutation_hardening.sql.txt
+
+Classification:
+
+SUPERSEDED DRAFT / NON-CANONICAL / MUST NOT BE APPLIED
+
+Do not describe Candidate A as deleted or archived.
+
+It still exists.
+
+============================================================
+3. PROJECT_HANDOVER
+============================================================
+
+Add a concise Migration 023 identity note.
+
+State explicitly:
+
+- exact canonical path
+- exact SHA-256
+- canonical identity established by provenance review
+- Task #18 application contract and static checker bind to canonical file
+- root .sql.txt file is superseded historical draft only
+- neither file has been applied live
+- Migration 023 is still unaccepted
+- live preflight remains separately gated
+
+Do not imply migration acceptance.
+
+============================================================
+4. MIGRATION_REGISTER
+============================================================
+
+Make Migration 023's row/section unambiguous.
+
+Record:
+
+023
+Phase 3E-2 Case Mutation Hardening
+
+Canonical file:
+supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+
+SHA-256:
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Status:
+DRAFT / UNACCEPTED / NOT APPLIED
+
+Superseded draft:
+023_phase3e2_case_mutation_hardening.sql.txt
+
+The superseded draft is not a migration candidate and must not be used for
+preflight/application.
+
+Migration 024:
+ABSENT
+
+============================================================
+5. DEVELOPMENT_ROADMAP
+============================================================
+
+Record that:
+
+- Migration 023 identity blocker has been resolved.
+- Candidate B is canonical.
+- This resolves file identity only.
+- Migration 023 still requires final acceptance-readiness review.
+- No controlled live preflight is authorized yet.
+- Task #20 and Task #21 live gates remain POST-023.
+- future rollback probe primitive remains a later separately reviewed
+  migration.
+- Migration 024 has not been created.
+
+============================================================
+6. DO NOT MODIFY ACCEPTED REVIEW ARTIFACTS
+============================================================
+
+Do not rewrite:
+
+- Task #18 artifacts
+- Task #20 artifacts
+- Task #21 artifacts
+- Migration 023 provenance artifacts
+- previous readiness-review artifacts
+
+Those remain historical review evidence.
+
+Do not attempt to correct their earlier source inventories retroactively.
+
+The governance documents now provide the authoritative identity decision.
+
+============================================================
+7. TOOLING / NETWORK NOTE
+============================================================
+
+Do not run npx.
+
+Do not install dependencies.
+
+No static checker rerun is required for this documentation checkpoint.
+
+The prior 455/455 checker evidence remains tied to the canonical exact
+Migration 023 hash.
+
+============================================================
+8. REPOSITORY HYGIENE
+============================================================
+
+Do not include this prompt attachment in intended scope.
+
+Do not modify:
+
+.agents/memory
+.replit
+scripts/post-merge.sh
+package files
+lockfiles
+
+Only the three governance documents may be modified.
+
+============================================================
+9. LOCAL VALIDATION
+============================================================
+
+Run local commands only:
+
+git diff --check
+
+Verify:
+
+- exactly three intended tracked documents changed
+- no migration changed
+- both Migration 023 SHA-256 values remain unchanged
+- checker unchanged
+- harness unchanged
+- Task #18/#20/#21 artifacts unchanged
+- app/API/UI unchanged
+- .agents/memory unchanged
+- package/lockfile unchanged
+- prompt attachment excluded
+- secret-pattern scan PASS
+
+No network command.
+
+============================================================
+10. FINAL REPORT
+============================================================
+
+Report:
+
+A. BASELINE
+- HEAD
+- branch
+
+B. GOVERNANCE DECISION RECORDED
+
+C. CANONICAL MIGRATION 023
+- exact path
+- exact SHA-256
+- status
+
+D. SUPERSEDED DRAFT
+- exact path
+- classification
+- still physically present YES
+
+E. DOCUMENTS UPDATED
+- exact sections/cells/lines as practical
+
+F. MIGRATION INTEGRITY
+- canonical SHA unchanged
+- superseded draft SHA unchanged
+
+G. FILES CHANGED
+
+Expected only:
+
+docs/PROJECT_HANDOVER.md
+docs/MIGRATION_REGISTER.md
+docs/DEVELOPMENT_ROADMAP.md
+
+H. PROMPT ATTACHMENT
+
+I. LOCAL VALIDATION
+
+J. LIVE OPERATIONS
+ALL NO
+
+K. MIGRATION STATE
+
+023:
+DRAFT / UNACCEPTED / NOT APPLIED
+
+024:
+ABSENT
+
+L. LIVE PREFLIGHT
+NOT AUTHORIZED / NOT EXECUTED
+
+M. FINAL GATE
+
+Report exactly:
+
+MIGRATION 023 CANONICAL IDENTITY GOVERNANCE CHECKPOINT READY FOR REVIEW
+
+or
+
+MIGRATION 023 CANONICAL IDENTITY GOVERNANCE CHECKPOINT NOT READY

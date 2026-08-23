@@ -786,6 +786,10 @@ Task #18 R3.2 is an application/harness safety repair, not an applied database m
 **Migration state:**
 - Migrations 001–022: accepted/applied/immutable as previously recorded
 - Migration 023: **DRAFT / UNACCEPTED / NOT APPLIED**
+- Canonical file: `supabase/migrations/023_phase3e2_case_mutation_hardening.sql`
+- Canonical SHA-256: `810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46`
+- Superseded draft: `023_phase3e2_case_mutation_hardening.sql.txt`
+- The superseded draft is **NON-CANONICAL / MUST NOT BE APPLIED** and remains physically present.
 - Migration 024: **ABSENT**
 
 **Remaining live-verification limitations:**
@@ -805,7 +809,7 @@ The separate Replit post-merge operational checkpoint (`87e3d16`) is not a migra
 
 | Number | Status | Notes |
 |---|---|---|
-| 023 | DRAFT / UNACCEPTED / NOT APPLIED | Phase 3E-2 or subsequent; no live application authorized |
+| 023 | DRAFT / UNACCEPTED / NOT APPLIED | Canonical: `supabase/migrations/023_phase3e2_case_mutation_hardening.sql`; SHA-256 `810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46`; superseded root draft `023_phase3e2_case_mutation_hardening.sql.txt` is non-canonical and must not be applied; no live application authorized |
 | 024 | ABSENT | No migration file or applied migration |
 
 ---

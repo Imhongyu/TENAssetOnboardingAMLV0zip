@@ -494,7 +494,19 @@ Task #18 R3.2 is implemented and applied to local `main`. External actual-file r
 **Migration state:**
 - Migrations 001–022: accepted/applied/immutable as previously recorded
 - Migration 023: **DRAFT / UNACCEPTED / NOT APPLIED**
+- Canonical identity established by repository provenance review:
+  `supabase/migrations/023_phase3e2_case_mutation_hardening.sql`
+- Canonical SHA-256:
+  `810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46`
+- The root `023_phase3e2_case_mutation_hardening.sql.txt` is a superseded,
+  non-canonical draft and must not be used for preflight or application.
 - Migration 024: **ABSENT**
+
+**Migration 023 identity blocker:** RESOLVED. This resolves file identity only;
+final acceptance-readiness review is still required. No controlled live
+preflight is authorized. Task #20 and Task #21 live gates remain POST-023,
+the future rollback probe primitive requires a later separately reviewed
+migration, and Migration 024 has not been created.
 
 **Live acceptance limitations:**
 - `tx=rollback` support remains unverified live

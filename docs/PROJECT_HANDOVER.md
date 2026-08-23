@@ -487,6 +487,15 @@ Task #18 R3.2 is applied to local `main`. The approved technical scope contains 
 - Migration 023: **DRAFT / UNACCEPTED / NOT APPLIED**
 - Migration 024: **ABSENT**
 
+**Migration 023 canonical identity:**
+- Canonical file: `supabase/migrations/023_phase3e2_case_mutation_hardening.sql`
+- Canonical SHA-256: `810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46`
+- Established by the Phase 3E-2 repository provenance review.
+- Task #18's application contract and `scripts/static-check-023.ts` bind to this exact file.
+- `023_phase3e2_case_mutation_hardening.sql.txt` remains a superseded historical draft only; it must not be applied.
+- Neither Migration 023 candidate has been applied live.
+- Migration 023 remains unaccepted; live preflight is separately gated.
+
 **Remaining live-verification limitations:**
 - `tx=rollback` support remains unverified live
 - Cleanup ownership/catalog predicates remain unverified live
