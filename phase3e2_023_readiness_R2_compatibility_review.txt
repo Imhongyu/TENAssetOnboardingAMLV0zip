@@ -1,0 +1,47 @@
+PHASE 3E-2 — MIGRATION 023
+R2 REPOSITORY COMPATIBILITY REVIEW
+CANONICAL FILE ONLY
+
+ACCEPTED MIGRATION DEPENDENCIES
+-------------------------------
+Dependency | Repository evidence | R2 result
+-----------|---------------------|----------
+001 | cases/profiles/funds, client_type, initial case_status/user_role, set_case_number, cases RLS/ACL baseline | Present; live catalog confirmation required
+002 | fn_audit_case_changes and AFTER INSERT/UPDATE cases trigger | Present; 023 replaces body without dropping attachment
+004 | Ready for Approval case_status value | Present; required by generic transition allowlist
+012 | PI classification schema and fn_set_pi_case_classification source | Present; 023 replaces effective-role authorization
+014 | CPI assessment/response/decision-maker/evidence lifecycle and functions | Present; 023 replaces controlled writes
+016 | Latest decision-maker definition | Present; 023 source comment correctly identifies this numbered migration
+017 | Duplicate-active CPI evidence-link prevention/currentness model | Present; 023 adds hardened link validation
+021 | Responsible Officer/final-decision path | Present; generic transition deliberately excludes terminal approval
+022 | Effective-role helper and hold/release model | Present; required by every 023 effective-role authorization check
+
+No repository-only schema dependency blocker was found. This review confirms
+accepted source history, not live applied state; exact live table, column, enum,
+index, constraint, trigger, ACL, policy, function, and owner facts remain
+mandatory catalog-preflight checks.
+
+TASK #18 COMPATIBILITY
+----------------------
+- ApplicationPlan targets the canonical migration path.
+- MIGRATION_023_SHA256 equals canonical SHA-256.
+- The static checker reads/pins canonical path/hash.
+- Task #18 harness and checker are unchanged since its checkpoint.
+- Historical checker result is 455/455 PASS for canonical hash.
+- The local tsx binary is absent, so no rerun occurred.
+- The stale unused m021 loader does not affect the actual current-name 021
+  SHA check or canonical 023 checks; classify as NON-BLOCKING checker hygiene.
+
+LANE / TASK ORDERING
+--------------------
+Migration 023 does NOT depend on tx=rollback for safe application. The
+canonical SQL has its own one BEGIN/COMMIT transaction, makes no seed/data-row
+change at apply time, and Task #18 preserves that wrapper. Rollback-isolated
+Lane 1 needs later tx=rollback proof; Lane 2 remains bounded/committed. Task
+#20 and Task #21 conclusions are POST-023 and do not block 023.
+
+SUPERSEDED DRAFT BOUNDARY
+-------------------------
+023_phase3e2_case_mutation_hardening.sql.txt is historical only. It was not
+used for executable validation, must not be catalog-preflighted/applied/copied
+into supabase/migrations, and remains physically present without modification.

@@ -1,0 +1,41 @@
+PHASE 3E-2 — MIGRATION 023
+R2 FUTURE READ-ONLY LIVE PREFLIGHT PLAN
+DESIGN ONLY — NO QUERY EXECUTED
+
+Every future preflight transcript must record the canonical path and SHA-256:
+supabase/migrations/023_phase3e2_case_mutation_hardening.sql /
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46.
+
+FACT | READ-ONLY SOURCE | EXPECTED / MISMATCH | SEVERITY | PRIVILEGE | CLIENT-DATA RISK
+-----|------------------|---------------------|----------|-----------|-----------------
+Migration identity | Repository hash + migration history metadata | Exact canonical hash; 001–022 applied; 023 absent | BLOCKER on mismatch | Repository/catalog metadata | None
+Migration 024 | Migration history and repository path metadata | Absent | BLOCKER if present/unreviewed | Catalog metadata | None
+Cases relation | pg_class/pg_attribute | public.cases and required id, firm, status, editable fields/types exist | BLOCKER on mismatch | Catalog read | None
+Enums | pg_type/pg_enum | client_type/case_status/user_role labels include reviewed values | BLOCKER on mismatch | Catalog read | None
+RLS/policies | pg_class/pg_policies | RLS enabled; expected legacy policy set; cases_aal2 absent before apply | BLOCKER on mismatch | Catalog read | None
+Cases ACL | ACL/information_schema metadata | Baseline understood before revocation; authenticated SELECT expected | BLOCKER on mismatch | Catalog read | None
+Triggers | pg_trigger/pg_proc | set_case_number and case audit trigger attached/enabled | BLOCKER on mismatch | Catalog read | None
+Audit contract | pg_proc/pg_attribute | fn_audit_case_changes attachment and audit_events columns match reviewed replacement | BLOCKER on mismatch | Catalog read | None
+Effective-role helper | pg_proc/proconfig/ACL | 022 helper exact signature/owner/config/grants available | BLOCKER on mismatch | Catalog read | None
+PI/CPI dependencies | pg_class/pg_attribute/pg_constraint/index metadata | All Section 6E source tables, keys, lifecycle fields, indexes exist | BLOCKER on mismatch | Catalog read | None
+Replaced RPC baseline | pg_proc/ACL metadata | Exact source signatures; no ambiguous callable overloads | BLOCKER on mismatch | Catalog read | None
+Function ownership | pg_proc/proconfig/role metadata | Approved function owner/config pre-state | BLOCKER on mismatch | Catalog read | None
+Existing-state compatibility | COUNT/EXISTS only when required | No aggregate condition conflicts with expected future lifecycle paths | BLOCKER if conflict | Approved aggregate read | Low; no business values
+Deployment revision | Authorized release attestation, not client data | Known live build either already RPC-compatible or maintenance window approved | BLOCKER for apply, not for metadata preflight | Release authority | None
+
+POST-APPLY STRUCTURAL VALIDATION ONLY
+--------------------------------------
+- cases_aal2 is restrictive for authenticated AAL2 access.
+- Cases DML grants are revoked for PUBLIC, anon, authenticated, service_role;
+  authenticated SELECT remains.
+- All canonical function signatures are present once with reviewed security
+  configuration and grants.
+- Case audit trigger remains attached and trigger-only audit function has no
+  callable EXECUTE grant.
+- No unexpected tables, enums, seed rows, or migration-history anomaly exists.
+
+DATA MINIMIZATION
+-----------------
+Use metadata/catalog sources first. Where a row-state fact is indispensable,
+use COUNT, EXISTS, or aggregate-only evidence. Do not retrieve client names,
+notes, documents, evidence values, or audit payload contents.

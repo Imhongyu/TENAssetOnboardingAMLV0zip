@@ -1,0 +1,598 @@
+PHASE 3E-2 — MIGRATION 023
+FINAL ACCEPTANCE-READINESS REVIEW R2
+CANONICAL IDENTITY LOCKED
+STATIC / ACTUAL-FILE REVIEW ONLY — NO LIVE OPERATIONS
+
+AUTHORITATIVE GOVERNANCE DECISION
+
+Migration 023 canonical identity is now formally established.
+
+CANONICAL MIGRATION:
+
+supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+
+SHA-256:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+STATUS:
+
+DRAFT / UNACCEPTED / NOT APPLIED
+
+SUPERSEDED NON-CANONICAL DRAFT:
+
+023_phase3e2_case_mutation_hardening.sql.txt
+
+Classification:
+
+SUPERSEDED DRAFT / NON-CANONICAL / MUST NOT BE APPLIED
+
+The superseded file remains historical evidence only.
+
+Migration 024:
+
+ABSENT
+
+Task #20 live rollback verification is POST-023.
+
+Task #21 live catalog proof for the future rollback primitive is POST-023.
+
+============================================================
+1. PURPOSE
+============================================================
+
+Repeat the final Migration 023 acceptance-readiness review now that canonical
+identity is resolved.
+
+Determine whether the exact canonical Migration 023 is ready to advance to a
+separately authorized READ-ONLY live preflight.
+
+This task does NOT authorize that live preflight.
+
+============================================================
+2. HARD PROHIBITIONS
+============================================================
+
+DO NOT:
+
+- access Supabase
+- use network
+- use npx
+- install dependencies
+- construct a live Supabase client
+- query a live database/catalog
+- mutate live data
+- apply Migration 023
+- modify Migration 023
+- modify the superseded draft
+- create Migration 024
+- perform Auth/MFA
+- run live harness acceptance
+- run Task #20 live rollback probe
+- run Task #21 live catalog or cleanup proof
+- deploy
+- publish
+- push
+- modify application/API/UI behavior
+
+Review only.
+
+============================================================
+3. CANONICAL IDENTITY LOCK
+============================================================
+
+Verify before proceeding:
+
+Canonical path:
+
+supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+
+Expected SHA-256:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Confirm:
+
+- exact SHA matches
+- scripts/static-check-023.ts targets this exact path
+- checker pins this exact SHA
+- governance docs bind Migration 023 to this exact path/SHA
+- superseded root .sql.txt is not treated as an apply candidate
+
+Any mismatch = BLOCKER.
+
+============================================================
+4. STATIC CHECK EVIDENCE
+============================================================
+
+Do NOT use npx.
+
+Check whether an already-installed local executable exists for the checker.
+
+If:
+
+./node_modules/.bin/tsx
+
+exists and is executable, the checker MAY be run locally using:
+
+./node_modules/.bin/tsx scripts/static-check-023.ts
+
+No installation or network action is permitted.
+
+If absent:
+
+DO NOT install anything.
+
+Record:
+
+CHECKER RERUN SKIPPED — LOCAL TSX BINARY ABSENT
+
+Then validate the historical checker evidence structurally:
+
+- checker unchanged
+- canonical migration hash unchanged
+- checker pins canonical exact SHA
+- prior result = 455/455 PASS
+
+Do not treat inability to rerun an unchanged hash-locked checker as a new
+security failure by itself.
+
+============================================================
+5. FRESH MIGRATION SECURITY REVIEW
+============================================================
+
+Review the exact canonical migration again.
+
+Confirm no unresolved static blocker involving:
+
+- SECURITY DEFINER
+- search_path
+- object qualification
+- dynamic SQL
+- caller-controlled identifiers
+- privilege escalation
+- PUBLIC grants
+- anon/authenticated grants
+- service-role grants
+- direct DML restrictions
+- tenant/firm isolation
+- active profile
+- AAL2/MFA requirements
+- effective roles
+- audit/security integrity
+- internal_note privacy
+- PI/CPI evidence controls
+- locking/concurrency
+- replay/idempotency
+- data deletion/rewrite
+
+Classify each finding:
+
+BLOCKER
+NON-BLOCKING
+NONE
+
+============================================================
+6. APPLICATION / API CASE-MUTATION COMPATIBILITY AUDIT
+============================================================
+
+This is a REQUIRED new R2 review area.
+
+Canonical Migration 023 revokes direct:
+
+INSERT
+UPDATE
+DELETE
+
+on public.cases.
+
+Search the current actual repository for every application/API/runtime path
+that writes to the cases table.
+
+Inspect at minimum:
+
+- frontend/client application code
+- server/API routes
+- Supabase client calls
+- hooks/services/data-access layers
+- RPC calls
+- tests that represent current production behavior
+
+Search for patterns such as:
+
+.from("cases")
+.from('cases')
+insert(
+update(
+delete(
+upsert(
+
+and any abstraction that ultimately performs case mutation.
+
+For EVERY discovered case-write path record:
+
+- file
+- function/component/route
+- mutation type
+- direct table DML or RPC
+- RPC name if applicable
+- whether compatible with Migration 023
+- whether runtime behavior would break after direct DML revocation
+- required application deployment/change if incompatible
+
+Also confirm whether the intended controlled RPCs:
+
+fn_create_case
+fn_update_case_details
+fn_transition_case_workflow_status
+
+are already used by the current application/API.
+
+Return one explicit result:
+
+APPLICATION CASE MUTATION COMPATIBLE
+
+or
+
+APPLICATION DEPLOYMENT COORDINATION REQUIRED
+
+or
+
+APPLICATION CASE MUTATION BLOCKER
+
+Do NOT modify application code.
+
+============================================================
+7. RPC SIGNATURE / APPLICATION CONTRACT MATCH
+============================================================
+
+For the three controlled case RPCs:
+
+fn_create_case
+fn_update_case_details
+fn_transition_case_workflow_status
+
+compare:
+
+Migration 023 signature
+vs
+actual application/API call signature
+
+Check:
+
+- parameter names
+- parameter types
+- optional/null behavior
+- expected return values
+- error handling
+- status values
+- patch structure
+
+Any incompatible production call contract must be identified before live
+preflight/application.
+
+============================================================
+8. 001–022 REPOSITORY COMPATIBILITY
+============================================================
+
+Reconfirm canonical Migration 023 assumptions against accepted migrations
+001–022.
+
+Verify all required repository-defined:
+
+- tables
+- columns
+- enums
+- constraints
+- indexes
+- triggers
+- policies
+- RPCs
+- helper functions
+- roles/effective-role functions
+
+Identify any assumption that cannot be derived from the accepted migration
+history.
+
+Do not query live state.
+
+============================================================
+9. TASK #18 COMPATIBILITY
+============================================================
+
+Confirm:
+
+- Task #18 application contract targets canonical Migration 023
+- 455-check contract targets canonical Migration 023
+- harness function/signature expectations match
+- Lane 1 rollback remains separately gated
+- Lane 2 remains bounded/committed
+- Task #20/#21 POST-023 conclusions do not block Migration 023 itself
+
+State explicitly:
+
+Migration 023 does NOT depend on tx=rollback for safe application
+
+if still supported by actual source evidence.
+
+============================================================
+10. LIVE PREFLIGHT PLAN R2
+============================================================
+
+Review/refine the prior read-only live preflight plan.
+
+The plan must bind every future query to the canonical exact Migration 023
+hash.
+
+For each preflight check define:
+
+- object/fact
+- read-only catalog/data source
+- expected value
+- mismatch condition
+- blocker severity
+- privilege required
+- client-data exposure risk
+
+Prefer metadata/catalog proof.
+
+Avoid retrieving business/client content.
+
+Where row-state proof is necessary, prefer:
+
+COUNT
+EXISTS
+aggregate metadata
+
+over business values.
+
+No query is executed in this task.
+
+============================================================
+11. APPLICATION DEPLOYMENT ORDER
+============================================================
+
+Based on Section 6, determine the exact future deployment ordering.
+
+Return one of:
+
+A.
+
+MIGRATION-FIRST SAFE
+
+Meaning the currently deployed application already uses only compatible
+controlled RPCs.
+
+OR
+
+B.
+
+APPLICATION-FIRST REQUIRED
+
+Meaning application/API changes must be deployed before Migration 023
+revokes direct case DML.
+
+OR
+
+C.
+
+COORDINATED RELEASE REQUIRED
+
+Meaning migration and application changes require an explicitly controlled
+release sequence.
+
+OR
+
+D.
+
+BLOCKED — APPLICATION CONTRACT UNRESOLVED
+
+Do not perform any deployment.
+
+============================================================
+12. APPLY / ACCEPTANCE PLAN R2
+============================================================
+
+Produce the final proposed sequence based on actual application compatibility.
+
+At minimum:
+
+canonical hash confirmation
+→ backup/recovery prerequisite
+→ read-only live catalog preflight PASS
+→ application deployment prerequisite if required
+→ final exact migration hash confirmation
+→ explicit apply authorization
+→ apply canonical Migration 023 only
+→ immediate structural verification
+→ application smoke compatibility verification
+→ synthetic-only acceptance
+→ approved harness acceptance gates
+→ documentation
+→ migration acceptance/freeze
+→ Git checkpoint
+
+Hard-stop on any unexpected result.
+
+No improvised live fix.
+
+============================================================
+13. SUPERSEDED DRAFT BOUNDARY
+============================================================
+
+Confirm throughout the review:
+
+023_phase3e2_case_mutation_hardening.sql.txt
+
+is historical only.
+
+It must not be:
+
+- checked as the executable candidate
+- preflighted
+- applied
+- copied into supabase/migrations
+- substituted for canonical Migration 023
+
+Do not delete it.
+
+============================================================
+14. REVIEW ARTIFACTS
+============================================================
+
+Create NEW R2 review artifacts.
+
+Do not overwrite the previous historical readiness review.
+
+Create:
+
+phase3e2_023_readiness_R2_final_review.txt
+
+phase3e2_023_readiness_R2_security_review.txt
+
+phase3e2_023_readiness_R2_application_compatibility.txt
+
+phase3e2_023_readiness_R2_preflight_plan.txt
+
+phase3e2_023_readiness_R2_apply_acceptance_plan.txt
+
+phase3e2_023_readiness_R2_compatibility_review.txt
+
+Only add another artifact if actual repository evidence requires it.
+
+============================================================
+15. REPOSITORY HYGIENE
+============================================================
+
+Do not include this prompt attachment.
+
+Do not modify:
+
+- migrations
+- superseded draft
+- static checker
+- Task #18 source/artifacts
+- Task #20 artifacts
+- Task #21 artifacts
+- application/API/UI
+- governance docs
+- .agents/memory
+- .replit
+- scripts/post-merge.sh
+- package files
+- lockfiles
+
+Only new R2 review artifacts may be created.
+
+============================================================
+16. LOCAL VALIDATION
+============================================================
+
+Run:
+
+git diff --check
+
+Also confirm:
+
+- canonical Migration 023 SHA unchanged
+- superseded draft SHA unchanged
+- checker unchanged
+- governance canonical identity unchanged
+- no migration modification
+- no app/API/UI modification
+- no harness modification
+- no Task #20/#21 modification
+- no .agents/memory modification
+- no package/lockfile modification
+- no dependency installation
+- no network command
+- prompt attachment excluded
+- secret scan PASS
+
+============================================================
+17. LIVE OPERATIONS
+============================================================
+
+ALL MUST BE NO:
+
+- Supabase
+- network
+- database
+- catalog
+- mutation
+- Auth
+- MFA
+- migration application
+- rollback probe
+- cleanup
+- deployment
+- publish
+- push
+
+============================================================
+18. FINAL REPORT
+============================================================
+
+Report:
+
+A. BASELINE
+
+B. CANONICAL IDENTITY VERIFICATION
+
+C. STATIC CHECK EVIDENCE
+
+D. SECURITY REVIEW
+
+E. APPLICATION CASE-MUTATION AUDIT
+
+F. CONTROLLED RPC APPLICATION CONTRACT MATCH
+
+G. 001–022 COMPATIBILITY
+
+H. TASK #18 COMPATIBILITY
+
+I. APPLICATION DEPLOYMENT ORDER
+
+One of:
+
+MIGRATION-FIRST SAFE
+APPLICATION-FIRST REQUIRED
+COORDINATED RELEASE REQUIRED
+BLOCKED — APPLICATION CONTRACT UNRESOLVED
+
+J. FUTURE LIVE PREFLIGHT PLAN
+
+K. FUTURE APPLY / ACCEPTANCE PLAN
+
+L. SUPERSEDED DRAFT STATUS
+
+M. R2 ARTIFACTS CREATED
+- path
+- lines
+- bytes
+- SHA-256
+
+N. FILES CHANGED
+
+O. LOCAL VALIDATION
+
+P. LIVE OPERATIONS
+ALL NO
+
+Q. MIGRATION STATE
+
+023:
+DRAFT / UNACCEPTED / NOT APPLIED
+
+024:
+ABSENT
+
+R. FINAL GATE
+
+Report exactly one:
+
+MIGRATION 023 READY FOR CONTROLLED LIVE PREFLIGHT REVIEW
+
+or
+
+MIGRATION 023 NOT READY FOR CONTROLLED LIVE PREFLIGHT REVIEW

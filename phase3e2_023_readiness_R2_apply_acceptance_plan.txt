@@ -1,0 +1,48 @@
+PHASE 3E-2 — MIGRATION 023
+R2 FUTURE CONTROLLED APPLY / ACCEPTANCE PLAN
+DESIGN ONLY — NO APPLY AUTHORIZED
+
+RELEASE CLASSIFICATION
+----------------------
+COORDINATED RELEASE REQUIRED.
+
+The checked repository application calls the canonical controlled RPCs, but the
+currently deployed revision is not proven by this static review. New app code
+depends on 023 RPCs; older app code may depend on direct cases DML.
+
+PROPOSED SEQUENCE
+-----------------
+1. Confirm canonical path/hash in the approved change record.
+2. Obtain backup/recovery assurance and explicit maintenance/release authority.
+3. Run the canonical-hash-bound read-only catalog preflight and stop on any
+   mismatch.
+4. Confirm release version and either prove it already uses the three RPCs or
+   enter an approved write-maintenance window.
+5. Confirm canonical hash again immediately before application.
+6. Apply only canonical Migration 023 with explicit authorization; preserve its
+   own BEGIN/COMMIT wrapper and never substitute the superseded draft.
+7. Immediately validate post-apply structure: migration history, policy, ACL,
+   function signatures/configuration/grants, and trigger attachment.
+8. Deploy or enable the RPC-compatible application release inside the same
+   controlled window if it was not already live.
+9. Run authorized application smoke checks using synthetic material only.
+10. Run separately authorized harness acceptance gates. Lane 1 rollback remains
+    separately gated; Lane 2 remains bounded/committed.
+11. Record results, accept/freeze the applied canonical hash, update governance,
+    then create the authorized Git checkpoint.
+
+HARD STOPS
+----------
+Stop and use the approved recovery process for any hash mismatch, catalog
+mismatch, unknown deployment revision, apply failure, unexpected privilege or
+policy result, failed structural check, incompatible smoke result, or synthetic
+acceptance failure. Do not issue improvised grants, edits, retries, SQL repair,
+or use the superseded draft.
+
+BOUNDARIES
+----------
+Migration 023 does NOT depend on tx=rollback for safe application. Its
+transaction is self-contained and it creates no data rows at apply time.
+tx=rollback is a separate future rollback-isolated harness capability. Task
+#20 rollback verification and Task #21 future catalog/cleanup proof are
+POST-023 and are not preconditions for this migration.

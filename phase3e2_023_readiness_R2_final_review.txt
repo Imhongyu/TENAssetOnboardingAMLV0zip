@@ -1,0 +1,61 @@
+PHASE 3E-2 — MIGRATION 023
+FINAL ACCEPTANCE-READINESS REVIEW R2
+STATIC / ACTUAL-FILE REVIEW ONLY
+
+CANONICAL IDENTITY LOCK
+-----------------------
+Canonical executable candidate:
+  supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+  SHA-256 810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+The exact hash matches. scripts/static-check-023.ts hard-codes this path and
+pins this SHA-256. The three governance documents bind 023 to the same path
+and hash. The root 023_phase3e2_case_mutation_hardening.sql.txt is recorded as
+a SUPERSEDED DRAFT / NON-CANONICAL / MUST NOT BE APPLIED.
+
+STATIC EVIDENCE
+---------------
+- Historical checker result: 455/455 PASS, 0 failed, for the canonical hash.
+- Checker and Task #18 harness source are unchanged from the Task #18
+  checkpoint.
+- Local checker rerun: SKIPPED — LOCAL TSX BINARY ABSENT.
+- No package install, npx command, network command, or substitute checker run.
+- The checker has an unused stale Migration 021 loader string, but its actual
+  Migration 021 hash check reads the current correct filename. This is a
+  NON-BLOCKING checker-hygiene observation and does not change its canonical
+  023 path/hash binding.
+
+R2 FINDINGS
+-----------
+Area | Classification | Result
+-----|----------------|-------
+Canonical identity | NONE | Exact path/hash, checker, Task #18 plan, and governance records agree.
+Migration structure | NONE | One transaction; no tables, enums, seed rows, data rewrite, or deletion.
+Security review | NONE | See phase3e2_023_readiness_R2_security_review.txt.
+Application case mutation | NONE in repository | All three case writes use the controlled RPCs; no direct cases DML was found.
+Application deployment state | NON-BLOCKING preflight/release gate | The repository cannot prove which version is currently deployed.
+001–022 repository compatibility | NONE | Accepted migration history provides the required objects/contracts; live catalog state remains future preflight evidence.
+Task #18 compatibility | NONE | Harness application contract and checker bind to canonical exact hash.
+Task #20 / #21 | NONE | Their live gates are POST-023 and do not make 023 depend on tx=rollback.
+
+APPLICATION RELEASE RESULT
+--------------------------
+COORDINATED RELEASE REQUIRED.
+
+The current repository application is post-023 compatible, but application
+deployment before the migration can call not-yet-created RPCs and an older
+deployment after the migration may attempt revoked direct DML. Future release
+must use an explicitly authorized maintenance/compatibility window described
+in the R2 apply plan.
+
+READINESS DISPOSITION
+---------------------
+No unresolved static repository blocker prevents advancing the exact canonical
+Migration 023 to a separately authorized READ-ONLY live preflight. Live
+catalog/deployment facts are deliberately not asserted by this review and are
+hard-stop preflight checks.
+
+MIGRATION STATE
+---------------
+023: DRAFT / UNACCEPTED / NOT APPLIED
+024: ABSENT

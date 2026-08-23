@@ -1,0 +1,67 @@
+PHASE 3E-2 — MIGRATION 023
+R2 APPLICATION / API CASE-MUTATION COMPATIBILITY AUDIT
+REPOSITORY SOURCE ONLY
+
+SEARCH RESULT
+-------------
+Runtime source was searched for Supabase cases-table DML, raw SQL case DML,
+case write abstractions, the three controlled RPCs, and UI/API endpoint
+callers. No direct INSERT, UPDATE, DELETE, or UPSERT against public.cases was
+found in current application/API runtime source.
+
+CASE MUTATION PATH | UI / API CALLER | DATABASE OPERATION | COMPATIBLE
+-------------------|-----------------|--------------------|-----------
+Create case | components/modals/NewCaseModal.tsx → POST app/api/cases/route.ts | RPC fn_create_case | YES
+Edit non-status details | components/case-workspace/tabs/Overview.tsx → PATCH app/api/cases/[id]/route.ts | RPC fn_update_case_details | YES
+Transition workflow status | components/case-workspace/tabs/Overview.tsx → POST app/api/cases/[id]/workflow-status/route.ts | RPC fn_transition_case_workflow_status | YES
+
+All other discovered .from('cases') calls are SELECT-based ownership, page,
+audit, document, hold, PI/CPI, or response-hydration reads. CPI/PI, hold, and
+exception endpoints mutate their own resource models through their dedicated
+RPCs; they are not direct cases-table DML paths.
+
+CONTROLLED RPC CONTRACT MATCH
+-----------------------------
+fn_create_case
+  Migration: TEXT, public.client_type, optional UUID/NUMERIC/TEXT/UUID/TEXT;
+  returns UUID.
+  Application: sends exact p_client_name, p_client_type, p_fund_id,
+  p_subscription_amount, p_subscription_currency, p_assigned_to, and
+  p_internal_note names; nullable optional values are passed as null; returned
+  UUID is used for response hydration. Compatible.
+
+fn_update_case_details
+  Migration: p_case_id UUID, p_patch JSONB; returns UUID.
+  Application: sends exact parameter names, rejects status, creates a non-empty
+  allowlisted JSON patch for the same editable fields, and treats the returned
+  value as non-essential because it already has the route id. Compatible.
+
+fn_transition_case_workflow_status
+  Migration: p_case_id UUID, p_new_status public.case_status; returns UUID.
+  Application: sends exact names, allows only the migration's generic
+  non-terminal statuses, rejects hold/approved/rejected, applies RM restriction,
+  and handles RPC errors. Compatible.
+
+AUTHORIZATION / ERROR HANDLING
+------------------------------
+Each route creates the server session client, resolves an active AAL2 actor,
+applies the corresponding effective-role rule, invokes the authenticated RPC,
+and converts RPC errors through rpcErrResponse. This matches the canonical
+function grant model: authenticated callers only, no service-role case write.
+
+DEPLOYMENT IMPLICATION
+----------------------
+APPLICATION DEPLOYMENT COORDINATION REQUIRED.
+
+The checked repository version is post-023 compatible. It cannot prove the
+currently deployed revision. Deploying this RPC-dependent application before
+023 can make writes fail because the RPCs are absent; applying 023 before an
+older direct-DML deployment can make writes fail because direct DML is revoked.
+Use a controlled maintenance/compatibility window, not an uncoordinated
+migration-first or application-first release.
+
+TEST / HARNESS BOUNDARY
+-----------------------
+The only direct public.cases SQL strings found are static negative-control
+inputs in scripts/phase3e2-harness/r3-local-tests.ts, not runtime application
+mutations. No live or local harness was run for this review.

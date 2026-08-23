@@ -1,0 +1,42 @@
+PHASE 3E-2 — MIGRATION 023
+R2 STATIC SECURITY REVIEW
+CANONICAL FILE ONLY
+
+TARGET
+------
+supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+SHA-256: 810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+AREA | CLASSIFICATION | STATIC RESULT
+-----|----------------|--------------
+SECURITY DEFINER | NONE | Ten executable function definitions use SECURITY DEFINER; future catalog preflight must confirm owners/configuration.
+search_path | NONE | Reviewed functions set search_path to empty string and use qualified public/auth references.
+Dynamic SQL / caller identifiers | NONE | No executable dynamic EXECUTE statement or caller-controlled object identifier path found.
+Function privileges | NONE | Each human RPC revokes PUBLIC/anon/service_role and grants authenticated only; audit trigger function grants no caller access.
+Direct case DML | NONE | INSERT/UPDATE/DELETE on public.cases are revoked from PUBLIC, anon, authenticated, and service_role; SELECT remains.
+RLS / AAL2 | NONE | RESTRICTIVE cases_aal2 applies to authenticated and requires JWT AAL2; human mutation RPCs independently require AAL2.
+Tenant / firm isolation | NONE | Case, fund, assignee, PI/CPI assessment, and evidence paths derive active caller profile and enforce same-firm/same-case constraints.
+Active profile / roles | NONE | Case writes require active profile plus effective ADMIN/CO/RM; PI/CPI mutations require the reviewed effective-role gates.
+Audit integrity | NONE | Case audit remains trigger-owned; audit history is not deleted or rewritten.
+internal_note privacy | NONE | The audit replacement removes internal_note from generic CASE_UPDATED material-change detection and payloads.
+PI/CPI evidence | NONE | Source type/status, same-case, config-active/version, currentness, duplicate-active-link, and lock checks are present.
+Concurrency / replay | NONE | Case and CPI paths use row/advisory locks and active-record/duplicate guards; future live behavior still requires synthetic acceptance.
+Data deletion / rewrite | NONE | No direct DELETE, TRUNCATE, table/type creation, or existing business-row rewrite occurs at apply time.
+Checker 021 loader | NON-BLOCKING | Unused stale filename loader exists; actual 021 SHA check reads the correct current filename and no 023 check is affected.
+
+REQUIRED FUTURE CATALOG CONFIRMATIONS
+-------------------------------------
+- Exact function signatures, owners, SECURITY DEFINER flags, search_path, and
+  EXECUTE ACLs after apply.
+- RLS enabled on public.cases; expected existing policies plus cases_aal2.
+- Direct cases DML privileges absent for all reviewed principals; authenticated
+  SELECT retained.
+- Trigger attachment remains on public.cases and points to fn_audit_case_changes.
+- Referenced tables, enum labels, indexes, constraints, and currentness sources
+  match accepted migration history.
+
+CONCLUSION
+----------
+No static security BLOCKER or unresolved static security NON-BLOCKING issue
+prevents a future read-only live preflight. The superseded root draft was not
+reviewed as an executable candidate and must not be used for preflight/apply.
