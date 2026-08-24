@@ -1,0 +1,742 @@
+PHASE 3E-2 — TASK #27A
+POC MANUAL PRE-MIGRATION RECOVERY CHECKPOINT
+
+LIVE DATABASE READ / SCHEMA EXPORT AUTHORIZED
+NO LIVE DATABASE MUTATION
+NO MIGRATION APPLICATION
+
+============================================================
+0. EXPLICIT USER AUTHORIZATION
+============================================================
+
+The user has explicitly authorized:
+
+TASK #27A — MANUAL POC BACKUP / RECOVERY CHECKPOINT
+
+Current project remains on the Supabase Free plan.
+
+Managed Supabase backups are therefore unavailable.
+
+For the current POC phase, the approved alternative is a manually created
+SCHEMA-ONLY recovery checkpoint suitable for Migration 023.
+
+IMPORTANT:
+
+This is intentionally NOT a full client/business-data export.
+
+Migration 023 does not rewrite or delete business rows at apply time.
+
+The recovery checkpoint is intended to preserve the pre-023:
+
+- schema
+- functions
+- policies
+- grants/ACLs
+- triggers
+- constraints
+- indexes
+- RLS state
+- relevant public-schema structural definitions
+
+No Migration 023 application is authorized.
+
+============================================================
+1. CURRENT AUTHORITATIVE STATE
+============================================================
+
+Canonical Migration 023:
+
+supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+
+Expected SHA-256:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Status:
+
+DRAFT / UNACCEPTED / NOT APPLIED
+
+Migration 024:
+
+ABSENT
+
+Task #25:
+
+POST-022 STRUCTURAL BASELINE MATCH
+
+STRUCTURAL PREREQUISITES FOR MIGRATION 023 SATISFIED
+
+Task #27:
+
+OPERATIONAL SAFEGUARDS READY —
+BACKUP MANUAL VERIFICATION ONLY REMAINS
+
+Historical migration ledger:
+
+INCOMPLETE / UNCHANGED / NOT REPAIRED
+
+Verify canonical Migration 023 hash locally before backup.
+
+============================================================
+2. HARD PROHIBITIONS
+============================================================
+
+DO NOT:
+
+- apply Migration 023
+- apply any migration
+- modify database objects
+- run DDL
+- run DML
+- INSERT/UPDATE/DELETE anything
+- invoke application RPCs
+- execute Auth/MFA actions
+- mutate Storage
+- modify grants/RLS/policies
+- repair schema_migrations
+- run supabase migration repair
+- create Migration 024
+- deploy/publish
+- modify Supabase backup settings
+- install new tooling
+- use npx
+- expose credentials
+- print database connection strings
+
+NO LIVE MUTATION OF ANY KIND.
+
+============================================================
+3. BACKUP SCOPE
+============================================================
+
+Create a SCHEMA-ONLY logical recovery checkpoint of:
+
+public schema
+
+Do NOT export table/business data.
+
+The checkpoint should capture, where pg_dump supports it:
+
+- tables
+- columns
+- constraints
+- indexes
+- functions
+- function definitions
+- policies
+- grants/ACLs
+- triggers
+- sequences
+- schema structural metadata
+
+Do NOT intentionally export:
+
+TABLE DATA
+
+client records
+
+AML responses
+
+PI/CPI values
+
+documents
+
+evidence
+
+notes
+
+Auth users
+
+Storage objects
+
+audit/security event payload rows
+
+============================================================
+4. TOOLING CHECK
+============================================================
+
+Use only already-installed PostgreSQL tools.
+
+Before live access confirm locally:
+
+pg_dump --version
+
+pg_restore --version
+
+Do NOT install anything.
+
+If either required executable is absent:
+
+STOP.
+
+Report:
+
+MANUAL RECOVERY CHECKPOINT BLOCKED —
+REQUIRED LOCAL POSTGRESQL TOOL ABSENT
+
+============================================================
+5. CONNECTION METHOD
+============================================================
+
+Use only the already-authorized existing:
+
+PHASE3E2_DATABASE_URL
+
+Do not print or log its value.
+
+Do not write it into:
+
+- shell scripts
+- backup files
+- manifests
+- review artifacts
+- command logs
+
+Use the environment variable directly.
+
+Where compatible, add a read-only session guard such as:
+
+PGOPTIONS='-c default_transaction_read_only=on'
+
+The dump itself must remain read-only.
+
+============================================================
+6. BACKUP LOCATION
+============================================================
+
+The actual recovery files MUST NOT be placed inside the Git repository.
+
+Determine the repository root locally.
+
+Create a private directory OUTSIDE the repository, for example under:
+
+$HOME/.supracortex_poc_backups/
+
+with a unique timestamped directory such as:
+
+pre023_YYYYMMDDTHHMMSSZ
+
+Do not reuse or overwrite an existing backup directory.
+
+Permissions:
+
+backup directory:
+0700
+
+backup files:
+0600
+
+Confirm with realpath that the backup directory is outside the repository
+before creating the dump.
+
+If it resolves inside the repository:
+
+STOP.
+
+============================================================
+7. BACKUP IDENTIFIER
+============================================================
+
+Create a checkpoint ID containing:
+
+PHASE3E2
+PRE023
+UTC timestamp
+
+For example:
+
+PHASE3E2_PRE023_20260824T071500Z
+
+Do not use client names or personal information in filenames.
+
+============================================================
+8. CREATE ONE LIVE SCHEMA DUMP
+============================================================
+
+Create ONE live logical schema export using pg_dump.
+
+Preferred conceptual operation:
+
+pg_dump
+--schema-only
+--schema=public
+--format=custom
+--file=<private backup path>
+
+Use the existing PHASE3E2_DATABASE_URL without displaying it.
+
+Do not use:
+
+--data-only
+
+Do not request table data.
+
+Do not perform a second live dump merely to create another format.
+
+If pg_dump reports any database error:
+
+STOP.
+
+Do not change privileges or retry with a broader credential.
+
+============================================================
+9. LOCAL ARCHIVE VALIDATION
+============================================================
+
+After the live pg_dump completes, perform LOCAL validation only.
+
+Use:
+
+pg_restore --list <archive>
+
+Verify the archive is readable.
+
+Confirm:
+
+- archive list is non-empty
+- public schema objects exist
+- expected structural object categories are present
+- no TABLE DATA archive entries exist
+- no BLOB DATA entries exist
+- no client/business row contents are displayed
+
+If TABLE DATA or BLOB DATA entries exist:
+
+classify:
+
+BACKUP SCOPE VIOLATION
+
+Do not treat the checkpoint as valid.
+
+============================================================
+10. CREATE PLAIN-SQL RECOVERY COPY LOCALLY
+============================================================
+
+Do NOT query the live database again.
+
+Using the custom archive only, create a schema-only plain SQL recovery copy
+locally through pg_restore.
+
+This is a local transformation of the already-created archive.
+
+Place the SQL file in the same private backup directory.
+
+Permissions:
+
+0600
+
+Do not print its contents to the Agent conversation.
+
+============================================================
+11. SECURITY SCAN
+============================================================
+
+Perform a local scan of the schema-only SQL recovery file for obvious secret
+material.
+
+At minimum check for patterns resembling:
+
+database URLs
+
+postgresql://
+
+service-role keys
+
+JWT-like secrets
+
+API keys
+
+password assignments
+
+private tokens
+
+Do not print any discovered secret value.
+
+If a possible secret is detected:
+
+report only:
+
+POTENTIAL SECRET MATERIAL DETECTED
+
+plus safe location/category information.
+
+Do not paste the value.
+
+Checkpoint must remain private pending review.
+
+============================================================
+12. MIGRATION-023 RECOVERY OBJECT CHECK
+============================================================
+
+Using only the archive list / local schema SQL, confirm the pre-023 checkpoint
+contains the existing objects relevant to Migration 023 recovery.
+
+Derive the exact expected list from canonical Migration 023.
+
+At minimum review presence of appropriate pre-023 objects relating to:
+
+public.cases
+
+case policies
+
+fn_audit_case_changes
+
+fn_profile_has_effective_role
+
+existing PI/CPI functions that 023 replaces
+
+relevant case triggers
+
+Do NOT require the new Migration-023 case RPCs to exist in the pre-023 dump.
+
+They are expected to be absent before Migration 023.
+
+============================================================
+13. CHECKSUMS
+============================================================
+
+Compute SHA-256 for:
+
+custom-format schema archive
+
+plain-SQL recovery copy
+
+Create a local:
+
+SHA256SUMS.txt
+
+inside the private backup directory.
+
+It must contain:
+
+filename
+SHA-256
+
+No database credentials.
+
+Also record:
+
+file size
+
+UTC creation timestamp
+
+PostgreSQL pg_dump version
+
+canonical Migration 023 SHA
+
+============================================================
+14. RECOVERY MANIFEST
+============================================================
+
+Create a private recovery manifest inside the backup directory containing:
+
+CHECKPOINT ID
+
+UTC TIMESTAMP
+
+PURPOSE:
+PRE-MIGRATION-023 POC SCHEMA RECOVERY
+
+DATABASE DATA INCLUDED:
+NO
+
+PUBLIC SCHEMA STRUCTURE INCLUDED:
+YES
+
+SUPABASE STORAGE OBJECT FILES INCLUDED:
+NO
+
+AUTH USER DATA INCLUDED:
+NO
+
+HISTORICAL MIGRATION LEDGER REPAIRED:
+NO
+
+CANONICAL MIGRATION 023 PATH
+
+CANONICAL MIGRATION 023 SHA
+
+BACKUP FILE NAMES
+
+BACKUP FILE SHA-256 VALUES
+
+PG_DUMP VERSION
+
+VALIDATION RESULT
+
+Do not include:
+
+connection string
+password
+API key
+JWT
+service-role secret
+
+============================================================
+15. IMPORTANT RECOVERY LIMITATION
+============================================================
+
+Document explicitly:
+
+This checkpoint is NOT:
+
+- Supabase PITR
+- a managed Supabase scheduled backup
+- a full disaster-recovery backup
+- a backup of Storage object contents
+- a backup of Auth users
+- a full data backup
+
+It is:
+
+A POC PRE-MIGRATION SCHEMA / SECURITY RECOVERY CHECKPOINT
+
+appropriate to the reviewed scope of Migration 023.
+
+Do not overstate recovery capability.
+
+============================================================
+16. BACKUP FRESHNESS RULE
+============================================================
+
+This checkpoint may support a future Migration 023 apply only if:
+
+A.
+
+no relevant live database structural changes occur between this checkpoint
+and the migration window
+
+OR
+
+B.
+
+a NEW schema recovery checkpoint is created after the migration write-freeze
+begins.
+
+The preferred final apply sequence is:
+
+activate write freeze
+→ create/verify fresh schema recovery checkpoint
+→ verify canonical Migration 023 SHA
+→ explicit APPLY authorization
+→ Migration 023
+
+Therefore Task #27A proves the manual checkpoint mechanism and creates a
+current recovery checkpoint, but future freshness must still be checked.
+
+============================================================
+17. EXTERNAL COPY REQUIREMENT
+============================================================
+
+A backup residing only inside the same Replit environment is not sufficient
+as the sole durable recovery copy.
+
+Do NOT automatically upload it anywhere.
+
+Do NOT send it to GitHub.
+
+Do NOT commit it.
+
+Report that before Migration 023 application, the user/operator must retain
+a copy outside the Replit project/environment in secure storage.
+
+Return:
+
+EXTERNAL COPY REQUIRED BEFORE APPLY
+
+until that is confirmed.
+
+============================================================
+18. REPOSITORY REVIEW ARTIFACTS
+============================================================
+
+Create only these NON-SENSITIVE metadata review artifacts in the repository:
+
+phase3e2_023_task27A_backup_manifest.txt
+
+phase3e2_023_task27A_backup_validation.txt
+
+phase3e2_023_task27A_recovery_scope.txt
+
+phase3e2_023_task27A_result.txt
+
+These review artifacts may contain:
+
+- checkpoint ID
+- backup filenames
+- sizes
+- hashes
+- timestamps
+- validation results
+- scope statements
+
+They must NOT contain:
+
+- dump contents
+- SQL contents
+- connection credentials
+- secrets
+- client/business data
+
+============================================================
+19. REPOSITORY HYGIENE
+============================================================
+
+Confirm actual backup files exist OUTSIDE the repository.
+
+Run:
+
+git status --short
+
+Backup files must not appear.
+
+Do not modify:
+
+- migrations
+- application/API/UI
+- checker
+- harness
+- governance docs
+- previous Task artifacts
+- .agents/memory
+- .replit
+- package files
+- lockfiles
+
+Only four Task #27A review artifacts may appear in task scope.
+
+Exclude prompt attachment.
+
+Do not commit.
+Do not push.
+
+============================================================
+20. LIVE MUTATION ASSERTION
+============================================================
+
+Report explicitly:
+
+LIVE MUTATIONS: ZERO
+
+The schema export is a read-only operation.
+
+If any database mutation is suspected:
+
+STOP.
+
+Do not attempt repair.
+
+============================================================
+21. FINAL CLASSIFICATION
+============================================================
+
+Return one:
+
+A.
+
+POC SCHEMA RECOVERY CHECKPOINT CREATED AND VERIFIED —
+EXTERNAL COPY REQUIRED BEFORE APPLY
+
+B.
+
+POC SCHEMA RECOVERY CHECKPOINT NOT VALID
+
+C.
+
+POC SCHEMA RECOVERY CHECKPOINT BLOCKED
+
+Do not interpret A as Migration 023 authorization.
+
+============================================================
+22. FINAL REPORT
+============================================================
+
+Report:
+
+A. AUTHORIZATION BOUNDARY
+
+B. LOCAL BASELINE
+
+C. TOOLING
+- pg_dump version
+- pg_restore version
+
+D. BACKUP LOCATION
+Sanitized path only.
+No credential information.
+
+E. CHECKPOINT ID
+
+F. BACKUP SCOPE
+
+G. LIVE EXPORT
+- success/failure
+- read-only guard
+- number of live dump operations
+
+H. ARCHIVE VALIDATION
+
+I. TABLE DATA
+Expected:
+NONE INCLUDED
+
+J. BUSINESS / CLIENT DATA
+Expected:
+NONE EXPORTED
+
+K. RECOVERY OBJECT COVERAGE
+
+L. SECRET SCAN
+
+M. BACKUP FILES
+For each:
+- filename
+- bytes
+- SHA-256
+
+N. PRIVATE RECOVERY MANIFEST
+
+O. EXTERNAL COPY STATUS
+Expected initially:
+EXTERNAL COPY REQUIRED BEFORE APPLY
+
+P. FRESHNESS RULE
+
+Q. REPOSITORY ARTIFACTS
+- file
+- lines
+- bytes
+- SHA-256
+
+R. FILES CHANGED
+
+S. LIVE MUTATIONS
+Expected:
+ZERO
+
+T. MIGRATION STATE
+
+023:
+DRAFT / UNACCEPTED / NOT APPLIED
+
+024:
+ABSENT
+
+U. APPLY AUTHORIZATION
+
+NOT GRANTED
+
+V. FINAL GATE
+
+Exactly one:
+
+POC SCHEMA RECOVERY CHECKPOINT CREATED AND VERIFIED —
+EXTERNAL COPY REQUIRED BEFORE APPLY
+
+POC SCHEMA RECOVERY CHECKPOINT NOT VALID
+
+POC SCHEMA RECOVERY CHECKPOINT BLOCKED
+
+STOP.
+
+DO NOT APPLY MIGRATION 023.

@@ -1,0 +1,73 @@
+PHASE 3E-2 — TASK #27A
+POC MANUAL PRE-MIGRATION RECOVERY CHECKPOINT
+BACKUP VALIDATION
+
+TOOLING CHECK
+-------------
+Already-installed executables were present:
+
+  pg_dump:    PostgreSQL 16.10
+  pg_restore: PostgreSQL 16.10
+
+No tooling was installed. `npx` was not used.
+
+LIVE EXPORT
+-----------
+Operation count:
+
+  ONE authorized live pg_dump attempt
+
+Conceptual options used:
+
+  --schema-only
+  --schema=public
+  --format=custom
+  private output file outside repository
+  PGOPTIONS default_transaction_read_only=on
+
+The existing PHASE3E2_DATABASE_URL environment variable was passed directly
+without being printed or written to any file.
+
+RESULT
+------
+The export stopped with:
+
+  server version: 17.6
+  pg_dump version: 16.10
+  aborting because of server version mismatch
+
+Per the operating instructions, the process stopped. No broader credential,
+privilege, or connection retry was attempted. No second live dump was run.
+
+ARCHIVE VALIDATION
+------------------
+  pg_restore --list: NOT RUN
+  archive readability: NOT VERIFIED
+  non-empty archive: NOT VERIFIED
+  public schema entries: NOT VERIFIED
+  TABLE DATA entries: NOT VERIFIED
+  BLOB DATA entries: NOT VERIFIED
+
+The failed partial output was removed locally. It was not treated as a
+checkpoint and no plain-SQL transformation was attempted.
+
+DATA SCOPE
+----------
+  TABLE DATA INCLUDED: NONE — no valid archive created
+  BUSINESS / CLIENT DATA EXPORTED: NONE OBSERVED
+  AUTH USER DATA EXPORTED: NONE OBSERVED
+  STORAGE OBJECT FILES EXPORTED: NONE OBSERVED
+
+SECRET SCAN
+-----------
+No recovery SQL file existed to scan. The failed operation's output contained
+only tool/version information and no connection string or credential value.
+
+  SECRET SCAN: PASS FOR CREATED REVIEW MATERIAL
+
+FINAL VALIDATION
+----------------
+  POC SCHEMA RECOVERY CHECKPOINT: NOT CREATED
+  POC SCHEMA RECOVERY CHECKPOINT VALIDATION: BLOCKED
+
+Do not use this failed operation as recovery assurance.

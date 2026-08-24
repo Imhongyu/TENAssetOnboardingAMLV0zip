@@ -1,0 +1,83 @@
+PHASE 3E-2 — TASK #27A
+POC MANUAL PRE-MIGRATION RECOVERY CHECKPOINT
+RECOVERY SCOPE AND LIMITATIONS
+
+INTENDED SCOPE
+--------------
+The authorized POC checkpoint was intended to preserve only the pre-023
+public-schema structure relevant to Migration 023:
+
+  - tables and columns
+  - constraints and indexes
+  - functions and definitions
+  - policies and grants/ACLs
+  - triggers
+  - sequences
+  - RLS state and related structural metadata
+
+The intended checkpoint was schema-only and was not intended to include table
+or business data.
+
+EXPLICITLY EXCLUDED
+-------------------
+The operation was not intended to export:
+
+  - client records
+  - AML responses
+  - PI/CPI values
+  - documents or evidence
+  - notes
+  - Auth users
+  - Storage objects
+  - audit/security event payload rows
+
+NO CHECKPOINT CREATED
+---------------------
+Because the installed PostgreSQL 16.10 pg_dump could not connect to the
+PostgreSQL 17.6 server, the intended scope was not captured. There is no
+archive, plain-SQL copy, checksum file, or private recovery manifest to use.
+
+RECOVERY OBJECT COVERAGE
+------------------------
+Coverage of the following pre-023 objects was not established because no
+archive list or local schema copy exists:
+
+  - public.cases
+  - pre-023 cases policies
+  - fn_audit_case_changes
+  - fn_profile_has_effective_role
+  - existing PI/CPI functions replaced by Migration 023
+  - relevant case triggers
+
+The new Migration-023 case RPCs were not required for a pre-023 checkpoint and
+were not probed.
+
+IMPORTANT LIMITATION
+--------------------
+Even if successfully created later, this POC checkpoint would not be:
+
+  - Supabase PITR
+  - a managed Supabase scheduled backup
+  - a full disaster-recovery backup
+  - a Storage-object backup
+  - an Auth-user backup
+  - a full data backup
+
+It would be only a POC pre-Migration-023 schema/security recovery checkpoint.
+
+FRESHNESS AND EXTERNAL COPY
+---------------------------
+A successful checkpoint would need to be fresh after the future write-freeze
+begins, or the operator must prove that no relevant structural changes occurred
+between checkpoint creation and apply.
+
+Any successful checkpoint must also be retained in secure storage outside the
+Replit project/environment before Migration 023 application. No upload or
+external copy was performed here.
+
+RETRY REQUIREMENT
+-----------------
+The next attempt requires an already-installed pg_dump version compatible with
+the PostgreSQL 17.6 server. It must be separately authorized and must obey the
+same one-dump, schema-only, outside-repository, read-only boundary. Do not
+retry from this failed operation using broader credentials.

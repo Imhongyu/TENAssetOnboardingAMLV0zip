@@ -1,0 +1,73 @@
+PHASE 3E-2 — TASK #27A
+POC MANUAL PRE-MIGRATION RECOVERY CHECKPOINT
+BACKUP MANIFEST
+
+STATUS
+------
+POC SCHEMA RECOVERY CHECKPOINT BLOCKED
+
+No valid recovery checkpoint was created. The single authorized live export
+attempt stopped on a PostgreSQL client/server version mismatch before archive
+validation.
+
+AUTHORIZATION BOUNDARY
+----------------------
+The authorized operation was limited to one read-only, schema-only public
+schema export. Migration 023 remained unapplied and no database mutation was
+authorized or performed.
+
+CHECKPOINT ID
+-------------
+Attempted checkpoint ID:
+
+  PHASE3E2_PRE023_20260824T072312Z
+
+This ID identifies the attempted operation only. It does not identify a valid
+checkpoint.
+
+BACKUP LOCATION
+---------------
+The temporary private path was outside the repository:
+
+  $HOME/.supracortex_poc_backups/pre023_20260824T072312Z/
+
+The failed partial archive was removed after the export error. No recovery
+archive remains. No backup file is present in the repository.
+
+BACKUP FILES
+------------
+  NONE CREATED
+
+ARCHIVE STATUS
+--------------
+Custom-format schema archive:
+
+  NOT CREATED / NOT VALID
+
+Plain-SQL recovery copy:
+
+  NOT CREATED
+
+SHA256SUMS.txt:
+
+  NOT CREATED
+
+PRIVATE RECOVERY MANIFEST
+-------------------------
+This repository artifact is a non-sensitive failure manifest. No private
+recovery manifest was created in the temporary checkpoint directory because
+the live export did not complete.
+
+MIGRATION IDENTITY
+------------------
+Canonical Migration 023:
+  supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+
+Canonical SHA-256:
+  810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 023:
+  DRAFT / UNACCEPTED / NOT APPLIED
+
+Migration 024:
+  ABSENT

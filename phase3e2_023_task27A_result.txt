@@ -1,0 +1,184 @@
+PHASE 3E-2 — TASK #27A
+POC MANUAL PRE-MIGRATION RECOVERY CHECKPOINT
+FINAL REPORT
+
+A. AUTHORIZATION BOUNDARY
+-------------------------
+The user authorized one read-only, schema-only public-schema recovery export.
+No Migration 023 application, database mutation, DDL, DML, RPC write, Auth/MFA,
+Storage mutation, migration repair, deployment, backup configuration change,
+or tooling installation was authorized or performed.
+
+B. LOCAL BASELINE
+------------------
+Canonical Migration 023:
+  supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+
+Canonical SHA-256:
+  810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 023:
+  DRAFT / UNACCEPTED / NOT APPLIED
+
+Migration 024:
+  ABSENT
+
+Historical migration ledger:
+  INCOMPLETE / UNCHANGED / NOT REPAIRED
+
+Task #25:
+  POST-022 STRUCTURAL BASELINE MATCH
+
+C. TOOLING
+----------
+pg_dump:
+  PostgreSQL 16.10
+
+pg_restore:
+  PostgreSQL 16.10
+
+The target server reported PostgreSQL 17.6. No tooling was installed and npx
+was not used.
+
+D. BACKUP LOCATION
+-------------------
+The temporary directory was created outside the repository at the sanitized
+location:
+
+  $HOME/.supracortex_poc_backups/pre023_20260824T072312Z/
+
+The failed partial output was removed after the export error. No valid backup
+file remains.
+
+E. CHECKPOINT ID
+----------------
+Attempted ID:
+
+  PHASE3E2_PRE023_20260824T072312Z
+
+No valid checkpoint corresponds to this attempted ID.
+
+F. BACKUP SCOPE
+---------------
+The intended scope was schema-only public-schema structure: tables, columns,
+constraints, indexes, functions, policies, grants/ACLs, triggers, sequences,
+RLS state, and relevant structural metadata.
+
+No table/business data, client records, Auth users, Storage objects, or
+audit/security event payload rows were intended or observed as exported.
+
+G. LIVE EXPORT
+--------------
+  Result: FAILED BEFORE VALID CHECKPOINT
+  Read-only guard: PGOPTIONS default_transaction_read_only=on
+  Live dump operations: ONE
+
+The authorized pg_dump attempt stopped because the client was PostgreSQL 16.10
+and the target server was PostgreSQL 17.6:
+
+  server version: 17.6
+  pg_dump version: 16.10
+
+No broader credential retry and no second live dump occurred.
+
+H. ARCHIVE VALIDATION
+---------------------
+Not performed. No valid custom archive was created.
+
+  pg_restore --list: NOT RUN
+  archive readability: NOT VERIFIED
+  public schema objects: NOT VERIFIED
+
+I. TABLE DATA
+-------------
+NONE INCLUDED — no valid archive was created.
+
+J. BUSINESS / CLIENT DATA
+-------------------------
+NONE EXPORTED OR OBSERVED.
+
+K. RECOVERY OBJECT COVERAGE
+---------------------------
+Not established because the archive was not created. The required pre-023
+objects, including public.cases, pre-023 policies, fn_audit_case_changes,
+fn_profile_has_effective_role, replaced PI/CPI functions, and case triggers,
+were not validated from an archive.
+
+L. SECRET SCAN
+--------------
+No schema SQL recovery file existed to scan. Review artifacts contain no
+connection string, API key, JWT, password, token, or service-role secret.
+
+  SECRET SCAN: PASS FOR CREATED REVIEW MATERIAL
+
+M. BACKUP FILES
+---------------
+  NONE CREATED
+
+No SHA256SUMS.txt was created because there was no valid archive or SQL copy.
+
+N. PRIVATE RECOVERY MANIFEST
+----------------------------
+  NOT CREATED
+
+The four repository artifacts are metadata-only. No dump contents or private
+manifest contents were copied into the repository.
+
+O. EXTERNAL COPY STATUS
+-----------------------
+  EXTERNAL COPY REQUIRED BEFORE APPLY
+
+No successful checkpoint exists to copy. If a future compatible-tool export
+succeeds, it must be retained in secure storage outside the Replit project or
+environment before Migration 023 application.
+
+P. FRESHNESS RULE
+-----------------
+A successful future checkpoint must be created after the write-freeze begins,
+or the operator must prove that no relevant structural change occurred between
+checkpoint creation and the apply window.
+
+Q. REPOSITORY ARTIFACTS
+-----------------------
+The four Task 27A metadata artifacts are created after this report is finalized
+and locally validated:
+
+  phase3e2_023_task27A_backup_manifest.txt
+  phase3e2_023_task27A_backup_validation.txt
+  phase3e2_023_task27A_recovery_scope.txt
+  phase3e2_023_task27A_result.txt
+
+R. FILES CHANGED
+----------------
+Only the four new Task 27A metadata review artifacts are created. Existing
+source, migrations, governance files, package/lockfiles, memory, and previous
+Task artifacts are unchanged. The prompt attachment is excluded.
+
+S. LIVE MUTATIONS
+-----------------
+ZERO
+
+The failed schema-export attempt was read-only. No database mutation occurred.
+
+T. MIGRATION STATE
+------------------
+023:
+  DRAFT / UNACCEPTED / NOT APPLIED
+
+024:
+  ABSENT
+
+U. APPLY AUTHORIZATION
+---------------------
+NOT GRANTED
+
+V. FINAL GATE
+------------
+POC SCHEMA RECOVERY CHECKPOINT BLOCKED
+
+The installed pg_dump is incompatible with the PostgreSQL 17.6 target. Obtain
+an already-installed compatible PostgreSQL client through a separately
+authorized process before attempting this checkpoint again.
+
+STOP.
+DO NOT APPLY MIGRATION 023.
