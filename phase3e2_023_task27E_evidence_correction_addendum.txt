@@ -1,0 +1,38 @@
+PHASE 3E-2 — TASK 27E EVIDENCE CORRECTION ADDENDUM
+
+PURPOSE
+Correct the previously reported Task 27D dump hash without rewriting or modifying any
+prior Task 27D artifact.
+
+AUTHORITATIVE FINAL VALUES
+Task 27D final handoff archive:
+DO_NOT_COMMIT_PHASE3E2_PRE023_BACKUP_20260824T085037Z.tar.gz
+Final archive SHA-256: d0fd94c308465484b5069bb6da680beb3c6eb8856db45e6fd4bcfd4518378472
+
+Actual final internal dump:
+phase3e2_pre023_public_schema.dump
+SHA-256: a28565dee98ef46c56f1fd941eb5631d102319d8db95cc21acb67fff78981a6f
+
+Actual final SQL recovery copy:
+phase3e2_pre023_public_schema.sql
+SHA-256: 504f3ecff0e37df1fdf18e0108b4854387d89857a3be4eef9fcab8f3b48bc744
+
+STALE PREVIOUSLY REPORTED VALUE
+Stale dump SHA-256: 6e54f144da6fe6735decb36ad3ab3b236759861e5b79b03b3896ca8fb3408ee0
+
+DISCREPANCY REVIEW
+The stale hash was found in:
+phase3e2_023_task27D_checkpoint_validation.txt
+It was not found in the other three Task 27D repository artifacts.
+The correct final dump hash was not present in any of the four Task 27D artifacts.
+
+CLASSIFICATION
+STALE HASH EXISTS IN TASK #27D REPOSITORY EVIDENCE.
+
+GOVERNANCE
+The original Task 27D evidence is preserved unchanged.
+This Task 27E addendum supersedes the stale hash for future recovery-reference purposes.
+No prior Task 27D artifact was edited.
+
+MIGRATION 023 remains DRAFT / UNACCEPTED / NOT APPLIED.
+Apply authorization remains NOT GRANTED.
