@@ -1,0 +1,148 @@
+PHASE 3E-2 — TASK #26
+MIGRATION 023 PRE-APPLY OPERATIONAL READINESS
+OPERATIONAL READINESS REPORT
+
+SCOPE AND SAFETY
+----------------
+This is a read-only operational review.
+
+No migration was applied.
+No database mutation was performed.
+No DDL or DML was executed.
+No RPC write operation was invoked.
+No deployment, publish, configuration, backup, restore, cleanup, or ledger repair
+was performed.
+
+CURRENT BASELINE
+----------------
+Canonical migration:
+  supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+
+Canonical SHA-256:
+  810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Local repository HEAD:
+  f191f923872f105cfce486c43372170f1b49b8b3
+
+Migration 023:
+  DRAFT / UNACCEPTED / NOT APPLIED
+
+Migration 024:
+  ABSENT
+
+Historical migration ledger:
+  INCOMPLETE / UNCHANGED / NOT REPAIRED
+  schema_migrations records only Migration 001.
+
+Previously accepted structural evidence:
+  POST-022 STRUCTURAL BASELINE MATCH
+  STRUCTURAL PREREQUISITES FOR MIGRATION 023 SATISFIED
+  public.rls_auto_enable() is BENIGN EXTRA SECURITY AUTOMATION.
+  RLS_AUTO_ENABLE DOES NOT FIRE DURING MIGRATION 023.
+
+DEPLOYED APPLICATION REVISION
+-----------------------------
+The read-only deployment metadata service returned:
+
+  success: true
+  isDeployed: false
+  primaryUrl: empty
+  deploymentType: empty
+  hasSuccessfulBuild: false
+
+Therefore:
+
+  DEPLOYED APPLICATION REVISION NOT VERIFIED
+
+No active published deployment exists in the available deployment metadata.
+The local repository HEAD must not be treated as the deployed revision.
+
+DEPLOYED APPLICATION COMPATIBILITY
+-----------------------------------
+The current local repository HEAD was inspected repository-wise. Its case-write
+routes use:
+
+  POST /api/cases                 → fn_create_case
+  PATCH /api/cases/[id]           → fn_update_case_details
+  POST /api/cases/[id]/workflow-status
+                                   → fn_transition_case_workflow_status
+
+Direct cases table access in the inspected routes is used for reads and for
+post-RPC response fetches. The case creation, detail-update, and workflow-status
+write paths do not issue direct INSERT, UPDATE, or DELETE operations on cases.
+
+Local result:
+
+  LOCAL REPOSITORY HEAD IS MIGRATION-023 COMPATIBLE
+
+Because the deployed revision is not identifiable:
+
+  DEPLOYED APPLICATION COMPATIBILITY NOT PROVABLE
+
+COORDINATED RELEASE REQUIREMENT
+--------------------------------
+The future controlled sequence must be:
+
+  1. Announce and enter a controlled write-maintenance window.
+  2. Prevent normal case-write activity and confirm the write freeze.
+  3. Verify the exact canonical Migration 023 file and SHA-256.
+  4. Reconfirm the previously established structural preconditions without
+     broad catalog re-investigation.
+  5. Obtain explicit governance/user authorization to apply.
+  6. Apply only the exact canonical Migration 023 in one controlled transaction.
+  7. Capture the complete SQL result/error output without secrets.
+  8. Immediately validate the resulting DB structure, RPCs, policies, and grants.
+  9. Deploy or enable the known compatible application revision if required.
+ 10. Run approved synthetic smoke checks.
+ 11. Reopen normal writes only after every validation passes.
+
+The unsafe combinations to prevent are:
+
+  old application + revoked direct case DML
+  new RPC-dependent application + pre-023 database
+
+WRITE-FREEZE DECISION
+---------------------
+No existing maintenance-mode or controlled write-freeze implementation was
+identified in the inspected repository/project metadata.
+
+  WRITE-FREEZE MECHANISM REQUIRED BEFORE APPLY
+
+Do not invent or apply a new live security control as part of this task. Before
+any future apply decision, an operator-owned maintenance procedure must identify
+how normal case mutations are stopped and how the stop is verified.
+
+BACKUP / RECOVERY DECISION
+--------------------------
+The project handover explicitly records backup/recovery as not confirmed.
+No read-only metadata available in this task proves:
+
+  - automated backup availability;
+  - the most recent backup status or time;
+  - PITR availability;
+  - a tested restore mechanism; or
+  - recovery assurance covering the intended Migration 023 window.
+
+  BACKUP / RECOVERY ASSURANCE NOT VERIFIED
+
+FINAL OPERATIONAL DECISION
+--------------------------
+Migration 023 is not operationally ready for an explicit apply decision.
+
+Blocking conditions:
+
+  - deployed revision is not verified;
+  - deployed application compatibility is not provable;
+  - a write-freeze mechanism is not established;
+  - backup/recovery assurance is not verified;
+  - explicit apply authorization has not been granted.
+
+The local repository implementation is compatible, but that fact cannot be
+transferred to an unknown or absent deployed revision.
+
+FINAL GATE
+----------
+MIGRATION 023 NOT OPERATIONALLY READY FOR APPLY DECISION
+
+STOP.
+DO NOT APPLY MIGRATION 023.

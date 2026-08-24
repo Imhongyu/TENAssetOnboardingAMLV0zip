@@ -1,0 +1,92 @@
+PHASE 3E-2 — TASK #26
+FUTURE MIGRATION 023 APPLICATION MECHANISM
+
+RECOMMENDATION
+--------------
+If separately authorized after all operational blockers are closed, apply only:
+
+  supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+
+using the project's documented manual Supabase SQL Editor procedure, in one
+controlled SQL session, with the exact canonical file contents and the exact
+SHA-256 verified locally immediately beforehand.
+
+Do not use the root 547-line draft:
+
+  023_phase3e2_case_mutation_hardening.sql.txt
+
+The canonical path and hash are:
+
+  supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+  810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+WHY THIS MECHANISM IS PREFERRED
+-------------------------------
+The project documentation states that migrations are applied manually in the
+Supabase SQL Editor and that there is no automatic migration on deploy. The
+recommended process therefore makes the selected SQL file and transaction
+explicit instead of invoking a runner that might inspect or replay historical
+migrations.
+
+The canonical file contains one transaction wrapper:
+
+  BEGIN;
+  ...
+  COMMIT;
+
+Its local source does not contain schema_migrations or equivalent migration
+history repair statements. It also does not create Migration 024 or modify
+Migrations 001–022. The operator must review the SQL editor input and output
+before and after execution and stop on any error.
+
+LEDGER-SAFETY CONDITIONS
+------------------------
+This method is ledger-safe only if all of the following remain true:
+
+  - the exact canonical path is used;
+  - the local SHA-256 matches the recorded value;
+  - the 547-line root draft is excluded;
+  - no 002–022 migration runner or replay command is invoked;
+  - no schema_migrations repair or backfill is performed;
+  - no automatic deploy-time migration mechanism is introduced;
+  - the SQL editor executes only the single reviewed transaction;
+  - the complete result is captured without secrets.
+
+Historical ledger status must remain:
+
+  INCOMPLETE / UNCHANGED / NOT REPAIRED
+
+Migration 023 must not silently backfill or fabricate 002–022 history.
+
+CONTROLLED EXECUTION MODEL
+--------------------------
+The future operator procedure should be:
+
+  1. Freeze normal case writes and verify the freeze.
+  2. Verify the canonical file path and SHA-256.
+  3. Confirm Migration 023 is still not applied.
+  4. Confirm no source or root-draft substitution occurred.
+  5. Confirm structural preconditions remain valid.
+  6. Obtain explicit APPLY authorization.
+  7. Paste or load only the exact canonical SQL into one SQL Editor session.
+  8. Execute once and capture success/error output.
+  9. Treat any error before COMMIT as a failed apply and stop.
+ 10. Validate DB state immediately after a successful commit.
+ 11. Release the compatible application revision.
+ 12. Run approved synthetic smoke checks before reopening writes.
+
+ERROR HANDLING
+--------------
+Do not retry an uncertain execution blindly. If the SQL editor reports a
+failure, timeout, disconnected session, or ambiguous commit outcome, stop and
+obtain operator/database-state confirmation before any further action.
+
+Do not invent a down-migration. Post-commit recovery decisions belong to the
+approved recovery plan and governance review.
+
+APPLICATION STATUS
+-------------------
+This is a recommended future mechanism only.
+
+  MIGRATION APPLICATION MECHANISM NOT YET AUTHORIZED
+  MIGRATION 023 NOT APPLIED

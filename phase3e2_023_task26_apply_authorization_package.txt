@@ -1,0 +1,181 @@
+PHASE 3E-2 — TASK #26
+MIGRATION 023 FUTURE APPLY AUTHORIZATION PACKAGE
+
+STATUS
+------
+This package is a decision aid only.
+
+  APPLY AUTHORIZATION: NOT GRANTED
+  MIGRATION 023: DRAFT / UNACCEPTED / NOT APPLIED
+
+WHAT WILL CHANGE
+----------------
+If separately authorized, Migration 023 will:
+
+  - revoke direct INSERT, UPDATE, and DELETE privileges on public.cases from
+    the covered principals;
+  - preserve the intended authenticated read path;
+  - add the Migration 023 restrictive AAL2 cases policy;
+  - create or replace the reviewed SECURITY DEFINER case-write RPCs;
+  - harden the reviewed PI/CPI write RPC authorization and evidence checks;
+  - preserve the existing trigger-based case-number and audit architecture
+    where specified by the canonical migration.
+
+Expected future behavior is that human case writes use the reviewed RPC
+contracts rather than direct cases-table DML.
+
+WHAT WILL NOT CHANGE
+--------------------
+The authorized apply must not:
+
+  - replay or backfill Migrations 002–022;
+  - fabricate or repair schema_migrations;
+  - create Migration 024;
+  - modify historical migration files;
+  - create tables, enums, or seed rows through Migration 023;
+  - deploy application changes as an implicit side effect;
+  - change backup settings;
+  - delete or rewrite existing business data as part of the migration.
+
+CANONICAL MIGRATION PATH / SHA
+------------------------------
+Path:
+  supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+
+SHA-256:
+  810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+The root 547-line draft is not the authorized candidate and must be excluded.
+
+EXPECTED SECURITY CHANGES
+-------------------------
+The principal security change is removal of direct case-table write bypasses
+and routing through SECURITY DEFINER RPCs with authentication, AAL2,
+same-firm, effective-role, and workflow checks as defined by the canonical
+candidate. The migration also includes the reviewed PI/CPI authorization and
+evidence hardening.
+
+The previously reviewed public.rls_auto_enable() event trigger is not expected
+to fire during this migration because Migration 023 has no matching create-table
+event tags.
+
+APPLICATION IMPACT
+------------------
+The current local repository HEAD is compatible: its three case-write routes
+call fn_create_case, fn_update_case_details, and
+fn_transition_case_workflow_status. This local fact does not prove the
+compatibility of a deployed revision because no active deployment was found.
+
+The deployed application revision must therefore be identified and verified
+before approval. Any unknown or old build must remain disabled or outside the
+case-write path until the compatible release is active.
+
+MAINTENANCE WINDOW REQUIREMENT
+------------------------------
+Use a bounded write-maintenance window:
+
+  1. announce maintenance;
+  2. stop normal case mutations;
+  3. verify the stop;
+  4. apply once;
+  5. validate the DB;
+  6. activate the compatible application release;
+  7. run synthetic checks;
+  8. reopen writes only after PASS.
+
+No existing maintenance-mode implementation was identified in Task 26.
+
+  WRITE-FREEZE MECHANISM REQUIRED BEFORE APPLY
+
+BACKUP / RECOVERY STATUS
+------------------------
+The project records backup/recovery as not confirmed. Available read-only
+deployment metadata does not expose backup status, PITR, restore capability, or
+coverage of the intended window.
+
+  BACKUP / RECOVERY ASSURANCE NOT VERIFIED
+
+This must be resolved before an apply decision. The Migration 023 transaction
+wrapper is not a complete post-commit recovery plan.
+
+HISTORICAL LEDGER EXCEPTION
+---------------------------
+schema_migrations currently records only Migration 001.
+
+This discrepancy remains:
+
+  INCOMPLETE / UNCHANGED / NOT REPAIRED
+
+Migration 023 must not silently backfill 002–022. The future method must be a
+single manually controlled SQL Editor transaction using only the canonical file,
+not a migration runner that replays or repairs history.
+
+APPLY METHOD
+------------
+Recommended future method, after separate approval:
+
+  - verify the exact canonical SHA locally;
+  - activate the write-maintenance window;
+  - use the documented manual Supabase SQL Editor procedure;
+  - execute only the canonical file once in its one transaction;
+  - capture all result/error output without secrets;
+  - stop on any error or ambiguous commit result;
+  - perform immediate structural and privilege validation.
+
+No apply command was executed in Task 26.
+
+POST-APPLY VALIDATION
+---------------------
+After a successful authorized commit, validate at minimum:
+
+  - Migration 023 function signatures and SECURITY DEFINER/search-path
+    properties;
+  - direct cases INSERT/UPDATE/DELETE revocations and intended grants;
+  - restrictive AAL2 policy and expected cases read behavior;
+  - expected trigger attachments and enabled state;
+  - five PI/CPI replacement RPCs and their effective-role behavior;
+  - no unexpected migration-history change;
+  - compatible application release and synthetic case-write smoke paths.
+
+HARD-STOP / RECOVERY CONDITIONS
+------------------------------
+
+  - pre-COMMIT SQL error:
+      ROLLBACK OCCURS AUTOMATICALLY WITHIN MIGRATION TRANSACTION;
+      capture the error and stop.
+
+  - ambiguous connection/commit result:
+      HARD STOP / MANUAL GOVERNANCE REVIEW;
+      confirm database state before any retry.
+
+  - committed migration with failed structural validation:
+      RESTORE / RECOVERY DECISION REQUIRED;
+      do not invent or execute a down-migration.
+
+  - committed migration with failed application smoke test:
+      APPLICATION ROLLBACK / RELEASE REVERSAL REQUIRED;
+      keep normal writes closed until the compatible release is restored and
+      governance confirms the next action.
+
+  - unexpected security, grant, policy, or trigger state:
+      HARD STOP / MANUAL GOVERNANCE REVIEW;
+      do not repair live state in the apply session.
+
+CURRENT DECISION
+----------------
+The package is not an authorization.
+
+Outstanding prerequisites:
+
+  - deployed revision and compatibility are not verified;
+  - write-freeze mechanism is not established;
+  - backup/recovery assurance is not verified;
+  - authorized operator is not identified in this review;
+  - explicit APPLY authorization is not present.
+
+FINAL GATE
+----------
+MIGRATION 023 NOT OPERATIONALLY READY FOR APPLY DECISION
+
+STOP.
+DO NOT APPLY MIGRATION 023.

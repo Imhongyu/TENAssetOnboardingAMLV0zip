@@ -1,0 +1,100 @@
+PHASE 3E-2 — TASK #26
+DEPLOYMENT AND APPLICATION COMPATIBILITY REVIEW
+
+REVIEW BOUNDARY
+---------------
+This review used local repository inspection and read-only deployment metadata.
+No deployment was changed, started, published, or tested against production.
+
+DEPLOYED REVISION EVIDENCE
+--------------------------
+The deployment metadata lookup succeeded but reported:
+
+  isDeployed: false
+  primaryUrl: empty
+  deploymentType: empty
+  hasSuccessfulBuild: false
+
+There is no active published deployment from which to obtain a release,
+revision, commit, or immutable build identifier.
+
+  DEPLOYED_REVISION: NOT VERIFIED
+  REPOSITORY_HEAD: f191f923872f105cfce486c43372170f1b49b8b3
+  MATCH: NOT PROVABLE
+
+The local HEAD is evidence about the repository only. It is not evidence that
+the same revision is deployed.
+
+LOCAL APPLICATION WRITE-PATH REVIEW
+------------------------------------
+The current local repository routes the three Migration 023 case-write paths
+through the corresponding RPCs:
+
+  app/api/cases/route.ts
+    POST /api/cases
+    fn_create_case
+
+  app/api/cases/[id]/route.ts
+    PATCH /api/cases/[id]
+    fn_update_case_details
+
+  app/api/cases/[id]/workflow-status/route.ts
+    POST /api/cases/[id]/workflow-status
+    fn_transition_case_workflow_status
+
+The routes perform authentication, active-profile/AAL2 checks, effective-role
+checks, input validation, and then call the RPC. Direct cases-table queries in
+these paths are SELECTs used to list or return the case after the RPC. No
+direct case INSERT, UPDATE, or DELETE is used by these three write paths.
+
+LOCAL COMPATIBILITY RESULT
+--------------------------
+The current local repository HEAD is compatible with Migration 023's intended
+case-write privilege model:
+
+  LOCAL REPOSITORY: MIGRATION-023 COMPATIBLE
+
+The local application also separates generic workflow transitions from hold,
+approval, and rejection paths as required by the Migration 023 RPC contract.
+
+DEPLOYED COMPATIBILITY RESULT
+--------------------------------
+Because no deployed revision exists in the available metadata:
+
+  DEPLOYED APPLICATION REVISION NOT VERIFIED
+  DEPLOYED APPLICATION COMPATIBILITY NOT PROVABLE
+
+This is an operational blocker. A compatible local tree cannot establish that
+an unknown prior build, an external deployment, or a future release does not
+attempt direct case DML.
+
+REQUIRED RELEASE ORDER
+----------------------
+The future release must use a bounded sequence:
+
+  A. Identify and record the exact compatible application revision.
+  B. Make that revision available for release, without deploying it yet.
+  C. Announce the write-maintenance window.
+  D. Stop and verify normal case-write activity.
+  E. Verify the canonical Migration 023 hash and structural preconditions.
+  F. Apply Migration 023 only after separate explicit authorization.
+  G. Validate RPC existence, function security properties, grants, policies,
+     direct case-DML revocation, and expected trigger state.
+  H. Enable/deploy the identified compatible application revision.
+  I. Run only approved synthetic smoke checks.
+  J. Reopen normal case writes after all checks pass.
+
+This ordering avoids both:
+
+  old application + Migration 023 direct-DML revocation
+  new application + database missing Migration 023 RPCs
+
+RELEASE BLOCKERS
+----------------
+
+  - No active deployed revision is available to verify.
+  - No proof exists that a deployed build, if one is later found, uses the
+    reviewed RPC-only case-write paths.
+  - No existing write-maintenance mechanism was identified.
+
+No application or deployment changes are authorized by this review.

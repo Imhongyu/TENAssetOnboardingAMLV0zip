@@ -1,0 +1,575 @@
+PHASE 3E-2 — TASK #26
+MIGRATION 023 PRE-APPLY OPERATIONAL READINESS
+GOVERNANCE / RELEASE / RECOVERY VERIFICATION
+
+NO MIGRATION APPLICATION
+NO DATABASE MUTATION
+
+============================================================
+0. CURRENT GOVERNANCE DECISION
+============================================================
+
+The following evidence is now accepted for Migration 023 readiness:
+
+Task #24A:
+Historical migration ledger is incomplete:
+only 001 / v1_phase1 is recorded.
+
+Task #24B:
+Historical provenance for 002–022 cannot be fully tied to the same live
+environment.
+
+Task #24C / #24C-R2:
+Current post-022 structural state was independently reconciled.
+
+Task #25:
+Unexpected public.rls_auto_enable() event-trigger automation was reviewed.
+
+Final Task #25 conclusions:
+
+POST-022 STRUCTURAL BASELINE MATCH
+
+STRUCTURAL PREREQUISITES FOR MIGRATION 023 SATISFIED
+
+public.rls_auto_enable():
+BENIGN EXTRA SECURITY AUTOMATION for Migration 023
+
+Migration 023 interaction:
+RLS_AUTO_ENABLE DOES NOT FIRE DURING MIGRATION 023
+
+Historical migration ledger remains:
+
+INCOMPLETE / UNCHANGED / NOT REPAIRED
+
+Governance principle:
+
+The verified PRESENT-DAY structural baseline may be used as the structural
+precondition for Migration 023 despite the incomplete historical ledger.
+
+The ledger must NOT be fabricated or repaired as part of Migration 023.
+
+============================================================
+1. MIGRATION STATE
+============================================================
+
+Canonical Migration 023:
+
+supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+
+Expected SHA-256:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Status:
+
+DRAFT / UNACCEPTED / NOT APPLIED
+
+Migration 024:
+
+ABSENT
+
+Verify the canonical hash locally.
+
+Do NOT modify Migration 023.
+
+============================================================
+2. PURPOSE
+============================================================
+
+Close the remaining OPERATIONAL prerequisites before any Migration 023 apply
+authorization may be considered.
+
+Required questions:
+
+A. Which application revision is currently deployed?
+
+B. Is the deployed application compatible with Migration 023?
+
+C. What exact coordinated-release sequence is required?
+
+D. Is acceptable backup/recovery capability currently available?
+
+E. What exact final pre-apply checklist must be satisfied immediately before
+Migration 023 application?
+
+This task does NOT apply Migration 023.
+
+============================================================
+3. HARD PROHIBITIONS
+============================================================
+
+DO NOT:
+
+- apply Migration 023
+- apply any migration
+- create Migration 024
+- modify schema_migrations
+- run migration repair
+- run DDL
+- run DML
+- invoke write RPCs
+- modify RLS/policies/grants
+- perform Auth/MFA
+- deploy application changes
+- publish
+- change deployment configuration
+- change backup settings
+- create/delete data
+- execute Task #20 rollback probe
+- execute Task #21 cleanup
+- repair live state
+
+No product/database mutation is authorized.
+
+============================================================
+4. DEPLOYED APPLICATION REVISION
+============================================================
+
+Determine the currently deployed application revision using existing
+read-only deployment/Replit metadata only.
+
+Do not deploy anything.
+
+Prefer evidence such as:
+
+- deployment revision/commit identifier
+- deployment metadata
+- existing release record
+- immutable build/release identifier
+
+Report:
+
+DEPLOYED_REVISION
+
+REPOSITORY_HEAD
+
+MATCH / DIFFERENT / NOT PROVABLE
+
+Do not rely merely on visual UI similarity.
+
+If deployed revision cannot be determined safely:
+
+report:
+
+DEPLOYED APPLICATION REVISION NOT VERIFIED
+
+Do not improvise.
+
+============================================================
+5. DEPLOYED APPLICATION COMPATIBILITY
+============================================================
+
+If the deployed revision is identifiable:
+
+inspect that exact revision locally/repository-wise if available.
+
+Determine whether it uses:
+
+fn_create_case
+fn_update_case_details
+fn_transition_case_workflow_status
+
+rather than direct case INSERT/UPDATE/DELETE.
+
+Return:
+
+DEPLOYED APPLICATION MIGRATION-023 COMPATIBLE
+
+or
+
+DEPLOYED APPLICATION NOT MIGRATION-023 COMPATIBLE
+
+or
+
+DEPLOYED APPLICATION COMPATIBILITY NOT PROVABLE
+
+Do not change deployed application.
+
+============================================================
+6. COORDINATED RELEASE MODEL
+============================================================
+
+Design the exact release ordering required.
+
+Avoid the unsafe gap:
+
+old application
++
+Migration 023 direct-case-DML revocation
+
+and also avoid:
+
+new RPC-dependent application
++
+pre-023 database without required RPCs
+
+Design a bounded maintenance/write-control sequence.
+
+Preferred logical model:
+
+1. announce/enter controlled write-maintenance window
+2. prevent normal case-write activity
+3. verify canonical Migration 023 hash
+4. verify database structural preconditions remain valid
+5. apply Migration 023 — FUTURE SEPARATE AUTHORIZATION
+6. immediately validate DB structure/RPCs/grants
+7. deploy/enable the known compatible application revision if needed
+8. perform synthetic smoke checks
+9. reopen normal writes only after validation PASS
+
+Do NOT execute this sequence.
+
+============================================================
+7. ACTIVE USER / WRITE-RISK MODEL
+============================================================
+
+Design how the future application window will prevent case mutations while
+Migration 023 and the compatible application release are coordinated.
+
+No implementation now.
+
+Identify acceptable mechanisms available in the current architecture, such
+as an existing maintenance mode or controlled operational freeze.
+
+Do NOT invent a new live security control and apply it in this task.
+
+If no safe write-freeze mechanism currently exists, classify:
+
+WRITE-FREEZE MECHANISM REQUIRED BEFORE APPLY
+
+============================================================
+8. BACKUP / RECOVERY VERIFICATION
+============================================================
+
+Using only existing read-only platform/project metadata where available,
+determine current backup/recovery capabilities.
+
+Do NOT:
+
+- create backup
+- restore backup
+- modify retention
+- change PITR settings
+- change database settings
+
+Determine, where safely observable:
+
+- automated backup availability
+- most recent backup status/time
+- PITR availability if applicable
+- recovery/restore mechanism
+- whether recovery assurance covers the intended Migration 023 window
+
+Do not expose credentials or sensitive infrastructure details.
+
+Return:
+
+BACKUP / RECOVERY ASSURANCE VERIFIED
+
+or
+
+BACKUP / RECOVERY ASSURANCE NOT VERIFIED
+
+or
+
+BACKUP / RECOVERY CAPABILITY INSUFFICIENT
+
+============================================================
+9. DDL RECOVERY MODEL
+============================================================
+
+Migration 023 itself contains a transaction wrapper, but do not treat that
+as the complete operational recovery plan.
+
+Design the recovery response for:
+
+A. migration transaction fails before COMMIT
+
+B. migration commits but immediate structural validation fails
+
+C. migration succeeds but application compatibility smoke test fails
+
+D. unexpected security/grant/policy state is observed
+
+No repair SQL may be executed in Task #26.
+
+Document when the response should be:
+
+ROLLBACK OCCURS AUTOMATICALLY WITHIN MIGRATION TRANSACTION
+
+RESTORE / RECOVERY DECISION REQUIRED
+
+APPLICATION ROLLBACK / RELEASE REVERSAL REQUIRED
+
+HARD STOP / MANUAL GOVERNANCE REVIEW
+
+Do not invent an unreviewed down-migration.
+
+============================================================
+10. HISTORICAL LEDGER GOVERNANCE NOTE
+============================================================
+
+Document explicitly:
+
+schema_migrations currently records only Migration 001.
+
+This discrepancy is NOT repaired before Migration 023 merely to make the
+ledger look complete.
+
+Migration 023 application, if later authorized, must not silently backfill
+002–022.
+
+If the mechanism used to apply Migration 023 would automatically require or
+modify migration history in a way inconsistent with this governance rule,
+identify that as an operational blocker BEFORE application.
+
+This is important.
+
+Determine which future application mechanism can apply the exact canonical
+Migration 023 without accidentally replaying or repairing 002–022.
+
+Do NOT execute it.
+
+============================================================
+11. FUTURE MIGRATION APPLICATION MECHANISM
+============================================================
+
+Design the exact future mechanism for applying canonical Migration 023.
+
+Compare available approaches only from existing project tooling/evidence.
+
+Requirements:
+
+- exact canonical file
+- exact SHA verification
+- no replay of 002–022
+- no automatic ledger fabrication
+- one controlled transaction
+- full error capture
+- no secret logging
+
+Do NOT execute any apply command.
+
+Return a recommended future application method and explain why it does not
+violate the incomplete-ledger governance boundary.
+
+If no known safe mechanism exists:
+
+MIGRATION APPLICATION MECHANISM NOT YET SAFE
+
+============================================================
+12. FINAL IMMEDIATE PRE-APPLY CHECKLIST
+============================================================
+
+Create a checklist that must be executed immediately before future apply.
+
+At minimum:
+
+[ ] canonical SHA still exact
+[ ] Migration 023 still not applied
+[ ] structural baseline has not drifted materially since Task #25
+[ ] deployed/release revision known
+[ ] compatible application release ready
+[ ] write-maintenance window active
+[ ] backup/recovery assurance current
+[ ] authorized operator identified
+[ ] exact application mechanism approved
+[ ] no replay/history repair of 002–022
+[ ] superseded root draft excluded
+[ ] explicit user/governance APPLY authorization obtained
+
+Migration application must be impossible unless every mandatory item is PASS.
+
+============================================================
+13. APPLY AUTHORIZATION PACKAGE
+============================================================
+
+Prepare a concise future decision package containing:
+
+WHAT WILL CHANGE
+
+WHAT WILL NOT CHANGE
+
+CANONICAL MIGRATION PATH / SHA
+
+EXPECTED SECURITY CHANGES
+
+APPLICATION IMPACT
+
+MAINTENANCE WINDOW REQUIREMENT
+
+BACKUP / RECOVERY STATUS
+
+HISTORICAL LEDGER EXCEPTION
+
+APPLY METHOD
+
+POST-APPLY VALIDATION
+
+HARD-STOP / RECOVERY CONDITIONS
+
+This package is for later explicit authorization.
+
+It is NOT authorization itself.
+
+============================================================
+14. REQUIRED ARTIFACTS
+============================================================
+
+Create only:
+
+phase3e2_023_task26_operational_readiness.txt
+
+phase3e2_023_task26_deployment_compatibility.txt
+
+phase3e2_023_task26_backup_recovery_review.txt
+
+phase3e2_023_task26_application_mechanism.txt
+
+phase3e2_023_task26_final_preapply_checklist.txt
+
+phase3e2_023_task26_apply_authorization_package.txt
+
+No ZIP.
+
+============================================================
+15. REPOSITORY HYGIENE
+============================================================
+
+Do not modify:
+
+- migrations
+- application/API/UI
+- checker
+- harness
+- Task #18/#20/#21 artifacts
+- Task #24 series artifacts
+- Task #25 artifacts
+- governance docs
+- .agents/memory
+- .replit
+- package/lockfiles
+
+Only six Task #26 review artifacts may be created.
+
+Exclude prompt attachment.
+
+Do not commit.
+Do not push.
+
+============================================================
+16. LIVE / EXTERNAL ACCESS BOUNDARY
+============================================================
+
+This task may use existing READ-ONLY deployment/platform metadata mechanisms
+only where already available without configuration or credential changes.
+
+Database structural evidence from Task #25 should be reused rather than
+rerunning broad catalog queries.
+
+Do NOT reopen broad Supabase catalog investigation.
+
+Do NOT run write operations anywhere.
+
+============================================================
+17. LOCAL VALIDATION
+============================================================
+
+Run:
+
+git diff --check
+
+Verify:
+
+- canonical Migration 023 SHA unchanged
+- exactly six Task #26 artifacts created
+- no tracked source modified
+- no migration modified
+- no governance modified
+- no package/lockfile modified
+- prior review artifacts unchanged
+- secret scan PASS
+- prompt attachment excluded
+- no mutation occurred
+
+============================================================
+18. FINAL REPORT
+============================================================
+
+Report:
+
+A. CURRENT BASELINE
+
+B. STRUCTURAL GOVERNANCE DECISION
+Confirm:
+POST-022 STRUCTURAL BASELINE MATCH
+
+C. HISTORICAL LEDGER STATUS
+Confirm:
+INCOMPLETE / UNCHANGED / NOT REPAIRED
+
+D. DEPLOYED APPLICATION REVISION
+
+VERIFIED / NOT VERIFIED
+
+E. DEPLOYED APPLICATION COMPATIBILITY
+
+COMPATIBLE / INCOMPATIBLE / NOT PROVABLE
+
+F. COORDINATED RELEASE REQUIREMENT
+
+G. WRITE-FREEZE / MAINTENANCE MECHANISM
+
+H. BACKUP / RECOVERY ASSURANCE
+
+VERIFIED / NOT VERIFIED / INSUFFICIENT
+
+I. RECOMMENDED FUTURE APPLICATION METHOD
+
+J. LEDGER-SAFETY OF APPLICATION METHOD
+
+K. DDL / APPLICATION RECOVERY MODEL
+
+L. FINAL PRE-APPLY CHECKLIST
+- PASS items
+- outstanding items
+
+M. APPLY AUTHORIZATION PACKAGE
+
+N. TASK #26 ARTIFACTS
+- path
+- lines
+- bytes
+- SHA-256
+
+O. FILES CHANGED
+
+P. LIVE MUTATIONS
+Expected:
+ZERO
+
+Q. MIGRATION STATE
+
+023:
+DRAFT / UNACCEPTED / NOT APPLIED
+
+024:
+ABSENT
+
+R. APPLY AUTHORIZATION
+
+NOT GRANTED
+
+S. FINAL GATE
+
+Report exactly one:
+
+MIGRATION 023 OPERATIONALLY READY FOR EXPLICIT APPLY DECISION
+
+or
+
+MIGRATION 023 NOT OPERATIONALLY READY FOR APPLY DECISION
+
+STOP.
+
+DO NOT APPLY MIGRATION 023.

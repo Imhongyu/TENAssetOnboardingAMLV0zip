@@ -1,0 +1,82 @@
+PHASE 3E-2 — TASK #26
+FINAL IMMEDIATE PRE-APPLY CHECKLIST
+
+PURPOSE
+-------
+This checklist is for a future, separately authorized apply window. It was not
+executed as an apply procedure in Task 26.
+
+MANDATORY GATE
+--------------
+Migration application is impossible unless every mandatory item below is
+explicitly PASS and recorded by the authorized operator.
+
+IDENTITY AND DATABASE STATE
+---------------------------
+[ ] PASS — canonical file is exactly
+          supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+[ ] PASS — canonical SHA-256 equals
+          810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+[ ] PASS — Migration 023 is confirmed not applied.
+[ ] PASS — Migration 024 is still absent.
+[ ] PASS — structural baseline has not materially drifted since Task #25.
+[ ] PASS — the unexpected RLS automation remains understood and is not an
+          unintended participant in the migration.
+[ ] PASS — root draft 023_phase3e2_case_mutation_hardening.sql.txt is excluded.
+
+APPLICATION AND RELEASE
+-----------------------
+[ ] PASS — deployed/release revision is identified by immutable evidence.
+[ ] PASS — the release revision is confirmed to use fn_create_case for case
+          creation.
+[ ] PASS — the release revision is confirmed to use fn_update_case_details for
+          non-status case detail updates.
+[ ] PASS — the release revision is confirmed to use
+          fn_transition_case_workflow_status for generic workflow transitions.
+[ ] PASS — no deployed case-write path performs direct case INSERT, UPDATE, or
+          DELETE.
+[ ] PASS — the compatible application release is ready to deploy or enable
+          immediately after DB validation.
+
+WRITE CONTROL AND RECOVERY
+--------------------------
+[ ] PASS — controlled write-maintenance window is active.
+[ ] PASS — normal case-write activity is prevented and the freeze is verified.
+[ ] PASS — backup/recovery assurance is current for the intended window.
+[ ] PASS — backup point/PITR and restore responsibility are recorded without
+          exposing secrets.
+[ ] PASS — authorized operator is identified.
+[ ] PASS — hard-stop owner and escalation path are identified.
+
+EXECUTION APPROVAL
+------------------
+[ ] PASS — exact one-transaction application method is approved.
+[ ] PASS — method cannot replay or backfill Migrations 002–022.
+[ ] PASS — method cannot repair or fabricate schema_migrations.
+[ ] PASS — complete SQL result/error capture is enabled without secret logging.
+[ ] PASS — explicit user/governance APPLY authorization is obtained.
+
+POST-APPLY VALIDATION
+---------------------
+[ ] PASS — transaction completed successfully.
+[ ] PASS — expected functions exist with expected signatures/security properties.
+[ ] PASS — expected direct case-DML revocations and grants are present.
+[ ] PASS — expected policies and trigger state are present.
+[ ] PASS — application RPC calls succeed using synthetic, non-client checks.
+[ ] PASS — no unexpected policy/grant/security state is observed.
+[ ] PASS — compatible application revision is active.
+[ ] PASS — normal writes are reopened only after all checks pass.
+
+CURRENT TASK 26 STATUS
+----------------------
+The following items are currently outstanding, not PASS:
+
+  - deployed revision and deployed compatibility;
+  - write-freeze mechanism;
+  - backup/recovery assurance;
+  - authorized operator and explicit APPLY authorization.
+
+Therefore:
+
+  MIGRATION 023 NOT OPERATIONALLY READY FOR APPLY DECISION
+  APPLY AUTHORIZATION: NOT GRANTED
