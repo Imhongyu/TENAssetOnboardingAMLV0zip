@@ -1,0 +1,76 @@
+PHASE 3E-2 — TASK #24B
+MIGRATIONS 002–022 APPLIED-STATE PROVENANCE RECONCILIATION
+APPLIED-STATE MATRIX — REPOSITORY / HISTORICAL EVIDENCE ONLY
+
+SCOPE
+-----
+No Supabase access, network access, psql, database URL, migration repair,
+history mutation, migration edit, application change, deployment, or push was
+performed. Task #24 and Task #24A are preserved as historical inputs.
+
+BASELINE
+--------
+Task #24A observed one live migration-history row only:
+
+  001 / v1_phase1
+
+Task #24A also recorded that the ledger has columns version, statements, name;
+the statements column was not read. Task #24 catalog observations are
+corroboration of current object shape only, not historical application proof.
+
+All rows below have:
+
+  Same live environment: LIVE ENVIRONMENT NOT IDENTIFIABLE
+
+No repository artifact provides a target-project identifier, sanitized
+environment fingerprint, or contemporaneous connection identity that can be
+matched to the Task #24A target.
+
+CLASSIFICATION KEY
+------------------
+PROVEN APPLIED: direct contemporaneous live apply/acceptance evidence with
+target identity. None found.
+STRONGLY CORROBORATED APPLIED: multiple independent acceptance/dependency
+records, but no target-identity proof.
+INFERRED APPLIED: governance and later dependency/current-state evidence, but
+historical application evidence is weak.
+CONFLICTING EVIDENCE: direct material contradiction. None assigned per item;
+the ledger conflict is recorded globally.
+
+MATRIX
+------
+No. | File / SHA-256 | Purpose / introduced or changed objects | Direct/live evidence | Governance / Git | Later dependency evidence | Classification | Future review
+----|----------------|----------------------------------------------|----------------------|------------------|--------------------------|----------------|---------------
+002 | 002_audit_triggers.sql / b1fe40299b7a20841156c5a91d55e0c79f17aa7f995e193bbf49311b45d24576 | SECURITY DEFINER fn_audit_case_changes; cases AFTER INSERT/UPDATE audit trigger | No migration-specific target-live transcript | Register APPLIED/immutable; no apply checkpoint | Later case/audit acceptance and 023 dependency | INFERRED APPLIED | NOT ELIGIBLE — APPLICATION NOT PROVEN
+003 | 003_security_event_logging.sql / 0b12b6ab1dbdd762e92f321de1ba8fec204d13f4cad226822818ab8530ed11de | fn_log_security_event hardening; security_events service-role execution boundary | No migration-specific target-live transcript | Register APPLIED/immutable; no apply checkpoint | Later document/security acceptance | INFERRED APPLIED | NOT ELIGIBLE — APPLICATION NOT PROVEN
+004 | 004_add_ready_for_approval_status.sql / 987caac0879126a84cd4ff01c0a97128f82a59f6b55615d4c3d2d4555f1b6f91 | Adds case_status Ready for Approval | No target-live transcript; register documents manual SQL Editor policy | Register APPLIED/immutable; no apply checkpoint | 023 transition allowlist and live enum observation | INFERRED APPLIED | NOT ELIGIBLE — APPLICATION NOT PROVEN
+005 | 005_secure_documents.sql / 8a5cdf0db142a3b6f980a71b1d6c5bb0ad2b9ad899becc618433c14659ef5303 | document_upload_intents, documents, upload/finalize/validation functions, audit trigger, storage/RLS | No direct target-live apply transcript | Register APPLIED/immutable; no apply checkpoint | Phase 2 secure-flow acceptance and later document routes | INFERRED APPLIED | NOT ELIGIBLE — APPLICATION NOT PROVEN
+006 | 006_document_extraction.sql / dcfe68a9abc4c0e6d821772cc68c73c060b91a18d284100da3e7264f97e521b2 | Extraction/field/history tables, record/verify RPCs, locks/RLS | No direct target-live apply transcript | Register APPLIED/immutable; no apply checkpoint | 007/008 function dependency and later KYC acceptance | INFERRED APPLIED | NOT ELIGIBLE — APPLICATION NOT PROVEN
+007 | 007_fix_not_applicable_audit_event.sql / 952cae2172c5c41b3e62412a8b7c6f3280fc1a98ce5d9b2494c0e7605981bf95 | Corrects verify RPC NOT_APPLICABLE audit mapping | No direct target-live apply transcript | Register APPLIED/immutable; no apply checkpoint | 008/009 and document acceptance depend on corrected RPC | INFERRED APPLIED | NOT ELIGIBLE — APPLICATION NOT PROVEN
+008 | 008_enforce_single_field_verification.sql / 48ac725f30f19ed206ed0669b023892c17d21caab2d1aa82571963111d575aac | Terminal verification immutability and row lock | No direct target-live apply transcript | Register APPLIED/immutable; no apply checkpoint | Later KYC acceptance explicitly tests terminal behavior | INFERRED APPLIED | NOT ELIGIBLE — APPLICATION NOT PROVEN
+009 | 009_add_replay_attempt_reason.sql / dd8c2a69749da9eae9fd02ef006a5ea39f54717ce894263ba175178cd13b148a | REPLAY_ATTEMPT reason whitelist in security-event RPC | No direct target-live apply transcript | Register APPLIED/immutable; no apply checkpoint | Phase 2D replay artifacts and acceptance | INFERRED APPLIED | NOT ELIGIBLE — APPLICATION NOT PROVEN
+010 | 010_kyc_evidence_model.sql / 407098da0d5957b089a217fb1c9bb6e91b19c53ba8c715050c6d94aa45db617a | KYC mappings/facts, evidence trigger/backfill, seed mappings | No target-identity apply transcript | Register APPLIED/immutable; PROJECT_HANDOVER records 63 passed | Later 011 dependency and KYC acceptance | STRONGLY CORROBORATED APPLIED | ELIGIBLE FOR FUTURE HISTORY RECONCILIATION REVIEW
+011 | 011_kyc_completeness_consistency.sql / 848d65a3713253b63d77150aecec75f6fa045ba1adb07bc393102a73c682b231 | KYC requirement/consistency rules, RLS/read-only config, seeds | No target-identity apply transcript | Register APPLIED/immutable; roadmap/register record live verification | Later KYC completeness evidence | STRONGLY CORROBORATED APPLIED | ELIGIBLE FOR FUTURE HISTORY RECONCILIATION REVIEW
+012 | 012_pi_financial_evidence_monetary.sql / b1eb548680f0a5120c3ff75444a70110b8b8c9a14c43a1e257b145f0035e41e4 | PI tables, write RPCs, evidence/threshold triggers, financial extension/seeds | No target-identity apply transcript | Register APPLIED/immutable; roadmap records 116/116 live plus synthetic E2E | 013 dependency and later PI acceptance | STRONGLY CORROBORATED APPLIED | ELIGIBLE FOR FUTURE HISTORY RECONCILIATION REVIEW
+013 | 013_fix_pi_advisory_lock_signature.sql / 8fc33028cb235485efc67a3209b83b085164a0e93e0adb5e1692173c276d64df | Corrects invalid two-BIGINT advisory locks in three PI RPCs | No target-identity apply transcript | Register APPLIED/immutable; no individual date retained | 3C-1 E2E acceptance after fix | STRONGLY CORROBORATED APPLIED | ELIGIBLE FOR FUTURE HISTORY RECONCILIATION REVIEW
+014 | 014_cpi_assessment_readiness.sql / 98c2c3531052b7521d95299ec69156af50692415e31c2740ec923e7cb3dd2426 | CPI tables/status/config/seeds and six RPCs | No target-identity apply transcript | Register APPLIED/immutable; roadmap records live manual Areas A–D acceptance | 015/016/017 CPI hardening depends on foundation | STRONGLY CORROBORATED APPLIED | ELIGIBLE FOR FUTURE HISTORY RECONCILIATION REVIEW
+015 | 015_fix_cpi_audit_event_actor_column.sql / 64ca11bf81e12bfb6645bee1673f9897adbc43bf84f1219d602395147d9d87e9 | Fixes six CPI audit inserts from actor_id to user_id and adds description | No target-identity apply transcript | Register APPLIED/immutable; no individual date retained | Later CPI E2E depends on corrected writes | STRONGLY CORROBORATED APPLIED | ELIGIBLE FOR FUTURE HISTORY RECONCILIATION REVIEW
+016 | 016_fix_cpi_decision_maker_add_new_record.sql / af4f27a59a408a7433084d8f242549d42a77edf519fd5048124ce7d053bac7a1 | Fixes ADD_NEW unassigned decision-maker record bug | No target-identity apply transcript | Register APPLIED/immutable; no individual date retained | CPI acceptance includes active decision-maker path | STRONGLY CORROBORATED APPLIED | ELIGIBLE FOR FUTURE HISTORY RECONCILIATION REVIEW
+017 | 017_prevent_duplicate_active_cpi_evidence_links.sql / fd722cbb88a6746e5a0c6d0e678aeea505ba3c13eed1c2e4c32671536f4bbe2d | Three partial unique indexes and duplicate-active-link check | No target-identity apply transcript | Register APPLIED/immutable; no individual date retained | CPI acceptance records duplicate rejection/re-link behavior | STRONGLY CORROBORATED APPLIED | ELIGIBLE FOR FUTURE HISTORY RECONCILIATION REVIEW
+018 | 018_aml_questionnaire_foundation.sql / 13b048bfa3b3a1892cf5bdc103ce0f0aa830ba932531305173716ab103e2f01d | Eight AML tables, Annex D seeds, two RPCs | No target-identity apply transcript | Register APPLIED/immutable; Phase 3D-1 live structural 11/11 | 019 dependency; latent FK defect documented | STRONGLY CORROBORATED APPLIED | ELIGIBLE FOR FUTURE HISTORY RECONCILIATION REVIEW
+019 | 019_fix_aml_supersession_fk_order.sql / 9bd3c4558f35e9f62a95f4301aa623edf8781c6626a6244adb6aa46afd83e200 | Three-step supersession correction in assessment/response RPCs | No target-identity apply transcript | Register APPLIED/immutable; response/assessment supersession and F16 PASS recorded | Later AML acceptance depends on correction | STRONGLY CORROBORATED APPLIED | ELIGIBLE FOR FUTURE HISTORY RECONCILIATION REVIEW
+020 | 020_aml_sow_sof_evidence_cdd_foundation.sql / 1b45bea6b5476a3abf1a37783739736fd46d94f5c84040280fb6ab7b5b6cd433 | Five AML SOW/SOF/evidence/CDD tables, four human RPCs, five validators, 19 requirements/9 options | Historical acceptance records 2026-08-17, static 109/109, live 23/23; no target fingerprint | Register/roadmap APPLIED/accepted; no matching ledger row | Task 24 observed corresponding objects only | STRONGLY CORROBORATED APPLIED | ELIGIBLE FOR FUTURE HISTORY RECONCILIATION REVIEW
+021 | 021_aml_screening_risk_cdd_ro_approval_foundation.sql / 7e821268c66066ee812b1daaa08c02e9453eb59077e5a4daeda2e92aedbcfda3 | RESPONSIBLE_OFFICER enum, nine tables, 12 write/one read RPCs, validators and approval gates | Historical acceptance records Aug 2026, structural 17/17, functional 16/16, combined 33/33; functional data rolled back; no target fingerprint | Register/roadmap APPLIED/accepted; no matching ledger row | Task 24 observed enum/objects only | STRONGLY CORROBORATED APPLIED | ELIGIBLE FOR FUTURE HISTORY RECONCILIATION REVIEW
+022 | 022_phase3e_exceptions_holds_multi_role_foundation.sql / b04c7c9dc116c13b9400a2ed984f30de7a7f7d28e9b3933c58b829e91ec3e119 | Four exception/hold/role tables, effective-role and hold RPCs/validators, RO decision replacement, profile UPDATE revoke | Historical acceptance 2026-08-18, static 115/115, structural/security 28/28, functional 27/27 rollback-only; exact SHA; no target fingerprint | Handover/register APPLIED/accepted/immutable; no matching ledger row | Task 24 observed effective-role/hold objects only | STRONGLY CORROBORATED APPLIED | ELIGIBLE FOR FUTURE HISTORY RECONCILIATION REVIEW
+
+SUMMARY
+-------
+PROVEN APPLIED: 0
+STRONGLY CORROBORATED APPLIED: 13 (010–022)
+INFERRED APPLIED: 8 (002–009)
+CONFLICTING EVIDENCE: 0 per-migration direct contradiction
+SAME LIVE ENVIRONMENT PROVEN: 0
+
+The global conflict is between governance/acceptance records claiming 002–022
+APPLIED and Task #24A's live ledger containing only 001. It is not evidence
+that any individual migration was absent from the current schema.

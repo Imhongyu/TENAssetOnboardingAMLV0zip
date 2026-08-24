@@ -1,0 +1,85 @@
+PHASE 3E-2 — TASK #24B
+HISTORICAL APPLY PROVENANCE
+REPOSITORY / HISTORICAL EVIDENCE ONLY
+
+AUTHORIZATION
+-------------
+Repository inspection only. No Supabase, network, PHASE3E2_DATABASE_URL,
+psql, live query, migration repair, history mutation, migration application,
+deployment, or push was performed.
+
+DOCUMENTED APPLY POLICY
+-----------------------
+docs/MIGRATION_REGISTER.md and docs/PROJECT_HANDOVER.md state that migrations
+are applied manually in the Supabase SQL Editor and that there is no
+auto-migration on deploy. Migration 004 specifically records the
+non-transactional ALTER TYPE limitation and manual SQL Editor treatment.
+
+This is a documented policy/mechanism, not proof that each migration was
+executed against the Task #24A target.
+
+SEARCH RESULTS
+--------------
+Repository searches found:
+
+- no contemporaneous target-identity apply transcript for Migrations 002–022;
+- no sanitized project/database fingerprint tying historical acceptance to the
+  Task #24A connection;
+- no historical `supabase db push` execution record;
+- no historical `supabase migration repair` execution record;
+- no migration-specific psql execution transcript proving the target;
+- no custom application script that proves remote execution;
+- later static checks, review packages, and Git commits document source and
+  validation evidence but not target-live execution identity.
+
+Git tags are phase checkpoints:
+
+  POST-PHASE-3A-PASS
+  POST-PHASE-3B-PASS
+  POST-PHASE-3C1-PASS
+  POST-PHASE-3C2-PASS
+  POST-PHASE-3D1-PASS
+  POST-PHASE-3D2-PASS
+  POST-PHASE-3D3-PASS
+  POST-PHASE-3E1-PASS
+
+No tag or commit explicitly proves a successful live apply to the current
+Task #24A target for any migration 002–022.
+
+SUPPORTED HISTORICAL APPLY CLASSIFICATION
+-----------------------------------------
+Documented policy: SUPABASE SQL EDITOR / MANUAL SQL.
+Actual historical execution mechanism: UNKNOWN.
+
+The repository does not support the stronger claim that all migrations were
+actually applied manually, only that manual SQL Editor was the documented
+procedure.
+
+EVIDENCE STRENGTH
+-----------------
+- 002–009: governance plus later dependency/current-state evidence; no direct
+  migration-specific acceptance transcript found.
+- 010–019: independent phase acceptance artifacts, later dependencies, and
+  governance records provide strong corroboration but no environment identity.
+- 020: 2026-08-17 acceptance record, static 109/109, live 23/23.
+- 021: August 2026 acceptance record, structural 17/17, functional 16/16,
+  combined 33/33; functional test data rolled back.
+- 022: 2026-08-18 acceptance record, exact SHA, static 115/115,
+  structural/security 28/28, functional 27/27 rollback-only.
+
+The 020–022 evidence is strong acceptance evidence, but it still does not
+bridge the live-environment identity gap.
+
+LEDGER DISCREPANCY
+------------------
+The documented manual SQL Editor policy does not explain why the live
+schema_migrations ledger contains only 001 / v1_phase1. No direct historical
+execution record shows that Migrations 002–022 were run manually without
+ledger registration, and no alternative mechanism is proven.
+
+Conclusion:
+
+LEDGER DISCREPANCY NOT EXPLAINED
+
+Do not infer manual execution from the policy alone. Do not repair or backfill
+the ledger.

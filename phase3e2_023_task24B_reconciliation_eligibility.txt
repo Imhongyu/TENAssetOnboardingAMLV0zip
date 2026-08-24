@@ -1,0 +1,53 @@
+PHASE 3E-2 — TASK #24B
+HISTORY-RECONCILIATION ELIGIBILITY
+REPOSITORY / HISTORICAL EVIDENCE ONLY
+
+IMPORTANT BOUNDARY
+------------------
+Eligibility means eligibility for a future, separately governed
+history-reconciliation review. It is not permission to insert, update, delete,
+repair, or mark any migration applied.
+
+PER-MIGRATION RESULT
+--------------------
+Migration | Classification | Future history-reconciliation status | Reason
+----------|----------------|------------------------------------------|-------
+002 | INFERRED APPLIED | NOT ELIGIBLE — APPLICATION NOT PROVEN | Governance and later audit dependency only; no direct target-live acceptance.
+003 | INFERRED APPLIED | NOT ELIGIBLE — APPLICATION NOT PROVEN | Governance and later security/document dependency only.
+004 | INFERRED APPLIED | NOT ELIGIBLE — APPLICATION NOT PROVEN | Manual-SQL-Editor policy and later enum use, but no target identity.
+005 | INFERRED APPLIED | NOT ELIGIBLE — APPLICATION NOT PROVEN | Later document-flow evidence without direct target-live apply proof.
+006 | INFERRED APPLIED | NOT ELIGIBLE — APPLICATION NOT PROVEN | Later 007/008 dependency and KYC evidence, but no target identity.
+007 | INFERRED APPLIED | NOT ELIGIBLE — APPLICATION NOT PROVEN | Later corrected verification path, no direct target-live acceptance.
+008 | INFERRED APPLIED | NOT ELIGIBLE — APPLICATION NOT PROVEN | Later terminal-verification acceptance, no target identity.
+009 | INFERRED APPLIED | NOT ELIGIBLE — APPLICATION NOT PROVEN | Replay acceptance evidence, no direct target-live apply proof.
+010 | STRONGLY CORROBORATED APPLIED | ELIGIBLE FOR FUTURE HISTORY RECONCILIATION REVIEW | Independent acceptance and later 011 dependency; same environment still unresolved.
+011 | STRONGLY CORROBORATED APPLIED | ELIGIBLE FOR FUTURE HISTORY RECONCILIATION REVIEW | Live verification records and later KYC evidence; no target fingerprint.
+012 | STRONGLY CORROBORATED APPLIED | ELIGIBLE FOR FUTURE HISTORY RECONCILIATION REVIEW | 116/116 live and synthetic E2E evidence; target identity unresolved.
+013 | STRONGLY CORROBORATED APPLIED | ELIGIBLE FOR FUTURE HISTORY RECONCILIATION REVIEW | 3C-1 E2E after the fix; no target identity.
+014 | STRONGLY CORROBORATED APPLIED | ELIGIBLE FOR FUTURE HISTORY RECONCILIATION REVIEW | Live manual Areas A–D acceptance; no target identity.
+015 | STRONGLY CORROBORATED APPLIED | ELIGIBLE FOR FUTURE HISTORY RECONCILIATION REVIEW | Later CPI E2E depends on corrected audit writes.
+016 | STRONGLY CORROBORATED APPLIED | ELIGIBLE FOR FUTURE HISTORY RECONCILIATION REVIEW | CPI active-decision-maker acceptance corroborates the fix.
+017 | STRONGLY CORROBORATED APPLIED | ELIGIBLE FOR FUTURE HISTORY RECONCILIATION REVIEW | CPI duplicate rejection/re-link acceptance corroborates indexes/check.
+018 | STRONGLY CORROBORATED APPLIED | ELIGIBLE FOR FUTURE HISTORY RECONCILIATION REVIEW | Phase 3D-1 structural 11/11 and 019 dependency; latent defect preserved.
+019 | STRONGLY CORROBORATED APPLIED | ELIGIBLE FOR FUTURE HISTORY RECONCILIATION REVIEW | Supersession/F16 acceptance recorded; no target identity.
+020 | STRONGLY CORROBORATED APPLIED | ELIGIBLE FOR FUTURE HISTORY RECONCILIATION REVIEW | 2026-08-17, 109/109 static, 23/23 live; ledger absent and identity unresolved.
+021 | STRONGLY CORROBORATED APPLIED | ELIGIBLE FOR FUTURE HISTORY RECONCILIATION REVIEW | August 2026, 17/17 structural, 16/16 functional, 33/33 combined; identity unresolved.
+022 | STRONGLY CORROBORATED APPLIED | ELIGIBLE FOR FUTURE HISTORY RECONCILIATION REVIEW | 2026-08-18, exact SHA, 115/115, 28/28, 27/27 rollback-only; identity unresolved.
+
+INTERPRETATION
+--------------
+The 010–022 eligibility classification means the evidence is substantial
+enough to justify a future governance review once target-environment identity
+and historical execution provenance are resolved. It does not mean the
+application is currently proven or that history repair is authorized.
+
+No migration 002–022 is eligible for automatic or authoritative marking as
+applied based on this review.
+
+MIGRATION 023 CONSEQUENCE
+-------------------------
+SOME 002–022 NOT SUFFICIENTLY PROVEN —
+MIGRATION 023 REMAINS BLOCKED
+
+No history reconciliation design should proceed to execution. No migration
+history row may be fabricated or backfilled.

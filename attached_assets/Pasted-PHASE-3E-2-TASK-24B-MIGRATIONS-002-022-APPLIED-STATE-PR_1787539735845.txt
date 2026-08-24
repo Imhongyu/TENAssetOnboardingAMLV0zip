@@ -1,0 +1,516 @@
+PHASE 3E-2 — TASK #24B
+MIGRATIONS 002–022 APPLIED-STATE PROVENANCE RECONCILIATION
+
+REPOSITORY / HISTORICAL EVIDENCE ONLY
+NO LIVE ACCESS
+NO MIGRATION-HISTORY REPAIR
+
+============================================================
+0. CONTEXT
+============================================================
+
+Task #24A has established the live Supabase migration-history ledger contains:
+
+001 / v1_phase1
+
+only.
+
+No deterministic ledger entries exist for accepted repository migrations
+002–022.
+
+However, Task #24 read-only catalog evidence observed substantial schema
+state consistent with later accepted migrations.
+
+The discrepancy is now confirmed.
+
+PURPOSE:
+
+Determine whether repository history and prior acceptance evidence can prove
+that each Migration 002–022 was actually applied to the same live Supabase
+environment despite not being recorded in schema_migrations.
+
+This task must NOT repair migration history.
+
+============================================================
+1. HARD PROHIBITIONS
+============================================================
+
+DO NOT:
+
+- access Supabase
+- use PHASE3E2_DATABASE_URL
+- use network
+- use psql
+- apply any migration
+- run supabase migration repair
+- insert/update/delete schema_migrations
+- modify Migration 001–023
+- create Migration 024
+- modify application/API/UI
+- modify harness source
+- perform Auth/MFA
+- deploy
+- publish
+- push
+- rewrite historical acceptance evidence
+
+Repository inspection only.
+
+============================================================
+2. AUTHORITY / EVIDENCE MODEL
+============================================================
+
+For this provenance review rank evidence approximately as:
+
+1. Historical artifact explicitly recording successful LIVE application
+   and acceptance against the target Supabase project
+
+2. Live-acceptance output recorded contemporaneously with the migration
+
+3. Governance document recording APPLIED / ACCEPTED status with supporting
+   acceptance reference
+
+4. Git checkpoint/tag/commit created immediately after accepted live apply
+
+5. Later live acceptance requiring an object uniquely introduced by the
+   earlier migration
+
+6. Current catalog similarity
+
+Current catalog similarity alone is NOT sufficient to prove a historical
+migration application.
+
+============================================================
+3. MIGRATION INVENTORY
+============================================================
+
+For every Migration 002–022 record:
+
+- number
+- filename
+- SHA-256
+- purpose
+- objects introduced/changed
+- accepted governance status
+- known application/acceptance date if evidence exists
+- Git checkpoint/tag/commit associated with acceptance if any
+
+Do not alter files.
+
+============================================================
+4. SEARCH HISTORICAL APPLICATION EVIDENCE
+============================================================
+
+Search actual repository history and artifacts for each migration.
+
+Inspect, as relevant:
+
+docs/PROJECT_HANDOVER.md
+docs/MIGRATION_REGISTER.md
+docs/DEVELOPMENT_ROADMAP.md
+
+Git log / commit messages / tags
+
+acceptance artifacts
+
+pre-apply/post-apply artifacts
+
+live-validation transcripts
+
+static-check artifacts
+
+migration-specific review packages
+
+Phase 3D / Phase 3E acceptance records
+
+Search terms including:
+
+APPLIED
+ACCEPTED
+LIVE
+PASS
+Migration 002
+Migration 003
+...
+Migration 022
+
+and exact migration filenames.
+
+Do not rely solely on current prose summaries if contemporaneous evidence
+exists.
+
+============================================================
+5. SAME-LIVE-ENVIRONMENT PROOF
+============================================================
+
+A critical requirement is whether evidence refers to the SAME target
+Supabase environment now being queried by Task #24/24A.
+
+For each migration determine whether historical evidence establishes:
+
+SAME LIVE ENVIRONMENT PROVEN
+
+or
+
+LIVE ENVIRONMENT NOT IDENTIFIABLE
+
+or
+
+DIFFERENT ENVIRONMENT SUSPECTED
+
+Do not expose project URLs, database credentials, keys, or secrets.
+
+Use sanitized identifiers/fingerprints if historical artifacts contain them.
+
+============================================================
+6. PER-MIGRATION CLASSIFICATION
+============================================================
+
+Classify each Migration 002–022 as exactly one:
+
+A. PROVEN APPLIED
+
+Requires strong contemporaneous evidence of live application/acceptance.
+
+B. STRONGLY CORROBORATED APPLIED
+
+No direct apply transcript, but multiple independent accepted/live artifacts
+and later dependencies make application highly evidenced.
+
+C. INFERRED APPLIED
+
+Current/later state suggests application but historical evidence is weak.
+
+D. UNPROVEN
+
+Repository evidence cannot establish application.
+
+E. CONFLICTING EVIDENCE
+
+Evidence materially disagrees.
+
+Do not upgrade weak evidence merely because governance currently says
+APPLIED.
+
+============================================================
+7. MIGRATION-BY-MIGRATION EVIDENCE MATRIX
+============================================================
+
+Create a 002–022 matrix:
+
+MIGRATION
+FILE / SHA
+DIRECT APPLY EVIDENCE
+LIVE ACCEPTANCE EVIDENCE
+GOVERNANCE RECORD
+GIT CHECKPOINT
+LATER DEPENDENCY EVIDENCE
+SAME ENVIRONMENT PROOF
+CLASSIFICATION
+NOTES
+
+Every classification must cite concrete repository evidence.
+
+============================================================
+8. PAY SPECIAL ATTENTION TO 020–022
+============================================================
+
+These are especially important because they immediately precede Migration
+023.
+
+Determine the strongest evidence available for:
+
+020
+AML SOW/SOF evidence / CDD foundation
+
+021
+AML screening / risk / CDD / RO approval foundation
+
+022
+Phase 3E exceptions / holds / multi-role foundation
+
+Report:
+
+- exact acceptance evidence
+- live test counts where recorded
+- checkpoint/tag/commit
+- same-environment evidence
+- whether their current live objects were observed by Task #24
+
+Task #24 evidence may be used as corroboration but not rewritten.
+
+============================================================
+9. DETERMINE HISTORICAL APPLY MECHANISM
+============================================================
+
+Search repository evidence for how Migrations 002–022 were historically
+applied.
+
+Possible classifications:
+
+SUPABASE CLI MIGRATION
+
+SUPABASE SQL EDITOR / MANUAL SQL
+
+CUSTOM SCRIPT
+
+REPLIT/AGENT EXECUTION
+
+UNKNOWN
+
+For each migration or migration group, record only what evidence supports.
+
+Specifically search for:
+
+supabase db push
+supabase migration repair
+psql
+SQL Editor
+execute migration
+apply migration
+migration applied
+database URL
+remote SQL execution
+
+Do not execute any such command.
+
+============================================================
+10. EXPLAIN THE LEDGER DISCREPANCY
+============================================================
+
+Based on actual evidence, return one:
+
+A.
+
+LEDGER DISCREPANCY EXPLAINED BY HISTORICAL APPLY METHOD
+
+B.
+
+LEDGER DISCREPANCY PARTIALLY EXPLAINED
+
+C.
+
+LEDGER DISCREPANCY NOT EXPLAINED
+
+Do not assume manual SQL execution unless evidence supports it.
+
+============================================================
+11. HISTORY-RECONCILIATION ELIGIBILITY
+============================================================
+
+Do NOT repair anything.
+
+Instead determine whether the evidence would be sufficient, in principle,
+to consider a future migration-history reconciliation.
+
+Classify each 002–022 as:
+
+ELIGIBLE FOR FUTURE HISTORY RECONCILIATION REVIEW
+
+or
+
+NOT ELIGIBLE — APPLICATION NOT PROVEN
+
+This is NOT permission to mark anything applied.
+
+============================================================
+12. MIGRATION 023 IMPACT
+============================================================
+
+Determine the consequence for Migration 023.
+
+Return one:
+
+A.
+
+ALL 002–022 SUFFICIENTLY PROVEN —
+HISTORY RECONCILIATION DESIGN MAY PROCEED
+
+B.
+
+SOME 002–022 NOT SUFFICIENTLY PROVEN —
+MIGRATION 023 REMAINS BLOCKED
+
+C.
+
+CONFLICTING HISTORICAL STATE —
+MIGRATION 023 REMAINS BLOCKED
+
+Even result A does NOT authorize history repair or Migration 023 application.
+
+============================================================
+13. TASK #24 / #24A EVIDENCE BOUNDARY
+============================================================
+
+Use Task #24 and Task #24A artifacts as historical input.
+
+Preserve:
+
+Task #24:
+- catalog substantially consistent with pre-023 expectations
+- live mutations ZERO
+- migration history mismatch
+
+Task #24A:
+- schema_migrations columns:
+  version
+  statements
+  name
+- statements was not read
+- ledger row count = 1
+- only:
+  001 / v1_phase1
+- 002–022 absent
+- live mutations ZERO
+
+Do not modify those artifacts.
+
+============================================================
+14. REQUIRED ARTIFACTS
+============================================================
+
+Create only:
+
+phase3e2_023_task24B_applied_state_matrix.txt
+
+phase3e2_023_task24B_historical_apply_provenance.txt
+
+phase3e2_023_task24B_same_environment_review.txt
+
+phase3e2_023_task24B_reconciliation_eligibility.txt
+
+phase3e2_023_task24B_result.txt
+
+No ZIP.
+
+============================================================
+15. REPOSITORY HYGIENE
+============================================================
+
+Do not modify existing tracked files.
+
+Only the five Task #24B artifacts may be created.
+
+Do not modify:
+
+migrations
+application/API/UI
+harness
+Task #18/#20/#21 artifacts
+Task #24/24A artifacts
+governance docs
+.agents/memory
+.replit
+package files
+lockfiles
+
+Exclude prompt attachment.
+
+============================================================
+16. LOCAL VALIDATION
+============================================================
+
+Run:
+
+git diff --check
+
+Verify:
+
+- only five Task #24B artifacts created
+- no tracked source changed
+- canonical Migration 023 SHA unchanged
+- no secrets copied into artifacts
+- any historical connection identifiers sanitized
+- prompt excluded
+- no network/live command executed
+
+============================================================
+17. FINAL REPORT
+============================================================
+
+Report:
+
+A. BASELINE
+
+B. MIGRATION 002–022 EVIDENCE SUMMARY
+
+C. PER-MIGRATION CLASSIFICATION TABLE
+
+For each 002–022:
+
+PROVEN APPLIED
+STRONGLY CORROBORATED APPLIED
+INFERRED APPLIED
+UNPROVEN
+CONFLICTING EVIDENCE
+
+D. SAME LIVE ENVIRONMENT REVIEW
+
+E. HISTORICAL APPLY METHOD
+
+F. LEDGER DISCREPANCY
+
+One:
+
+LEDGER DISCREPANCY EXPLAINED BY HISTORICAL APPLY METHOD
+LEDGER DISCREPANCY PARTIALLY EXPLAINED
+LEDGER DISCREPANCY NOT EXPLAINED
+
+G. MIGRATIONS 020–022 DETAIL
+
+H. FUTURE HISTORY-RECONCILIATION ELIGIBILITY
+
+I. MIGRATION 023 CONSEQUENCE
+
+One:
+
+ALL 002–022 SUFFICIENTLY PROVEN —
+HISTORY RECONCILIATION DESIGN MAY PROCEED
+
+SOME 002–022 NOT SUFFICIENTLY PROVEN —
+MIGRATION 023 REMAINS BLOCKED
+
+CONFLICTING HISTORICAL STATE —
+MIGRATION 023 REMAINS BLOCKED
+
+J. REPAIR ACTIONS
+Expected:
+NONE
+
+K. LIVE OPERATIONS
+Expected:
+NONE
+
+L. ARTIFACTS CREATED
+- path
+- lines
+- bytes
+- SHA-256
+
+M. FILES CHANGED
+
+N. LOCAL VALIDATION
+
+O. MIGRATION STATE
+
+023:
+DRAFT / UNACCEPTED / NOT APPLIED
+
+024:
+ABSENT
+
+P. APPLY AUTHORIZATION
+
+NOT GRANTED
+
+Q. FINAL GATE
+
+Report exactly one:
+
+TASK #24B APPLIED-STATE PROVENANCE REVIEW COMPLETE —
+RETURN FOR GOVERNANCE REVIEW
+
+or
+
+TASK #24B APPLIED-STATE PROVENANCE REVIEW INCOMPLETE —
+MIGRATION 023 REMAINS BLOCKED
