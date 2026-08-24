@@ -96,3 +96,17 @@ mtime_ms = 1787137783346
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:525885a0-ddfc-445e-b424-ef1a79104c70/fa6a5bfc-3d55-4ebf-82c2-62426f4868a3/977c676b-96da-4a88-9e9d-84b920919f34"
 storage_version_token = "1787137831040956"
 content_type = "text/plain"
+
+[[outputs]]
+id = "-rmVQFyiMwDPZljR16uW_"
+uri = "file://DO_NOT_COMMIT_PHASE3E2_PRE023_BACKUP_20260824T085037Z.tar.gz"
+type = "unspecified"
+title = "Pre-023 schema recovery handoff"
+description = "Validated schema-only recovery package for secure manual download. Keep it outside the repository and do not commit it."
+logical_id = "d199e4bd-6190-47bb-b941-b989fd19c208"
+content_hash = "sha256:d0fd94c308465484b5069bb6da680beb3c6eb8856db45e6fd4bcfd4518378472"
+size = 202395
+mtime_ms = 1787561499212
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:525885a0-ddfc-445e-b424-ef1a79104c70/d199e4bd-6190-47bb-b941-b989fd19c208/44413cb6-4116-47a9-88b8-374b2a99e7ef"
+storage_version_token = "1787561617062469"
+content_type = "application/octet-stream"

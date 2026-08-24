@@ -1,0 +1,43 @@
+PHASE 3E-2 — TASK 27D CLIENT AND LIVE DUMP RECORD
+
+AUTHORIZATION BOUNDARY
+Task 27D authorized PostgreSQL 17-compatible client tooling if needed and exactly one live,
+read-only, schema-only export of the public schema. No database mutation, migration application,
+DDL/DML, RPC, Auth/MFA, Storage, deployment, publishing, commit, or push was authorized.
+
+CANONICAL MIGRATION 023 CHECK
+Path: supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+Expected SHA-256: 810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+Local result: EXACT MATCH.
+
+CLIENT DISCOVERY AND ACQUISITION
+Existing PostgreSQL 17 client: NO; PATH contained PostgreSQL 16.10 tools only.
+Acquisition required: YES.
+Acquisition method: platform-native Replit Nix system-dependency mechanism using postgresql_17.
+Network used: YES — client tooling acquisition/resolution only.
+Trusted source category: Replit Nixpkgs cache / platform-native Nix package source.
+
+VERIFIED CLIENT TOOLING
+pg_dump path: /nix/store/jawi15brxq4h3a9snmlr9szx0zcaf2yx-postgresql-17.5/bin/pg_dump
+pg_dump version: pg_dump (PostgreSQL) 17.5
+pg_restore path: /nix/store/jawi15brxq4h3a9snmlr9szx0zcaf2yx-postgresql-17.5/bin/pg_restore
+pg_restore version: pg_restore (PostgreSQL) 17.5
+PostgreSQL server process observed: NONE.
+No PostgreSQL server or local cluster was started.
+
+CHECKPOINT
+Checkpoint ID: PHASE3E2_PRE023_20260824T085037Z
+Checkpoint UTC timestamp: 2026-08-24T08:50:37Z
+
+SINGLE LIVE EXPORT
+Live pg_dump operations: 1.
+Further live database operations after success: 0.
+Scope: custom format, schema-only, public schema only.
+Read-only guard: PGOPTIONS=-c default_transaction_read_only=on.
+Result: SUCCEEDED.
+Custom archive bytes: 830805.
+Custom archive mode before packaging: 0600.
+
+TOOLING CLEANUP
+The temporary PostgreSQL 17 dependency was removed after local validation.
+Final replit.nix diff: NONE.

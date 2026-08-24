@@ -1,0 +1,40 @@
+PHASE 3E-2 — TASK 27D RESULT
+
+AUTHORIZATION BOUNDARY
+Task 27D authorized one fresh, read-only public-schema export and local handoff packaging only.
+It did not authorize any database mutation, Migration 023 application, migration-history repair,
+deployment, publishing, external upload, source change, or repository commit.
+
+RESULT
+The fresh custom archive, local plain-SQL recovery copy, inventory, checksums, and recovery
+manifest were validated locally. The final persistent handoff archive was created, validated,
+and left in the repository root for manual download.
+
+CHECKPOINT FRESHNESS
+CURRENT AT TASK 27D EXPORT TIME.
+Before any future apply decision, re-establish the procedural write freeze and verify that no
+relevant structural change has occurred since this checkpoint.
+
+SOURCE / CONFIGURATION CHANGES
+NONE.
+The temporary PostgreSQL 17 tooling configuration was restored before final validation.
+
+LIVE OPERATIONS
+LIVE DUMP OPERATIONS: 1.
+FURTHER LIVE DATABASE OPERATIONS AFTER SUCCESS: 0.
+LIVE MUTATIONS: ZERO.
+
+MIGRATION STATE
+023: DRAFT / UNACCEPTED / NOT APPLIED.
+024: ABSENT.
+Historical migration ledger: INCOMPLETE / UNCHANGED / NOT REPAIRED.
+Apply authorization: NOT GRANTED.
+
+FINAL GATE
+FRESH POC RECOVERY CHECKPOINT VERIFIED —
+PERSISTENT HANDOFF PACKAGE READY FOR DOWNLOAD
+
+EXTERNAL COPY REQUIRED BEFORE APPLY.
+DO NOT APPLY MIGRATION 023.
+DO NOT COMMIT OR PUSH THE BACKUP.
+DO NOT DELETE THE FINAL HANDOFF ARCHIVE YET.

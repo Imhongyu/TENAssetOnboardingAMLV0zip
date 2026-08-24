@@ -1,0 +1,35 @@
+PHASE 3E-2 — TASK 27D PERSISTENT HANDOFF PACKAGE
+
+FINAL DOWNLOAD ARCHIVE
+Filename: DO_NOT_COMMIT_PHASE3E2_PRE023_BACKUP_20260824T085037Z.tar.gz
+Bytes: 202395
+SHA-256: d0fd94c308465484b5069bb6da680beb3c6eb8856db45e6fd4bcfd4518378472
+Archive readability: VERIFIED locally with tar/gzip.
+Package member streaming: PASS.
+Contents: EXPECTED ONLY.
+
+ARCHIVE CONTENTS
+PHASE3E2_PRE023_20260824T085037Z_manifest.txt
+SHA256SUMS.txt
+phase3e2_pre023_public_schema.dump
+phase3e2_pre023_public_schema.sql
+phase3e2_pre023_public_schema.toc
+
+CHECKSUM METADATA
+Filename: DO_NOT_COMMIT_PHASE3E2_PRE023_BACKUP_20260824T085037Z.sha256.txt
+Contents: checkpoint ID, archive filename, archive byte count, archive SHA-256 only.
+Credentials, SQL contents, dump contents, business data, and application files: NOT INCLUDED.
+
+TEMPORARY WORKING DIRECTORY
+.phase3e2_task27d_tmp_20260824T085037Z
+Status: DELETED after successful package validation.
+No raw dump, SQL copy, manifest, or inventory remains separately in the repository.
+
+REPOSITORY PACKAGE STATUS
+Archive: UNTRACKED / NOT STAGED / NOT COMMITTED.
+Checksum metadata: UNTRACKED / NOT STAGED / NOT COMMITTED.
+No git add, commit, push, upload, or external transfer was performed.
+
+EXTERNAL COPY STATUS
+EXTERNAL COPY REQUIRED BEFORE APPLY.
+The project owner must manually download the final tar.gz to secure storage outside Replit.
