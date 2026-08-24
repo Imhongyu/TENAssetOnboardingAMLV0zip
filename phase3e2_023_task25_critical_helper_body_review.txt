@@ -1,0 +1,159 @@
+PHASE 3E-2 — TASK #25
+CRITICAL PRE-023 HELPER BODY AND SECURITY REVIEW
+
+SCOPE RULE
+----------
+Only existing repository-defined pre-023 routines that Migration 023 materially
+relies upon at runtime/security and does not replace are included. No general
+public-function dump was performed.
+
+CRITICAL_PRE023_HELPERS
+-----------------------
+1. public.fn_profile_has_effective_role(uuid, uuid, public.user_role)
+
+Why Migration 023 depends on it:
+
+- direct authorization helper in the three new case RPCs and the five
+  effective-role PI/CPI routine replacements;
+- determines ADMIN, COMPLIANCE_OFFICER and RELATIONSHIP_MANAGER authorization;
+- determines whether active additional roles supplement the active primary role.
+
+Expected final pre-023 source:
+
+- Migration 022, Section 7:
+  supabase/migrations/022_phase3e_exceptions_holds_multi_role_foundation.sql
+
+Later replacement:
+
+- none; Migration 023 relies on the helper unchanged.
+
+Why body proof matters:
+
+- incorrect primary-role/additional-role/firm/revocation logic would change the
+  authorization boundary of Migration 023 SECURITY DEFINER RPCs.
+
+2. public.generate_case_number()
+
+Why Migration 023 depends on it:
+
+- fn_create_case() inserts public.cases with a PENDING case-number placeholder;
+- the existing set_case_number BEFORE INSERT trigger invokes this routine to
+  produce the firm/year/counter identifier before insert completion.
+
+Expected final pre-023 source:
+
+- Migration 001:
+  supabase/migrations/001_v1_phase1.sql
+
+Later replacement:
+
+- none; source search finds no later definition or privilege replacement.
+
+Why body proof matters:
+
+- it mutates NEW.case_number and advances the case counter in the expected
+  insert path; incorrect behavior could break identifier generation or case
+  insertion.
+
+REPLACED BY MIGRATION 023 — PRE-BODY NOT REQUIRED
+-------------------------------------------------
+public.fn_audit_case_changes()
+
+Migration 023 explicitly uses CREATE OR REPLACE to install its reviewed audit
+privacy definition. Its existing trigger attachment remains, but a pre-023
+body equality comparison would be a false blocker to the intended replacement.
+
+SYSTEM / PLATFORM BUILTINS — OUT OF SCOPE
+-----------------------------------------
+auth.uid(), auth.jwt(), PostgreSQL JSONB/text/time helpers and pg_catalog
+advisory-lock/hash routines are platform/builtin dependencies, not
+repository-defined pre-023 helpers. They were not retrieved.
+
+HELPER 1 — fn_profile_has_effective_role
+-----------------------------------------
+Live query: Q25-E
+
+Body comparison:
+
+BODY MATCH
+
+The normalized live body matches the Migration 022 definition. It:
+
+- returns true only when the identified active profile has the requested
+  same-firm primary role; otherwise
+- returns true only when the identified profile has the requested same-firm
+  additional role with revoked_at IS NULL; otherwise
+- returns false.
+
+No dynamic SQL, caller-controlled identifiers or unqualified application
+relations are present.
+
+Live security metadata:
+
+- identity: fn_profile_has_effective_role(uuid,uuid,user_role)
+- result: boolean
+- owner: postgres
+- SECURITY DEFINER: true
+- volatility: stable
+- language: plpgsql
+- proconfig: search_path=""
+- EXECUTE ACL: {postgres=X/postgres}
+
+Security conclusion:
+
+Expected tenant/role boundary behavior and the restricted execution surface
+match the accepted Migration 022 source. No security-relevant live drift
+observed.
+
+HELPER 2 — generate_case_number
+--------------------------------
+Live query: Q25-F
+
+Body comparison:
+
+BODY MATCH
+
+The normalized live body matches the Migration 001 definition. It:
+
+- reads the firm short name for NEW.firm_id;
+- derives the current year;
+- creates/increments the (firm_id, year) case-number counter using UPSERT;
+- formats the firm-year-counter identifier;
+- assigns NEW.case_number; and
+- returns NEW.
+
+Live security metadata:
+
+- identity: generate_case_number()
+- result: trigger
+- owner: postgres
+- SECURITY DEFINER: true
+- volatility: volatile
+- language: plpgsql
+- proconfig: empty
+- EXECUTE ACL: empty in captured metadata
+
+Security conclusion:
+
+The live definition matches the accepted Migration 001 implementation. The
+absence of a fixed function-level search_path is an inherited source
+characteristic, not a newly observed live mismatch. The routine has expected
+mutating trigger side effects, but Migration 023 does not execute it while
+being applied; it is relevant only when fn_create_case is later invoked.
+No security-relevant live drift from effective repository source observed.
+
+COMPARISON METHOD
+-----------------
+For both helpers, local source and captured live function bodies were extracted
+between their dollar-quote delimiters, comments/formatting whitespace were
+normalized, and the normalized bodies matched exactly. Source/live body
+character counts also matched:
+
+- fn_profile_has_effective_role: 562 / 562
+- generate_case_number: 589 / 589
+
+LIMITS
+------
+This proves source-equivalent routine definition/metadata, not runtime
+execution, Auth/JWT behavior, AAL2 behavior, business data state, counter
+contents, audit history or post-Migration-023 behavior.

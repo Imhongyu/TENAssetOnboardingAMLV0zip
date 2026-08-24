@@ -1,0 +1,261 @@
+PHASE 3E-2 — TASK #25
+READ-ONLY SECURITY AUTOMATION AND FUNCTION-BODY VERIFICATION
+QUERY MANIFEST
+
+AUTHORIZATION BOUNDARY
+----------------------
+Only catalog/routine-definition metadata reads are authorized. No migration,
+DDL, DML, GRANT, REVOKE, RPC/function execution, event-trigger execution,
+schema_migrations access, Auth/MFA access, client/business-row access,
+credential/configuration change or cleanup is authorized.
+
+CONNECTION
+----------
+Only PHASE3E2_DATABASE_URL plus the already-installed psql binary may be used.
+The connection value must never be printed or captured.
+
+LOCAL BASELINE VERIFIED BEFORE THIS MANIFEST
+--------------------------------------------
+Canonical Migration 023:
+
+  supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+
+Expected SHA-256:
+
+  810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Status remains DRAFT / UNACCEPTED / NOT APPLIED.
+Migration 024 remains ABSENT.
+The historical migration ledger remains INCOMPLETE / UNCHANGED / NOT REPAIRED.
+
+LOCAL MIGRATION-023 STATEMENT-TAG MAP
+-------------------------------------
+Derived from canonical Migration 023 source; this map is local-only and does
+not execute the migration.
+
+Migration 023 statement category | Possible PostgreSQL event tag | Count
+-------------------------------|-------------------------------|------
+CREATE OR REPLACE FUNCTION       | CREATE FUNCTION                | 9
+CREATE POLICY                    | CREATE POLICY                  | 1
+REVOKE ON TABLE                 | REVOKE                         | 1
+REVOKE EXECUTE ON FUNCTION      | REVOKE                         | 9
+GRANT EXECUTE ON FUNCTION       | GRANT                          | 8
+
+No ALTER TABLE, DROP, CREATE TABLE, CREATE INDEX, CREATE TYPE, INSERT, UPDATE,
+DELETE, dynamic SQL execution, or other top-level DDL/DML category is present.
+BEGIN/COMMIT are transaction control and are not treated as event-trigger DDL
+tags. SQL inside dollar-quoted function bodies is not executed while the
+migration is being parsed/applied.
+
+LOCAL EXTERNAL / EXISTING ROUTINE SCOPE
+---------------------------------------
+Direct repository-defined helper:
+
+1. public.fn_profile_has_effective_role(uuid, uuid, public.user_role)
+   - Directly called by all new/effective-role-sensitive Migration 023 RPCs.
+   - Defined by Migration 022.
+   - Not replaced by Migration 023.
+   - CRITICAL BODY VERIFICATION REQUIRED: it decides effective role
+     authorization across primary and active additional roles.
+
+Runtime trigger-path helper:
+
+2. public.generate_case_number()
+   - Not called textually by a Migration 023 function, but fn_create_case()
+     inserts public.cases and relies on the existing BEFORE INSERT
+     set_case_number trigger invoking this routine.
+   - Defined by Migration 001.
+   - Not replaced by Migration 023.
+   - CRITICAL BODY VERIFICATION REQUIRED: it generates the case identifier and
+     mutates the case row/counter as part of the expected insert path.
+
+Replaced by Migration 023:
+
+3. public.fn_audit_case_changes()
+   - Existing trigger remains attached, but Migration 023 explicitly replaces
+     the routine definition.
+   - PRE-BODY NOT REQUIRED for post-023 semantic matching.
+
+Platform / built-in and out of scope:
+
+- auth.uid(), auth.jwt()
+- gen_random_uuid(), now(), btrim(), JSONB helpers
+- pg_catalog.pg_advisory_xact_lock(), hashtextextended()
+
+These are not repository-defined pre-023 helpers and are not retrieved as
+routine bodies.
+
+EXECUTION CONTRACT
+------------------
+Every live query below must be run individually in a separate psql session:
+
+  BEGIN READ ONLY;
+  <one SELECT>;
+  COMMIT;
+
+After each query: inspect and classify before deciding whether the next query
+remains justified. If any query errors, read-only protection fails, unexpected
+content appears, or a safety boundary is approached, stop live access without
+retrying or correcting.
+
+CLIENT-DATA EXPOSURE: NONE
+SECRET EXPOSURE RISK: connection value only, never selected or printed
+
+Q25-A — EVENT TRIGGER BINDING
+-----------------------------
+Purpose: determine whether public.rls_auto_enable() is bound to a live event
+trigger, and report name, event, enabled state, tags, function identity and
+owner.
+Objects: pg_event_trigger, pg_proc, pg_namespace, pg_roles
+Expected output: event trigger structural metadata only.
+Read-only justification: catalog SELECT only.
+Hard stop: any error, non-catalog access, function execution, client content,
+mutation, or unexpected routine body output.
+
+SELECT evt.evtname AS event_trigger_name,
+       evt.evtevent AS event_name,
+       evt.evtenabled AS enabled_state,
+       COALESCE(array_to_string(evt.evttags, ','), '') AS command_tags,
+       p.oid AS function_oid,
+       p.oid::regprocedure AS routine_identity,
+       n.nspname AS function_schema,
+       p.proname AS function_name,
+       r.rolname AS owner_name
+FROM pg_event_trigger evt
+JOIN pg_proc p ON p.oid = evt.evtfoid
+JOIN pg_namespace n ON n.oid = p.pronamespace
+JOIN pg_roles r ON r.oid = p.proowner
+WHERE n.nspname = 'public'
+  AND p.proname = 'rls_auto_enable'
+  AND pg_get_function_identity_arguments(p.oid) = '';
+
+Q25-B — EXACT rls_auto_enable BODY
+-----------------------------------
+Purpose: retrieve the exact structural definition for public.rls_auto_enable()
+only, for local security review. Do not execute it.
+Objects: pg_proc, pg_namespace
+Expected output: one function_definition value or no row.
+Read-only justification: pg_get_functiondef catalog metadata only.
+Hard stop: any error, more than the target routine, execution, client content,
+mutation, or secret output.
+
+SELECT p.oid::regprocedure AS routine_identity,
+       pg_get_functiondef(p.oid) AS function_definition
+FROM pg_proc p
+JOIN pg_namespace n ON n.oid = p.pronamespace
+WHERE n.nspname = 'public'
+  AND p.proname = 'rls_auto_enable'
+  AND pg_get_function_identity_arguments(p.oid) = '';
+
+Q25-C — rls_auto_enable SECURITY METADATA
+------------------------------------------
+Purpose: verify exact signature, return type, owner, security mode, volatility,
+proconfig/search_path, language and EXECUTE ACL for the target routine.
+Objects: pg_proc, pg_namespace, pg_roles, pg_language
+Expected output: one structural metadata row.
+Read-only justification: catalog SELECT only; no body and no execution.
+Hard stop: any error, target mismatch, client content, mutation, or body read.
+
+SELECT p.oid::regprocedure AS routine_identity,
+       pg_get_function_identity_arguments(p.oid) AS identity_arguments,
+       pg_get_function_result(p.oid) AS result_type,
+       r.rolname AS owner_name,
+       p.prosecdef AS security_definer,
+       p.provolatile AS volatility,
+       COALESCE(array_to_string(p.proconfig, ';'), '') AS proconfig,
+       COALESCE(p.proacl::text, '') AS execute_acl,
+       l.lanname AS language_name
+FROM pg_proc p
+JOIN pg_namespace n ON n.oid = p.pronamespace
+JOIN pg_roles r ON r.oid = p.proowner
+JOIN pg_language l ON l.oid = p.prolang
+WHERE n.nspname = 'public'
+  AND p.proname = 'rls_auto_enable'
+  AND pg_get_function_identity_arguments(p.oid) = '';
+
+Q25-D — rls_auto_enable DEPENDENCIES
+-------------------------------------
+Purpose: inspect relevant catalog dependency edges for the target routine.
+Objects: pg_depend, pg_proc, pg_namespace, pg_class, pg_namespace
+Expected output: dependency class/type/object identifiers only.
+Read-only justification: restricted pg_depend catalog SELECT; no exhaustive
+database dependency dump.
+Hard stop: any error, non-catalog access, client content, mutation, or routine
+execution.
+
+SELECT dep.deptype AS dependency_type,
+       dep.refclassid::regclass::text AS referenced_catalog,
+       dep.refobjid AS referenced_object_oid,
+       CASE
+         WHEN dep.refclassid = 'pg_class'::regclass
+           THEN dep.refobjid::regclass::text
+         ELSE ''
+       END AS referenced_relation
+FROM pg_depend dep
+JOIN pg_proc p ON p.oid = dep.objid
+JOIN pg_namespace n ON n.oid = p.pronamespace
+WHERE dep.classid = 'pg_proc'::regclass
+  AND n.nspname = 'public'
+  AND p.proname = 'rls_auto_enable'
+  AND pg_get_function_identity_arguments(p.oid) = ''
+ORDER BY dep.deptype, dep.refclassid::regclass::text, dep.refobjid;
+
+Q25-E — fn_profile_has_effective_role BODY + SECURITY
+------------------------------------------------------
+Purpose: retrieve and verify the exact final pre-023 definition and security
+metadata of the one direct repository-defined authorization helper.
+Objects: pg_proc, pg_namespace, pg_roles, pg_language
+Expected output: one routine identity, definition, security metadata row.
+Read-only justification: pg_get_functiondef plus catalog metadata only.
+Hard stop: any error, more than the target helper, client content, mutation,
+or execution.
+
+SELECT p.oid::regprocedure AS routine_identity,
+       pg_get_functiondef(p.oid) AS function_definition,
+       pg_get_function_identity_arguments(p.oid) AS identity_arguments,
+       pg_get_function_result(p.oid) AS result_type,
+       r.rolname AS owner_name,
+       p.prosecdef AS security_definer,
+       p.provolatile AS volatility,
+       COALESCE(array_to_string(p.proconfig, ';'), '') AS proconfig,
+       COALESCE(p.proacl::text, '') AS execute_acl,
+       l.lanname AS language_name
+FROM pg_proc p
+JOIN pg_namespace n ON n.oid = p.pronamespace
+JOIN pg_roles r ON r.oid = p.proowner
+JOIN pg_language l ON l.oid = p.prolang
+WHERE p.oid = 'public.fn_profile_has_effective_role(uuid,uuid,public.user_role)'::regprocedure;
+
+Q25-F — generate_case_number BODY + SECURITY
+---------------------------------------------
+Purpose: retrieve and verify the exact final pre-023 definition and security
+metadata of the existing case-number trigger helper used by set_case_number.
+Objects: pg_proc, pg_namespace, pg_roles, pg_language
+Expected output: one routine identity, definition, security metadata row.
+Read-only justification: pg_get_functiondef plus catalog metadata only.
+Hard stop: any error, more than the target helper, client content, mutation,
+or execution.
+
+SELECT p.oid::regprocedure AS routine_identity,
+       pg_get_functiondef(p.oid) AS function_definition,
+       pg_get_function_identity_arguments(p.oid) AS identity_arguments,
+       pg_get_function_result(p.oid) AS result_type,
+       r.rolname AS owner_name,
+       p.prosecdef AS security_definer,
+       p.provolatile AS volatility,
+       COALESCE(array_to_string(p.proconfig, ';'), '') AS proconfig,
+       COALESCE(p.proacl::text, '') AS execute_acl,
+       l.lanname AS language_name
+FROM pg_proc p
+JOIN pg_namespace n ON n.oid = p.pronamespace
+JOIN pg_roles r ON r.oid = p.proowner
+JOIN pg_language l ON l.oid = p.prolang
+WHERE p.oid = 'public.generate_case_number()'::regprocedure;
+
+QUERY COUNT
+-----------
+Registered queries: 6
+Executed queries: to be recorded after sequential execution.
+
+No query may be added, corrected, retried or substituted after live access
+begins. No broad Task #24C or Task #24C-R2 catalog suite may be rerun.

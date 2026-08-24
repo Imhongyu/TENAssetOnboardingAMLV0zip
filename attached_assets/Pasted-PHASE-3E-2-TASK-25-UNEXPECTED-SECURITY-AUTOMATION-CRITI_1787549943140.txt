@@ -1,0 +1,986 @@
+PHASE 3E-2 — TASK #25
+UNEXPECTED SECURITY AUTOMATION &
+CRITICAL FUNCTION-BODY VERIFICATION
+
+LIVE SUPABASE READ ACCESS AUTHORIZED
+CATALOG / ROUTINE-DEFINITION METADATA ONLY
+ALL LIVE MUTATION PROHIBITED
+
+============================================================
+0. EXPLICIT USER AUTHORIZATION
+============================================================
+
+The user has explicitly authorized:
+
+TASK #25 — READ-ONLY SECURITY AUTOMATION AND FUNCTION-BODY VERIFICATION
+
+This authorization permits only the live metadata/definition reads described
+in this task.
+
+It does NOT authorize:
+
+- applying Migration 023
+- applying any migration
+- modifying rls_auto_enable
+- enabling/disabling/dropping an event trigger
+- executing rls_auto_enable
+- executing application RPCs/functions
+- changing RLS
+- changing policies
+- GRANT / REVOKE
+- DDL
+- DML
+- migration-history repair
+- schema_migrations access unless separately approved
+- Auth/MFA
+- client/business-row reads
+- cleanup
+- Task #20 rollback probe
+- Task #21 cleanup execution
+- deployment
+- backup changes
+- Migration 024 creation
+
+If any live change appears necessary:
+
+STOP AND REPORT IT.
+
+DO NOT PERFORM IT.
+
+============================================================
+1. CONTEXT
+============================================================
+
+Task #24C-R2 substantially reconciled the effective post-Migration-022 live
+catalog baseline.
+
+Observed:
+
+- 58 expected public base tables
+- constraints reconcile within reviewed scope
+- indexes reconcile within reviewed scope
+- all 233 captured indexes valid/ready
+- RLS/policies/ACL baseline substantially reconciled
+- all 66 public/storage base tables have RLS enabled
+- all 33 expected non-internal application triggers are enabled
+- no client/business data read
+- live mutations ZERO
+
+However, Task #24C-R2 identified an unexpected routine:
+
+public.rls_auto_enable()
+
+Observed metadata:
+
+- absent from repository Migrations 001–022
+- SECURITY DEFINER
+- returns event_trigger
+- owner = postgres
+
+Its body, event-trigger binding, firing conditions, and effect on Migration
+023 were outside the authorized Task #24C-R2 manifest.
+
+Task #24C-R2 therefore concluded:
+
+POST-022 STRUCTURAL BASELINE PARTIAL
+
+Migration 023 remains structurally blocked.
+
+Task #25 must resolve this narrowly.
+
+============================================================
+2. AUTHORITATIVE MIGRATION STATE
+============================================================
+
+Canonical Migration 023:
+
+supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+
+Expected SHA-256:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Status:
+
+DRAFT / UNACCEPTED / NOT APPLIED
+
+Migration 024:
+
+ABSENT
+
+Historical migration ledger:
+
+INCOMPLETE / UNCHANGED / NOT REPAIRED
+
+Verify the canonical Migration 023 hash locally before any live query.
+
+Do not query or repair schema_migrations.
+
+============================================================
+3. TASK PURPOSE
+============================================================
+
+Resolve two narrow questions.
+
+QUESTION A — UNEXPECTED SECURITY AUTOMATION
+
+Determine:
+
+- whether public.rls_auto_enable() is bound to a live event trigger
+- the event-trigger name
+- whether it is enabled
+- which PostgreSQL event it listens to
+- whether it has a command-tag filter
+- its exact routine body
+- its actual structural/security effect
+- whether any statement in canonical Migration 023 could cause it to fire
+- if it fires, whether its effect can alter the expected Migration 023
+  security/result state
+
+QUESTION B — CRITICAL EXISTING FUNCTION BODIES
+
+Identify the SMALL, exact set of EXISTING pre-023 routines that:
+
+1. canonical Migration 023 materially relies upon at runtime or for security,
+AND
+2. Migration 023 does NOT replace with its own reviewed definition,
+AND
+3. body semantics matter to Migration 023 safety.
+
+Verify those function bodies against the effective expected repository
+definition where repository evidence exists.
+
+Do not turn this into a general dump of every function in the database.
+
+============================================================
+4. LOCAL ANALYSIS FIRST
+============================================================
+
+Before any live query:
+
+A. inspect canonical Migration 023 locally
+
+B. identify every DDL / privilege / policy statement category it contains
+
+C. derive the PostgreSQL command tags that could be relevant to an event
+trigger, where determinable from repository/source evidence
+
+D. identify every external/existing helper routine called by Migration 023
+functions but not replaced by Migration 023
+
+E. classify those helpers:
+
+CRITICAL BODY VERIFICATION REQUIRED
+
+or
+
+SIGNATURE/METADATA SUFFICIENT
+
+or
+
+SYSTEM/PLATFORM BUILTIN — OUT OF SCOPE
+
+Explain the basis.
+
+Do not query live until this local scope is frozen.
+
+============================================================
+5. DO NOT OVER-SCOPE FUNCTION VERIFICATION
+============================================================
+
+Examples of possible critical helpers include repository-defined authorization
+or identity helpers such as:
+
+fn_profile_has_effective_role
+
+if canonical Migration 023 relies upon them and does not replace them.
+
+But do not assume that function is the only one.
+
+Derive the exact list from actual Migration 023 source.
+
+Do not retrieve unrelated routine bodies.
+
+Do not retrieve every public function.
+
+============================================================
+6. CREATE QUERY MANIFEST FIRST
+============================================================
+
+Before live access create:
+
+phase3e2_023_task25_query_manifest.txt
+
+For every proposed query record:
+
+QUERY ID
+
+PURPOSE
+
+OBJECT(S)
+
+EXACT SQL
+
+CATALOG SOURCE
+
+EXPECTED OUTPUT SHAPE
+
+READ-ONLY JUSTIFICATION
+
+CLIENT-DATA EXPOSURE:
+NONE
+
+SECRET EXPOSURE RISK
+
+HARD-STOP CONDITION
+
+No live query may be executed unless it is registered first.
+
+============================================================
+7. STRICT SEQUENTIAL EXECUTION
+============================================================
+
+Execute every live query ONE AT A TIME.
+
+For each:
+
+register
+→ inspect
+→ BEGIN READ ONLY
+→ execute ONE SELECT
+→ COMMIT
+→ inspect result
+→ classify
+→ decide whether next query remains justified
+
+Do not batch queries.
+
+If any query has a syntax/execution error:
+
+STOP LIVE ACCESS.
+
+Do not correct and retry within the same authorized run.
+
+Return for review.
+
+============================================================
+8. CONNECTION SAFETY
+============================================================
+
+Use only:
+
+PHASE3E2_DATABASE_URL
++
+already-installed psql
+
+Do not:
+
+- print connection string
+- print secrets
+- create/rotate credentials
+- install tooling
+- use npx
+- modify environment configuration
+
+If existing access fails:
+
+STOP.
+
+============================================================
+9. QUERY A — EVENT TRIGGER BINDING
+============================================================
+
+Using pg_catalog metadata, determine whether:
+
+public.rls_auto_enable()
+
+is referenced by one or more event triggers.
+
+For every binding report only structural metadata such as:
+
+- event-trigger name
+- event
+- enabled state
+- function schema/name
+- function OID if useful internally
+- command-tag filter
+- owner
+
+Relevant catalog may include:
+
+pg_event_trigger
+pg_proc
+pg_namespace
+pg_roles
+
+Do not execute the event-trigger function.
+
+If no binding exists, record:
+
+RLS_AUTO_ENABLE_EVENT_TRIGGER_BINDING:
+NONE
+
+Do not infer harmlessness yet; continue body/dependency review as justified.
+
+============================================================
+10. QUERY B — EXACT rls_auto_enable BODY
+============================================================
+
+Read the exact structural routine definition using an appropriate catalog
+metadata function such as:
+
+pg_get_functiondef
+
+for public.rls_auto_enable() only.
+
+This is authorized structural metadata.
+
+Do not execute the function.
+
+Review the body for:
+
+- event-trigger API usage
+- pg_event_trigger_ddl_commands()
+- object/schema filters
+- table filters
+- command-tag checks
+- dynamic SQL
+- ALTER TABLE ... ENABLE ROW LEVEL SECURITY
+- FORCE ROW LEVEL SECURITY
+- policy creation/modification
+- GRANT/REVOKE
+- schema exclusions
+- storage/auth/system exclusions
+- exception handling
+- SECURITY DEFINER assumptions
+- search_path handling
+- caller-controlled content
+- unexpected DDL/DML
+- external calls
+
+If dynamic SQL exists, determine structurally what identifiers/statements it
+can generate.
+
+Do not execute generated SQL.
+
+============================================================
+11. QUERY C — EVENT TRIGGER FUNCTION METADATA
+============================================================
+
+Verify for public.rls_auto_enable():
+
+- exact signature
+- return type
+- owner
+- SECURITY DEFINER / INVOKER
+- volatility if relevant
+- proconfig
+- search_path configuration
+- EXECUTE ACL
+- language
+- dependencies
+
+Determine whether its security configuration is internally safe or itself
+represents security-relevant drift.
+
+Do not modify it.
+
+============================================================
+12. QUERY D — EVENT-TRIGGER FIRING SCOPE
+============================================================
+
+From the event-trigger binding plus function body, determine exactly when the
+automation can fire.
+
+Classify firing scope as one of:
+
+NO LIVE EVENT-TRIGGER BINDING
+
+BOUND — TAG FILTER EXCLUDES MIGRATION 023 STATEMENTS
+
+BOUND — MAY FIRE DURING MIGRATION 023
+
+BOUND — FIRING SCOPE AMBIGUOUS
+
+Do not rely on the routine name.
+
+Use actual live definition/binding evidence.
+
+============================================================
+13. LOCAL MIGRATION-023 COMMAND-TAG MAP
+============================================================
+
+Using canonical Migration 023 source locally, create a list of statement
+categories relevant to event-trigger firing.
+
+For example, derive as applicable:
+
+CREATE FUNCTION
+CREATE OR REPLACE FUNCTION
+DROP POLICY
+CREATE POLICY
+ALTER TABLE
+REVOKE
+GRANT
+other DDL present in the actual migration
+
+Do not invent statements.
+
+Compare this list against the live event-trigger event/tag scope.
+
+Create a table:
+
+MIGRATION 023 STATEMENT CATEGORY
+POSSIBLE EVENT TAG
+EVENT TRIGGER MATCH?
+IF MATCHES — EXPECTED rls_auto_enable EFFECT
+
+============================================================
+14. MIGRATION 023 INTERACTION CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+RLS_AUTO_ENABLE DOES NOT FIRE DURING MIGRATION 023
+
+B.
+
+RLS_AUTO_ENABLE MAY FIRE BUT EFFECT IS PROVEN BENIGN / IDEMPOTENT
+
+C.
+
+RLS_AUTO_ENABLE MAY ALTER MIGRATION 023 SECURITY STATE
+
+D.
+
+RLS_AUTO_ENABLE INTERACTION REMAINS AMBIGUOUS
+
+For B, "benign / idempotent" must be demonstrated from the actual body and
+the existing expected pre-023/post-023 RLS state.
+
+Do not call something benign merely because it enables RLS.
+
+============================================================
+15. CRITICAL HELPER BODY SCOPE
+============================================================
+
+From the LOCAL Migration 023 dependency analysis, create the final exact list:
+
+CRITICAL_PRE023_HELPERS
+
+For each record:
+
+- schema
+- function
+- exact signature
+- why Migration 023 depends on it
+- source migration defining its expected final pre-023 body
+- whether later migrations replaced it
+- why body-level proof matters
+
+If no helper beyond already-reviewed metadata requires body-level verification,
+say so explicitly.
+
+============================================================
+16. CRITICAL HELPER LIVE BODY READS
+============================================================
+
+For each approved CRITICAL_PRE023_HELPER only:
+
+read exact structural definition using pg_get_functiondef or equivalent.
+
+Do not execute it.
+
+Compare live body to the final effective repository definition.
+
+Comparison should account for harmless formatting differences where possible.
+
+Prefer normalized semantic/hash comparison locally.
+
+For each helper return:
+
+BODY MATCH
+
+BODY SEMANTICALLY EQUIVALENT
+
+BODY MISMATCH
+
+BODY NOT PROVABLE
+
+Do not silently normalize away security-relevant differences.
+
+============================================================
+17. CRITICAL HELPER SECURITY REVIEW
+============================================================
+
+For every critical helper also verify:
+
+- owner
+- SECURITY DEFINER/invoker
+- search_path/proconfig
+- EXECUTE ACL
+- object qualification
+- dynamic SQL
+- caller-controlled identifiers
+- role/tenant boundary
+- authentication/AAL assumptions where applicable
+- mutating side effects if the helper is expected to be observational
+
+Do not execute helpers.
+
+Any security-relevant difference from expected state:
+
+SECURITY-RELEVANT DRIFT.
+
+============================================================
+18. ROUTINES REPLACED BY MIGRATION 023
+============================================================
+
+Do NOT require live pre-023 bodies to equal Migration 023's replacement
+bodies.
+
+For routines Migration 023 explicitly replaces, only inspect pre-023 body if
+needed to prove safe CREATE OR REPLACE compatibility or dependencies.
+
+Do not create false blockers because Migration 023 intentionally changes a
+function body.
+
+Clearly classify:
+
+REPLACED BY 023 — PRE-BODY NOT REQUIRED FOR POST-023 SEMANTIC MATCH
+
+where appropriate.
+
+============================================================
+19. EVENT-TRIGGER DEPENDENCY REVIEW
+============================================================
+
+Inspect only relevant catalog dependencies for:
+
+public.rls_auto_enable()
+
+and its event-trigger binding.
+
+Determine whether it depends on or touches:
+
+- public schema broadly
+- storage schema
+- auth schema
+- specific application relations
+- catalog metadata
+- other functions
+
+Do not perform an exhaustive unrelated database dependency dump.
+
+============================================================
+20. SECURITY AUTOMATION CLASSIFICATION
+============================================================
+
+Classify public.rls_auto_enable() as exactly one:
+
+BENIGN EXTRA SECURITY AUTOMATION
+
+EXPECTED PLATFORM / ENVIRONMENT AUTOMATION
+
+SECURITY-RELEVANT DRIFT — COMPATIBLE WITH MIGRATION 023
+
+SECURITY-RELEVANT DRIFT — MIGRATION 023 BLOCKER
+
+SECURITY AUTOMATION REMAINS UNEXPLAINED
+
+"BENIGN" requires evidence that its live binding/body cannot adversely alter
+Migration 023 expected results.
+
+Do not classify based on name alone.
+
+============================================================
+21. POST-022 STRUCTURAL REASSESSMENT
+============================================================
+
+Combine:
+
+- inherited Task #24C evidence
+- Task #24C-R2 evidence
+- Task #25 security-automation evidence
+- Task #25 critical-helper body evidence
+
+Do NOT rerun the broad Task #24C/R2 catalog suite.
+
+Determine whether the previous PARTIAL result can now be upgraded.
+
+Return exactly one:
+
+POST-022 STRUCTURAL BASELINE MATCH
+
+POST-022 STRUCTURAL BASELINE PARTIAL
+
+POST-022 STRUCTURAL BASELINE MISMATCH
+
+POST-022 STRUCTURAL BASELINE NOT PROVABLE
+
+============================================================
+22. MIGRATION 023 STRUCTURAL CONSEQUENCE
+============================================================
+
+Return exactly one:
+
+STRUCTURAL PREREQUISITES FOR MIGRATION 023 SATISFIED
+
+STRUCTURAL PREREQUISITES FOR MIGRATION 023 PARTIALLY SATISFIED
+
+STRUCTURAL PREREQUISITES FOR MIGRATION 023 NOT SATISFIED
+
+This does NOT authorize application.
+
+============================================================
+23. HISTORICAL LEDGER BOUNDARY
+============================================================
+
+Do not query:
+
+supabase_migrations.schema_migrations
+
+Preserve Task #24A's conclusion:
+
+INCOMPLETE / UNCHANGED / NOT REPAIRED
+
+Task #25 does not resolve historical provenance.
+
+============================================================
+24. PRIVACY BOUNDARY
+============================================================
+
+Task #25 may read only:
+
+- catalog metadata
+- repository-defined routine definitions
+- event-trigger definitions
+- relevant structural dependencies
+
+Do not read:
+
+- client rows
+- documents
+- AML data
+- PI/CPI values
+- notes
+- internal_note
+- audit payloads
+- security-event payloads
+- Auth users
+- migration-history SQL statements
+
+Expected:
+
+BUSINESS / CLIENT DATA READ: NONE
+
+============================================================
+25. SAFETY HARD STOPS
+============================================================
+
+Stop all further live access immediately if:
+
+- any query execution error occurs
+- read-only transaction protection fails
+- mutation is suspected
+- a query outside the manifest is attempted
+- business/client data would be required
+- function execution would be required
+- credential/configuration change is required
+- new tooling installation is required
+- secret exposure occurs
+
+Do not correct/retry live after an execution error.
+
+Return for review.
+
+============================================================
+26. NO REPAIR / NO EXECUTION
+============================================================
+
+Never execute:
+
+CREATE
+ALTER
+DROP
+INSERT
+UPDATE
+DELETE
+UPSERT
+MERGE
+TRUNCATE
+GRANT
+REVOKE
+COMMENT
+DO
+CALL
+VACUUM
+ANALYZE
+migration repair
+migration apply
+
+Do not execute:
+
+public.rls_auto_enable()
+
+Do not execute any application/helper RPC merely to test it.
+
+No live remediation.
+
+============================================================
+27. REQUIRED TASK #25 ARTIFACTS
+============================================================
+
+Create only:
+
+phase3e2_023_task25_query_manifest.txt
+
+phase3e2_023_task25_rls_auto_enable_review.txt
+
+phase3e2_023_task25_critical_helper_body_review.txt
+
+phase3e2_023_task25_migration023_interaction_matrix.txt
+
+phase3e2_023_task25_result.txt
+
+No ZIP.
+
+Evidence must contain no secrets or client/business content.
+
+Do not overwrite prior Task #24/24A/24B/24C/24C-R2 artifacts.
+
+============================================================
+28. REPOSITORY HYGIENE
+============================================================
+
+Do not modify:
+
+- migrations 001–023
+- superseded Migration 023 draft
+- application/API/UI
+- static checker
+- harness
+- Task #18/#20/#21 artifacts
+- Task #24/24A/24B/24C/24C-R2 artifacts
+- governance docs
+- .agents/memory
+- .replit
+- package files
+- lockfiles
+
+Only five Task #25 artifacts may be created.
+
+Exclude prompt attachment.
+
+Do not commit.
+Do not push.
+
+============================================================
+29. LOCAL VALIDATION
+============================================================
+
+After Task #25:
+
+git diff --check
+
+Verify:
+
+- canonical Migration 023 SHA unchanged
+- exactly five Task #25 artifacts created
+- no tracked source changed
+- prior review artifacts unchanged
+- no migration changed
+- no governance change
+- no package/lockfile change
+- no .agents/memory change
+- secret-pattern scan PASS
+- no client/business content captured
+- no migration-history statements captured
+- no function was executed
+- no live mutation evidence
+
+============================================================
+30. LIVE MUTATION ASSERTION
+============================================================
+
+Report explicitly:
+
+LIVE MUTATIONS: ZERO
+
+If anything else is suspected:
+
+STOP.
+
+Do not cleanup.
+
+============================================================
+31. FINAL REPORT
+============================================================
+
+Report:
+
+A. AUTHORIZATION BOUNDARY
+
+B. LOCAL BASELINE
+
+C. CONNECTION METHOD
+Sanitized only
+
+D. LOCAL MIGRATION-023 DEPENDENCY ANALYSIS
+- statement categories
+- external helper list
+- critical helper list
+
+E. QUERY MANIFEST
+- total registered queries
+- total executed queries
+- sequential execution confirmation
+
+F. RLS_AUTO_ENABLE LIVE BINDING
+- event trigger name
+- enabled state
+- event
+- tags
+- owner
+
+G. RLS_AUTO_ENABLE FUNCTION SECURITY
+- SECURITY DEFINER/invoker
+- owner
+- search_path/proconfig
+- language
+- ACL
+- dynamic SQL
+- structural effect
+
+H. RLS_AUTO_ENABLE BODY SUMMARY
+Do not omit security-relevant behavior.
+
+I. MIGRATION 023 COMMAND-TAG INTERACTION
+
+J. MIGRATION 023 INTERACTION CLASSIFICATION
+
+Exactly one:
+
+RLS_AUTO_ENABLE DOES NOT FIRE DURING MIGRATION 023
+
+RLS_AUTO_ENABLE MAY FIRE BUT EFFECT IS PROVEN BENIGN / IDEMPOTENT
+
+RLS_AUTO_ENABLE MAY ALTER MIGRATION 023 SECURITY STATE
+
+RLS_AUTO_ENABLE INTERACTION REMAINS AMBIGUOUS
+
+K. CRITICAL PRE-023 HELPERS
+- exact list
+- why each matters
+
+L. CRITICAL HELPER BODY COMPARISON
+
+For each:
+
+BODY MATCH
+BODY SEMANTICALLY EQUIVALENT
+BODY MISMATCH
+BODY NOT PROVABLE
+
+M. CRITICAL HELPER SECURITY FINDINGS
+
+N. EVENT-TRIGGER DEPENDENCY FINDINGS
+
+O. SECURITY AUTOMATION CLASSIFICATION
+
+Exactly one:
+
+BENIGN EXTRA SECURITY AUTOMATION
+
+EXPECTED PLATFORM / ENVIRONMENT AUTOMATION
+
+SECURITY-RELEVANT DRIFT — COMPATIBLE WITH MIGRATION 023
+
+SECURITY-RELEVANT DRIFT — MIGRATION 023 BLOCKER
+
+SECURITY AUTOMATION REMAINS UNEXPLAINED
+
+P. BUSINESS / CLIENT DATA
+Expected:
+NONE READ
+
+Q. LIVE MUTATIONS
+Expected:
+ZERO
+
+R. POST-022 STRUCTURAL REASSESSMENT
+
+Exactly one:
+
+POST-022 STRUCTURAL BASELINE MATCH
+
+POST-022 STRUCTURAL BASELINE PARTIAL
+
+POST-022 STRUCTURAL BASELINE MISMATCH
+
+POST-022 STRUCTURAL BASELINE NOT PROVABLE
+
+S. MIGRATION 023 STRUCTURAL CONSEQUENCE
+
+Exactly one:
+
+STRUCTURAL PREREQUISITES FOR MIGRATION 023 SATISFIED
+
+STRUCTURAL PREREQUISITES FOR MIGRATION 023 PARTIALLY SATISFIED
+
+STRUCTURAL PREREQUISITES FOR MIGRATION 023 NOT SATISFIED
+
+T. HISTORICAL MIGRATION LEDGER
+
+INCOMPLETE / UNCHANGED / NOT REPAIRED
+
+U. TASK #25 ARTIFACTS
+For each:
+- path
+- lines
+- bytes
+- SHA-256
+
+V. FILES CHANGED
+
+W. LOCAL VALIDATION
+
+X. MIGRATION STATE
+
+023:
+DRAFT / UNACCEPTED / NOT APPLIED
+
+024:
+ABSENT
+
+Y. APPLY AUTHORIZATION
+
+NOT GRANTED
+
+Z. GOVERNANCE CONSEQUENCE
+
+If the structural baseline is MATCH and prerequisites are SATISFIED:
+
+STRUCTURAL BASELINE MAY SUPPORT FUTURE GOVERNANCE DECISION DESPITE INCOMPLETE
+HISTORICAL LEDGER
+
+Otherwise state the remaining blocker.
+
+AA. FINAL GATE
+
+Report exactly one:
+
+TASK #25 SECURITY AUTOMATION REVIEW COMPLETE —
+RETURN FOR GOVERNANCE REVIEW
+
+or
+
+TASK #25 SECURITY AUTOMATION REVIEW INCOMPLETE —
+MIGRATION 023 REMAINS BLOCKED
+
+STOP AFTER REPORTING.
+
+DO NOT APPLY MIGRATION 023.
+DO NOT REPAIR MIGRATION HISTORY.

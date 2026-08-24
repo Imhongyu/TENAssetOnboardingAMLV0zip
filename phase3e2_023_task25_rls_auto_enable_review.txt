@@ -1,0 +1,116 @@
+PHASE 3E-2 — TASK #25
+public.rls_auto_enable() SECURITY AUTOMATION REVIEW
+
+AUTHORIZATION / EVIDENCE SCOPE
+------------------------------
+This review uses only Task 25 registered catalog metadata and
+pg_get_functiondef output. The routine was never executed. No business/client
+rows, Auth data, migration history, event payload, audit payload or secret was
+read.
+
+LIVE BINDING — Q25-A
+--------------------
+RLS_AUTO_ENABLE_EVENT_TRIGGER_BINDING: PRESENT
+
+event trigger name: ensure_rls
+event: ddl_command_end
+enabled state: O (enabled)
+command-tag filter:
+
+- CREATE TABLE
+- CREATE TABLE AS
+- SELECT INTO
+
+bound routine: public.rls_auto_enable()
+routine owner: postgres
+
+The binding is live and enabled. It is not inferred from the routine name.
+
+EXACT BODY REVIEW — Q25-B
+-------------------------
+The captured definition establishes all of the following:
+
+1. The routine is an event-trigger function.
+2. It enumerates pg_event_trigger_ddl_commands().
+3. It filters command_tag to exactly:
+   CREATE TABLE, CREATE TABLE AS, SELECT INTO.
+4. It filters object_type to table and partitioned table.
+5. It continues only for objects whose schema_name is public.
+6. It explicitly excludes pg_catalog, information_schema, pg_toast% and
+   pg_temp% schemas; the public-only allowlist already excludes auth and
+   storage.
+7. For each qualifying command it dynamically executes only:
+
+   ALTER TABLE IF EXISTS <event-supplied object_identity>
+   ENABLE ROW LEVEL SECURITY
+
+8. It does not FORCE ROW LEVEL SECURITY.
+9. It does not create, alter or drop policies.
+10. It does not GRANT or REVOKE privileges.
+11. It does not execute application RPCs or read application rows.
+12. It catches/logs errors from the enable-RLS statement and continues.
+
+Dynamic SQL is present, but the identifier is supplied by the PostgreSQL event
+trigger command record rather than a direct application/function parameter.
+The body contains no caller-controlled identifier argument.
+
+LIVE SECURITY METADATA — Q25-C
+------------------------------
+routine identity: rls_auto_enable()
+arguments: none
+result type: event_trigger
+owner: postgres
+security mode: SECURITY DEFINER
+volatility: volatile
+language: plpgsql
+proconfig: search_path=pg_catalog
+EXECUTE ACL: empty in captured metadata
+
+The fixed pg_catalog search_path is appropriate for the event-trigger API and
+catalog-oriented body. SECURITY DEFINER plus dynamic DDL is security-sensitive,
+but the body/binding scope is narrowly constrained as described above.
+
+DEPENDENCIES — Q25-D
+--------------------
+Captured pg_depend edges:
+
+- normal dependency on pg_language;
+- normal dependency on pg_namespace.
+
+No relation/function dependency edge was returned. This does not replace the
+body review: event-trigger API access and dynamic DDL do not necessarily appear
+as ordinary static relation dependency edges.
+
+MIGRATION 023 INTERACTION
+-------------------------
+Canonical Migration 023 executes only these top-level relevant categories:
+
+- CREATE FUNCTION (nine CREATE OR REPLACE FUNCTION statements)
+- CREATE POLICY (one statement)
+- REVOKE (one table privilege + nine function EXECUTE statements)
+- GRANT (eight function EXECUTE statements)
+
+It has no CREATE TABLE, CREATE TABLE AS or SELECT INTO statement. SQL inside
+the new function bodies is dollar-quoted definition text and is not executed
+when Migration 023 is applied.
+
+RLS_AUTO_ENABLE INTERACTION CLASSIFICATION:
+
+RLS_AUTO_ENABLE DOES NOT FIRE DURING MIGRATION 023
+
+ACTUAL STRUCTURAL/SECURITY EFFECT
+---------------------------------
+For future qualifying public-schema table creation only, this automation can
+enable RLS on the newly created table. It cannot run during Migration 023 and
+therefore cannot alter Migration 023's expected cases policy, grants,
+replacements or security result state.
+
+SECURITY AUTOMATION CLASSIFICATION:
+
+BENIGN EXTRA SECURITY AUTOMATION
+
+This classification is scoped to Migration 023 compatibility. The routine is
+not repository-defined in Migrations 001–022, but actual live binding/body
+evidence proves it cannot fire during Migration 023. This is not a claim that
+its origin or behavior under future CREATE TABLE operations is globally
+attested.

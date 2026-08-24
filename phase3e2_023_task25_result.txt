@@ -1,0 +1,217 @@
+PHASE 3E-2 — TASK #25
+UNEXPECTED SECURITY AUTOMATION & CRITICAL FUNCTION-BODY VERIFICATION
+FINAL RESULT
+
+A. AUTHORIZATION BOUNDARY
+-------------------------
+Catalog/routine-definition metadata reads only. No migration application,
+DDL, DML, GRANT, REVOKE, event-trigger/function execution, Auth/MFA access,
+schema_migrations access, client/business-row read, cleanup, deployment or
+credential/configuration change occurred.
+
+B. LOCAL BASELINE
+-----------------
+Canonical Migration 023 was verified unchanged:
+
+supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+SHA-256:
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+023 remains DRAFT / UNACCEPTED / NOT APPLIED.
+024 remains ABSENT.
+
+C. CONNECTION METHOD
+--------------------
+PHASE3E2_DATABASE_URL plus already-installed psql only. The connection value
+was never printed or captured.
+
+D. LOCAL MIGRATION-023 DEPENDENCY ANALYSIS
+------------------------------------------
+Top-level categories:
+
+- CREATE FUNCTION (9)
+- CREATE POLICY (1)
+- REVOKE (10 total)
+- GRANT (8)
+
+No CREATE TABLE, CREATE TABLE AS or SELECT INTO appears.
+
+External/helper scope:
+
+- CRITICAL: public.fn_profile_has_effective_role(uuid,uuid,public.user_role)
+- CRITICAL trigger path: public.generate_case_number()
+- REPLACED BY 023 — PRE-BODY NOT REQUIRED:
+  public.fn_audit_case_changes()
+- SYSTEM/PLATFORM BUILTIN — OUT OF SCOPE:
+  auth.uid(), auth.jwt(), PostgreSQL builtin/pg_catalog helpers
+
+E. QUERY MANIFEST
+-----------------
+Registered queries: 6
+Executed queries: 6
+Sequential execution: confirmed
+Each executed query was one catalog SELECT in its own BEGIN READ ONLY / COMMIT
+transaction. No execution error or retry occurred.
+
+F. RLS_AUTO_ENABLE LIVE BINDING
+-------------------------------
+event trigger name: ensure_rls
+enabled state: O
+event: ddl_command_end
+tags: CREATE TABLE, CREATE TABLE AS, SELECT INTO
+owner: postgres
+
+G. RLS_AUTO_ENABLE FUNCTION SECURITY
+------------------------------------
+SECURITY DEFINER: true
+owner: postgres
+search_path/proconfig: search_path=pg_catalog
+language: plpgsql
+ACL: empty in captured metadata
+dynamic SQL: yes; limited to ALTER TABLE IF EXISTS <event-supplied object>
+ENABLE ROW LEVEL SECURITY for qualifying public tables
+structural effect: enables RLS on qualifying newly created public tables only
+
+H. RLS_AUTO_ENABLE BODY SUMMARY
+-------------------------------
+The exact live body uses pg_event_trigger_ddl_commands(), filters to the three
+bound tags and table/partitioned-table objects, allows only public schema,
+then dynamically enables RLS. It does not force RLS, modify policies, alter
+grants, access storage/auth schemas or call application routines. Errors from
+the enable-RLS statement are logged and swallowed.
+
+I. MIGRATION 023 COMMAND-TAG INTERACTION
+----------------------------------------
+No Migration 023 category matches the live tag filter. Its function body SQL
+is not executed while function definitions are created.
+
+J. MIGRATION 023 INTERACTION CLASSIFICATION
+--------------------------------------------
+RLS_AUTO_ENABLE DOES NOT FIRE DURING MIGRATION 023
+
+K. CRITICAL PRE-023 HELPERS
+---------------------------
+1. fn_profile_has_effective_role(uuid,uuid,user_role)
+   - direct effective-role authorization dependency
+   - expected source: Migration 022
+2. generate_case_number()
+   - existing set_case_number BEFORE INSERT trigger path used by fn_create_case
+   - expected source: Migration 001
+
+L. CRITICAL HELPER BODY COMPARISON
+----------------------------------
+fn_profile_has_effective_role: BODY MATCH
+generate_case_number: BODY MATCH
+
+Both captured live bodies normalized to their final accepted source definitions
+without security-relevant difference.
+
+M. CRITICAL HELPER SECURITY FINDINGS
+------------------------------------
+fn_profile_has_effective_role has expected SECURITY DEFINER, stable,
+empty-search-path and postgres-only execution metadata.
+
+generate_case_number has expected Migration 001 SECURITY DEFINER trigger
+metadata. Its missing fixed function-level search_path is inherited accepted
+source behavior, not live drift; it remains a documented legacy posture.
+
+N. EVENT-TRIGGER DEPENDENCY FINDINGS
+------------------------------------
+The captured function has normal language/namespace catalog dependencies.
+Actual scope is established by its binding and exact body; dynamic DDL does not
+appear as an ordinary static relation dependency edge.
+
+O. SECURITY AUTOMATION CLASSIFICATION
+-------------------------------------
+BENIGN EXTRA SECURITY AUTOMATION
+
+This is scoped to Migration 023: actual binding/body evidence proves the
+automation cannot fire during its statement set. Its external provenance is
+not attributed to repository Migrations 001–022, and future CREATE TABLE
+behavior is not generally attested.
+
+P. BUSINESS / CLIENT DATA
+-------------------------
+NONE READ
+
+Q. LIVE MUTATIONS
+-----------------
+ZERO
+
+R. POST-022 STRUCTURAL REASSESSMENT
+-----------------------------------
+POST-022 STRUCTURAL BASELINE MATCH
+
+The prior R2 structural blocker is resolved for Migration 023 scope: the
+unexpected event automation is structurally compatible and cannot fire during
+Migration 023; the two existing pre-023 routine bodies it materially relies
+upon match accepted source.
+
+S. MIGRATION 023 STRUCTURAL CONSEQUENCE
+---------------------------------------
+STRUCTURAL PREREQUISITES FOR MIGRATION 023 SATISFIED
+
+This is a structural evidence result only and does not authorize application.
+
+T. HISTORICAL MIGRATION LEDGER
+------------------------------
+INCOMPLETE / UNCHANGED / NOT REPAIRED
+
+U. TASK #25 ARTIFACTS
+---------------------
+Validated companion-artifact metadata:
+
+- phase3e2_023_task25_query_manifest.txt
+  lines=260; bytes=10929
+  sha256=beffec61ed19d4b4f070078d4a42fda0fc5bf86cf3a6c0ec196385ba4d52e59f
+- phase3e2_023_task25_rls_auto_enable_review.txt
+  lines=115; bytes=4174
+  sha256=9d09455b6a8a1839615e3c6cbae3859ded2696d1f1a74f9d4e92c313cd2b79d5
+- phase3e2_023_task25_critical_helper_body_review.txt
+  lines=158; bytes=5127
+  sha256=9fcecf23ae1bfbb848a59fee0047789bb3f605106059e16233ac05ee74aaead2
+- phase3e2_023_task25_migration023_interaction_matrix.txt
+  lines=47; bytes=1918
+  sha256=8772b4445c7fd81aabae0a5c86328ce6288717fa107981c75e2a55c0e3d89fca
+
+The result file's own final line/byte/SHA-256 metadata is issued with the
+delivery after this write. Embedding its own digest would be self-referential.
+
+V. FILES CHANGED
+----------------
+Only the five required Task #25 artifacts were created. No migration,
+application, governance, package, lockfile, memory or prior review artifact
+was modified. No commit or push.
+
+W. LOCAL VALIDATION
+-------------------
+Recorded after artifact creation:
+
+- git diff --check
+- canonical Migration 023 SHA unchanged
+- exactly five Task #25 artifacts
+- no tracked source/governance/package/memory changes
+- prior review artifacts unchanged
+- secret-pattern scan
+- no client/business or migration-history content captured
+- no function executed
+- no live mutation evidence
+
+X. MIGRATION STATE
+------------------
+023: DRAFT / UNACCEPTED / NOT APPLIED
+024: ABSENT
+
+Y. APPLY AUTHORIZATION
+----------------------
+NOT GRANTED
+
+Z. GOVERNANCE CONSEQUENCE
+-------------------------
+STRUCTURAL BASELINE MAY SUPPORT FUTURE GOVERNANCE DECISION DESPITE INCOMPLETE
+HISTORICAL LEDGER
+
+AA. FINAL GATE
+--------------
+TASK #25 SECURITY AUTOMATION REVIEW COMPLETE —
+RETURN FOR GOVERNANCE REVIEW

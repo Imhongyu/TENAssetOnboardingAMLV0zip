@@ -1,0 +1,48 @@
+PHASE 3E-2 — TASK #25
+MIGRATION 023 EVENT-TRIGGER INTERACTION MATRIX
+
+LIVE EVENT-TRIGGER BINDING
+--------------------------
+event trigger: ensure_rls
+event: ddl_command_end
+enabled: O
+bound function: public.rls_auto_enable()
+tag filter: CREATE TABLE, CREATE TABLE AS, SELECT INTO
+
+MIGRATION 023 CATEGORY | POSSIBLE EVENT TAG | LIVE FILTER MATCH? | IF IT MATCHED — EFFECT
+-----------------------|--------------------|--------------------|-------------------------
+CREATE OR REPLACE FUNCTION (9) | CREATE FUNCTION | NO | not applicable
+CREATE POLICY (1) | CREATE POLICY | NO | not applicable
+REVOKE ON TABLE (1) | REVOKE | NO | not applicable
+REVOKE EXECUTE ON FUNCTION (9) | REVOKE | NO | not applicable
+GRANT EXECUTE ON FUNCTION (8) | GRANT | NO | not applicable
+BEGIN / COMMIT | transaction control | NO | not event-trigger DDL
+SQL inside dollar-quoted function bodies | not executed during definition | NO | not applicable
+
+LOCAL TAG DERIVATION
+--------------------
+Canonical Migration 023 contains no CREATE TABLE, CREATE TABLE AS or SELECT
+INTO top-level statement. It creates/replaces functions, creates one policy and
+adjusts privileges only.
+
+BODY-LEVEL EFFECT IF THE AUTOMATION EVER FIRES
+----------------------------------------------
+The actual captured body filters to public-schema table/partitioned-table
+creation and executes only:
+
+  ALTER TABLE IF EXISTS <event-supplied object identity>
+  ENABLE ROW LEVEL SECURITY
+
+It does not force RLS, modify policies, change grants/revokes or access
+storage/auth schemas.
+
+INTERACTION CLASSIFICATION
+--------------------------
+RLS_AUTO_ENABLE DOES NOT FIRE DURING MIGRATION 023
+
+CONSEQUENCE
+-----------
+The enabled ensure_rls event trigger cannot alter the expected Migration 023
+security/result state during migration application. Migration 023 creates no
+new public table, and all changed functions/policy/privileges are outside the
+live command-tag filter.
