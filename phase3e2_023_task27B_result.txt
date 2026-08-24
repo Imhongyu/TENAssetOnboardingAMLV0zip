@@ -1,0 +1,52 @@
+PHASE 3E-2 — TASK 27B RESULT
+
+AUTHORIZATION BOUNDARY
+Task 27B authorized PostgreSQL 17 client tooling acquisition and exactly one read-only,
+schema-only public-schema pg_dump operation.
+It did not authorize live database mutation, Migration 023 application, any migration,
+migration-history repair, deployment, publishing, or application/project configuration changes.
+
+RESULT
+The PostgreSQL 17.5 client was acquired through the platform-native Replit Nix mechanism.
+The single authorized public-schema custom export succeeded.
+The archive and locally generated plain-SQL recovery copy passed validation.
+
+BACKUP STATUS
+CHECKPOINT ID: PHASE3E2_PRE023_20260824T074821Z
+Private recovery directory: ~/.supracortex_poc_backups/pre023_20260824T074821Z
+Repository storage of recovery files: NONE.
+External copy status: EXTERNAL COPY REQUIRED BEFORE APPLY.
+
+REPOSITORY ARTIFACTS
+Only the following Task 27B metadata artifacts were added:
+- phase3e2_023_task27B_client_setup.txt
+- phase3e2_023_task27B_backup_manifest.txt
+- phase3e2_023_task27B_backup_validation.txt
+- phase3e2_023_task27B_result.txt
+
+The prompt attachment is excluded.
+No migration, source, checker, harness, governance, memory, package, lockfile, workflow, or
+prior-task artifact was modified.
+No commit or push was performed.
+
+NETWORK USAGE
+PostgreSQL 17 client tooling acquisition/resolution only.
+
+LIVE MUTATIONS
+ZERO.
+pg_dump was invoked with a read-only transaction guard.
+
+MIGRATION STATE
+023: DRAFT / UNACCEPTED / NOT APPLIED.
+024: ABSENT.
+Historical migration ledger: INCOMPLETE / UNCHANGED / NOT REPAIRED.
+
+APPLY AUTHORIZATION
+NOT GRANTED.
+
+FINAL GATE
+POC SCHEMA RECOVERY CHECKPOINT CREATED AND VERIFIED —
+EXTERNAL COPY REQUIRED BEFORE APPLY
+
+STOP.
+DO NOT APPLY MIGRATION 023.

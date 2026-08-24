@@ -1,0 +1,840 @@
+PHASE 3E-2 — TASK #27B
+POSTGRESQL 17 CLIENT SETUP +
+POC PRE-023 SCHEMA RECOVERY CHECKPOINT RETRY
+
+LIMITED TOOLING NETWORK ACCESS AUTHORIZED
+ONE LIVE SCHEMA EXPORT AUTHORIZED
+NO LIVE DATABASE MUTATION
+NO MIGRATION APPLICATION
+
+============================================================
+0. EXPLICIT USER AUTHORIZATION
+============================================================
+
+The user has explicitly authorized:
+
+TASK #27B — POSTGRESQL 17 CLIENT SETUP AND POC BACKUP RETRY
+
+Task #27A failed safely because:
+
+live PostgreSQL server:
+17.6
+
+local pg_dump:
+16.10
+
+Error:
+
+server version: 17.6; pg_dump version: 16.10
+
+No valid archive was created.
+
+Task #27B is authorized to obtain/use PostgreSQL 17-compatible CLIENT tooling
+and retry the schema-only recovery checkpoint ONCE.
+
+This authorization permits limited network access solely to obtain trusted
+PostgreSQL client tooling if no compatible client is already available.
+
+It does NOT authorize:
+
+- PostgreSQL server installation
+- database server upgrade/downgrade
+- Supabase configuration changes
+- Migration 023 application
+- any migration application
+- database DDL/DML
+- Auth/MFA
+- Storage mutation
+- migration-history repair
+- schema_migrations modification
+- deployment
+- publishing
+- project configuration changes
+- package.json / lockfile changes
+- .replit changes
+- application source changes
+
+============================================================
+1. AUTHORITATIVE CURRENT STATE
+============================================================
+
+Canonical Migration 023:
+
+supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+
+Expected SHA-256:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Status:
+
+DRAFT / UNACCEPTED / NOT APPLIED
+
+Migration 024:
+
+ABSENT
+
+Task #25:
+
+POST-022 STRUCTURAL BASELINE MATCH
+
+STRUCTURAL PREREQUISITES FOR MIGRATION 023 SATISFIED
+
+Task #27:
+
+OPERATIONAL SAFEGUARDS READY —
+BACKUP MANUAL VERIFICATION ONLY REMAINS
+
+Task #27A:
+
+POC SCHEMA RECOVERY CHECKPOINT BLOCKED
+
+Reason:
+local PostgreSQL 16.10 dump client cannot dump PostgreSQL 17.6 server.
+
+Historical migration ledger:
+
+INCOMPLETE / UNCHANGED / NOT REPAIRED
+
+Verify the canonical Migration 023 hash locally before any live export.
+
+============================================================
+2. HARD PROHIBITIONS
+============================================================
+
+DO NOT:
+
+- apply Migration 023
+- apply any migration
+- modify live database state
+- install PostgreSQL server
+- initialize a PostgreSQL cluster
+- start a PostgreSQL daemon
+- create local database server state
+- run DDL/DML
+- invoke application RPCs
+- mutate Auth/MFA
+- mutate Storage
+- change RLS/policies/grants
+- repair migration history
+- create Migration 024
+- deploy/publish
+- change .replit
+- change application source
+- change package.json
+- change npm/yarn/pnpm lockfiles
+- use npx
+- expose database credentials
+
+============================================================
+3. CLIENT VERSION REQUIREMENT
+============================================================
+
+Required dump tooling:
+
+pg_dump major version >= 17
+
+Preferred:
+
+PostgreSQL 17.x pg_dump
+PostgreSQL 17.x pg_restore
+
+Prefer the same major version as the live server.
+
+Do not use PostgreSQL 16 or lower.
+
+If only a newer supported client is available, do not assume compatibility
+silently.
+
+Prefer PostgreSQL 17.
+
+============================================================
+4. SEARCH FOR EXISTING PG17 TOOLING FIRST
+============================================================
+
+Before downloading/installing anything, check locally for an existing
+compatible client.
+
+Inspect safely:
+
+command -v pg_dump
+command -v pg_restore
+
+pg_dump --version
+pg_restore --version
+
+and conventional PostgreSQL client locations if present, such as:
+
+/usr/lib/postgresql/17/bin/pg_dump
+/usr/lib/postgresql/17/bin/pg_restore
+
+Do not perform broad secret-bearing filesystem searches.
+
+If a PostgreSQL 17 client already exists:
+
+USE IT.
+
+Do not install another copy.
+
+============================================================
+5. TOOL ACQUISITION PRIORITY
+============================================================
+
+Only if no PostgreSQL 17 client exists locally:
+
+Prefer the least invasive platform-native approach.
+
+Priority:
+
+1. ephemeral/local Nix-provided PostgreSQL 17 client if Nix is already
+   available
+
+2. existing system package manager and trusted PostgreSQL/package repository
+   only if the installation affects client tooling only and does not modify
+   repository/project configuration
+
+Do NOT:
+
+- download random third-party binaries
+- use unofficial binary mirrors
+- execute curl | shell
+- install PostgreSQL server
+- modify application package manifests
+- add Replit project dependencies
+- edit .replit
+- add Nix configuration files to the repository
+
+If a trusted PostgreSQL 17 client cannot be obtained cleanly:
+
+STOP and report:
+
+POSTGRESQL 17 CLIENT SETUP BLOCKED
+
+Do not improvise.
+
+============================================================
+6. NETWORK ACCESS BOUNDARY
+============================================================
+
+Network access is authorized ONLY for PostgreSQL 17 client acquisition.
+
+Record:
+
+- acquisition mechanism
+- package/client name
+- version
+- trusted source category
+
+Do not record authentication tokens.
+
+Do not use network access for:
+
+- application dependencies
+- npm packages
+- web APIs
+- Supabase modification
+- migration tools
+- unrelated packages
+
+============================================================
+7. POST-INSTALL / EPHEMERAL TOOL VERIFICATION
+============================================================
+
+Before touching the live database verify:
+
+<chosen pg_dump> --version
+
+<chosen pg_restore> --version
+
+Expected:
+
+major version 17
+
+Record the exact executable paths.
+
+Also verify that no PostgreSQL server process/cluster was installed or started
+as part of this task, to the extent reasonably observable.
+
+If pg_dump is still <17:
+
+STOP.
+
+Do not attempt the live export.
+
+============================================================
+8. BACKUP LOCATION
+============================================================
+
+Actual recovery files MUST remain outside the Git repository.
+
+Determine repository root.
+
+Use a private location such as:
+
+$HOME/.supracortex_poc_backups/
+
+Create a new unique timestamped directory:
+
+pre023_YYYYMMDDTHHMMSSZ
+
+Do not reuse Task #27A's failed location.
+
+Before creating files:
+
+realpath backup directory
+
+must prove it is outside the repository.
+
+Permissions:
+
+directory = 0700
+files = 0600
+
+If path is inside repository:
+
+STOP.
+
+============================================================
+9. CHECKPOINT ID
+============================================================
+
+Create:
+
+PHASE3E2_PRE023_<UTC_TIMESTAMP>
+
+Do not include:
+
+client names
+personal names
+credentials
+project secrets
+
+============================================================
+10. CONNECTION METHOD
+============================================================
+
+Use only:
+
+PHASE3E2_DATABASE_URL
+
+Do not print its value.
+
+Do not write it into:
+
+- shell scripts
+- artifacts
+- backup files
+- manifests
+- logs
+
+Where compatible, use:
+
+PGOPTIONS='-c default_transaction_read_only=on'
+
+as an additional read-only guard.
+
+Do not change live database configuration.
+
+============================================================
+11. EXACT LIVE EXPORT LIMIT
+============================================================
+
+Task #27B authorizes:
+
+EXACTLY ONE live pg_dump operation.
+
+Do not perform:
+
+- a test dump first
+- a second format dump
+- a retry after a database/dump failure
+- a broader dump
+- a data dump
+
+If the single live pg_dump fails:
+
+STOP.
+
+Do not retry.
+
+============================================================
+12. LIVE EXPORT SCOPE
+============================================================
+
+Create one custom-format schema-only dump of:
+
+public schema only
+
+Conceptually:
+
+pg_dump
+--schema-only
+--schema=public
+--format=custom
+--file=<private archive>
+
+Use the chosen PostgreSQL 17 pg_dump.
+
+Do not include business/table data.
+
+Do not intentionally export:
+
+TABLE DATA
+client records
+AML answers
+PI/CPI values
+documents
+evidence rows
+notes
+Auth users
+Storage object contents
+audit/security event rows
+
+============================================================
+13. FAILED EXPORT HANDLING
+============================================================
+
+If the live export fails:
+
+- STOP immediately
+- do not retry
+- remove any incomplete output file if safely identifiable
+- do not alter database privileges/configuration
+- record sanitized error category
+- do not print credentials
+
+Return:
+
+POC SCHEMA RECOVERY CHECKPOINT RETRY FAILED
+
+============================================================
+14. LOCAL ARCHIVE VALIDATION
+============================================================
+
+If and only if the single live dump succeeds:
+
+perform LOCAL validation using PostgreSQL 17 pg_restore.
+
+Run:
+
+pg_restore --list <archive>
+
+Confirm:
+
+- archive readable
+- archive inventory non-empty
+- expected public structural object categories present
+- no TABLE DATA entries
+- no BLOB DATA entries
+
+Do not print full schema contents into Agent conversation.
+
+If TABLE DATA or BLOB DATA exists:
+
+BACKUP SCOPE VIOLATION
+
+Checkpoint is invalid.
+
+============================================================
+15. CREATE LOCAL PLAIN-SQL COPY
+============================================================
+
+Using ONLY the successful custom archive:
+
+create a plain SQL recovery copy locally with pg_restore.
+
+Do not query Supabase again.
+
+Store beside the custom archive.
+
+Permissions:
+
+0600
+
+Do not display its full contents in Agent output.
+
+============================================================
+16. MIGRATION-023 RECOVERY COVERAGE
+============================================================
+
+Using archive inventory / local SQL only, verify presence of the pre-023
+objects relevant to Migration 023.
+
+Derive exact expected recovery coverage from canonical Migration 023.
+
+At minimum include appropriate pre-023 definitions/state for:
+
+public.cases
+
+existing case policies
+
+fn_audit_case_changes
+
+fn_profile_has_effective_role
+
+generate_case_number / set_case_number path where relevant
+
+existing PI/CPI routines that 023 replaces
+
+case-related triggers
+
+ACL/policy definitions relevant to 023
+
+Do not require new Migration-023 functions to exist.
+
+Expected pre-023 absence:
+
+fn_create_case
+fn_update_case_details
+fn_transition_case_workflow_status
+
+if they are introduced by Migration 023.
+
+============================================================
+17. SECRET / PRIVACY SCAN
+============================================================
+
+Scan the local schema SQL for obvious sensitive material.
+
+Check safely for patterns resembling:
+
+postgresql://
+database URLs
+password assignments
+JWT-like strings
+service-role secrets
+API keys
+private tokens
+
+Do not print matched secret values.
+
+Report category/location only.
+
+Also confirm no client/business row contents are present.
+
+============================================================
+18. CHECKSUMS
+============================================================
+
+Compute SHA-256 for:
+
+custom archive
+plain SQL recovery copy
+
+Create:
+
+SHA256SUMS.txt
+
+inside the private backup directory.
+
+Also record:
+
+- filename
+- bytes
+- SHA-256
+- UTC timestamp
+- pg_dump executable/version
+- pg_restore executable/version
+- canonical Migration 023 SHA
+
+No secrets.
+
+============================================================
+19. PRIVATE RECOVERY MANIFEST
+============================================================
+
+Create a private manifest inside the backup directory.
+
+Include:
+
+CHECKPOINT ID
+
+UTC TIMESTAMP
+
+PURPOSE:
+PRE-MIGRATION-023 POC SCHEMA RECOVERY
+
+DATABASE DATA INCLUDED:
+NO
+
+PUBLIC SCHEMA STRUCTURE INCLUDED:
+YES
+
+STORAGE OBJECT FILES INCLUDED:
+NO
+
+AUTH USER DATA INCLUDED:
+NO
+
+HISTORICAL MIGRATION LEDGER REPAIRED:
+NO
+
+POSTGRESQL SERVER VERSION:
+17.6 if reconfirmed safely, otherwise use prior verified Task #27A fact
+
+PG_DUMP VERSION
+
+PG_RESTORE VERSION
+
+CANONICAL MIGRATION 023 PATH
+
+CANONICAL MIGRATION 023 SHA
+
+BACKUP FILENAMES
+
+SHA-256 VALUES
+
+VALIDATION STATUS
+
+Do not include credentials.
+
+============================================================
+20. REPOSITORY ARTIFACTS
+============================================================
+
+Create only these non-sensitive metadata artifacts in the repository:
+
+phase3e2_023_task27B_client_setup.txt
+
+phase3e2_023_task27B_backup_manifest.txt
+
+phase3e2_023_task27B_backup_validation.txt
+
+phase3e2_023_task27B_result.txt
+
+They may include:
+
+- tooling method
+- client version
+- executable path
+- checkpoint ID
+- sanitized backup path
+- filenames
+- sizes
+- hashes
+- validation outcome
+
+They must not include dump/SQL contents or secrets.
+
+============================================================
+21. REPOSITORY HYGIENE
+============================================================
+
+Actual backup files MUST NOT appear in:
+
+git status --short
+
+Do not modify:
+
+- migrations
+- application/API/UI
+- checker
+- harness
+- governance docs
+- prior Task artifacts
+- .agents/memory
+- .replit
+- package files
+- lockfiles
+
+Only four Task #27B review artifacts may be created.
+
+Exclude prompt attachment.
+
+Do not commit.
+Do not push.
+
+============================================================
+22. EXTERNAL COPY REQUIREMENT
+============================================================
+
+The checkpoint remains incomplete as an operational safeguard if its only
+copy is inside the Replit compute/environment.
+
+Do NOT upload automatically.
+
+Do NOT commit to GitHub.
+
+Do NOT send to external storage automatically.
+
+Report:
+
+EXTERNAL COPY REQUIRED BEFORE APPLY
+
+The next human step will be to copy the verified recovery files to secure
+storage outside Replit.
+
+============================================================
+23. FRESHNESS RULE
+============================================================
+
+This Task #27B checkpoint proves the backup mechanism and creates a current
+schema recovery point.
+
+For the eventual Migration 023 application:
+
+If relevant live structural changes occur after Task #27B, the checkpoint
+must be refreshed.
+
+Preferred final sequence remains:
+
+coordinate editors
+→ establish write freeze
+→ confirm recovery checkpoint freshness
+→ if stale, create separately authorized fresh checkpoint
+→ verify canonical Migration 023 SHA
+→ explicit APPLY authorization
+→ apply Migration 023
+
+No apply is authorized here.
+
+============================================================
+24. LIVE MUTATION ASSERTION
+============================================================
+
+Report:
+
+LIVE MUTATIONS: ZERO
+
+pg_dump is read-only.
+
+If any mutation is suspected:
+
+STOP.
+
+Do not repair.
+
+============================================================
+25. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+POC SCHEMA RECOVERY CHECKPOINT CREATED AND VERIFIED —
+EXTERNAL COPY REQUIRED BEFORE APPLY
+
+B.
+
+POC SCHEMA RECOVERY CHECKPOINT RETRY FAILED
+
+C.
+
+POSTGRESQL 17 CLIENT SETUP BLOCKED
+
+D.
+
+POC SCHEMA RECOVERY CHECKPOINT NOT VALID
+
+============================================================
+26. FINAL REPORT
+============================================================
+
+Report:
+
+A. AUTHORIZATION BOUNDARY
+
+B. LOCAL BASELINE
+
+C. ORIGINAL TOOLING PROBLEM
+
+D. PG17 CLIENT DISCOVERY
+- existing client found YES/NO
+
+E. PG17 CLIENT ACQUISITION
+- required YES/NO
+- method
+- network used YES/NO
+- trusted source category
+
+F. FINAL TOOLING
+- pg_dump path
+- pg_dump version
+- pg_restore path
+- pg_restore version
+- no PostgreSQL server installed/started
+
+G. BACKUP LOCATION
+Sanitized only
+
+H. CHECKPOINT ID
+
+I. LIVE EXPORT
+- one dump maximum
+- result
+- read-only guard
+
+J. ARCHIVE VALIDATION
+
+K. TABLE/BLOB DATA
+Expected:
+NONE
+
+L. BUSINESS / CLIENT DATA
+Expected:
+NONE EXPORTED
+
+M. MIGRATION-023 RECOVERY OBJECT COVERAGE
+
+N. SECRET / PRIVACY SCAN
+
+O. BACKUP FILES
+For each:
+- filename
+- bytes
+- SHA-256
+
+P. PRIVATE RECOVERY MANIFEST
+
+Q. EXTERNAL COPY STATUS
+
+Expected after successful backup:
+
+EXTERNAL COPY REQUIRED BEFORE APPLY
+
+R. FRESHNESS STATUS
+
+S. REPOSITORY ARTIFACTS
+- path
+- lines
+- bytes
+- SHA-256
+
+T. FILES CHANGED
+
+U. NETWORK USAGE
+Tool acquisition only / none
+
+V. LIVE MUTATIONS
+Expected:
+ZERO
+
+W. MIGRATION STATE
+
+023:
+DRAFT / UNACCEPTED / NOT APPLIED
+
+024:
+ABSENT
+
+X. APPLY AUTHORIZATION
+
+NOT GRANTED
+
+Y. FINAL GATE
+
+Exactly one:
+
+POC SCHEMA RECOVERY CHECKPOINT CREATED AND VERIFIED —
+EXTERNAL COPY REQUIRED BEFORE APPLY
+
+POC SCHEMA RECOVERY CHECKPOINT RETRY FAILED
+
+POSTGRESQL 17 CLIENT SETUP BLOCKED
+
+POC SCHEMA RECOVERY CHECKPOINT NOT VALID
+
+STOP.
+
+DO NOT APPLY MIGRATION 023.

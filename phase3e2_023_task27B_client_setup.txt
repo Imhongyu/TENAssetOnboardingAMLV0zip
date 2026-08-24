@@ -1,0 +1,42 @@
+PHASE 3E-2 — TASK 27B CLIENT SETUP RECORD
+
+AUTHORIZATION BOUNDARY
+Limited network access was authorized solely to obtain/use PostgreSQL 17-compatible client tooling.
+One live, schema-only public-schema export was authorized.
+No live database mutation, migration application, deployment, publishing, source change,
+package/lockfile change, .replit change, or migration-ledger repair was authorized or performed.
+
+ORIGINAL TOOLING PROBLEM
+Task 27A confirmed the live PostgreSQL server as version 17.6.
+The locally available pg_dump and pg_restore were version 16.10.
+PostgreSQL 16.10 cannot create the required compatible dump of the PostgreSQL 17.6 server.
+
+POSTGRESQL 17 CLIENT DISCOVERY
+Existing PostgreSQL 17 client found: NO.
+The initial PATH contained only PostgreSQL 16.10 pg_dump and pg_restore.
+
+CLIENT ACQUISITION
+Required: YES.
+Method: Replit Nix system-dependency mechanism using postgresql_17.
+Network used: YES — PostgreSQL client tooling acquisition/resolution only.
+Trusted source category: Replit Nixpkgs cache / platform-native Nix package source.
+No npm package, npx command, third-party binary, server daemon, local cluster, or project
+configuration was used.
+
+FINAL TOOLING
+pg_dump path: /nix/store/jawi15brxq4h3a9snmlr9szx0zcaf2yx-postgresql-17.5/bin/pg_dump
+pg_dump version: pg_dump (PostgreSQL) 17.5
+pg_restore path: /nix/store/jawi15brxq4h3a9snmlr9szx0zcaf2yx-postgresql-17.5/bin/pg_restore
+pg_restore version: pg_restore (PostgreSQL) 17.5
+
+POSTGRESQL SERVER SAFETY CHECK
+No PostgreSQL server process was observed before the export.
+No local PostgreSQL cluster was initialized or started.
+Only the pg_dump and pg_restore client executables were invoked.
+
+CANONICAL MIGRATION CHECK
+Path: supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+SHA-256: 810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+Result: MATCH.
+Migration 024: ABSENT.
+Migration 023: DRAFT / UNACCEPTED / NOT APPLIED.

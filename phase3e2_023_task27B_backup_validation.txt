@@ -1,0 +1,48 @@
+PHASE 3E-2 — TASK 27B BACKUP VALIDATION
+
+LIVE EXPORT
+Result: SUCCEEDED.
+Scope: exactly one custom-format, schema-only export of the public schema.
+Read-only guard: PGOPTIONS=-c default_transaction_read_only=on.
+No further live database connection was used after the successful export.
+
+ARCHIVE READABILITY
+Validated locally with PostgreSQL 17.5 pg_restore --list.
+Non-comment archive inventory entries: 966.
+Archive inventory is non-empty: YES.
+Plain SQL recovery copy generated locally from the successful custom archive: YES.
+
+STRUCTURAL INVENTORY
+Table entries: 135.
+Function entries: 143.
+Trigger entries: 33.
+Policy entries: 109.
+ACL entries: 149.
+
+MIGRATION-023 RECOVERY COVERAGE
+public.cases: PRESENT.
+Existing public.cases policies: PRESENT (3).
+fn_audit_case_changes: PRESENT.
+fn_profile_has_effective_role: PRESENT.
+generate_case_number: PRESENT.
+set_case_number trigger on public.cases: PRESENT.
+Case-related triggers on public.cases: PRESENT (4).
+Existing PI/CPI routines replaced by Migration 023: PRESENT.
+Migration-023 RPCs fn_create_case, fn_update_case_details, and
+fn_transition_case_workflow_status: ABSENT AS EXPECTED in the pre-023 recovery checkpoint.
+
+DATA-SCOPE VALIDATION
+Archive TABLE DATA entries: 0.
+Archive BLOB DATA entries: 0.
+Top-level INSERT statements in the plain SQL recovery copy: 0.
+The 85 INSERT INTO text occurrences in the plain SQL are inside dollar-quoted function source
+bodies, not exported table data.
+Business/client row contents: NONE EXPORTED.
+
+SECRET AND PRIVACY SCAN
+No obvious database URL, password assignment, JWT-like string, private-key header, or API-key
+prefix was detected in the local plain SQL recovery copy.
+No secret values or schema contents are included in these repository artifacts.
+
+VALIDATION RESULT
+VALID PRE-023 PUBLIC-SCHEMA RECOVERY CHECKPOINT.

@@ -1,0 +1,54 @@
+PHASE 3E-2 — TASK 27B BACKUP MANIFEST
+
+CHECKPOINT ID
+PHASE3E2_PRE023_20260824T074821Z
+
+PURPOSE
+PRE-MIGRATION-023 POC SCHEMA RECOVERY
+
+PRIVATE BACKUP LOCATION
+~/.supracortex_poc_backups/pre023_20260824T074821Z
+The resolved directory is outside the repository and is mode 0700.
+Actual recovery files are mode 0600 and are not repository artifacts.
+
+BACKUP SCOPE
+Database data included: NO.
+Public schema structure included: YES.
+Storage object files included: NO.
+Auth user data included: NO.
+Historical migration ledger repaired: NO.
+Live exports authorized/performed: ONE / ONE.
+Read-only guard: PGOPTIONS=-c default_transaction_read_only=on.
+
+RECOVERY FILES
+Custom archive: phase3e2_pre023_public_schema.dump
+Custom archive bytes: 830805
+Custom archive SHA-256: 6e54f144da6fe6735decb36ad3ab3b236759861e5b79b03b3896ca8fb3408ee0
+
+Plain SQL recovery copy: phase3e2_pre023_public_schema.sql
+Plain SQL bytes: 713007
+Plain SQL SHA-256: 504f3ecff0e37df1fdf18e0108b4854387d89857a3be4eef9fcab8f3b48bc744
+
+PRIVATE SUPPORTING FILES
+Archive inventory: phase3e2_pre023_public_schema.toc
+Checksums: SHA256SUMS.txt
+Private manifest: PHASE3E2_PRE023_20260824T074821Z_manifest.txt
+
+TOOLING
+pg_dump: PostgreSQL 17.5
+pg_restore: PostgreSQL 17.5
+Live server version: PostgreSQL 17.6, previously verified and compatible with the successful export.
+
+CANONICAL MIGRATION 023
+Path: supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+SHA-256: 810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+EXTERNAL COPY STATUS
+EXTERNAL COPY REQUIRED BEFORE APPLY.
+No automatic upload, Git commit, GitHub transfer, or external-storage transfer was performed.
+The private checkpoint remains inside the Replit environment until a human copies it to secure
+storage outside Replit.
+
+FRESHNESS STATUS
+Current at checkpoint creation.
+Recheck checkpoint freshness after the final write freeze and before any future apply decision.
