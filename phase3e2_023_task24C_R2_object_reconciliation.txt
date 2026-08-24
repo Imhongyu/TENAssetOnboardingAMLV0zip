@@ -1,0 +1,56 @@
+PHASE 3E-2 — TASK #24C-R2
+OBJECT-LEVEL RECONCILIATION MATRIX
+
+STATUS KEY
+----------
+MATCH: expected catalog-proven structural state matches.
+PARTIAL: an expected catalog surface remains unproven or a security-relevant
+extra object is unresolved.
+NOT PROVABLE: requires row content or runtime behavior beyond the authorization.
+
+INVARIANT | ORIGIN | FINAL CONTROLLER | EXPECTED | OBSERVED | EVIDENCE | STATUS | NOTES
+----------|--------|------------------|----------|----------|----------|--------|------
+S-001 | 001,005 | 005 | public/auth/storage baseline | inherited public/auth/storage metadata; two public sequences classified | Task24C-Q01; R2-Q10 | MATCH | no custom application schema observed.
+T-001 | 001 | 001 | seven core tables and source column metadata | all seven in inherited 58-table inventory | Task24C-Q02 | MATCH | constraints/indexes/RLS/ACL covered by R2-Q04/Q05/Q07/Q08.
+T-005 | 005 | 009 | document/upload-intent tables and catalog controls | both tables and related metadata observed | Task24C-Q02; R2-Q04/Q05/Q07/Q08/Q09 | PARTIAL | trigger/function bodies intentionally not captured.
+T-006 | 006 | 008 | extraction/field/history schema and final verification path | all three tables plus constraints/indexes/policies/triggers present | Task24C-Q02; R2-Q04/Q05/Q07/Q08/Q09 | PARTIAL | final verification function body not captured.
+T-010 | 010 | 010 | KYC mapping/evidence schema and trigger | expected tables/metadata/trigger present | Task24C-Q02; R2-Q04/Q05/Q07/Q08/Q09 | PARTIAL | evidence trigger body not captured.
+T-011 | 011 | 011 | KYC rule-table structural baseline | both tables, constraints/indexes/RLS/policies/ACLs present | Task24C-Q02; R2-Q04/Q05/Q07/Q08 | MATCH | seed/rule rows remain non-catalog and unread.
+T-012 | 012 | 013 | PI schema, checks/indexes and final routine surface | all nine tables and expected catalog controls present | Task24C-Q02; R2-Q04/Q05/Q07/Q08/Q09 | PARTIAL | PI routine body changes are not captured.
+T-014 | 014 | 017 | CPI schema and final active-link hardening | all seven tables, partial indexes and controls present | Task24C-Q02; R2-Q04/Q05/Q07/Q08/Q09 | PARTIAL | final CPI routine body changes are not captured.
+T-018 | 018 | 019 | AML questionnaire/assessment structural baseline | all eight tables and catalog controls present | Task24C-Q02; R2-Q04/Q05/Q07/Q08/Q09 | PARTIAL | final AML RPC body/order repair not captured.
+T-020 | 020 | 020 | SOW/SOF/evidence/CDD structural baseline | all five tables and catalog controls present | Task24C-Q02; R2-Q04/Q05/Q07/Q08/Q09 | PARTIAL | validation/RPC function bodies not captured.
+T-021 | 021 | 021 | screening/risk/CDD/RO structural baseline | all nine tables, enum label, controls and triggers present | Task24C-Q02/Q03; R2-Q04/Q05/Q07/Q08/Q09 | PARTIAL | validation/RPC bodies not captured.
+T-022 | 022 | 022 | roles/exceptions/events/holds structural baseline | all four tables, indexes, policies and triggers present | Task24C-Q02; R2-Q04/Q05/Q07/Q08/Q09 | PARTIAL | effective-role/hold/exception function bodies not captured.
+E-001 | 001,004,021 | 021 | final enum labels/order | all expected labels and status order observed | Task24C-Q03 | MATCH | inherited, not rerun.
+C-001 | 001,005–022 | 022 | final PK/unique/check/FK definitions/actions | expected constraints present and validated | R2-Q04 | MATCH | no missing/incompatible expected constraint observed.
+I-001 | 001,005–022 | 022 | final indexes/partial predicates | expected indexes present; 233 valid/ready rows | R2-Q05 | MATCH | active/currentness partial indexes present.
+R-001 | 001,005–022 | 022 | RLS, final policies and table ACLs | all tables RLS-enabled; expected policy/grant surface observed | R2-Q07/Q08 | MATCH | no policy/ACL mismatch observed in captured metadata.
+F-001 | 001,002,003,005–022 | 022 | final routine identities, signatures, owner/security/config/ACL and required definition behavior | expected metadata surface observed; unexpected rls_auto_enable() also present | R2-Q06 | PARTIAL | no prosrc/definition capture; extra SECURITY DEFINER event-trigger routine unresolved.
+G-001 | 001,002,005,010,012,020,021,022 | 022 | final application triggers enabled and attached | all 33 expected application triggers present/enabled | R2-Q09 | MATCH | internal RI triggers are normal catalog implementation metadata.
+D-001 | 001–022 | 022 | sequences and relevant relation dependencies | two expected sequences; ordinary dependency graph present | R2-Q10/Q11 | MATCH | no incompatible source-scoped dependency identified.
+NC-001 | 001–022 | 022 | seeds/config content, business state, runtime behavior, Auth/AAL2, storage objects, audit history | not read | none | NOT PROVABLE | prohibited by authorization and not required for catalog comparison.
+
+STRUCTURAL DRIFT
+----------------
+EXPECTED LATER MIGRATION SUPERSESSION:
+
+- 003→009, 007→008, 012→013, 014→015/016/017 and 018→019 are compared only
+  through final surviving definitions.
+
+BENIGN EXTRA OBJECTS:
+
+- aml_cdd_requirement_events_seq_no_seq;
+- case_exception_events_seq_no_seq;
+- normal internal PostgreSQL RI trigger and relation/index dependency entries.
+
+UNEXPECTED SECURITY-RELEVANT OBJECT:
+
+- public.rls_auto_enable(), a source-unexplained SECURITY DEFINER routine with
+  event_trigger result type and search_path=pg_catalog.
+
+Its body, event binding and effect are not proved by the permitted R2 capture.
+It is a structural blocker to a complete source-supported security attestation,
+not proof of malicious behavior.
+
+NO MISSING EXPECTED OBJECT OR INCOMPATIBLE EXPECTED OBJECT WAS OBSERVED.

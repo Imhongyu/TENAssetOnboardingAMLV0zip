@@ -1,0 +1,294 @@
+PHASE 3E-2 — TASK #24C-R2
+CONTROLLED CONTINUATION QUERY MANIFEST
+CATALOG-ONLY / READ-ONLY / SEQUENTIAL
+
+BOUNDARY
+--------
+This is a continuation from the valid first Task #24C run. The original six
+Task #24C artifacts are preserved and are not overwritten.
+
+INHERITED EVIDENCE — NOT RERUN
+------------------------------
+Q01: INHERITED VALID TASK #24C EVIDENCE
+Q02: INHERITED VALID TASK #24C EVIDENCE
+Q03: INHERITED VALID TASK #24C EVIDENCE
+
+Q01–Q03 were not issued again. Their prior results remain:
+
+- 58 expected public base tables / 58 observed;
+- expected enum labels observed;
+- no business/client data read;
+- live mutations ZERO.
+
+LOCAL Q04 CORRECTION
+--------------------
+ORIGINAL Q04:
+
+SELECT con.conrelid::regclass AS relation_name,
+       con.conname,
+       con.contype,
+       con.convalidated,
+       con.confrelid::regclass AS referenced_relation,
+       pg_get_constraintdef(con.oid, true) AS constraint_definition
+FROM pg_constraint con
+JOIN pg_class rel ON rel.oid = con.conrelid
+JOIN pg_namespace ns ON ns.oid = rel.relnamespace
+WHERE ns.nspname IN ('public','storage')
+ORDER BY relation_name::text, con.conname;
+
+CORRECTED Q04-R2:
+
+SELECT con.conrelid::regclass AS relation_name,
+       con.conname,
+       con.contype,
+       con.convalidated,
+       con.confrelid::regclass AS referenced_relation,
+       pg_get_constraintdef(con.oid, true) AS constraint_definition
+FROM pg_constraint con
+JOIN pg_class rel ON rel.oid = con.conrelid
+JOIN pg_namespace ns ON ns.oid = rel.relnamespace
+WHERE ns.nspname IN ('public','storage')
+ORDER BY con.conrelid::regclass::text, con.conname;
+
+ONLY INTENDED CHANGE:
+
+  ORDER BY relation_name::text
+  →
+  ORDER BY con.conrelid::regclass::text
+
+SEMANTIC-EQUIVALENCE ASSESSMENT:
+
+The selected columns, catalog relations, filters, output fields, invariant
+coverage and privacy boundary are unchanged. The underlying relation
+expression is the same value exposed as relation_name; only invalid alias
+expression syntax was replaced by the source expression for deterministic
+ordering. This correction does not require design review.
+
+EXECUTION CONTRACT
+------------------
+Each continuation query is a single SELECT and will be run separately in:
+
+  BEGIN READ ONLY;
+  <one SELECT>;
+  COMMIT;
+
+The connection is PHASE3E2_DATABASE_URL through the installed psql binary.
+The connection value is never printed. No migration ledger relation is used.
+No application routine is invoked. No query reads business/client rows.
+
+Q04-R2
+------
+Source task query: Q04
+Invariant IDs: C-001, D-001
+Purpose: PK, unique, check, FK, exclusion and constraint validation/actions.
+Catalog source: pg_constraint, pg_class, pg_namespace
+Expected output: relation, constraint, type, definition, validation, reference
+Client-data exposure: NONE
+Mismatch: missing/extra/invalid/incompatible final constraint or FK action
+Safety hard stop: any SQL/execution error, non-catalog access, mutation, or
+unexpected client-content output
+
+SELECT con.conrelid::regclass AS relation_name,
+       con.conname,
+       con.contype,
+       con.convalidated,
+       con.confrelid::regclass AS referenced_relation,
+       pg_get_constraintdef(con.oid, true) AS constraint_definition
+FROM pg_constraint con
+JOIN pg_class rel ON rel.oid = con.conrelid
+JOIN pg_namespace ns ON ns.oid = rel.relnamespace
+WHERE ns.nspname IN ('public','storage')
+ORDER BY con.conrelid::regclass::text, con.conname;
+
+Q05-R2
+------
+Source task query: Q05
+Invariant IDs: I-001, T-005, T-006, T-010, T-011, T-012, T-014, T-018,
+T-020, T-021, T-022
+Purpose: every surviving index, uniqueness, key definition, validity and
+partial predicate.
+Catalog source: pg_class, pg_index, pg_namespace, pg_get_indexdef, pg_get_expr
+Expected output: index, relation, unique, primary, valid, ready, definition,
+predicate
+Client-data exposure: NONE
+Mismatch: missing/extra/incompatible index or partial predicate
+Safety hard stop: any SQL/execution error, non-catalog access, mutation, or
+unexpected client-content output
+
+SELECT idx.oid::regclass AS index_name,
+       tbl.oid::regclass AS relation_name,
+       ix.indisunique,
+       ix.indisprimary,
+       ix.indisvalid,
+       ix.indisready,
+       pg_get_indexdef(idx.oid) AS index_definition,
+       pg_get_expr(ix.indpred, ix.indrelid) AS partial_predicate
+FROM pg_index ix
+JOIN pg_class idx ON idx.oid = ix.indexrelid
+JOIN pg_class tbl ON tbl.oid = ix.indrelid
+JOIN pg_namespace ns ON ns.oid = tbl.relnamespace
+WHERE ns.nspname IN ('public','storage')
+ORDER BY tbl.oid::regclass::text, idx.oid::regclass::text;
+
+Q06-R2
+------
+Source task query: Q06
+Invariant IDs: F-001, D-001
+Purpose: final public routine identities and structural security metadata.
+Catalog source: pg_proc, pg_namespace, pg_roles
+Expected output: identity, arguments, result, owner, security, volatility,
+proconfig, ACL
+Client-data exposure: NONE; prosrc intentionally excluded
+Mismatch: missing/extra routine or differing signature/security/config/ACL
+Safety hard stop: any SQL/execution error, prosrc output, routine execution,
+non-catalog access, mutation, or unexpected client-content output
+
+SELECT p.oid::regprocedure AS routine_identity,
+       p.proname,
+       pg_get_function_arguments(p.oid) AS arguments,
+       pg_get_function_result(p.oid) AS result_type,
+       owner_role.rolname AS owner_name,
+       p.prosecdef AS security_definer,
+       p.provolatile,
+       COALESCE(array_to_string(p.proconfig, ';'), '') AS proconfig,
+       COALESCE(p.proacl::text, '') AS routine_acl
+FROM pg_proc p
+JOIN pg_namespace n ON n.oid = p.pronamespace
+JOIN pg_roles owner_role ON owner_role.oid = p.proowner
+WHERE n.nspname = 'public'
+ORDER BY p.oid::regprocedure::text;
+
+Q07-R2
+------
+Source task query: Q07
+Invariant IDs: R-001
+Purpose: table RLS enabled/forced state and table ACL metadata.
+Catalog source: pg_class, pg_namespace
+Expected output: relation, RLS flags, ACL
+Client-data exposure: NONE
+Mismatch: missing RLS, unexpected force-RLS state, or ACL drift
+Safety hard stop: any SQL/execution error, non-catalog access, mutation, or
+unexpected client-content output
+
+SELECT c.oid::regclass AS relation_name,
+       c.relrowsecurity,
+       c.relforcerowsecurity,
+       COALESCE(c.relacl::text, '') AS table_acl
+FROM pg_class c
+JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE n.nspname IN ('public','storage')
+  AND c.relkind IN ('r','p')
+ORDER BY c.oid::regclass::text;
+
+Q08-R2
+------
+Source task query: Q08
+Invariant IDs: R-001
+Purpose: final policy names, mode, commands, roles and expressions.
+Catalog source: pg_policies
+Expected output: schema, table, policy, permissive, command, roles, USING,
+WITH CHECK
+Client-data exposure: NONE
+Mismatch: missing/extra policy or security expression drift
+Safety hard stop: any SQL/execution error, non-catalog access, mutation, or
+unexpected client-content output
+
+SELECT schemaname,
+       tablename,
+       policyname,
+       permissive,
+       cmd,
+       array_to_string(roles, ',') AS roles,
+       COALESCE(qual, '') AS using_expression,
+       COALESCE(with_check, '') AS with_check_expression
+FROM pg_policies
+WHERE schemaname IN ('public','storage')
+ORDER BY schemaname, tablename, policyname;
+
+Q09-R2
+------
+Source task query: Q09
+Invariant IDs: G-001
+Purpose: final trigger attachment, events, timing, enablement and definitions.
+Catalog source: pg_trigger, pg_class, pg_namespace, pg_get_triggerdef
+Expected output: relation, trigger, enabled, internal, definition
+Client-data exposure: NONE
+Mismatch: missing/extra/disabled/incompatible trigger
+Safety hard stop: any SQL/execution error, trigger execution, non-catalog
+access, mutation, or unexpected client-content output
+
+SELECT c.oid::regclass AS relation_name,
+       t.tgname,
+       t.tgenabled,
+       t.tgisinternal,
+       pg_get_triggerdef(t.oid, true) AS trigger_definition
+FROM pg_trigger t
+JOIN pg_class c ON c.oid = t.tgrelid
+JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE n.nspname IN ('public','storage')
+ORDER BY c.oid::regclass::text, t.tgname;
+
+Q10-R2
+-------
+Source task query: Q10
+Invariant IDs: S-001, D-001
+Purpose: views, materialized views, sequences and extension-owned relations.
+Catalog source: pg_class, pg_namespace, pg_extension, pg_depend
+Expected output: relation, kind, persistence, owner, extension membership
+Client-data exposure: NONE; view definitions omitted
+Mismatch: unexpected/missing source-required view/sequence/extension object
+Safety hard stop: any SQL/execution error, non-catalog access, mutation, or
+unexpected client-content output
+
+SELECT c.oid::regclass AS relation_name,
+       c.relkind,
+       c.relpersistence,
+       owner_role.rolname AS owner_name,
+       COALESCE(e.extname, '') AS extension_name
+FROM pg_class c
+JOIN pg_namespace n ON n.oid = c.relnamespace
+JOIN pg_roles owner_role ON owner_role.oid = c.relowner
+LEFT JOIN pg_depend dep ON dep.classid = 'pg_class'::regclass
+                        AND dep.objid = c.oid
+                        AND dep.deptype = 'e'
+LEFT JOIN pg_extension e ON e.oid = dep.refobjid
+WHERE n.nspname IN ('public','storage')
+  AND c.relkind IN ('v','m','S')
+ORDER BY c.oid::regclass::text;
+
+Q11-R2
+-------
+Source task query: Q11
+Invariant IDs: D-001
+Purpose: relevant dependencies among non-system public/storage relations.
+Catalog source: pg_depend, pg_class, pg_namespace
+Expected output: dependent relation, dependent kind, referenced relation,
+dependency type
+Client-data exposure: NONE
+Mismatch: unresolved or unexpected relevant structural dependency
+Safety hard stop: any SQL/execution error, non-catalog access, mutation, or
+unexpected client-content output
+
+SELECT dep_class.oid::regclass AS dependent_class_object,
+       dep_class.relkind AS dependent_kind,
+       ref_class.oid::regclass AS referenced_class_object,
+       dep.deptype
+FROM pg_depend dep
+JOIN pg_class dep_class ON dep_class.oid = dep.objid
+JOIN pg_namespace dep_ns ON dep_ns.oid = dep_class.relnamespace
+JOIN pg_class ref_class ON ref_class.oid = dep.refobjid
+JOIN pg_namespace ref_ns ON ref_ns.oid = ref_class.relnamespace
+WHERE dep.classid = 'pg_class'::regclass
+  AND dep.refclassid = 'pg_class'::regclass
+  AND dep_ns.nspname IN ('public','storage')
+  AND ref_ns.nspname IN ('public','storage')
+ORDER BY dep_class.oid::regclass::text, ref_class.oid::regclass::text;
+
+STATIC REVIEW RESULT
+--------------------
+All continuation SQL is SELECT-only against pg_catalog-compatible metadata
+sources, contains no dynamic SQL, does not access schema_migrations, does not
+invoke application functions, excludes prosrc and client rows, and uses
+source-expression ordering where alias casts were previously invalid.
+
+If any continuation query errors, live access stops immediately without retry.

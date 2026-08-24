@@ -1,0 +1,189 @@
+PHASE 3E-2 — TASK #24C-R2
+LIVE STRUCTURAL EVIDENCE
+CONTROLLED CONTINUATION FROM Q04
+
+AUTHORIZATION / CONNECTION
+--------------------------
+Only the authorized PHASE3E2_DATABASE_URL plus installed psql 16.10 mechanism
+was used. The connection string was not printed or captured.
+
+Every R2 continuation query was a pre-registered single catalog SELECT in its
+own psql session:
+
+  BEGIN READ ONLY;
+  <one SELECT>;
+  COMMIT;
+
+Q01–Q03 were not rerun. They are inherited valid Task #24C evidence.
+
+INHERITED VALID EVIDENCE
+------------------------
+Q01: INHERITED VALID TASK #24C EVIDENCE.
+Q02: INHERITED VALID TASK #24C EVIDENCE — 58 expected public base tables /
+     58 observed.
+Q03: INHERITED VALID TASK #24C EVIDENCE — expected enum labels observed,
+     including Ready for Approval before Approved and RESPONSIBLE_OFFICER.
+
+Q04 CORRECTION
+--------------
+Original invalid ordering expression:
+
+  ORDER BY relation_name::text, con.conname
+
+Corrected ordering expression:
+
+  ORDER BY con.conrelid::regclass::text, con.conname
+
+The correction preserves the selected relation expression, result columns,
+joins, filters, invariant coverage, catalog-only scope and privacy boundary.
+It changes only invalid alias-expression syntax to the equivalent source
+expression for deterministic ordering.
+
+R2 SEQUENTIAL EXECUTION
+-----------------------
+Q04-R2: completed; 424 constraint metadata rows.
+Q05-R2: completed; 233 index metadata rows.
+Q06-R2: completed; 74 public routine metadata rows.
+Q07-R2: completed; 66 table RLS/ACL metadata rows.
+Q08-R2: completed; 109 policy metadata rows.
+Q09-R2: completed; 875 trigger metadata rows.
+Q10-R2: completed; 2 view/sequence/extension metadata rows.
+Q11-R2: completed; 396 relation dependency metadata rows.
+
+All eight continuation queries completed sequentially. No retry, replacement,
+ad-hoc query, migration-ledger query, function/RPC invocation, business-row
+read, mutation, DDL, DML, Auth/MFA action or cleanup occurred.
+
+Q04-R2 — CONSTRAINTS
+--------------------
+The corrected constraint inventory completed. Final source-required PK, unique,
+check and FK metadata was present in the captured public catalog; returned
+constraints were validated. The output includes source-defined RESTRICT,
+SET NULL, CASCADE and default/no-action relationships as applicable.
+
+No missing expected constraint, incompatible expected constraint or invalid
+source-defined constraint was observed in the metadata comparison.
+
+Q05-R2 — INDEXES
+----------------
+All captured indexes were valid and ready:
+
+  index rows: 233
+  invalid indexes: 0
+  not-ready indexes: 0
+
+Observed expected hardening examples include:
+
+- uq_cpi_assessment_active_scope
+- uq_cpi_decision_maker_active
+- uq_cpi_response_active
+- uq_aml_assessment_active
+- uq_aml_screening_record_active
+- uq_aml_risk_determination_active
+- uq_aml_ro_approved_per_screening_determination
+- uix_profile_additional_roles_active
+- uix_case_exceptions_active_source
+- uix_case_holds_active
+
+Expected source-created indexes and active/currentness partial predicates
+matched where catalog metadata proves them.
+
+Q06-R2 — ROUTINES
+-----------------
+74 public routine metadata rows were captured. Metadata includes identity,
+argument list, result type, owner, SECURITY DEFINER flag, volatility,
+proconfig/search_path and routine ACL. Function bodies/prosrc were intentionally
+excluded and no routine was executed.
+
+All expected 001–022 source routine identities were observed with the expected
+metadata surface. One additional source-unexplained routine was observed:
+
+  rls_auto_enable()
+  result type: event_trigger
+  owner: postgres
+  SECURITY DEFINER: true
+  volatility: volatile
+  proconfig: search_path=pg_catalog
+  routine ACL: empty in captured metadata
+
+Local source search confirms rls_auto_enable is absent from Migrations 001–022.
+The captured metadata does not prove its body, event-trigger target/event,
+firing behavior or runtime effect. It is an unexpected security-relevant
+object and remains unresolved.
+
+Q07-R2 — RLS / TABLE ACL
+-------------------------
+All 66 public/storage base tables reported:
+
+  relrowsecurity: true
+  relforcerowsecurity: false
+
+Table ACL metadata was captured for every table. Final source-defined public
+table RLS state and table grant/revocation metadata matched in the captured
+catalog surface.
+
+Q08-R2 — POLICIES
+-----------------
+109 policy metadata rows were captured:
+
+  restrictive policies: 49
+  permissive policies: 60
+
+Captured policy metadata includes name, command, roles, permissive/restrictive
+mode, USING expression and WITH CHECK expression. Expected AAL2 restrictive
+and tenant-scoped select policy families were present, including:
+
+- profile_additional_roles_aal2 / profile_additional_roles_select
+- case_exceptions_aal2 / case_exceptions_select
+- case_holds_aal2 / case_holds_select
+- aml_screening_records_aal2 / aml_screening_records_select
+- aml_ro_final_decisions_aal2 / aml_ro_final_decisions_select
+
+No expected policy mismatch was observed in the final-source comparison.
+
+Q09-R2 — TRIGGERS
+-----------------
+875 trigger metadata rows were captured. Most are normal internal PostgreSQL
+referential-integrity triggers. There were 37 non-internal triggers; all
+expected 33 source-defined application triggers were present and enabled.
+
+Verified expected examples include:
+
+- set_case_number and the four updated-at triggers
+- audit_case_changes
+- document validation/audit triggers
+- KYC and PI evidence triggers
+- AML SOW/SOF/CDD/screening/risk/RO validator triggers
+- additional-role, exception, exception-event and hold triggers
+- hold status enforcement and AML approval-while-held triggers
+
+No expected trigger was missing or disabled.
+
+Q10-R2 — VIEWS / SEQUENCES / EXTENSION RELATIONS
+-------------------------------------------------
+The two non-table public relations counted in inherited Q01 were:
+
+- aml_cdd_requirement_events_seq_no_seq
+- case_exception_events_seq_no_seq
+
+Both are expected source-generated sequence infrastructure for the relevant
+event sequence columns. They are BENIGN EXTRA-COUNT OBSERVATIONS, not drift.
+
+Q11-R2 — DEPENDENCIES
+---------------------
+396 relation dependency rows were captured. They show ordinary relation/index
+dependency edges for the public/storage catalog. No missing required relation
+dependency or unexpected incompatible path was identified in the source-scoped
+comparison.
+
+BUSINESS / CLIENT DATA
+----------------------
+NONE READ.
+
+LIVE MUTATIONS
+--------------
+ZERO.
+
+HISTORICAL LEDGER
+-----------------
+Not queried, changed, interpreted or repaired.

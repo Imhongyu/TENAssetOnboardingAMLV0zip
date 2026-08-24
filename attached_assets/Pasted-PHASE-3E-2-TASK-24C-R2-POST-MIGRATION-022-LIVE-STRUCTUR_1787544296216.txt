@@ -1,0 +1,1039 @@
+PHASE 3E-2 — TASK #24C-R2
+POST-MIGRATION-022 LIVE STRUCTURAL BASELINE RECONCILIATION
+CONTROLLED CONTINUATION FROM Q04
+
+LIVE SUPABASE READ ACCESS AUTHORIZED
+CATALOG / STRUCTURAL METADATA ONLY
+ALL LIVE MUTATION PROHIBITED
+
+============================================================
+0. EXPLICIT USER AUTHORIZATION
+============================================================
+
+The user has explicitly authorized:
+
+TASK #24C-R2 — READ-ONLY STRUCTURAL RECONCILIATION CONTINUATION
+
+This authorization permits continuation of the previously approved
+Task #24C structural catalog review beginning at Q04.
+
+DO NOT rerun Q01, Q02, or Q03.
+
+The prior valid evidence must be preserved:
+
+Q01 — completed
+Q02 — completed
+Q03 — completed
+
+Task #24C stopped safely at Q04 because the manifest SQL contained an
+ORDER BY alias-expression error.
+
+That failure was an inspection-query defect.
+
+It was NOT evidence of a live structural mismatch.
+
+This authorization does NOT permit:
+
+- applying Migration 023
+- applying any migration
+- migration-history repair
+- supabase migration repair
+- querying/mutating schema_migrations
+- DDL
+- DML
+- application RPC execution
+- Auth/MFA
+- client/business-content reads
+- grant/policy changes
+- cleanup
+- Task #20 rollback probe
+- deployment
+- backup changes
+- Migration 024 creation
+
+============================================================
+1. AUTHORITATIVE CURRENT STATE
+============================================================
+
+Task #24C valid prior evidence:
+
+- 58 expected public base tables / 58 observed
+- expected enum labels observed
+- Migration 004 structural contribution fully matched
+- no business/client data read
+- live mutations ZERO
+- migration history not queried or repaired
+
+Task #24C overall result remained:
+
+POST-022 STRUCTURAL BASELINE PARTIAL
+
+STRUCTURAL PREREQUISITES FOR MIGRATION 023 PARTIALLY SATISFIED
+
+because Q04 failed before constraints/indexes/policies/functions/triggers/
+ACLs/dependencies could be fully reconciled.
+
+Historical migration ledger remains:
+
+INCOMPLETE / UNCHANGED / NOT REPAIRED
+
+Canonical Migration 023:
+
+supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+
+Expected SHA-256:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Status:
+
+DRAFT / UNACCEPTED / NOT APPLIED
+
+Migration 024:
+
+ABSENT
+
+Verify canonical hash locally before any live query.
+
+============================================================
+2. PRESERVE TASK #24C HISTORICAL EVIDENCE
+============================================================
+
+Do not modify or overwrite:
+
+phase3e2_023_task24C_expected_post022_baseline.txt
+
+phase3e2_023_task24C_query_manifest.txt
+
+phase3e2_023_task24C_live_structural_evidence.txt
+
+phase3e2_023_task24C_object_reconciliation.txt
+
+phase3e2_023_task24C_migration_matrix.txt
+
+phase3e2_023_task24C_result.txt
+
+Those are historical evidence of the first controlled run.
+
+Task #24C-R2 must create separate continuation artifacts.
+
+============================================================
+3. Q01–Q03 MUST NOT BE RERUN
+============================================================
+
+Do not issue any replacement or confirmation query for Q01–Q03.
+
+Treat their successful results as inherited evidence.
+
+Record in the R2 report:
+
+Q01:
+INHERITED VALID TASK #24C EVIDENCE
+
+Q02:
+INHERITED VALID TASK #24C EVIDENCE
+
+Q03:
+INHERITED VALID TASK #24C EVIDENCE
+
+Do not unnecessarily increase live access.
+
+============================================================
+4. REPAIR Q04 LOCALLY BEFORE LIVE ACCESS
+============================================================
+
+Inspect the exact original Q04 SQL in the Task #24C query manifest.
+
+The prior error involved an invalid ORDER BY expression using the output
+alias:
+
+relation_name::text
+
+Correct the SQL locally.
+
+Use PostgreSQL-valid ordering based on either:
+
+- the bare output alias, if semantically valid
+
+or
+
+- the underlying source expression
+
+Do NOT make any other semantic broadening merely to make the query run.
+
+The corrected Q04 must preserve:
+
+- same invariant coverage
+- same catalog-only scope
+- same output fields unless syntax requires a harmless adjustment
+- same privacy boundary
+- same read-only semantics
+
+Create a local comparison:
+
+ORIGINAL Q04
+CORRECTED Q04
+ONLY INTENDED CHANGE
+WHY THE CORRECTION IS SEMANTICALLY EQUIVALENT
+
+If the correction changes the evidence scope materially:
+
+STOP and report:
+
+Q04 CORRECTION REQUIRES DESIGN REVIEW
+
+Do not query live.
+
+============================================================
+5. STATIC REVIEW OF ALL REMAINING QUERIES
+============================================================
+
+Before live access, inspect the planned continuation queries Q04 onward.
+
+Review every remaining query for:
+
+- valid SQL syntax to the extent statically inspectable
+- aliases used correctly
+- valid ORDER BY
+- valid GROUP BY
+- expected catalog columns
+- no accidental function execution
+- no application/business tables unless purely structural metadata
+- no migration-history access
+- no client data
+- no DDL/DML tokens
+- no dynamic SQL
+- no credential output
+- deterministic result ordering where useful
+
+Do not use network tooling or install a SQL parser.
+
+Use repository/source inspection only.
+
+============================================================
+6. CREATE R2 CONTINUATION MANIFEST
+============================================================
+
+Before live access create:
+
+phase3e2_023_task24C_R2_query_manifest.txt
+
+Record:
+
+INHERITED:
+Q01
+Q02
+Q03
+
+LIVE CONTINUATION:
+Q04-R2
+Q05-R2
+Q06-R2
+...
+through the remaining required structural checks.
+
+For each live continuation query include:
+
+QUERY ID
+
+SOURCE TASK QUERY
+
+INVARIANT IDs COVERED
+
+PURPOSE
+
+EXACT SQL
+
+CATALOG SOURCE
+
+EXPECTED OUTPUT
+
+READ-ONLY JUSTIFICATION
+
+CLIENT-DATA EXPOSURE:
+NONE
+
+STRUCTURAL MISMATCH CONDITION
+
+SAFETY HARD-STOP CONDITION
+
+Do not execute any live query absent from this R2 manifest.
+
+============================================================
+7. SEQUENTIAL EXECUTION — STRICT
+============================================================
+
+Run queries strictly one at a time:
+
+register
+→ inspect
+→ BEGIN READ ONLY
+→ execute ONE SELECT
+→ COMMIT
+→ inspect output
+→ classify
+→ decide whether next query remains justified
+
+Never submit multiple queries as a batch.
+
+If a query has a SQL/syntax/manifest defect:
+
+STOP LIVE ACCESS IMMEDIATELY.
+
+Do not correct and retry during the same authorized live run.
+
+Return the error for review.
+
+Structural mismatches are different from execution/safety errors.
+
+A catalog mismatch may be recorded and other already-authorized safe
+structural checks may continue if doing so is necessary to complete the
+reconciliation matrix.
+
+But no repair may occur.
+
+============================================================
+8. CONNECTION SAFETY
+============================================================
+
+Use only:
+
+PHASE3E2_DATABASE_URL
++
+already-installed psql
+
+Each query must run inside its own:
+
+BEGIN READ ONLY;
+<one SELECT>
+COMMIT;
+
+Do not:
+
+- expose the connection string
+- print credentials
+- create/rotate credentials
+- install tooling
+- use npx
+- change environment configuration
+
+If connection access requires any change:
+
+STOP.
+
+============================================================
+9. PRIVACY BOUNDARY
+============================================================
+
+Allowed:
+
+pg_catalog
+information_schema
+catalog ACL metadata
+constraints
+indexes
+policies
+functions
+triggers
+dependencies
+enum/type metadata
+structural definitions
+
+Permitted metadata functions include, where required:
+
+pg_get_functiondef
+pg_get_triggerdef
+pg_get_expr
+
+only for repository-defined structural objects.
+
+Prohibited:
+
+business/client rows
+names
+addresses
+documents
+AML responses
+PI/CPI values
+notes
+internal_note
+evidence contents
+audit payloads
+security-event payloads
+Auth-user details
+
+If any structural invariant requires business-row content:
+
+classify:
+
+NOT PROVABLE FROM CATALOG
+
+Do not read it.
+
+============================================================
+10. Q04-R2 — CONSTRAINT RECONCILIATION
+============================================================
+
+Execute the locally corrected Q04 only after the R2 manifest is complete.
+
+Reconcile the expected effective post-022 constraint baseline.
+
+As applicable verify:
+
+- primary keys
+- unique constraints
+- check constraints
+- foreign keys
+- referenced schema/table/column
+- ON DELETE action
+- ON UPDATE action
+- deferrability where relevant
+
+Compare only against final surviving post-022 definitions.
+
+Do not fail because an older intermediate constraint was superseded.
+
+Record object-level evidence.
+
+============================================================
+11. INDEX RECONCILIATION
+============================================================
+
+Complete the planned post-022 index review.
+
+Verify as applicable:
+
+- expected index existence
+- uniqueness
+- indexed columns/expressions
+- partial predicates
+- relevant method
+- relation binding
+
+Pay particular attention to later hardening such as CPI/evidence-link
+uniqueness/currentness controls.
+
+Unknown missing required index:
+
+MISMATCH.
+
+No index may be created.
+
+============================================================
+12. RLS / POLICY RECONCILIATION
+============================================================
+
+Verify final post-022:
+
+- RLS enabled state
+- RLS forced state if relevant
+- surviving policy names
+- commands
+- applicable roles
+- USING expressions
+- WITH CHECK expressions
+
+Use structural policy metadata only.
+
+Compare against cumulative final 001–022 source.
+
+Do not compare against obsolete superseded policies.
+
+No policy modification.
+
+============================================================
+13. FUNCTION / ROUTINE RECONCILIATION
+============================================================
+
+Verify final surviving pre-023 routines required by Migrations 002–022.
+
+As applicable compare:
+
+- schema
+- function name
+- exact argument types
+- argument names where contract-relevant
+- return type
+- SECURITY DEFINER / INVOKER
+- volatility if relevant
+- owner
+- proconfig/search_path
+- execution ACL
+- structural function definition where necessary
+
+Do not execute functions.
+
+Pay attention to supersession chains:
+
+003 → 009
+007 → 008
+012 → 013
+014 → 015/016/017
+018 → 019
+
+The latest accepted pre-023 definition controls.
+
+============================================================
+14. TRIGGER RECONCILIATION
+============================================================
+
+Verify surviving expected triggers:
+
+- relation attachment
+- enabled state
+- timing
+- event
+- function target
+- trigger definition
+
+Include relevant:
+
+- audit
+- updated_at
+- case number
+- hold enforcement
+- document/extraction
+- PI/CPI/AML triggers
+
+only where expected from actual migrations.
+
+Do not invoke trigger functions.
+
+============================================================
+15. ACL / PRIVILEGE RECONCILIATION
+============================================================
+
+Verify final expected pre-023 grants for:
+
+- relevant tables
+- human RPCs
+- trigger-only functions
+- helper functions
+- PI/CPI/AML routines
+
+Compare:
+
+EXPECTED POST-022
+vs
+OBSERVED LIVE
+
+Security-relevant unexpected grant:
+
+MISMATCH / SECURITY-RELEVANT DRIFT.
+
+Do not GRANT or REVOKE.
+
+============================================================
+16. DEPENDENCY RECONCILIATION
+============================================================
+
+Use pg_catalog dependency metadata where needed.
+
+Verify critical expected relationships and identify:
+
+- expected dependencies
+- unexpected dependency paths
+- function/relation dependencies
+- trigger dependencies
+- relevant FK relationships
+- policy/function dependencies where observable
+
+Do not require exhaustive unrelated PostgreSQL internal dependencies.
+
+Scope to objects relevant to effective post-022 invariants and Migration 023
+safety.
+
+============================================================
+17. MIGRATIONS 002–009 CLOSURE
+============================================================
+
+Task #24C previously classified 002–009 mostly PARTIAL.
+
+Using inherited Q01–Q03 plus R2 continuation evidence, explicitly revisit each:
+
+002
+003
+004
+005
+006
+007
+008
+009
+
+For each, identify:
+
+- surviving effective contribution
+- successor migration if superseded
+- live evidence
+- final classification
+
+Expected classification choices:
+
+LIVE STRUCTURAL END-STATE MATCH
+
+LIVE STRUCTURAL END-STATE PARTIAL
+
+LIVE STRUCTURAL END-STATE MISMATCH
+
+NOT PROVABLE FROM CATALOG
+
+Do not automatically preserve the prior PARTIAL classification if new
+catalog evidence now closes it.
+
+============================================================
+18. MIGRATIONS 010–017 CLOSURE
+============================================================
+
+Reassess KYC / PI / CPI migrations using completed structural evidence.
+
+For each:
+
+010–017
+
+classify against the final post-022 state.
+
+Do not read business data.
+
+============================================================
+19. MIGRATIONS 018–020 CLOSURE
+============================================================
+
+Reassess:
+
+018
+019
+020
+
+including final AML questionnaire/assessment/SOW/SOF/CDD structural state.
+
+No AML business-row reads.
+
+============================================================
+20. MIGRATION 021 CLOSURE
+============================================================
+
+Reconcile final AML screening/risk/CDD/RO approval foundation.
+
+Verify all catalog-provable required surviving invariants.
+
+No workflow RPC execution.
+
+============================================================
+21. MIGRATION 022 CLOSURE
+============================================================
+
+Reconcile final:
+
+- exceptions
+- holds
+- effective roles
+- multi-role foundation
+- related helper/function/grant/policy/trigger state
+
+against Migration 022 source.
+
+No function invocation.
+
+============================================================
+22. UPDATE OBJECT RECONCILIATION
+============================================================
+
+Create a new R2 object matrix:
+
+phase3e2_023_task24C_R2_object_reconciliation.txt
+
+Include inherited Task #24C evidence plus newly observed R2 evidence.
+
+For every surviving invariant:
+
+INVARIANT ID
+ORIGIN MIGRATION
+FINAL CONTROLLING MIGRATION
+EXPECTED
+OBSERVED
+EVIDENCE SOURCE:
+TASK24C-Q01/Q02/Q03 or TASK24C-R2-Qxx
+CLASSIFICATION
+NOTES
+
+Do not overwrite the original Task #24C object matrix.
+
+============================================================
+23. PER-MIGRATION MATRIX
+============================================================
+
+Create:
+
+phase3e2_023_task24C_R2_migration_matrix.txt
+
+For each 002–022 return exactly one:
+
+LIVE STRUCTURAL END-STATE MATCH
+
+LIVE STRUCTURAL END-STATE PARTIAL
+
+LIVE STRUCTURAL END-STATE MISMATCH
+
+NOT PROVABLE FROM CATALOG
+
+A MATCH requires all relevant catalog-provable surviving invariants to match.
+
+Do not use representative-object shortcuts.
+
+============================================================
+24. STRUCTURAL DRIFT
+============================================================
+
+Classify observed differences as:
+
+EXPECTED LATER MIGRATION SUPERSESSION
+
+BENIGN EXTRA OBJECT
+
+MISSING EXPECTED OBJECT
+
+INCOMPATIBLE EXPECTED OBJECT
+
+UNEXPECTED SECURITY-RELEVANT OBJECT
+
+UNKNOWN
+
+Only expected supersession is automatically non-drift.
+
+Benign extras must be explained.
+
+Security-relevant unknowns remain blockers.
+
+Do not fix any drift.
+
+============================================================
+25. HISTORICAL LEDGER BOUNDARY
+============================================================
+
+Do NOT query:
+
+supabase_migrations.schema_migrations
+
+Task #24A remains authoritative for the historical ledger:
+
+001 / v1_phase1 only.
+
+Preserve:
+
+INCOMPLETE / UNCHANGED / NOT REPAIRED
+
+Task #24C-R2 is about current structural state only.
+
+============================================================
+26. OVERALL POST-022 STRUCTURAL ATTESTATION
+============================================================
+
+After reconciliation return exactly one:
+
+POST-022 STRUCTURAL BASELINE MATCH
+
+POST-022 STRUCTURAL BASELINE PARTIAL
+
+POST-022 STRUCTURAL BASELINE MISMATCH
+
+POST-022 STRUCTURAL BASELINE NOT PROVABLE
+
+MATCH requires:
+
+- all catalog-provable surviving invariants required by 002–022 match
+- no material security-relevant structural mismatch
+- any remaining non-catalog invariants are explicitly identified and do not
+  undermine Migration 023 structural safety
+
+============================================================
+27. MIGRATION 023 STRUCTURAL CONSEQUENCE
+============================================================
+
+Return exactly one:
+
+STRUCTURAL PREREQUISITES FOR MIGRATION 023 SATISFIED
+
+STRUCTURAL PREREQUISITES FOR MIGRATION 023 PARTIALLY SATISFIED
+
+STRUCTURAL PREREQUISITES FOR MIGRATION 023 NOT SATISFIED
+
+This remains structural readiness only.
+
+It is NOT application authorization.
+
+============================================================
+28. GOVERNANCE CONSEQUENCE
+============================================================
+
+If BOTH:
+
+POST-022 STRUCTURAL BASELINE MATCH
+
+and:
+
+STRUCTURAL PREREQUISITES FOR MIGRATION 023 SATISFIED
+
+then report:
+
+STRUCTURAL BASELINE MAY SUPPORT FUTURE GOVERNANCE DECISION DESPITE INCOMPLETE
+HISTORICAL LEDGER
+
+Historical migration provenance remains unresolved.
+
+Do NOT repair the ledger.
+
+Do NOT apply Migration 023.
+
+If either conclusion is less than MATCH/SATISFIED:
+
+Migration 023 remains structurally blocked.
+
+============================================================
+29. SAFETY HARD STOPS
+============================================================
+
+Immediately stop further live access if:
+
+- corrected Q04 still errors
+- any later query has a syntax/execution defect
+- read-only transaction protection fails
+- a mutation is suspected
+- a query would require business/client content
+- an unregistered live query is attempted
+- credential/config change is required
+- new tooling must be installed
+- application function/RPC execution would be required
+- secret exposure occurs
+
+Do not fix and retry live within this authorization.
+
+Return for review.
+
+============================================================
+30. NO REPAIR
+============================================================
+
+Never execute:
+
+CREATE
+ALTER
+DROP
+INSERT
+UPDATE
+DELETE
+UPSERT
+MERGE
+TRUNCATE
+GRANT
+REVOKE
+COMMENT
+DO
+CALL
+VACUUM
+ANALYZE
+migration repair
+migration apply
+
+No live remediation.
+
+============================================================
+31. REQUIRED R2 ARTIFACTS
+============================================================
+
+Create only:
+
+phase3e2_023_task24C_R2_query_manifest.txt
+
+phase3e2_023_task24C_R2_live_structural_evidence.txt
+
+phase3e2_023_task24C_R2_object_reconciliation.txt
+
+phase3e2_023_task24C_R2_migration_matrix.txt
+
+phase3e2_023_task24C_R2_result.txt
+
+Do NOT overwrite the six original Task #24C artifacts.
+
+No ZIP.
+
+============================================================
+32. REPOSITORY HYGIENE
+============================================================
+
+Do not modify:
+
+- migrations 001–023
+- superseded Migration 023 draft
+- application/API/UI
+- checker
+- harness
+- Task #18/#20/#21 artifacts
+- Task #24/#24A/#24B artifacts
+- original Task #24C artifacts
+- governance docs
+- .agents/memory
+- .replit
+- package/lockfiles
+
+Only the five Task #24C-R2 artifacts may be created.
+
+Exclude prompt attachment.
+
+Do not commit.
+Do not push.
+
+============================================================
+33. LOCAL VALIDATION
+============================================================
+
+After live continuation:
+
+git diff --check
+
+Verify:
+
+- canonical Migration 023 SHA unchanged
+- no tracked project source changed
+- exactly five Task #24C-R2 artifacts created
+- original Task #24C artifacts unchanged
+- no migration changed
+- no governance changed
+- no package/lockfile change
+- no .agents/memory change
+- secret scan PASS
+- no client/business content captured
+- no schema_migrations content captured
+- no live mutation evidence
+
+============================================================
+34. FINAL REPORT
+============================================================
+
+Report:
+
+A. AUTHORIZATION BOUNDARY
+
+B. LOCAL BASELINE
+
+C. PRIOR EVIDENCE INHERITED
+Confirm Q01–Q03 NOT RERUN
+
+D. Q04 CORRECTION
+- original defect
+- corrected expression
+- semantic-equivalence assessment
+
+E. R2 QUERY MANIFEST
+- continuation queries
+- total live queries actually executed
+- sequential execution confirmation
+
+F. Q04 CONSTRAINT RESULT
+
+G. INDEX RESULT
+
+H. RLS / POLICY RESULT
+
+I. FUNCTION RESULT
+
+J. TRIGGER RESULT
+
+K. ACL / PRIVILEGE RESULT
+
+L. DEPENDENCY RESULT
+
+M. MIGRATION-BY-MIGRATION MATRIX
+002–022
+
+N. MIGRATIONS 002–009 DETAIL
+
+O. MIGRATIONS 010–017 DETAIL
+
+P. MIGRATIONS 018–020 DETAIL
+
+Q. MIGRATION 021 DETAIL
+
+R. MIGRATION 022 DETAIL
+
+S. OBJECT-LEVEL MISMATCHES
+
+T. SECURITY-RELEVANT DRIFT
+
+U. NON-CATALOG INVARIANTS
+
+V. BUSINESS / CLIENT DATA
+Expected:
+NONE READ
+
+W. LIVE MUTATIONS
+Expected:
+ZERO
+
+X. OVERALL STRUCTURAL ATTESTATION
+
+Exactly one:
+
+POST-022 STRUCTURAL BASELINE MATCH
+POST-022 STRUCTURAL BASELINE PARTIAL
+POST-022 STRUCTURAL BASELINE MISMATCH
+POST-022 STRUCTURAL BASELINE NOT PROVABLE
+
+Y. MIGRATION 023 STRUCTURAL CONSEQUENCE
+
+Exactly one:
+
+STRUCTURAL PREREQUISITES FOR MIGRATION 023 SATISFIED
+STRUCTURAL PREREQUISITES FOR MIGRATION 023 PARTIALLY SATISFIED
+STRUCTURAL PREREQUISITES FOR MIGRATION 023 NOT SATISFIED
+
+Z. HISTORICAL MIGRATION LEDGER
+
+INCOMPLETE / UNCHANGED / NOT REPAIRED
+
+AA. TASK #24C-R2 ARTIFACTS
+- path
+- lines
+- bytes
+- SHA-256
+
+AB. FILES CHANGED
+
+AC. LOCAL VALIDATION
+
+AD. MIGRATION STATE
+
+023:
+DRAFT / UNACCEPTED / NOT APPLIED
+
+024:
+ABSENT
+
+AE. APPLY AUTHORIZATION
+
+NOT GRANTED
+
+AF. GOVERNANCE CONSEQUENCE
+
+If applicable:
+
+STRUCTURAL BASELINE MAY SUPPORT FUTURE GOVERNANCE DECISION DESPITE INCOMPLETE
+HISTORICAL LEDGER
+
+Otherwise state the remaining structural blocker.
+
+AG. FINAL GATE
+
+Report exactly one:
+
+TASK #24C-R2 STRUCTURAL RECONCILIATION COMPLETE —
+RETURN FOR GOVERNANCE REVIEW
+
+or
+
+TASK #24C-R2 STRUCTURAL RECONCILIATION INCOMPLETE —
+MIGRATION 023 REMAINS BLOCKED
+
+STOP AFTER REPORTING.
+
+DO NOT APPLY MIGRATION 023.
+DO NOT REPAIR MIGRATION HISTORY.

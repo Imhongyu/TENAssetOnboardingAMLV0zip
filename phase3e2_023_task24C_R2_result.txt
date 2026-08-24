@@ -1,0 +1,259 @@
+PHASE 3E-2 — TASK #24C-R2
+POST-MIGRATION-022 LIVE STRUCTURAL BASELINE RECONCILIATION
+FINAL RESULT
+
+A. AUTHORIZATION BOUNDARY
+-------------------------
+Read-only structural catalog continuation only. No migration application,
+history repair, schema_migrations access, DDL, DML, RPC execution, Auth/MFA,
+client/business-content read, permission change, cleanup, deployment or backup
+action occurred.
+
+B. LOCAL BASELINE
+-----------------
+The original Task #24C expected post-022 baseline was preserved. Canonical
+Migration 023 hash was verified unchanged:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+C. PRIOR EVIDENCE INHERITED
+---------------------------
+Q01: INHERITED VALID TASK #24C EVIDENCE — NOT RERUN.
+Q02: INHERITED VALID TASK #24C EVIDENCE — NOT RERUN.
+Q03: INHERITED VALID TASK #24C EVIDENCE — NOT RERUN.
+
+Inherited findings:
+
+- 58 expected public base tables / 58 observed;
+- final expected enum labels observed;
+- no business/client data read;
+- live mutations ZERO.
+
+D. Q04 CORRECTION
+-----------------
+Original defect:
+
+  ORDER BY relation_name::text
+
+Corrected expression:
+
+  ORDER BY con.conrelid::regclass::text
+
+The correction is semantically equivalent: it orders by the same selected
+relation expression while preserving the SELECT list, joins, filters, catalog
+scope and privacy boundary. No design expansion occurred.
+
+E. R2 QUERY MANIFEST
+--------------------
+Continuation queries: Q04-R2 through Q11-R2.
+Live continuation queries executed: 8.
+Sequential execution: confirmed.
+Every executed query was pre-registered and used one READ ONLY transaction.
+
+F. Q04 CONSTRAINT RESULT
+------------------------
+424 constraint metadata rows were captured. Expected final source constraints
+were present and validated; no missing or incompatible expected constraint was
+observed.
+
+G. INDEX RESULT
+---------------
+233 index metadata rows were captured. All were valid and ready. Expected
+active/currentness partial uniqueness controls were present.
+
+H. RLS / POLICY RESULT
+----------------------
+All 66 public/storage base tables had RLS enabled and FORCE RLS disabled.
+109 policy metadata rows were captured. Expected restrictive AAL2 and
+permissive tenant-scoped policy families were observed.
+
+I. FUNCTION RESULT
+------------------
+74 public routine metadata rows were captured. Expected 001–022 routine
+identities/signatures/owner/security/configuration/ACL metadata was observed.
+Function bodies were intentionally not captured or executed.
+
+Unexpected source-unexplained routine:
+
+  public.rls_auto_enable()
+  event_trigger result type
+  owner postgres
+  SECURITY DEFINER
+  search_path=pg_catalog
+
+It is absent from migration source 001–022. Its body, binding and runtime
+effect are unproven.
+
+J. TRIGGER RESULT
+-----------------
+All 33 expected non-internal application triggers were present and enabled.
+Internal FK triggers are normal PostgreSQL catalog infrastructure.
+
+K. ACL / PRIVILEGE RESULT
+--------------------------
+Table and routine ACL metadata was captured. No incompatibility with expected
+final source grants/revocations was observed in the captured metadata.
+
+L. DEPENDENCY RESULT
+--------------------
+396 relation dependency metadata rows were captured. The two non-table public
+relations are expected sequences:
+
+- aml_cdd_requirement_events_seq_no_seq
+- case_exception_events_seq_no_seq
+
+No missing required relation dependency or incompatible source-scoped path was
+observed.
+
+M. MIGRATION-BY-MIGRATION MATRIX
+--------------------------------
+002: LIVE STRUCTURAL END-STATE PARTIAL
+003: LIVE STRUCTURAL END-STATE PARTIAL
+004: LIVE STRUCTURAL END-STATE MATCH
+005: LIVE STRUCTURAL END-STATE PARTIAL
+006: LIVE STRUCTURAL END-STATE PARTIAL
+007: LIVE STRUCTURAL END-STATE PARTIAL
+008: LIVE STRUCTURAL END-STATE PARTIAL
+009: LIVE STRUCTURAL END-STATE PARTIAL
+010: LIVE STRUCTURAL END-STATE PARTIAL
+011: LIVE STRUCTURAL END-STATE MATCH
+012: LIVE STRUCTURAL END-STATE PARTIAL
+013: LIVE STRUCTURAL END-STATE PARTIAL
+014: LIVE STRUCTURAL END-STATE PARTIAL
+015: LIVE STRUCTURAL END-STATE PARTIAL
+016: LIVE STRUCTURAL END-STATE PARTIAL
+017: LIVE STRUCTURAL END-STATE PARTIAL
+018: LIVE STRUCTURAL END-STATE PARTIAL
+019: LIVE STRUCTURAL END-STATE PARTIAL
+020: LIVE STRUCTURAL END-STATE PARTIAL
+021: LIVE STRUCTURAL END-STATE PARTIAL
+022: LIVE STRUCTURAL END-STATE PARTIAL
+
+N. MIGRATIONS 002–009 DETAIL
+----------------------------
+The structural table/enum/trigger/routine metadata surface is present. The
+audit, verification and security-event migrations remain partial because their
+surviving function-body behavior was not captured.
+
+O. MIGRATIONS 010–017 DETAIL
+----------------------------
+Expected KYC/PI/CPI tables, constraints, indexes, policies, ACLs and triggers
+are present. Migration 011 is a catalog structural match. The remaining
+migrations retain body-level function behavior not captured by R2.
+
+P. MIGRATIONS 018–020 DETAIL
+----------------------------
+Expected AML questionnaire, assessment, SOW/SOF, evidence and CDD structural
+objects match. AML routine-body behavior and the 019 supersession implementation
+remain unproven.
+
+Q. MIGRATION 021 DETAIL
+-----------------------
+Expected screening/risk/CDD/RO tables, enum, constraints, indexes, policies,
+ACLs and triggers match. Validator and workflow routine bodies were not read.
+
+R. MIGRATION 022 DETAIL
+-----------------------
+Expected multi-role, exception and hold tables, indexes, policies, ACLs and
+triggers match. Effective-role and hold/exception routine bodies were not read.
+
+S. OBJECT-LEVEL MISMATCHES
+--------------------------
+No missing expected object or incompatible expected object was observed.
+
+T. SECURITY-RELEVANT DRIFT
+--------------------------
+UNEXPECTED SECURITY-RELEVANT OBJECT:
+
+  public.rls_auto_enable()
+
+It is not present in Migrations 001–022 and cannot be explained or behaviorally
+assessed from the captured permitted metadata. This remains a structural
+blocker to a complete source-supported security attestation.
+
+U. NON-CATALOG INVARIANTS
+-------------------------
+Seed/config rows, client/business state, function runtime behavior, Auth/AAL2
+runtime behavior, storage-object contents and audit/security history remain
+NOT PROVABLE FROM CATALOG and were not read.
+
+V. BUSINESS / CLIENT DATA
+-------------------------
+NONE READ.
+
+W. LIVE MUTATIONS
+-----------------
+ZERO.
+
+X. OVERALL STRUCTURAL ATTESTATION
+---------------------------------
+POST-022 STRUCTURAL BASELINE PARTIAL
+
+Y. MIGRATION 023 STRUCTURAL CONSEQUENCE
+----------------------------------------
+STRUCTURAL PREREQUISITES FOR MIGRATION 023 PARTIALLY SATISFIED
+
+Z. HISTORICAL MIGRATION LEDGER
+------------------------------
+INCOMPLETE / UNCHANGED / NOT REPAIRED
+
+AA. TASK #24C-R2 ARTIFACTS
+--------------------------
+Validated companion-artifact metadata:
+
+- phase3e2_023_task24C_R2_query_manifest.txt
+  lines=293; bytes=10689
+  sha256=b811f979aa077b7d76a66760e3b5a0f2b5376d766ed4bcff21a884a56ab60a2a
+- phase3e2_023_task24C_R2_live_structural_evidence.txt
+  lines=188; bytes=6576
+  sha256=2055d2242ea9259d71b19b56d3ab7808e5ba6e0c2e8e4bd8681e64c78292feab
+- phase3e2_023_task24C_R2_object_reconciliation.txt
+  lines=55; bytes=5595
+  sha256=12a5d3e2e4bb3bd0e4eed13c05536dd81a76e35f1bfca77e821def06f892970b
+- phase3e2_023_task24C_R2_migration_matrix.txt
+  lines=40; bytes=3944
+  sha256=eef6db306dace4ac7e5254196117d3b19342b9f5a4fc7d8c1230bc64eef3bcf9
+
+The result file's own final line/byte/SHA-256 metadata is issued with the
+delivery after this write. Embedding its own digest would be self-referential.
+
+AB. FILES CHANGED
+-----------------
+Only the five required Task #24C-R2 artifacts were created. Original Task #24C
+artifacts and all protected project files remain unchanged. No commit or push.
+
+AC. LOCAL VALIDATION
+--------------------
+Recorded after artifact creation:
+
+- git diff --check
+- canonical Migration 023 hash unchanged
+- no tracked project source change
+- exactly five Task #24C-R2 artifacts
+- original Task #24C artifacts unchanged
+- secret-pattern scan
+- no client/business content captured
+- no schema_migrations content captured
+- no live mutation evidence
+
+AD. MIGRATION STATE
+-------------------
+023: DRAFT / UNACCEPTED / NOT APPLIED
+024: ABSENT
+
+AE. APPLY AUTHORIZATION
+-----------------------
+NOT GRANTED
+
+AF. GOVERNANCE CONSEQUENCE
+--------------------------
+Migration 023 remains structurally blocked. The expected post-022 catalog
+surface is substantially present, but the unexplained SECURITY DEFINER
+rls_auto_enable() routine and unobserved function-body behavior prevent a
+complete structural attestation. Historical migration provenance remains
+unresolved and the ledger is not repaired.
+
+AG. FINAL GATE
+--------------
+TASK #24C-R2 STRUCTURAL RECONCILIATION INCOMPLETE —
+MIGRATION 023 REMAINS BLOCKED

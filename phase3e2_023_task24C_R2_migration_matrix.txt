@@ -1,0 +1,41 @@
+PHASE 3E-2 — TASK #24C-R2
+FINAL PER-MIGRATION STRUCTURAL MATRIX
+
+MATCH means all catalog metadata captured for that migration's surviving
+contribution matches final 001–022 source. It does not claim seed row content
+or runtime/function-body behavior that the R2 manifest intentionally excluded.
+
+Migration | Final surviving contribution | Classification | Evidence / limitation
+----------|-------------------------------|----------------|----------------------
+002 | case audit function/trigger | LIVE STRUCTURAL END-STATE PARTIAL | Trigger and routine metadata match; audit function body not captured.
+003 | final security-event function/ACL through 009 | LIVE STRUCTURAL END-STATE PARTIAL | Metadata matches; final body/whitelist is not captured.
+004 | Ready for Approval enum label | LIVE STRUCTURAL END-STATE MATCH | Inherited Q03 confirms final label/order.
+005 | secure documents/upload-intents foundation | LIVE STRUCTURAL END-STATE PARTIAL | Schema/security/trigger metadata matches; function bodies not captured.
+006 | extraction/field/history foundation | LIVE STRUCTURAL END-STATE PARTIAL | Schema/security/trigger metadata matches; final verification behavior not captured.
+007 | NOT_APPLICABLE correction through final 008 routine | LIVE STRUCTURAL END-STATE PARTIAL | Final routine metadata exists; corrected body behavior not captured.
+008 | terminal verification lock through final routine | LIVE STRUCTURAL END-STATE PARTIAL | Final routine metadata exists; body-level lock behavior not captured.
+009 | replay-attempt security-event hardening | LIVE STRUCTURAL END-STATE PARTIAL | Final routine metadata exists; body-level whitelist not captured.
+010 | KYC evidence model | LIVE STRUCTURAL END-STATE PARTIAL | Tables/controls/trigger match; trigger-function body not captured.
+011 | KYC rule-table structure | LIVE STRUCTURAL END-STATE MATCH | Tables, constraints, indexes, RLS, policies and ACLs match; seeds are non-catalog.
+012 | PI monetary/evidence foundation | LIVE STRUCTURAL END-STATE PARTIAL | Tables/controls/trigger match; final PI routine bodies not captured.
+013 | PI advisory-lock replacements | LIVE STRUCTURAL END-STATE PARTIAL | Routine metadata matches; advisory-lock implementation body not captured.
+014 | CPI assessment/readiness foundation | LIVE STRUCTURAL END-STATE PARTIAL | Tables/controls match; final CPI routine bodies not captured.
+015 | CPI audit-write replacements | LIVE STRUCTURAL END-STATE PARTIAL | Routine metadata matches; audit-write body behavior not captured.
+016 | CPI decision-maker replacement | LIVE STRUCTURAL END-STATE PARTIAL | Routine metadata matches; ADD_NEW body behavior not captured.
+017 | CPI evidence-link hardening | LIVE STRUCTURAL END-STATE PARTIAL | Partial indexes match; final duplicate-check body not captured.
+018 | AML questionnaire/assessment foundation | LIVE STRUCTURAL END-STATE PARTIAL | Tables/controls match; final AML RPC bodies not captured.
+019 | AML supersession repair | LIVE STRUCTURAL END-STATE PARTIAL | Routine metadata matches; three-step supersession body behavior not captured.
+020 | AML SOW/SOF/evidence/CDD foundation | LIVE STRUCTURAL END-STATE PARTIAL | Tables/controls/triggers match; validator/RPC bodies not captured.
+021 | AML screening/risk/CDD/RO foundation | LIVE STRUCTURAL END-STATE PARTIAL | Tables/controls/triggers match; validator/RPC bodies not captured.
+022 | roles/exceptions/holds foundation | LIVE STRUCTURAL END-STATE PARTIAL | Tables/controls/triggers match; effective-role/hold/exception bodies not captured.
+
+SUMMARY
+-------
+LIVE STRUCTURAL END-STATE MATCH: 2 (004, 011)
+LIVE STRUCTURAL END-STATE PARTIAL: 19
+LIVE STRUCTURAL END-STATE MISMATCH: 0 proven
+NOT PROVABLE FROM CATALOG: 0 at migration level
+
+The partial classifications are conservative evidence limits, not observed
+contradictions. The unexpected source-unexplained rls_auto_enable() routine
+also prevents a full source-supported security attestation.
