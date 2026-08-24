@@ -1,0 +1,187 @@
+PHASE 3E-2 — TASK #24C
+LIVE STRUCTURAL EVIDENCE
+CATALOG-ONLY / READ-ONLY / NO BUSINESS DATA
+
+CONNECTION METHOD
+-----------------
+Existing authorized mechanism only:
+
+  PHASE3E2_DATABASE_URL + already-installed psql
+
+Sanitized execution environment:
+
+  psql (PostgreSQL) 16.10
+  connection string: not printed
+
+Each attempted manifest query used a new psql session with:
+
+  BEGIN READ ONLY;
+  <one manifest SELECT>;
+  COMMIT;
+
+No application routine was executed. No table rows were read. No migration
+ledger query was run. No secret or connection value is contained here.
+
+SEQUENTIAL EXECUTION RECORD
+---------------------------
+Q01: completed, inspected before Q02.
+Q02: completed, inspected before Q03.
+Q03: completed, inspected before Q04.
+Q04: parse/ordering error. Manifest safety hard stop invoked. No further live
+     query was attempted or corrected.
+
+Q01 — SCHEMAS / EXTENSIONS / RELATION COUNTS
+--------------------------------------------
+schema_name | extensions | relation_count
+auth        |            | 24
+public      |            | 60
+storage     |            | 8
+
+Interpretation:
+
+- Q01 counts all table/view/materialized-view/sequence relation kinds.
+- Q02 subsequently proved exactly 58 public base tables, matching the expected
+  source table inventory.
+- The remaining two public relations were not classified because Q10 was not
+  reached after the safety hard stop.
+- The eight storage relations are managed storage catalog relations; no storage
+  object rows were read.
+
+Q02 — TABLE / COLUMN / RLS METADATA
+-----------------------------------
+Returned metadata rows: 772, including the header and row-count footer.
+
+The query was limited to pg_class, pg_namespace, pg_attribute and pg_attrdef
+for public and storage relations. It returned no business values.
+
+Public base-table count: 58
+Storage base-table count: 8
+
+Observed public base tables — exact source inventory match:
+
+aml_assessments
+aml_cdd_evidence_links
+aml_cdd_requirement_config
+aml_cdd_requirement_events
+aml_cdd_requirement_instances
+aml_cdd_requirement_options
+aml_evidence_links
+aml_firm_rules
+aml_presumptive_high_rules
+aml_question_config
+aml_questionnaire_versions
+aml_question_sub_options
+aml_responses
+aml_risk_category_config
+aml_risk_determinations
+aml_ro_final_decisions
+aml_screening_evidence_links
+aml_screening_match_events
+aml_screening_potential_matches
+aml_screening_records
+aml_sof_entries
+aml_sow_entries
+audit_events
+case_exception_events
+case_exceptions
+case_holds
+case_number_counters
+cases
+cpi_assessments
+cpi_decision_makers
+cpi_evidence_links
+cpi_questionnaire_versions
+cpi_readiness_item_config
+cpi_readiness_responses
+cpi_scope_config
+document_extracted_fields
+document_extractions
+document_field_verification_history
+documents
+document_upload_intents
+firms
+funds
+kyc_consistency_rules
+kyc_evidence_facts
+kyc_field_mappings
+kyc_requirement_rules
+pi_case_classifications
+pi_classification_config
+pi_eligibility_assessments
+pi_evidence_policy_config
+pi_financial_evidence
+pi_financial_field_mappings
+pi_fx_conversions
+pi_regulatory_baselines
+pi_threshold_config
+profile_additional_roles
+profiles
+security_events
+
+Observed managed storage base tables:
+
+storage.buckets
+storage.buckets_analytics
+storage.buckets_vectors
+storage.migrations
+storage.objects
+storage.s3_multipart_uploads
+storage.s3_multipart_uploads_parts
+storage.vector_indexes
+
+Q02 also returned, for each column, relation kind/persistence, RLS/force-RLS
+flags, ordinal, name, PostgreSQL type, nullability, default, identity and
+generated metadata. The detailed column data remained metadata-only and was
+used to confirm the table inventory. Constraints, indexes, policies, ACLs,
+triggers and function metadata remain unverified because their dedicated
+manifest queries did not run.
+
+Q03 — ENUM METADATA
+-------------------
+schema_name | enum_type   | sort_order | enum_label
+public      | case_status | 1          | Draft
+public      | case_status | 2          | In Progress
+public      | case_status | 3          | Compliance Review
+public      | case_status | 3.5        | Ready for Approval
+public      | case_status | 4          | Approved
+public      | case_status | 5          | Rejected
+public      | case_status | 6          | On Hold
+public      | client_type | 1          | Individual
+public      | client_type | 2          | Corporate / Institutional
+public      | user_role   | 1          | ADMIN
+public      | user_role   | 2          | COMPLIANCE_OFFICER
+public      | user_role   | 3          | RELATIONSHIP_MANAGER
+public      | user_role   | 4          | VIEWER
+public      | user_role   | 5          | RESPONSIBLE_OFFICER
+
+Q03 interpretation:
+
+- All expected labels are present.
+- Ready for Approval retains the expected relative position before Approved.
+- RESPONSIBLE_OFFICER is present.
+
+Q04 — CONSTRAINT METADATA
+-------------------------
+Status: NOT EXECUTED SUCCESSFULLY.
+
+The registered SELECT failed at parse/ordering time:
+
+  ERROR: column "relation_name" does not exist
+
+Cause:
+
+  The manifest used ORDER BY relation_name::text, but PostgreSQL does not
+  resolve a select-list alias through that cast expression in this context.
+
+No constraint result rows were returned. This is a query-design error, not
+evidence of a database mismatch. The safety hard stop in the registered
+manifest was applied: no corrected or additional live query was issued.
+
+LIVE MUTATION EVIDENCE
+----------------------
+ZERO.
+
+All successful statements were SELECT metadata queries inside BEGIN READ ONLY
+transactions. Q04 failed before returning metadata. No DDL, DML, RPC/CALL,
+Auth/MFA, cleanup, migration apply, migration repair, or deployment action
+occurred.

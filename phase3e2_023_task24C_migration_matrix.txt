@@ -1,0 +1,44 @@
+PHASE 3E-2 — TASK #24C
+MIGRATION-BY-MIGRATION STRUCTURAL MATRIX
+
+CLASSIFICATION RULE
+-------------------
+Each migration is classified by its surviving effective post-022 contribution.
+MATCH requires every catalog-provable surviving invariant to have been checked.
+After Q04 failed, no further live query was authorized by the manifest.
+
+Migration | Surviving contribution checked | Classification | Evidence / limitation
+----------|--------------------------------|----------------|----------------------
+002 | Case audit function/trigger | LIVE STRUCTURAL END-STATE PARTIAL | Audit trigger/function metadata not reached.
+003 | Security-event function security/ACL boundary | LIVE STRUCTURAL END-STATE PARTIAL | Routine/ACL metadata not reached.
+004 | case_status Ready for Approval label | LIVE STRUCTURAL END-STATE MATCH | Q03 shows Ready for Approval before Approved.
+005 | Secure documents/upload-intents tables and controls | LIVE STRUCTURAL END-STATE PARTIAL | Q02 shows both tables; constraints/indexes/policies/functions not reached.
+006 | Extraction/field/history tables and verification path | LIVE STRUCTURAL END-STATE PARTIAL | Q02 shows three tables; final function/trigger/security not reached.
+007 | NOT_APPLICABLE verification audit correction | LIVE STRUCTURAL END-STATE PARTIAL | Superseded function must be checked through final 008 routine metadata; not reached.
+008 | Final terminal verification lock | LIVE STRUCTURAL END-STATE PARTIAL | Final verification routine metadata not reached.
+009 | Final security-event event taxonomy/security | LIVE STRUCTURAL END-STATE PARTIAL | fn_log_security_event metadata not reached.
+010 | KYC mapping/evidence model | LIVE STRUCTURAL END-STATE PARTIAL | Q02 shows both tables; constraints/indexes/RLS policies/trigger not fully checked.
+011 | KYC completeness/consistency rules | LIVE STRUCTURAL END-STATE PARTIAL | Q02 shows both tables; policy/constraint/index checks not reached.
+012 | PI monetary/evidence schema | LIVE STRUCTURAL END-STATE PARTIAL | Q02 shows all nine PI tables; final routine/index/security checks not reached.
+013 | PI advisory-lock routine replacements | LIVE STRUCTURAL END-STATE PARTIAL | Routine identity/configuration not reached.
+014 | CPI assessment/readiness schema | LIVE STRUCTURAL END-STATE PARTIAL | Q02 shows all seven CPI tables; lifecycle/index/security checks not reached.
+015 | CPI audit-write routine replacements | LIVE STRUCTURAL END-STATE PARTIAL | Routine metadata not reached.
+016 | CPI decision-maker final replacement | LIVE STRUCTURAL END-STATE PARTIAL | Routine metadata not reached.
+017 | CPI active evidence-link uniqueness hardening | LIVE STRUCTURAL END-STATE PARTIAL | Partial-index definitions not reached.
+018 | AML questionnaire/assessment foundation | LIVE STRUCTURAL END-STATE PARTIAL | Q02 shows all eight tables; constraints/policies/functions not reached.
+019 | AML supersession routine repair | LIVE STRUCTURAL END-STATE PARTIAL | Final routine metadata not reached.
+020 | AML SOW/SOF/evidence/CDD foundation | LIVE STRUCTURAL END-STATE PARTIAL | Q02 shows all five tables; constraints/indexes/policies/RPCs not reached.
+021 | AML screening/risk/CDD/RO foundation | LIVE STRUCTURAL END-STATE PARTIAL | Q02 shows all nine tables and Q03 confirms RESPONSIBLE_OFFICER; remaining controls not reached.
+022 | Multi-role, exceptions and holds foundation | LIVE STRUCTURAL END-STATE PARTIAL | Q02 shows all four tables; effective-role helper, hold triggers, policies and grants not reached.
+
+SUMMARY
+-------
+LIVE STRUCTURAL END-STATE MATCH: 1 (004)
+LIVE STRUCTURAL END-STATE PARTIAL: 20
+LIVE STRUCTURAL END-STATE MISMATCH: 0 proven
+NOT PROVABLE FROM CATALOG: none assigned at whole-migration level; specific
+business/seed/behavior invariants remain non-catalog as listed in the
+object-level matrix.
+
+The partial classifications are caused by a manifest safety hard stop, not by
+an observed structural contradiction.

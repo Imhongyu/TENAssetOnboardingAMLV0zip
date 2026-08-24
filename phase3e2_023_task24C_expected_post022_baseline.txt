@@ -1,0 +1,239 @@
+PHASE 3E-2 — TASK #24C
+EXPECTED POST-022 STRUCTURAL BASELINE
+LOCAL SOURCE DERIVATION — CREATED BEFORE LIVE ACCESS
+
+BOUNDARY
+--------
+This specification is derived from the actual repository migrations
+001_v1_phase1.sql through 022_phase3e_exceptions_holds_multi_role_foundation.sql.
+The migrations were inspected but not executed. Migration history is not used
+as a substitute for current structure. Migration 023 is excluded.
+
+Expected final state means the cumulative state after later CREATE OR REPLACE,
+ALTER, index, policy, grant, and trigger changes. Superseded intermediate
+definitions are not expected to remain.
+
+INVARIANT FORMAT
+----------------
+ID | source migration(s) | final controller | object | expected post-022 state
+   | live proof | client-data risk | supersession
+
+S-001 | 001,005 | 005 | namespaces and storage references | public is the application schema; migrations reference auth.users and storage.objects, and 005 uses private storage policy references; no custom application schema or migration-created extension | pg_namespace, pg_extension, pg_class, pg_policies | none | storage/auth are external managed schemas
+
+T-001 | 001 | 001 | public.firms, profiles, funds, case_number_counters, cases, audit_events, security_events | all seven core tables exist with their source-defined columns, types, nullability, defaults, PK/FK/unique/check constraints and indexes; cases has tenant, case-number, client, fund, subscription, assignment, status, audit, and timestamps fields | information_schema.columns, pg_attribute/pg_attrdef, pg_constraint, pg_indexes | no rows | no later table removal
+
+T-005 | 005 | 009 | public.document_upload_intents, public.documents | both document tables exist; source-defined tenant/case/uploader/path/bucket/MIME/size/hash/status/expiry fields and immutable-document restrictions survive; upload_intents.document_id is unique | information_schema.columns, pg_constraint, pg_indexes, pg_policies, ACL metadata | no rows | 006–009 alter dependent function/security behavior, not the tables' existence
+
+T-006 | 006 | 008 | public.document_extractions, public.document_extracted_fields, public.document_field_verification_history | extraction version uniqueness, field linkage, verification statuses, history linkage, and source-defined sensitive-column structure survive | information_schema.columns, pg_constraint, pg_indexes, pg_policies, ACL metadata | no rows | 007 and 008 replace verification behavior; 009 extends event taxonomy
+
+T-010 | 010 | 010 | public.kyc_field_mappings, public.kyc_evidence_facts | mapping/fact columns, source links, source version/status, verified metadata, tenant FKs, active mapping uniqueness and lookup indexes survive | columns, constraints, indexes, policies, ACL metadata | no rows | trigger/function final definition is separately checked
+
+T-011 | 011 | 011 | public.kyc_requirement_rules, public.kyc_consistency_rules | requirement/consistency rule columns, active uniqueness, tenant links, checks, RLS and read-only grants survive | columns, constraints, indexes, policies, ACL metadata | configuration row completeness is not catalog-provable
+
+T-012 | 012 | 013 | public.pi_regulatory_baselines, pi_threshold_config, pi_evidence_policy_config, pi_classification_config, pi_financial_field_mappings, pi_case_classifications, pi_financial_evidence, pi_eligibility_assessments, pi_fx_conversions | all nine PI tables and final source-defined monetary/evidence/classification columns, constraints, active uniqueness and indexes survive | columns, constraints, indexes, policies, ACL metadata | no rows | PI RPC definitions are finalized by 013
+
+T-014 | 014 | 017 | public.cpi_scope_config, cpi_questionnaire_versions, cpi_assessments, cpi_readiness_item_config, cpi_readiness_responses, cpi_decision_makers, cpi_evidence_links | all seven CPI tables, lifecycle columns, tenant/version links, active uniqueness, evidence-link constraints and three partial active-link uniqueness indexes survive | columns, constraints, indexes/predicates, policies, ACL metadata | no rows | RPCs are replaced by 015, 016, and 017
+
+T-018 | 018 | 019 | public.aml_questionnaire_versions, aml_question_config, aml_question_sub_options, aml_risk_category_config, aml_presumptive_high_rules, aml_firm_rules, aml_assessments, aml_responses | all eight AML questionnaire/assessment tables, version/question/risk/response fields, tenant links, active/version uniqueness, checks, RLS and ACLs survive | columns, constraints, indexes, policies, ACL metadata | configuration/response rows are not read | 019 replaces assessment/response RPC ordering only
+
+T-020 | 020 | 020 | public.aml_sow_entries, aml_sof_entries, aml_evidence_links, aml_cdd_requirement_config, aml_cdd_requirement_options | all five SOW/SOF/evidence/CDD tables, source links, active uniqueness, FKs, checks, indexes, RLS, policies and RPC grants survive | columns, constraints, indexes/predicates, policies, ACL metadata | no AML/client rows | none after 020
+
+T-021 | 021 | 021 | public.aml_screening_records, aml_screening_potential_matches, aml_screening_match_events, aml_screening_evidence_links, aml_risk_determinations, aml_cdd_requirement_instances, aml_cdd_requirement_events, aml_cdd_evidence_links, aml_ro_final_decisions | all nine screening/risk/CDD/RO tables, lifecycle fields, active uniqueness, FKs/checks/indexes, RLS/policies, function security and grants survive | columns, constraints, indexes/predicates, policies, ACL metadata | no screening hits, decisions, approvals, or client rows | 021 is the final controller
+
+T-022 | 022 | 022 | public.profile_additional_roles, case_exceptions, case_exception_events, case_holds | all four tables exist with source-defined role/exception/event/hold columns; append-only event sequence, active role/source/hold partial uniqueness, RESTRICT FKs, RLS and tenant policies survive | columns, constraints, indexes/predicates, policies, ACL metadata | no case/profile/business rows | 022 is the final controller
+
+E-001 | 001,004,021 | 021 | public.user_role, client_type, case_status | user_role contains ADMIN, COMPLIANCE_OFFICER, RELATIONSHIP_MANAGER, VIEWER, RESPONSIBLE_OFFICER; client_type contains Individual and Corporate / Institutional labels from source; case_status contains Draft, In Progress, Compliance Review, Ready for Approval, Approved, Rejected, On Hold in source order | pg_type/pg_enum | none | 004 adds Ready for Approval; 021 adds RESPONSIBLE_OFFICER
+
+C-001 | 001,005–022 | 022 | all table constraints | source-defined PKs, FKs and ON DELETE/UPDATE actions; document/evidence/AML/exception/hold links use their source RESTRICT/SET NULL behavior; checks enforce enum/status, ranges, lifecycle and role vocabulary | pg_constraint, pg_get_constraintdef, convalidated | no rows | 019 changes RPC order, not the final FK graph
+
+I-001 | 001,005–022 | 022 | all source-created indexes | every surviving source index exists with exact key/order/uniqueness and partial predicate; especially active uniqueness for KYC, PI, CPI, AML, roles, exceptions, holds, and evidence links | pg_indexes, pg_get_indexdef, pg_get_expr | none | intermediate/replaced indexes are ignored unless still present in final source
+
+R-001 | 001,005–022 | 022 | RLS, policies and table ACLs | every migration-created application table has the source RLS state; tenant/AAL2 policies, permissive/restrictive mode, roles, USING/WITH CHECK expressions, column-level document protections and write revocations match final source intent; no unauthorized public/anon write path survives | pg_class, pg_policies, pg_roles, information_schema.role_table_grants, relacl | none | policy names are checked as current metadata, not by reading rows
+
+F-001 | 001,002,003,005–022 | 022 | public routines | all source-defined surviving routines exist with exact identity arguments, return type, owner, SECURITY DEFINER/INVOKER, proconfig/search_path, volatility and ACL; final replacements control earlier routines | pg_proc, pg_namespace, pg_get_function_arguments/result_name, proowner, prosecdef, provolatile, proconfig, proacl | no function execution; no body read | 003 fn_log_security_event → 009; 007 verify → 008; 012 PI → 013; 014 CPI → 015/016/017; 018 AML → 019
+
+G-001 | 001,002,005,010,012,020,021,022 | 022 | source-created triggers | final trigger names, events, timing, row/statement scope, enablement, internal flag and trigger function match source; cases has number/update/audit/hold controls; document, KYC, PI, AML, role, exception and hold validators survive | pg_trigger, pg_get_triggerdef, pg_proc metadata | no function execution | later trigger additions coexist; dropped/recreated intermediate definitions are not required
+
+D-001 | 001–022 | 022 | structural dependencies | all referenced public objects resolve; no source-required relation, routine, type, sequence, index, policy or trigger is missing; views/sequences/extensions are reported if present | pg_depend, pg_class, pg_namespace, pg_extension | none | dependency metadata does not prove business semantics
+
+SURVIVING CONTRIBUTIONS BY MIGRATION
+-------------------------------------
+002: case audit function/trigger and audit event behavior survive.
+003: security-event definer/ACL boundary survives, with 009 as final event
+taxonomy/security definition.
+004: Ready for Approval enum label survives.
+005: document/upload-intent schema, storage references, validation and
+document security survive.
+006: extraction, extracted-field and verification-history schema survives.
+007: its NOT_APPLICABLE audit correction is incorporated into the later
+verification function; the intermediate function text is superseded by 008.
+008: terminal verification lock/immutability survives.
+009: replay-attempt reason and final security-event function survive.
+010–011: KYC evidence and completeness-rule schema survives.
+012: PI tables and monetary/evidence structure survive; replaced PI routines
+are controlled by 013.
+013: final PI routine signatures survive.
+014: CPI schema survives; affected routines are controlled by 015–017.
+015: corrected CPI audit writes are represented by final routine definitions.
+016: ADD_NEW decision-maker behavior is represented by final routine definition.
+017: active CPI evidence-link uniqueness/checks survive.
+018: AML questionnaire/assessment schema survives; its assessment/response
+routines are controlled by 019.
+019: safe AML supersession relationship is final.
+020: SOW/SOF/evidence/CDD foundation survives.
+021: screening/risk/CDD/RO foundation survives.
+022: effective roles, exceptions, exception events, holds, hold/status triggers,
+and final security controls survive.
+
+FINAL ROUTINE INVENTORY FROM SOURCE
+------------------------------------
+auth_firm_id
+auth_user_role
+fn_add_case_exception_note
+fn_audit_case_changes
+fn_audit_document_created
+fn_check_pi_threshold_floor
+fn_create_aml_assessment
+fn_create_cpi_assessment
+fn_create_kyc_evidence_from_field_verification
+fn_create_pi_financial_evidence
+fn_finalize_aml_risk_determination
+fn_finalize_aml_screening_record
+fn_finalize_document_upload
+fn_get_aml_phase3d3_readiness
+fn_grant_profile_additional_role
+fn_link_aml_cdd_evidence
+fn_link_aml_evidence
+fn_link_aml_screening_evidence
+fn_link_cpi_evidence
+fn_log_security_event
+fn_manage_cpi_decision_maker
+fn_place_case_on_hold
+fn_profile_has_effective_role
+fn_raise_case_exception
+fn_record_aml_cdd_option_selection
+fn_record_aml_cdd_requirement_action
+fn_record_aml_ro_final_decision
+fn_record_aml_screening_match
+fn_record_cpi_readiness_response
+fn_record_extraction
+fn_record_pi_eligibility_assessment
+fn_record_pi_fx_conversion
+fn_release_case_hold
+fn_remove_aml_cdd_evidence_link
+fn_remove_aml_evidence_link
+fn_remove_aml_screening_evidence_link
+fn_remove_cpi_evidence_link
+fn_reopen_case_exception
+fn_resolve_aml_screening_match
+fn_resolve_case_exception
+fn_revoke_profile_additional_role
+fn_save_aml_response
+fn_save_aml_screening_record
+fn_save_aml_sof_entry
+fn_save_aml_sow_entry
+fn_set_pi_case_classification
+fn_supersede_cpi_assessment
+fn_trg_block_aml_approval_while_held
+fn_trg_enforce_hold_on_case_status
+fn_trg_prevent_role_duplication_on_primary_change
+fn_trg_validate_aml_cdd_evidence_link
+fn_trg_validate_aml_cdd_req_config
+fn_trg_validate_aml_cdd_req_event
+fn_trg_validate_aml_cdd_req_instance
+fn_trg_validate_aml_cdd_req_option
+fn_trg_validate_aml_evidence_link
+fn_trg_validate_aml_risk_determination
+fn_trg_validate_aml_ro_final_decision
+fn_trg_validate_aml_screening_evidence_link
+fn_trg_validate_aml_screening_match
+fn_trg_validate_aml_screening_match_event
+fn_trg_validate_aml_screening_record
+fn_trg_validate_aml_sof_entry
+fn_trg_validate_aml_sow_entry
+fn_trg_validate_case_exception
+fn_trg_validate_case_exception_event
+fn_trg_validate_case_hold
+fn_trg_validate_profile_additional_role
+fn_validate_document_insert
+fn_validate_intent_insert
+fn_verify_extracted_field
+generate_case_number
+update_updated_at
+
+FINAL TABLE INVENTORY — 58 TABLES
+---------------------------------
+001: firms, profiles, funds, case_number_counters, cases, audit_events,
+security_events.
+005: document_upload_intents, documents.
+006: document_extractions, document_extracted_fields,
+document_field_verification_history.
+010: kyc_field_mappings, kyc_evidence_facts.
+011: kyc_requirement_rules, kyc_consistency_rules.
+012: pi_regulatory_baselines, pi_threshold_config,
+pi_evidence_policy_config, pi_classification_config,
+pi_financial_field_mappings, pi_case_classifications, pi_financial_evidence,
+pi_eligibility_assessments, pi_fx_conversions.
+014: cpi_scope_config, cpi_questionnaire_versions, cpi_assessments,
+cpi_readiness_item_config, cpi_readiness_responses, cpi_decision_makers,
+cpi_evidence_links.
+018: aml_questionnaire_versions, aml_question_config,
+aml_question_sub_options, aml_risk_category_config,
+aml_presumptive_high_rules, aml_firm_rules, aml_assessments, aml_responses.
+020: aml_sow_entries, aml_sof_entries, aml_evidence_links,
+aml_cdd_requirement_config, aml_cdd_requirement_options.
+021: aml_screening_records, aml_screening_potential_matches,
+aml_screening_match_events, aml_screening_evidence_links,
+aml_risk_determinations, aml_cdd_requirement_instances,
+aml_cdd_requirement_events, aml_cdd_evidence_links, aml_ro_final_decisions.
+022: profile_additional_roles, case_exceptions, case_exception_events,
+case_holds.
+
+FINAL TRIGGER INVENTORY FROM SOURCE
+------------------------------------
+set_case_number, firms_updated_at, profiles_updated_at, funds_updated_at,
+cases_updated_at, audit_case_changes, trg_validate_intent_insert,
+trg_validate_document_insert, trg_audit_document_created,
+trg_kyc_evidence_from_verification, trg_pi_threshold_floor,
+trg_create_pi_financial_evidence, trg_validate_aml_sow_entry,
+trg_validate_aml_sof_entry, trg_validate_aml_evidence_link,
+trg_validate_aml_cdd_req_config, trg_validate_aml_cdd_req_option,
+trg_validate_aml_screening_record, trg_validate_aml_screening_match,
+trg_validate_aml_screening_match_event, trg_validate_aml_screening_evidence_link,
+trg_validate_aml_risk_determination, trg_validate_aml_cdd_req_instance,
+trg_validate_aml_cdd_req_event, trg_validate_aml_cdd_evidence_link,
+trg_validate_aml_ro_final_decision, trg_validate_profile_additional_role,
+trg_prevent_role_duplication_on_primary_change, trg_validate_case_exception,
+trg_validate_case_exception_event, trg_validate_case_hold,
+trg_enforce_hold_on_case_status, trg_block_aml_approval_while_held.
+
+NOT STRUCTURALLY OBSERVABLE FROM CATALOG
+----------------------------------------
+The following are intentionally not live-read:
+
+- existence, completeness or semantic validity of firm/profile/case/document,
+  KYC/PI/CPI/AML configuration or response rows;
+- tenant alignment in actual rows, active mapping/rule coverage, seed contents,
+  or sequence monotonicity in populated business tables;
+- actual audit/security history or immutable-row behavior;
+- file bytes, malware state, OCR/extracted values, notes or payloads;
+- Auth users, AAL2 behavior, session claims, or MFA state;
+- whether routine business validations produce intended outcomes;
+- screening hits, risk determinations, CDD decisions, RO attestations,
+  approvals, or case content;
+- storage bucket existence/object contents and deployment/backup state.
+
+The manifest therefore classifies these requirements as NOT PROVABLE FROM
+CATALOG rather than silently reading business content.
+
+LIVE COMPARISON RULE
+--------------------
+Only the final surviving contribution of each migration is compared. A
+function/table/index replaced by a later accepted migration is checked against
+the later definition. The following artifacts record the catalog query plan
+and results:
+
+phase3e2_023_task24C_query_manifest.txt
+phase3e2_023_task24C_live_structural_evidence.txt
+phase3e2_023_task24C_object_reconciliation.txt
+phase3e2_023_task24C_migration_matrix.txt

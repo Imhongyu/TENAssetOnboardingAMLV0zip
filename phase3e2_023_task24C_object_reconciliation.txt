@@ -1,0 +1,48 @@
+PHASE 3E-2 — TASK #24C
+OBJECT-LEVEL RECONCILIATION MATRIX
+
+STATUS KEY
+----------
+MATCH: catalog-proven object state matched.
+PARTIAL: a material part of the catalog proof was not reached after the
+manifest hard stop.
+NOT PROVABLE: requires non-catalog/business evidence and was not read.
+
+INVARIANT | ORIGIN | FINAL CONTROLLER | EXPECTED | OBSERVED | STATUS | QUERY | NOTES
+----------|--------|------------------|----------|----------|--------|-------|------
+S-001 | 001,005 | 005 | public/auth/storage namespace baseline, no custom application schema | public/auth/storage observed; public relation count 60, storage count 8 | PARTIAL | Q01 | Q10 was not reached to classify the two non-table public relations.
+T-001 | 001 | 001 | seven core tables with final source columns/defaults/RLS | all seven public tables observed in Q02 metadata | PARTIAL | Q02 | constraints, indexes, policies, ACLs, triggers and routines not reached.
+T-005 | 005 | 009 | document_upload_intents and documents | both observed in Q02 metadata | PARTIAL | Q02 | no constraint/index/policy/function proof.
+T-006 | 006 | 008 | extraction, extracted-fields and verification-history tables | all three observed in Q02 metadata | PARTIAL | Q02 | no final verification-function/trigger/ACL proof.
+T-010 | 010 | 010 | KYC mapping/evidence tables | both observed in Q02 metadata | PARTIAL | Q02 | no FK/index/policy/trigger proof.
+T-011 | 011 | 011 | KYC requirement/consistency rule tables | both observed in Q02 metadata | PARTIAL | Q02 | configuration seed content intentionally not read.
+T-012 | 012 | 013 | nine PI tables and final structural metadata | all nine observed in Q02 metadata | PARTIAL | Q02 | final PI routine metadata and security not reached.
+T-014 | 014 | 017 | seven CPI tables and active evidence-link controls | all seven observed in Q02 metadata | PARTIAL | Q02 | partial indexes and final CPI routines not reached.
+T-018 | 018 | 019 | eight AML questionnaire/assessment tables | all eight observed in Q02 metadata | PARTIAL | Q02 | FK graph, indexes, policies and 019 routine metadata not reached.
+T-020 | 020 | 020 | five AML SOW/SOF/evidence/CDD tables | all five observed in Q02 metadata | PARTIAL | Q02 | constraint/index/policy/RPC proof not reached.
+T-021 | 021 | 021 | nine AML screening/risk/CDD/RO tables | all nine observed in Q02 metadata | PARTIAL | Q02 | final function/trigger/ACL proof not reached.
+T-022 | 022 | 022 | additional-role, exception, exception-event and hold tables | all four observed in Q02 metadata | PARTIAL | Q02 | effective-role helper, hold triggers, policies and grants not reached.
+E-001 | 001,004,021 | 021 | final user_role, client_type and case_status label sets/order | all 14 expected labels observed; Ready for Approval precedes Approved; RESPONSIBLE_OFFICER present | MATCH | Q03 | no business values read.
+C-001 | 001,005–022 | 022 | source-defined PK/unique/check/FK definitions and actions | not obtained | PARTIAL | Q04 | Q04 hard stop occurred before constraint metadata returned.
+I-001 | 001,005–022 | 022 | surviving index definitions and partial predicates | not obtained | PARTIAL | not run | Q05 not run after hard stop.
+R-001 | 001,005–022 | 022 | table RLS/ACL and policy definitions | Q02 provided table RLS flags only | PARTIAL | Q02 | Q07/Q08 not run; ACL/policy expressions unverified.
+F-001 | 001,002,003,005–022 | 022 | final routine identities/signatures/owners/security/config/ACL | not obtained | PARTIAL | not run | Q06 not run after hard stop.
+G-001 | 001,002,005,010,012,020,021,022 | 022 | final trigger inventory/definitions/enabled state | not obtained | PARTIAL | not run | Q09 not run after hard stop.
+D-001 | 001–022 | 022 | public dependency graph, views/sequences/extensions | namespace counts only | PARTIAL | Q01 | Q10/Q11 not run after hard stop.
+NC-001 | 001–022 | 022 | seed/config completeness, client/business state, audit history, function behavior, storage object content and Auth/AAL2 behavior | intentionally not read | NOT PROVABLE | none | prohibited by Task 24C privacy boundary.
+
+OBJECT-LEVEL MISMATCHES
+-----------------------
+No material catalog mismatch was observed in the successfully executed scope:
+
+- public base-table inventory: 58 expected / 58 observed;
+- enum labels and required relative ordering: observed match.
+
+This is not a full end-state attestation. Constraints, indexes, policies,
+ACLs, routines, triggers and dependency details were not queried after Q04
+failed under the manifest hard-stop rule.
+
+SECURITY-RELEVANT DRIFT
+-----------------------
+No security-relevant drift was proven by Q01–Q03. Security-relevant structural
+controls remain unverified, not assumed correct.

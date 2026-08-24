@@ -1,0 +1,992 @@
+PHASE 3E-2 — TASK #24C
+POST-MIGRATION-022 LIVE STRUCTURAL BASELINE RECONCILIATION
+
+LIVE SUPABASE READ ACCESS AUTHORIZED
+CATALOG / STRUCTURAL METADATA ONLY
+ALL LIVE MUTATION PROHIBITED
+
+============================================================
+0. EXPLICIT USER AUTHORIZATION
+============================================================
+
+The user has explicitly authorized:
+
+TASK #24C — READ-ONLY STRUCTURAL BASELINE RECONCILIATION
+
+Purpose:
+
+Determine whether the CURRENT live Supabase database satisfies the effective
+structural end-state expected after accepted repository Migrations 002–022.
+
+This task does NOT attempt to prove historical migration execution.
+
+This authorization does NOT permit:
+
+- applying Migration 023
+- applying any migration
+- migration-history repair
+- supabase migration repair
+- INSERT/UPDATE/DELETE of schema_migrations
+- DDL
+- DML
+- application RPC execution
+- Auth/MFA operations
+- client/business-content reads
+- permission/policy changes
+- cleanup
+- Task #20 rollback probe
+- Task #21 cleanup execution
+- deployment
+- backup changes
+- Migration 024 creation
+
+Any mismatch must be reported, never repaired.
+
+============================================================
+1. CONTEXT / GOVERNANCE BOUNDARY
+============================================================
+
+Task #24A proved the live migration ledger contains only:
+
+001 / v1_phase1
+
+Task #24B concluded:
+
+- 002–009: INFERRED APPLIED
+- 010–022: STRONGLY CORROBORATED APPLIED
+- same historical live environment cannot be proven
+- migration-history discrepancy remains unexplained
+- no ledger repair is authorized
+- Migration 023 remains blocked
+
+Task #24C must NOT reinterpret the incomplete migration ledger as complete.
+
+Instead, independently test CURRENT STRUCTURAL STATE.
+
+Historical migration provenance and present database structure are distinct:
+
+HISTORICAL PROVENANCE
+!=
+CURRENT STRUCTURAL BASELINE
+
+The migration ledger must remain unchanged.
+
+============================================================
+2. AUTHORITATIVE LOCAL STATE
+============================================================
+
+Repository governance currently records:
+
+001–022:
+ACCEPTED / APPLIED / IMMUTABLE
+
+023:
+DRAFT / UNACCEPTED / NOT APPLIED
+
+Canonical Migration 023:
+
+supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+
+SHA-256:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+024:
+ABSENT
+
+Verify the canonical Migration 023 hash locally before live access.
+
+Do not change these statuses.
+
+============================================================
+3. CRITICAL COMPARISON RULE:
+   EFFECTIVE POST-022 END-STATE
+============================================================
+
+Do NOT compare the live database independently against obsolete intermediate
+definitions from each migration.
+
+Migrations are cumulative.
+
+Example:
+
+Migration 014 may create a function.
+Migration 016 may replace it.
+Migration 017 may harden it.
+
+The correct expected live state before Migration 023 is the FINAL surviving
+definition after replaying accepted Migrations 001–022 in sequence.
+
+Therefore first perform LOCAL source analysis only and derive:
+
+EFFECTIVE POST-022 EXPECTED BASELINE
+
+For every object/invariant identify:
+
+- first migration introducing it
+- later migrations modifying/replacing it
+- final migration controlling its pre-023 state
+- final surviving expected definition/invariant
+- superseded intermediate definitions
+
+A superseded intermediate definition must NOT cause a false mismatch.
+
+============================================================
+4. LOCAL MIGRATION REPLAY / INVARIANT EXTRACTION
+============================================================
+
+Inspect actual migration source:
+
+supabase/migrations/001_...
+through
+supabase/migrations/022_...
+
+Do not execute them.
+
+For Migrations 002–022 derive their structural contributions.
+
+At minimum consider, where present:
+
+SCHEMAS
+TABLES
+COLUMNS
+COLUMN TYPES
+NULLABILITY
+DEFAULTS
+GENERATED/IDENTITY BEHAVIOR
+ENUMS / ENUM LABELS
+PRIMARY KEYS
+UNIQUE CONSTRAINTS
+CHECK CONSTRAINTS
+FOREIGN KEYS
+ON DELETE / ON UPDATE ACTIONS
+INDEXES
+PARTIAL INDEX PREDICATES
+FUNCTIONS
+FUNCTION SIGNATURES
+RETURN TYPES
+SECURITY DEFINER / INVOKER
+FUNCTION OWNER
+search_path / proconfig
+EXECUTE ACLs
+TABLE ACLs
+RLS ENABLED/FORCED
+RLS POLICIES
+POLICY COMMAND / ROLES / USING / WITH CHECK
+TRIGGERS
+TRIGGER ENABLEMENT
+TRIGGER FUNCTION
+VIEWS if any
+SEQUENCES if relevant
+STORAGE POLICIES if migrations actually define them
+EXTENSIONS only if relied upon
+OTHER STRUCTURAL DEPENDENCIES
+
+Do not invent invariants not present in repository source.
+
+============================================================
+5. SURVIVING VS SUPERSEDED INVARIANTS
+============================================================
+
+For each migration 002–022 classify each contribution locally as:
+
+SURVIVES INTO POST-022
+
+SUPERSEDED BY LATER ACCEPTED MIGRATION
+
+REMOVED BY LATER ACCEPTED MIGRATION
+
+NOT STRUCTURALLY OBSERVABLE
+
+Only surviving effective invariants are required to exist live.
+
+For superseded objects, the expected live definition is the latest accepted
+002–022 definition.
+
+Document this explicitly to prevent false failures.
+
+============================================================
+6. EXPECTED-BASELINE SPECIFICATION FIRST
+============================================================
+
+Before making ANY live query create:
+
+phase3e2_023_task24C_expected_post022_baseline.txt
+
+This artifact must contain the complete expected structural baseline derived
+from repository migrations.
+
+For every invariant record:
+
+INVARIANT ID
+
+SOURCE MIGRATION(S)
+
+FINAL CONTROLLING MIGRATION
+
+OBJECT
+
+EXPECTED POST-022 STATE
+
+LIVE PROOF METHOD
+
+CLIENT-DATA RISK
+
+SUPERSESSION NOTES
+
+No live query may be designed before this expected baseline exists.
+
+============================================================
+7. REUSE PRIOR TASK #24 EVIDENCE CAREFULLY
+============================================================
+
+Review existing Task #24 evidence.
+
+Identify invariants already observed live, including as applicable:
+
+- public.cases
+- enums
+- triggers
+- audit foundation
+- effective-role helper
+- PI/CPI tables
+- function metadata
+- privileges
+- dependencies
+
+Task #24 observations may be used as corroborating prior read-only evidence.
+
+However:
+
+- Task #24's migration-history blocker remains valid
+- Task #24's Q02–Q14 batching flaw must not be repeated
+- do not assume Task #24 proved all 002–022 invariants
+- Task #24C must identify and fill the remaining structural-proof gaps
+
+Prefer not to re-query facts unnecessarily.
+
+============================================================
+8. QUERY MANIFEST BEFORE LIVE ACCESS
+============================================================
+
+Create:
+
+phase3e2_023_task24C_query_manifest.txt
+
+For every proposed live query record:
+
+QUERY ID
+INVARIANT IDs COVERED
+PURPOSE
+EXACT SQL
+CATALOG SOURCE
+EXPECTED OUTPUT SHAPE
+READ-ONLY JUSTIFICATION
+CLIENT-DATA EXPOSURE
+STRUCTURAL MISMATCH CONDITION
+SAFETY HARD-STOP CONDITION
+
+Do not execute any query absent from the manifest.
+
+If an additional query becomes necessary later:
+
+- add it first
+- explain why
+- inspect it for safety
+- then execute it
+
+No ad-hoc live SQL.
+
+============================================================
+9. SEQUENTIAL LIVE EXECUTION
+============================================================
+
+Execute live queries ONE AT A TIME.
+
+For every query:
+
+register
+→ safety inspect
+→ BEGIN READ ONLY
+→ execute one query
+→ COMMIT
+→ inspect result
+→ classify evidence
+→ decide whether next query remains justified
+
+Do not submit a multi-query preconstructed batch.
+
+Structural mismatches may be collected so the full reconciliation matrix can
+be completed.
+
+But SAFETY HARD STOPS must immediately end live access.
+
+============================================================
+10. CONNECTION SAFETY
+============================================================
+
+Use only the already-authorized existing mechanism:
+
+PHASE3E2_DATABASE_URL
++
+already-installed psql
+
+Do not:
+
+- print the secret
+- print the connection string
+- create/rotate credentials
+- install tooling
+- use npx
+- alter environment configuration
+
+If existing access fails:
+
+STOP.
+
+Do not improvise.
+
+============================================================
+11. LIVE DATA PRIVACY BOUNDARY
+============================================================
+
+Preferred live sources:
+
+pg_catalog
+information_schema
+catalog ACL metadata
+policy metadata
+function metadata
+constraint metadata
+index metadata
+trigger metadata
+enum/type metadata
+
+No client/business rows may be retrieved.
+
+Prohibited business content includes:
+
+- names
+- addresses
+- document contents
+- AML answers
+- PI values
+- CPI responses
+- evidence values
+- notes/internal_note
+- audit payloads
+- security-event payloads
+- Auth user details
+
+If a structural invariant cannot be proved without business content:
+
+classify:
+
+NOT PROVABLE FROM CATALOG
+
+Do NOT read the content.
+
+============================================================
+12. FUNCTION / POLICY DEFINITION EVIDENCE
+============================================================
+
+Where exact structural reconciliation requires definitions, it is permitted
+to read metadata definitions such as:
+
+pg_get_functiondef
+pg_get_triggerdef
+pg_get_expr
+policy expressions
+index predicates
+
+ONLY for repository-defined structural objects.
+
+These are structural metadata, not client data.
+
+Sanitize artifacts for secrets/unsafe constants before writing evidence.
+
+Do NOT execute the functions.
+
+Do NOT retrieve migration-history statement bodies.
+
+============================================================
+13. MIGRATION 002–009 PRIORITY REVIEW
+============================================================
+
+Task #24B classified 002–009 only as INFERRED APPLIED.
+
+Therefore Task #24C must explicitly resolve their surviving structural
+contributions as strongly as the catalog permits.
+
+For each 002–009:
+
+derive the final surviving post-022 invariants from actual migration source
+
+then verify their live structural state.
+
+Do not merely report that later schema objects exist.
+
+Produce concrete evidence for each migration's surviving contribution.
+
+If a migration's entire structural contribution was later superseded, record
+that explicitly and test the successor end-state.
+
+============================================================
+14. MIGRATION 010–017 REVIEW
+============================================================
+
+Verify the effective post-022 structural end-state contributed by the KYC,
+PI, CPI and related hardening migrations.
+
+Derive exact objects from source.
+
+Pay attention to:
+
+- table/column evolution
+- monetary/evidence model
+- advisory/locking behavior where structurally represented
+- assessment/readiness tables
+- function replacements
+- indexes/partial uniqueness
+- evidence-link lifecycle
+- constraints
+- RLS/ACL/security properties
+
+Do not read PI/CPI business values.
+
+============================================================
+15. MIGRATION 018–020 REVIEW
+============================================================
+
+Verify the effective post-022 AML foundation created/hardened by:
+
+018
+019
+020
+
+Derive exact objects from source.
+
+Check structural state such as:
+
+- questionnaire/configuration structures
+- response models
+- supersession relationships
+- SOW/SOF evidence structures
+- CDD structures
+- relevant constraints/indexes/FKs
+- RPC signatures/security/grants
+- trigger/policy state
+
+No AML responses/client data may be read.
+
+============================================================
+16. MIGRATION 021 REVIEW
+============================================================
+
+Verify the effective structural baseline for the AML screening/risk/CDD/RO
+approval foundation.
+
+Derive exact expected objects from Migration 021 source.
+
+Verify only metadata:
+
+- enums/role values
+- tables/columns
+- constraints
+- indexes
+- functions
+- security mode
+- grants
+- policies/triggers where applicable
+
+Do not execute workflow functions.
+
+============================================================
+17. MIGRATION 022 REVIEW
+============================================================
+
+Verify the full pre-023 structural state expected from:
+
+022_phase3e_exceptions_holds_multi_role_foundation.sql
+
+Derive exact objects from source.
+
+At minimum confirm the final effective-role helper contract and all other
+surviving structural objects introduced/modified by 022.
+
+Check:
+
+- tables/columns
+- constraints/FKs
+- indexes
+- trigger state
+- function signatures
+- owners
+- SECURITY DEFINER/invoker
+- fixed search_path/configuration
+- grants
+- RLS/policies
+- hold/release structural paths
+- multi-role foundation
+
+Do not call the functions.
+
+============================================================
+18. STATIC CONFIG / SEED DATA BOUNDARY
+============================================================
+
+If a migration creates required static configuration rows rather than schema
+objects:
+
+Do NOT automatically read application/business tables.
+
+First determine whether the data is:
+
+SYSTEM STATIC CONFIGURATION
+
+or
+
+CLIENT/BUSINESS DATA
+
+Only metadata/catalog structural proof is authorized by default.
+
+If the invariant depends on row content, classify:
+
+NOT PROVABLE FROM CATALOG
+
+and report what separately authorized proof would be needed.
+
+Do not expand Task #24C silently.
+
+============================================================
+19. PER-MIGRATION CLASSIFICATION
+============================================================
+
+For every Migration 002–022 return exactly one:
+
+LIVE STRUCTURAL END-STATE MATCH
+
+LIVE STRUCTURAL END-STATE PARTIAL
+
+LIVE STRUCTURAL END-STATE MISMATCH
+
+NOT PROVABLE FROM CATALOG
+
+Classification is based on the migration's surviving contribution to the
+effective post-022 state.
+
+For MATCH, every catalog-provable surviving invariant must match.
+
+For PARTIAL, some required invariants are not proven or evidence is incomplete.
+
+For MISMATCH, a catalog-provable surviving invariant materially differs.
+
+For NOT PROVABLE FROM CATALOG, the relevant remaining invariant fundamentally
+requires non-catalog evidence.
+
+Do not call a migration MATCH merely because one representative object exists.
+
+============================================================
+20. OBJECT-LEVEL RECONCILIATION MATRIX
+============================================================
+
+Create:
+
+phase3e2_023_task24C_object_reconciliation.txt
+
+For every surviving invariant record:
+
+INVARIANT ID
+MIGRATION ORIGIN
+FINAL CONTROLLING MIGRATION
+EXPECTED
+OBSERVED
+MATCH / PARTIAL / MISMATCH / NOT PROVABLE
+LIVE QUERY ID
+NOTES
+
+This should make the conclusion independently auditable.
+
+============================================================
+21. STRUCTURAL DRIFT CLASSIFICATION
+============================================================
+
+For every mismatch distinguish:
+
+EXPECTED LATER MIGRATION SUPERSESSION
+→ not drift
+
+BENIGN EXTRA OBJECT
+→ review observation
+
+MISSING EXPECTED OBJECT
+→ structural blocker
+
+INCOMPATIBLE EXPECTED OBJECT
+→ structural blocker
+
+UNEXPECTED SECURITY-RELEVANT OBJECT
+→ structural blocker
+
+UNKNOWN
+→ structural blocker until resolved
+
+Do not repair any drift.
+
+============================================================
+22. HISTORICAL LEDGER BOUNDARY
+============================================================
+
+Do NOT query or modify schema_migrations unless strictly necessary to confirm
+the already-known Task #24A result.
+
+Prefer no migration-ledger query at all.
+
+Preserve:
+
+ledger contains only 001 / v1_phase1
+
+as historical Task #24A evidence.
+
+Task #24C does not repair, reinterpret, or backfill the ledger.
+
+============================================================
+23. OVERALL POST-022 STRUCTURAL ATTESTATION
+============================================================
+
+After all migration classifications, return exactly one:
+
+A.
+
+POST-022 STRUCTURAL BASELINE MATCH
+
+Meaning:
+
+all catalog-provable surviving structural invariants required by 002–022
+match the live database, with no material mismatch.
+
+Some explicitly identified non-catalog invariants may remain separately
+unproven only if they are not required for Migration 023 safety.
+
+OR
+
+B.
+
+POST-022 STRUCTURAL BASELINE PARTIAL
+
+Meaning:
+
+no proven contradiction necessarily exists, but important required structural
+facts remain unverified.
+
+OR
+
+C.
+
+POST-022 STRUCTURAL BASELINE MISMATCH
+
+Meaning:
+
+one or more required surviving structural invariants materially differ.
+
+OR
+
+D.
+
+POST-022 STRUCTURAL BASELINE NOT PROVABLE
+
+Meaning:
+
+catalog evidence cannot establish enough of the required baseline.
+
+============================================================
+24. MIGRATION 023 SAFETY CONSEQUENCE
+============================================================
+
+Separately determine whether the CURRENT structural baseline is adequate for
+canonical Migration 023's assumptions.
+
+Return exactly one:
+
+STRUCTURAL PREREQUISITES FOR MIGRATION 023 SATISFIED
+
+STRUCTURAL PREREQUISITES FOR MIGRATION 023 PARTIALLY SATISFIED
+
+STRUCTURAL PREREQUISITES FOR MIGRATION 023 NOT SATISFIED
+
+This is structural readiness only.
+
+It does NOT resolve historical migration provenance and does NOT authorize
+Migration 023 application.
+
+============================================================
+25. GOVERNANCE CONSEQUENCE
+============================================================
+
+If:
+
+POST-022 STRUCTURAL BASELINE MATCH
+
+and:
+
+STRUCTURAL PREREQUISITES FOR MIGRATION 023 SATISFIED
+
+then report:
+
+STRUCTURAL BASELINE MAY SUPPORT FUTURE GOVERNANCE DECISION DESPITE INCOMPLETE
+HISTORICAL LEDGER
+
+Do NOT declare the ledger repaired.
+
+Do NOT apply Migration 023.
+
+If baseline is partial/mismatch/not provable:
+
+Migration 023 remains blocked.
+
+============================================================
+26. SAFETY HARD STOPS
+============================================================
+
+Immediately end all further live queries if:
+
+- any mutation occurs or is suspected
+- read-only transaction protection fails
+- query would require client/business content
+- credential/config change is required
+- unknown live command type is needed
+- tooling installation is required
+- secret exposure occurs
+- query attempts to execute an application function/RPC
+- a query outside the manifest is accidentally attempted
+
+Do not attempt cleanup.
+
+Structural mismatches themselves may be recorded and the remaining already-safe
+manifest checks may continue in order to produce a complete matrix.
+
+============================================================
+27. NO REPAIR
+============================================================
+
+Task #24C must never run:
+
+CREATE
+ALTER
+DROP
+INSERT
+UPDATE
+DELETE
+UPSERT
+MERGE
+TRUNCATE
+GRANT
+REVOKE
+COMMENT
+DO
+CALL
+VACUUM
+migration repair
+migration apply
+manual fix SQL
+
+No live repair of any kind.
+
+============================================================
+28. REQUIRED ARTIFACTS
+============================================================
+
+Create only:
+
+phase3e2_023_task24C_expected_post022_baseline.txt
+
+phase3e2_023_task24C_query_manifest.txt
+
+phase3e2_023_task24C_live_structural_evidence.txt
+
+phase3e2_023_task24C_object_reconciliation.txt
+
+phase3e2_023_task24C_migration_matrix.txt
+
+phase3e2_023_task24C_result.txt
+
+No ZIP.
+
+Evidence must contain no secrets and no client/business data.
+
+============================================================
+29. REPOSITORY HYGIENE
+============================================================
+
+Do not modify existing project files.
+
+Do not modify:
+
+- migrations 001–023
+- superseded 023 draft
+- application/API/UI
+- static checker
+- harness
+- Task #18/#20/#21 artifacts
+- Task #24/#24A/#24B artifacts
+- governance docs
+- .agents/memory
+- .replit
+- package files
+- lockfiles
+
+Only six Task #24C artifacts may be created.
+
+Exclude prompt attachment.
+
+Do not commit.
+Do not push.
+
+============================================================
+30. LOCAL VALIDATION
+============================================================
+
+After live reconciliation run:
+
+git diff --check
+
+Verify:
+
+- canonical Migration 023 SHA unchanged
+- no tracked source changed
+- only six Task #24C artifacts created
+- no migration changed
+- no package/lockfile change
+- no governance change
+- prompt attachment excluded
+- secret-pattern scan PASS
+- no client/business content captured
+- no migration-history SQL statements captured
+- no live mutation evidence
+
+============================================================
+31. FINAL REPORT
+============================================================
+
+Report:
+
+A. AUTHORIZATION BOUNDARY
+
+B. LOCAL BASELINE
+
+C. CONNECTION METHOD
+Sanitized only
+
+D. EFFECTIVE POST-022 BASELINE DERIVATION
+- total surviving invariants
+- superseded invariants
+- not-structurally-observable invariants
+
+E. QUERY EXECUTION
+- total live queries
+- sequential execution confirmed
+- every query pre-registered
+
+F. MIGRATION-BY-MIGRATION MATRIX
+
+For 002–022 exactly one each:
+
+LIVE STRUCTURAL END-STATE MATCH
+LIVE STRUCTURAL END-STATE PARTIAL
+LIVE STRUCTURAL END-STATE MISMATCH
+NOT PROVABLE FROM CATALOG
+
+G. MIGRATIONS 002–009 DETAIL
+
+H. MIGRATIONS 010–017 DETAIL
+
+I. MIGRATIONS 018–020 DETAIL
+
+J. MIGRATION 021 DETAIL
+
+K. MIGRATION 022 DETAIL
+
+L. OBJECT-LEVEL MISMATCHES
+
+M. SECURITY-RELEVANT DRIFT
+
+N. NON-CATALOG INVARIANTS
+
+O. BUSINESS / CLIENT DATA
+Expected:
+NONE READ
+
+P. LIVE MUTATIONS
+Expected:
+ZERO
+
+Q. OVERALL STRUCTURAL ATTESTATION
+
+Exactly one:
+
+POST-022 STRUCTURAL BASELINE MATCH
+POST-022 STRUCTURAL BASELINE PARTIAL
+POST-022 STRUCTURAL BASELINE MISMATCH
+POST-022 STRUCTURAL BASELINE NOT PROVABLE
+
+R. MIGRATION 023 STRUCTURAL CONSEQUENCE
+
+Exactly one:
+
+STRUCTURAL PREREQUISITES FOR MIGRATION 023 SATISFIED
+STRUCTURAL PREREQUISITES FOR MIGRATION 023 PARTIALLY SATISFIED
+STRUCTURAL PREREQUISITES FOR MIGRATION 023 NOT SATISFIED
+
+S. HISTORICAL MIGRATION LEDGER
+
+Confirm:
+
+INCOMPLETE / UNCHANGED / NOT REPAIRED
+
+T. TASK #24C ARTIFACTS
+- path
+- lines
+- bytes
+- SHA-256
+
+U. FILES CHANGED
+
+V. LOCAL VALIDATION
+
+W. MIGRATION STATE
+
+023:
+DRAFT / UNACCEPTED / NOT APPLIED
+
+024:
+ABSENT
+
+X. APPLY AUTHORIZATION
+
+NOT GRANTED
+
+Y. GOVERNANCE CONSEQUENCE
+
+If applicable:
+
+STRUCTURAL BASELINE MAY SUPPORT FUTURE GOVERNANCE DECISION DESPITE INCOMPLETE
+HISTORICAL LEDGER
+
+Otherwise state the blocking structural condition.
+
+Z. FINAL GATE
+
+Report exactly one:
+
+TASK #24C STRUCTURAL BASELINE RECONCILIATION COMPLETE —
+RETURN FOR GOVERNANCE REVIEW
+
+or
+
+TASK #24C STRUCTURAL BASELINE RECONCILIATION INCOMPLETE —
+MIGRATION 023 REMAINS BLOCKED
+
+STOP AFTER REPORTING.
+
+DO NOT APPLY MIGRATION 023.
+DO NOT REPAIR MIGRATION HISTORY.

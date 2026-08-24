@@ -1,0 +1,190 @@
+PHASE 3E-2 — TASK #24C
+POST-MIGRATION-022 LIVE STRUCTURAL BASELINE RECONCILIATION
+FINAL RESULT
+
+A. AUTHORIZATION BOUNDARY
+-------------------------
+Authorized: live Supabase read-only catalog/structural metadata access.
+Not authorized and not performed: migration apply/repair, schema_migrations
+mutation, DDL, DML, RPC execution, Auth/MFA, client/business-content reads,
+policy/permission change, cleanup, Task #20/#21 execution, deployment, backup
+change, or Migration 024 creation.
+
+B. LOCAL BASELINE
+-----------------
+Expected state was derived from repository Migrations 001–022 before any live
+access. Migration 023 canonical hash was verified locally:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+C. CONNECTION METHOD
+--------------------
+PHASE3E2_DATABASE_URL with pre-installed psql 16.10.
+The connection value was not printed or captured.
+
+D. EFFECTIVE POST-022 BASELINE DERIVATION
+-----------------------------------------
+- Expected surviving public base tables: 58.
+- Expected enum types: user_role, client_type, case_status.
+- Expected structural families: columns/defaults, constraints/FKs, indexes,
+  partial predicates, RLS/policies/ACLs, function metadata, triggers,
+  views/sequences/extensions and dependencies.
+- Explicit supersession chains: 003→009, 007→008, 012→013, 014→015/016/017,
+  018→019.
+- Non-catalog facts: seed/config content, client/business rows, routine
+  behavior, Auth/AAL2 behavior, storage object content and audit history.
+
+E. QUERY EXECUTION
+------------------
+- Pre-registered live queries: 11.
+- Successful live queries: 3 (Q01, Q02, Q03).
+- Failed manifest query: 1 (Q04).
+- Subsequent live queries: 0.
+- Sequential execution: confirmed.
+- Every attempted query: pre-registered.
+
+Q04 failed with an invalid ORDER BY alias expression. The manifest designated
+any Q04 query error as a safety hard stop. Live access ended immediately.
+No corrected, replacement, ad-hoc, or further live query was attempted.
+
+F. MIGRATION-BY-MIGRATION MATRIX
+--------------------------------
+002: LIVE STRUCTURAL END-STATE PARTIAL
+003: LIVE STRUCTURAL END-STATE PARTIAL
+004: LIVE STRUCTURAL END-STATE MATCH
+005: LIVE STRUCTURAL END-STATE PARTIAL
+006: LIVE STRUCTURAL END-STATE PARTIAL
+007: LIVE STRUCTURAL END-STATE PARTIAL
+008: LIVE STRUCTURAL END-STATE PARTIAL
+009: LIVE STRUCTURAL END-STATE PARTIAL
+010: LIVE STRUCTURAL END-STATE PARTIAL
+011: LIVE STRUCTURAL END-STATE PARTIAL
+012: LIVE STRUCTURAL END-STATE PARTIAL
+013: LIVE STRUCTURAL END-STATE PARTIAL
+014: LIVE STRUCTURAL END-STATE PARTIAL
+015: LIVE STRUCTURAL END-STATE PARTIAL
+016: LIVE STRUCTURAL END-STATE PARTIAL
+017: LIVE STRUCTURAL END-STATE PARTIAL
+018: LIVE STRUCTURAL END-STATE PARTIAL
+019: LIVE STRUCTURAL END-STATE PARTIAL
+020: LIVE STRUCTURAL END-STATE PARTIAL
+021: LIVE STRUCTURAL END-STATE PARTIAL
+022: LIVE STRUCTURAL END-STATE PARTIAL
+
+G. MIGRATIONS 002–009 DETAIL
+----------------------------
+Q02 confirmed all surviving document/extraction tables for 005/006. Q03
+confirmed Migration 004's enum contribution. Audit, security-event and final
+verification routines/triggers remain unverified after the hard stop.
+
+H. MIGRATIONS 010–017 DETAIL
+----------------------------
+Q02 confirmed all expected KYC, PI and CPI tables. Their constraints, partial
+indexes, policies, ACLs, trigger and final routine metadata remain unverified.
+
+I. MIGRATIONS 018–020 DETAIL
+----------------------------
+Q02 confirmed all eight AML questionnaire/assessment tables and all five AML
+SOW/SOF/evidence/CDD tables. Their FK/index/policy/RPC end state remains
+unverified.
+
+J. MIGRATION 021 DETAIL
+-----------------------
+Q02 confirmed all nine screening/risk/CDD/RO tables. Q03 confirmed
+RESPONSIBLE_OFFICER. The required function, trigger, grant, policy and
+constraint reconciliation did not run.
+
+K. MIGRATION 022 DETAIL
+-----------------------
+Q02 confirmed profile_additional_roles, case_exceptions,
+case_exception_events and case_holds. Effective-role helper metadata,
+hold/approval triggers, policies, grants and FKs did not run.
+
+L. OBJECT-LEVEL MISMATCHES
+--------------------------
+No material mismatch was observed in the successful scope:
+
+- 58 expected public base tables / 58 observed;
+- all required enum labels present with correct relative status ordering.
+
+Constraint, index, policy, ACL, routine, trigger and dependency comparisons
+remain incomplete; no absence or incompatibility is asserted.
+
+M. SECURITY-RELEVANT DRIFT
+--------------------------
+No security-relevant drift was proven. Security controls not queried after Q04
+are unverified rather than presumed correct.
+
+N. NON-CATALOG INVARIANTS
+-------------------------
+Seed/config contents, client/business state, Auth/AAL2 behavior, routine
+runtime behavior, audit/security history, storage object contents, and
+deployment/backup state were not read and are NOT PROVABLE FROM CATALOG under
+this authorization.
+
+O. BUSINESS / CLIENT DATA
+-------------------------
+NONE READ.
+
+P. LIVE MUTATIONS
+-----------------
+ZERO.
+
+Q. OVERALL STRUCTURAL ATTESTATION
+---------------------------------
+POST-022 STRUCTURAL BASELINE PARTIAL
+
+R. MIGRATION 023 STRUCTURAL CONSEQUENCE
+----------------------------------------
+STRUCTURAL PREREQUISITES FOR MIGRATION 023 PARTIALLY SATISFIED
+
+S. HISTORICAL MIGRATION LEDGER
+------------------------------
+INCOMPLETE / UNCHANGED / NOT REPAIRED
+
+Task #24A's one-row ledger finding remains historical evidence. Task #24C did
+not query, reinterpret or repair it.
+
+T. TASK #24C ARTIFACTS
+----------------------
+Final metadata after local validation is reported in the delivery message.
+
+U. FILES CHANGED
+----------------
+Only the six Task #24C artifacts required by the task were created. No
+existing project file, migration, governance document, package, lockfile,
+workflow configuration or memory file was modified. No commit or push occurred.
+
+V. LOCAL VALIDATION
+-------------------
+Required local validation is recorded after artifact creation:
+
+- git diff --check
+- canonical Migration 023 hash unchanged
+- no tracked source changed
+- exactly six Task #24C artifacts created
+- prompt attachment excluded
+- secret-pattern scan
+- no client/business content captured
+- no migration-history statement body captured
+- no live mutation evidence
+
+W. MIGRATION STATE
+------------------
+023: DRAFT / UNACCEPTED / NOT APPLIED
+024: ABSENT
+
+X. APPLY AUTHORIZATION
+----------------------
+NOT GRANTED
+
+Y. GOVERNANCE CONSEQUENCE
+-------------------------
+Migration 023 remains blocked because the post-022 structural baseline is
+partial. The incomplete historical migration ledger is unchanged and has not
+been repaired.
+
+Z. FINAL GATE
+-------------
+TASK #24C STRUCTURAL BASELINE RECONCILIATION INCOMPLETE —
+MIGRATION 023 REMAINS BLOCKED
