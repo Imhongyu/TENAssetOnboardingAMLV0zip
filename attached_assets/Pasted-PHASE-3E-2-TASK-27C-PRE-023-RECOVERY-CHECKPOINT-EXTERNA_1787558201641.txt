@@ -1,0 +1,264 @@
+PHASE 3E-2 — TASK #27C
+PRE-023 RECOVERY CHECKPOINT EXTERNAL HANDOFF PACKAGE
+
+LOCAL FILE OPERATIONS ONLY
+NO SUPABASE ACCESS
+NO NETWORK
+NO DATABASE
+NO MIGRATION
+
+============================================================
+1. PURPOSE
+============================================================
+
+Prepare the already-verified Task #27B POC recovery checkpoint for manual
+download by the project owner.
+
+Do NOT create another database dump.
+
+Do NOT connect to Supabase.
+
+The existing private checkpoint is:
+
+~/.supracortex_poc_backups/pre023_20260824T074821Z
+
+Checkpoint ID:
+
+PHASE3E2_PRE023_20260824T074821Z
+
+Expected recovery-file hashes:
+
+phase3e2_pre023_public_schema.dump
+
+6e54f144da6fe6735decb36ad3ab3b236759861e5b79b03b3896ca8fb3408ee0
+
+phase3e2_pre023_public_schema.sql
+
+504f3ecff0e37df1fdf18e0108b4854387d89857a3be4eef9fcab8f3b48bc744
+
+============================================================
+2. HARD PROHIBITIONS
+============================================================
+
+DO NOT:
+
+- access Supabase
+- use PHASE3E2_DATABASE_URL
+- use psql
+- use pg_dump against live database
+- apply Migration 023
+- modify any migration
+- execute DDL/DML
+- use network
+- upload files anywhere
+- commit
+- push
+- modify source code
+- modify governance documents
+- modify package files
+- modify .replit
+- modify .agents/memory
+
+LOCAL FILE PACKAGING ONLY.
+
+============================================================
+3. VERIFY SOURCE CHECKPOINT FIRST
+============================================================
+
+Before packaging:
+
+confirm the checkpoint directory exists.
+
+Recompute SHA-256 of:
+
+phase3e2_pre023_public_schema.dump
+
+and
+
+phase3e2_pre023_public_schema.sql
+
+Require exact match with:
+
+DUMP:
+6e54f144da6fe6735decb36ad3ab3b236759861e5b79b03b3896ca8fb3408ee0
+
+SQL:
+504f3ecff0e37df1fdf18e0108b4854387d89857a3be4eef9fcab8f3b48bc744
+
+Also verify the existing SHA256SUMS.txt.
+
+If any mismatch:
+
+STOP.
+
+Report:
+
+SOURCE RECOVERY CHECKPOINT INTEGRITY FAILURE
+
+Do not package it.
+
+============================================================
+4. PACKAGE CONTENTS
+============================================================
+
+Create one handoff archive containing only the existing recovery materials.
+
+Include as available from the verified checkpoint directory:
+
+- phase3e2_pre023_public_schema.dump
+- phase3e2_pre023_public_schema.sql
+- SHA256SUMS.txt
+- private recovery manifest
+- archive inventory/list generated during Task #27B
+
+Do not include:
+
+- database credentials
+- environment files
+- application source
+- Git repository files
+- prompt attachments
+- client/business data
+- unrelated files
+
+============================================================
+5. DOWNLOAD PACKAGE
+============================================================
+
+Determine the Git repository root.
+
+Create ONE temporary archive in the repository root so the user can download
+it through Replit Files.
+
+Preferred filename:
+
+DO_NOT_COMMIT_PHASE3E2_PRE023_BACKUP_20260824T074821Z.tar.gz
+
+Use local tar/gzip only.
+
+Do not install tooling.
+
+The archive is intentionally temporary and MUST remain untracked.
+
+============================================================
+6. PACKAGE VALIDATION
+============================================================
+
+After creating the archive:
+
+- list its contents locally
+- confirm only approved recovery materials are present
+- compute archive byte count
+- compute SHA-256 of the final .tar.gz
+
+Create a small metadata file beside it:
+
+DO_NOT_COMMIT_PHASE3E2_PRE023_BACKUP_20260824T074821Z.sha256.txt
+
+containing:
+
+archive filename
+archive SHA-256
+archive byte count
+checkpoint ID
+
+No secrets.
+
+============================================================
+7. GIT / REPOSITORY SAFETY
+============================================================
+
+Run:
+
+git status --short
+
+Expected new items may include ONLY:
+
+DO_NOT_COMMIT_PHASE3E2_PRE023_BACKUP_20260824T074821Z.tar.gz
+
+DO_NOT_COMMIT_PHASE3E2_PRE023_BACKUP_20260824T074821Z.sha256.txt
+
+plus any already-existing untracked review/prompt artifacts.
+
+The backup package MUST NOT be staged.
+
+Run:
+
+git diff --cached --name-only
+
+The backup filenames must NOT appear.
+
+Do NOT git add them.
+
+Do NOT commit them.
+
+============================================================
+8. ORIGINAL PRIVATE CHECKPOINT
+============================================================
+
+Do NOT delete:
+
+~/.supracortex_poc_backups/pre023_20260824T074821Z
+
+The original private recovery checkpoint must remain intact until after
+Migration 023 has been successfully accepted and the recovery-retention
+decision is separately made.
+
+============================================================
+9. FINAL REPORT
+============================================================
+
+Report:
+
+A. SOURCE CHECKPOINT
+VALID / INVALID
+
+B. SOURCE HASH VERIFICATION
+- dump
+- SQL
+- SHA256SUMS
+
+C. DOWNLOAD ARCHIVE
+- filename
+- bytes
+- SHA-256
+
+D. CONTENTS
+List filenames only.
+
+E. TEMPORARY REPOSITORY STATUS
+Confirm:
+UNTRACKED / NOT STAGED / NOT COMMITTED
+
+F. ORIGINAL PRIVATE CHECKPOINT
+Confirm:
+PRESERVED
+
+G. LIVE OPERATIONS
+NONE
+
+H. MIGRATION STATE
+
+023:
+DRAFT / UNACCEPTED / NOT APPLIED
+
+024:
+ABSENT
+
+I. APPLY AUTHORIZATION
+NOT GRANTED
+
+J. FINAL GATE
+
+Report exactly:
+
+PRE-023 RECOVERY HANDOFF PACKAGE READY FOR MANUAL DOWNLOAD
+
+or
+
+PRE-023 RECOVERY HANDOFF PACKAGE NOT READY
+
+STOP.
+
+DO NOT DELETE THE DOWNLOAD PACKAGE YET.
+DO NOT APPLY MIGRATION 023.
