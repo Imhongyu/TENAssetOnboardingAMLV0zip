@@ -1,0 +1,427 @@
+PHASE 3E-2 — TASK #27
+MIGRATION 023 FINAL OPERATIONAL SAFEGUARDS
+
+NO MIGRATION APPLICATION
+NO DATABASE MUTATION
+NO DEPLOYMENT
+
+CURRENT STATE
+
+Task #25:
+POST-022 STRUCTURAL BASELINE MATCH
+STRUCTURAL PREREQUISITES FOR MIGRATION 023 SATISFIED
+
+Task #26:
+MIGRATION 023 NOT OPERATIONALLY READY FOR APPLY DECISION
+
+Task #26 findings:
+
+- no active published deployment
+- local repository application is Migration-023 compatible
+- deployed application revision not verified
+- write-freeze mechanism not established
+- backup/recovery assurance not verified
+- historical migration ledger incomplete / unchanged / not repaired
+- Migration 023 not applied
+
+Canonical Migration 023:
+
+supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+
+SHA-256:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024:
+ABSENT
+
+============================================================
+1. PURPOSE
+============================================================
+
+Close the remaining operational safeguards required before an explicit
+Migration 023 apply decision can be considered.
+
+Answer:
+
+A. Is there genuinely no active production application deployment?
+
+B. What live write-capable paths currently exist?
+
+C. Can an enforceable operational write-freeze be established without making
+   a new database/security change?
+
+D. What backup/recovery assurance exists?
+
+E. What exact conditions must be manually verified immediately before apply?
+
+Do NOT apply Migration 023.
+
+============================================================
+2. HARD PROHIBITIONS
+============================================================
+
+DO NOT:
+
+- apply Migration 023
+- apply any migration
+- modify database state
+- run DDL/DML
+- invoke write RPCs
+- modify grants/RLS/policies
+- repair migration history
+- create Migration 024
+- deploy/publish
+- change Replit deployment settings
+- change Supabase backup settings
+- create/restore backups
+- perform Auth/MFA operations
+- cleanup test data
+- run Task #20 rollback probe
+
+Read-only/local analysis only.
+
+============================================================
+3. VERIFY DEPLOYMENT EXPOSURE
+============================================================
+
+Using existing read-only Replit/project metadata only, determine:
+
+- active published deployments
+- deployment URLs/endpoints if safely available
+- active autoscale/static/reserved VM deployments if applicable
+- whether a deployment currently serves application traffic
+- whether any scheduled/background process is known to run from the project
+
+Do not expose private URLs unnecessarily.
+
+Return:
+
+NO ACTIVE PRODUCTION DEPLOYMENT CONFIRMED
+
+or
+
+ACTIVE DEPLOYMENT EXISTS
+
+or
+
+DEPLOYMENT EXPOSURE NOT FULLY PROVABLE
+
+Do not deploy or stop anything.
+
+============================================================
+4. WRITE-PATH INVENTORY
+============================================================
+
+Perform repository/local configuration review to identify every path that
+could currently write to live Supabase.
+
+Consider:
+
+- Replit development server
+- API routes
+- server-side Supabase clients
+- scripts
+- cron/scheduled jobs
+- background workers
+- test harnesses
+- migration scripts
+- manual SQL workflow
+- teammates using the same Replit project
+- external deployments if evidenced
+- direct Supabase dashboard / SQL Editor access
+
+For each record:
+
+WRITE PATH
+ACTIVE / POSSIBLE / INACTIVE / UNKNOWN
+HOW IT COULD WRITE
+HOW IT CAN BE OPERATIONALLY FROZEN
+REQUIRES SYSTEM CHANGE? YES/NO
+
+Do not execute writes.
+
+============================================================
+5. OPERATIONAL WRITE-FREEZE DESIGN
+============================================================
+
+Prefer a procedural freeze that does not change live database security.
+
+If there is no active deployment and no automated writer, design a bounded
+migration window such as:
+
+- notify all project editors/operators
+- no Replit Run/dev-server use against live DB
+- no Agent live operations
+- no Supabase SQL Editor activity except the approved Migration 023 apply
+- no Auth/MFA testing
+- no harness execution
+- no manual case/data changes
+- one named migration operator only
+- record start/end time
+- reopen activity only after post-apply validation
+
+Define exactly how the operator proves the window is active.
+
+Do not implement a new maintenance-mode feature.
+
+Return:
+
+WRITE-FREEZE OPERATIONALLY AVAILABLE
+
+or
+
+WRITE-FREEZE REQUIRES TECHNICAL CONTROL
+
+or
+
+WRITE-FREEZE NOT PROVABLE
+
+============================================================
+6. TEAM CONCURRENCY CONTROL
+============================================================
+
+The Replit project may have multiple editors.
+
+Design the future migration-window rule:
+
+- one named operator
+- other editors informed before start
+- no parallel Agent tasks with live authorization
+- no live Supabase actions by teammates
+- no code deployment during migration
+- explicit all-clear after validation
+
+No permission changes required in this task.
+
+============================================================
+7. BACKUP / RECOVERY ASSURANCE
+============================================================
+
+Determine what can be verified from existing read-only evidence.
+
+Do not create or configure backups.
+
+If Supabase backup/PITR state cannot be reliably proven from repository or
+existing non-mutating metadata, state:
+
+MANUAL SUPABASE DASHBOARD VERIFICATION REQUIRED
+
+Define exactly what the user/operator must verify in the Supabase dashboard
+before Migration 023 application, such as:
+
+- project backup feature/status
+- latest successful backup timestamp if available
+- PITR availability if applicable
+- recovery/restore capability appropriate to the project plan
+- no active backup error/warning relevant to migration timing
+
+Do not guess Supabase plan capabilities.
+
+Return one:
+
+BACKUP / RECOVERY ASSURANCE VERIFIED
+
+BACKUP / RECOVERY ASSURANCE REQUIRES MANUAL DASHBOARD VERIFICATION
+
+BACKUP / RECOVERY CAPABILITY INSUFFICIENT
+
+============================================================
+8. MIGRATION-APPLICATION MECHANISM RECONFIRMATION
+============================================================
+
+Preserve the proposed method:
+
+manual Supabase SQL Editor execution of the exact canonical Migration 023
+file only
+
+subject to later explicit authorization.
+
+Confirm that this approach:
+
+- does not replay 002–022
+- does not require schema_migrations repair
+- executes the canonical migration's existing transaction
+- can capture success/error result
+- does not require code deployment first when no active published deployment
+  exists
+
+Do NOT execute it.
+
+============================================================
+9. POST-APPLY APPLICATION STRATEGY
+============================================================
+
+Because Task #26 found no active published deployment, define the future
+post-migration application step appropriately.
+
+Do not require an imaginary currently-deployed revision.
+
+Instead require:
+
+- Migration 023 post-apply structural validation
+- local/repository application compatibility already established
+- synthetic smoke validation
+- only then any future application deployment/publish
+
+If a live application is unexpectedly found before apply, revert to
+COORDINATED RELEASE REQUIRED and stop.
+
+============================================================
+10. FINAL HUMAN PRE-APPLY CHECKLIST
+============================================================
+
+Create a checklist with mandatory items.
+
+At minimum:
+
+[ ] Canonical Migration 023 SHA exact
+[ ] Structural baseline MATCH evidence still current
+[ ] Historical ledger exception acknowledged
+[ ] No attempt to repair/backfill 002–022
+[ ] No active production deployment, or coordinated release plan active
+[ ] All Replit editors notified
+[ ] No parallel live Agent task
+[ ] Replit live writers stopped/not running
+[ ] Supabase manual activities frozen
+[ ] One named migration operator
+[ ] Backup/recovery verification PASS
+[ ] Exact SQL Editor procedure ready
+[ ] Superseded root draft excluded
+[ ] Post-apply validation procedure ready
+[ ] Synthetic smoke procedure ready
+[ ] Explicit user APPLY authorization obtained
+
+Every mandatory item must be PASS before application.
+
+============================================================
+11. APPLY DECISION CLASSIFICATION
+============================================================
+
+Return one:
+
+A.
+
+OPERATIONAL SAFEGUARDS READY —
+BACKUP MANUAL VERIFICATION ONLY REMAINS
+
+B.
+
+OPERATIONAL SAFEGUARDS READY
+
+C.
+
+OPERATIONAL SAFEGUARDS NOT READY
+
+Do NOT interpret A or B as migration authorization.
+
+============================================================
+12. REQUIRED ARTIFACTS
+============================================================
+
+Create only:
+
+phase3e2_023_task27_deployment_exposure.txt
+phase3e2_023_task27_write_path_inventory.txt
+phase3e2_023_task27_write_freeze_plan.txt
+phase3e2_023_task27_backup_verification_plan.txt
+phase3e2_023_task27_final_human_checklist.txt
+phase3e2_023_task27_result.txt
+
+No ZIP.
+
+============================================================
+13. REPOSITORY HYGIENE
+============================================================
+
+Do not modify existing project source or prior review artifacts.
+
+Only the six Task #27 artifacts may be created.
+
+Exclude prompt attachment.
+
+Do not commit.
+Do not push.
+
+============================================================
+14. LOCAL VALIDATION
+============================================================
+
+Run:
+
+git diff --check
+
+Confirm:
+
+- canonical Migration 023 SHA unchanged
+- exactly six Task #27 artifacts created
+- no source/migration/governance changes
+- no package/lockfile changes
+- no live mutation
+- no deployment action
+- secret scan PASS
+
+============================================================
+15. FINAL REPORT
+============================================================
+
+Report:
+
+A. BASELINE
+
+B. DEPLOYMENT EXPOSURE
+
+C. WRITE-PATH INVENTORY
+
+D. WRITE-FREEZE STATUS
+
+E. TEAM CONCURRENCY CONTROL
+
+F. BACKUP / RECOVERY STATUS
+
+G. FUTURE APPLICATION METHOD
+
+H. POST-APPLY APPLICATION STRATEGY
+
+I. FINAL HUMAN PRE-APPLY CHECKLIST
+
+J. OUTSTANDING MANUAL ACTIONS
+
+K. TASK #27 ARTIFACTS
+- file
+- lines
+- bytes
+- SHA-256
+
+L. FILES CHANGED
+
+M. LIVE MUTATIONS
+Expected:
+ZERO
+
+N. MIGRATION STATE
+
+023:
+DRAFT / UNACCEPTED / NOT APPLIED
+
+024:
+ABSENT
+
+O. APPLY AUTHORIZATION
+
+NOT GRANTED
+
+P. FINAL GATE
+
+Report exactly one:
+
+OPERATIONAL SAFEGUARDS READY —
+BACKUP MANUAL VERIFICATION ONLY REMAINS
+
+OPERATIONAL SAFEGUARDS READY
+
+OPERATIONAL SAFEGUARDS NOT READY
+
+STOP.
+
+DO NOT APPLY MIGRATION 023.

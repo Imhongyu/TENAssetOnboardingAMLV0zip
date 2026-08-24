@@ -1,0 +1,159 @@
+PHASE 3E-2 — TASK #27
+WRITE-PATH INVENTORY
+
+BOUNDARY
+--------
+This is a repository/configuration inventory. Identifying a write-capable path
+does not mean it was active or invoked during this review. No listed path was
+executed.
+
+PATH 1 — LOCAL DEVELOPMENT SERVER
+----------------------------------
+WRITE PATH: Start application workflow / npm run dev
+STATUS: ACTIVE locally; write activity POSSIBLE when a request is made
+HOW IT COULD WRITE:
+  The Next.js server exposes API routes and server actions. Those routes use
+  the server-side Supabase client and can invoke authenticated RPCs, Storage
+  operations, document writes, role changes, login updates, and MFA flows.
+HOW IT CAN BE FROZEN:
+  Announce the window, stop normal workspace use, and do not run or expose the
+  development workflow during the apply session. Confirm the workflow is not
+  being used before SQL execution.
+REQUIRES SYSTEM CHANGE: NO
+
+PATH 2 — CASE API WRITE ROUTES
+------------------------------
+WRITE PATH: authenticated case API requests
+STATUS: POSSIBLE; no request was issued during this review
+HOW IT COULD WRITE:
+  - POST /api/cases → fn_create_case
+  - PATCH /api/cases/[id] → fn_update_case_details
+  - POST /api/cases/[id]/workflow-status
+      → fn_transition_case_workflow_status
+  - POST /api/cases/[id]/hold → fn_place_case_on_hold
+  - POST /api/cases/[id]/hold/release → fn_release_case_hold
+  - POST /api/cases/[id]/exceptions → fn_raise_case_exception
+  - POST exception event/resolve/reopen routes → corresponding RPCs
+  - PI/CPI assessment, decision-maker, readiness, classification, and
+    evidence-link routes → their corresponding write RPCs
+HOW IT CAN BE FROZEN:
+  Stop the local workflow and prohibit browser/API case activity throughout
+  the window. Do not introduce a database maintenance flag for this task.
+REQUIRES SYSTEM CHANGE: NO
+
+PATH 3 — DOCUMENT AND STORAGE OPERATIONS
+-----------------------------------------
+WRITE PATH: document upload, finalization, extraction, verification, and
+orphan-storage cleanup
+STATUS: POSSIBLE; no request or cleanup job was run
+HOW IT COULD WRITE:
+  - prepare-upload inserts an upload-intent row and creates a signed upload URL;
+  - browser upload uses the signed Storage URL;
+  - finalize removes an invalid Storage object and invokes the finalization RPC;
+  - extraction/process and field verification invoke write RPCs;
+  - orphan-cleanup can remove orphaned Storage objects when manually called.
+HOW IT CAN BE FROZEN:
+  No document uploads, processing, verification, finalization, or cleanup
+  during the window. Do not run the cleanup utility.
+REQUIRES SYSTEM CHANGE: NO
+
+PATH 4 — LOGIN, AUTH, AND MFA
+-----------------------------
+WRITE PATH: login server action and MFA enrollment/verification flows
+STATUS: POSSIBLE; no Auth/MFA operation was run
+HOW IT COULD WRITE:
+  Login updates last_login_at. MFA enrollment, challenge, and verification
+  use Supabase Auth operations. These are outside the Migration 023 apply
+  transaction and can create or change Auth state.
+HOW IT CAN BE FROZEN:
+  No login testing, MFA enrollment, MFA verification, factor management, or
+  Auth administration during the migration window.
+REQUIRES SYSTEM CHANGE: NO
+
+PATH 5 — ADMINISTRATIVE ROLE AND SECURITY OPERATIONS
+----------------------------------------------------
+WRITE PATH: admin additional-role routes and application security logging
+STATUS: POSSIBLE; no administrative write or logging RPC was invoked
+HOW IT COULD WRITE:
+  Additional-role routes invoke grant/revoke role RPCs. Authenticated
+  application actions can invoke fn_log_security_event through the server-side
+  security logger.
+HOW IT CAN BE FROZEN:
+  No administrative role changes or nonessential application operations during
+  the window. The migration operator must not exercise application endpoints.
+REQUIRES SYSTEM CHANGE: NO
+
+PATH 6 — MANUALLY INVOKABLE LIVE SCRIPTS
+----------------------------------------
+WRITE PATH: scripts/live-accept-012.ts, phase2c-negative-tests.ts,
+phase2d-tests.ts, smoke tests, and the Phase 3E-2 harness
+STATUS: POSSIBLE but not automatically active; manual execution only
+HOW IT COULD WRITE:
+  Several scripts require Supabase service-role credentials and create or
+  delete synthetic rows, call write RPCs, manipulate Storage/Auth/MFA state,
+  or perform cleanup. The Phase 3E-2 harness contains provisioning and
+  acceptance write paths subject to its own safety gates.
+HOW IT CAN BE FROZEN:
+  Do not run any live/test/harness script. Notify all editors and operators
+  that live scripts are prohibited during the window.
+REQUIRES SYSTEM CHANGE: NO
+
+PATH 7 — PHASE 3E-2 PRE-APPLY SCRIPTS
+-------------------------------------
+WRITE PATH: phase3e2_B_preapply.ts and phase3e2_C_preflight.ts
+STATUS: POSSIBLE by manual invocation; inactive during this review
+HOW IT COULD WRITE:
+  Phase C is documented as read-only. Phase B is described as read-only but
+  contains RPC probes for functions such as fn_create_case and
+  fn_set_pi_case_classification. Those calls must not be treated as harmless
+  merely because invalid synthetic arguments are supplied; a function call
+  can execute a write path before rejecting or can produce an audit effect.
+HOW IT CAN BE FROZEN:
+  Do not run either script during the apply window. Use only the separately
+  approved structural evidence already collected for the precondition.
+REQUIRES SYSTEM CHANGE: NO
+
+PATH 8 — MANUAL MIGRATION / SQL EDITOR
+--------------------------------------
+WRITE PATH: Supabase SQL Editor or another manually operated SQL client
+STATUS: POSSIBLE; not used in Task 27
+HOW IT COULD WRITE:
+  An operator can run DDL, DML, RPCs, Auth operations, or Migration 023
+  directly against the configured Supabase project.
+HOW IT CAN BE FROZEN:
+  During the window, permit exactly one named operator and exactly one
+  approved Migration 023 transaction. No other SQL Editor or dashboard
+  activity is permitted.
+REQUIRES SYSTEM CHANGE: NO
+
+PATH 9 — TEAMMATES / PROJECT EDITORS
+-------------------------------------
+WRITE PATH: other editors using the same Replit project or Supabase project
+STATUS: UNKNOWN external human activity
+HOW IT COULD WRITE:
+  An editor could run the development server, invoke a script, use the
+  dashboard, or operate another client with database access.
+HOW IT CAN BE FROZEN:
+  Notify all editors before start, obtain explicit acknowledgements, and
+  prohibit parallel live Agent tasks and Supabase actions.
+REQUIRES SYSTEM CHANGE: NO
+
+PATH 10 — EXTERNAL DEPLOYMENTS / CLIENTS
+-----------------------------------------
+WRITE PATH: independently managed deployment or direct external Supabase
+client
+STATUS: UNKNOWN / not evidenced
+HOW IT COULD WRITE:
+  A separately managed endpoint or operator-owned client could call the same
+  database or APIs without appearing in Replit deployment metadata.
+HOW IT CAN BE FROZEN:
+  The named operator must ask the project owner to identify any such endpoint
+  before the window. If one is found, use COORDINATED RELEASE REQUIRED and do
+  not apply until it is stopped or explicitly coordinated.
+REQUIRES SYSTEM CHANGE: NO
+
+INVENTORY CONCLUSION
+--------------------
+No automated writer or active published Replit deployment is evidenced.
+Known write-capable paths are manually or request activated and can be
+controlled by a procedural freeze without changing live database security.

@@ -1,0 +1,76 @@
+PHASE 3E-2 — TASK #27
+BACKUP / RECOVERY VERIFICATION PLAN
+
+CURRENT EVIDENCE
+----------------
+The repository/project handover records backup/recovery as not confirmed.
+Read-only Replit deployment metadata does not expose Supabase backup, PITR, or
+restore state. No backup or restore operation was performed.
+
+  BACKUP / RECOVERY ASSURANCE REQUIRES MANUAL DASHBOARD VERIFICATION
+  MANUAL SUPABASE DASHBOARD VERIFICATION REQUIRED
+
+Do not infer plan capabilities or availability from the repository, deployment
+status, or the existence of a Migration 023 transaction wrapper.
+
+REQUIRED OPERATOR VERIFICATION
+------------------------------
+Before a future Migration 023 apply, the named operator must inspect the
+correct Supabase project in the Supabase dashboard and record only the
+minimum non-sensitive operational facts:
+
+  [ ] Project identity confirmed without recording credentials or private URLs.
+  [ ] Backup feature/status is visible and applicable to the target database.
+  [ ] Latest successful backup or equivalent recovery point is visible, with
+      timestamp recorded in the private operator record.
+  [ ] PITR availability is confirmed if offered for this project.
+  [ ] Supported restore/recovery mechanism is identified.
+  [ ] Recovery owner and escalation path are identified.
+  [ ] No active backup error, warning, lag, or retention issue conflicts with
+      the intended migration window.
+  [ ] The recovery point covers the planned start of the migration window.
+  [ ] The operator and governance owner judge the evidence adequate for the
+      risk of Migration 023's direct case-DML privilege change.
+
+Do not copy backup identifiers, credentials, access tokens, database URLs, or
+private infrastructure details into repository artifacts or chat.
+
+DECISION RULE
+-------------
+Every item above must be PASS before SQL execution. If the dashboard does not
+reliably expose the required fact, record NOT VERIFIED and do not apply.
+
+If backup/PITR capability is absent or the available recovery point is
+insufficient for the intended risk, record:
+
+  BACKUP / RECOVERY CAPABILITY INSUFFICIENT
+
+If the dashboard confirms the required evidence:
+
+  BACKUP / RECOVERY ASSURANCE VERIFIED
+
+Until that manual check occurs:
+
+  BACKUP / RECOVERY ASSURANCE REQUIRES MANUAL DASHBOARD VERIFICATION
+
+RECOVERY MODEL
+--------------
+The canonical Migration 023 contains BEGIN/COMMIT:
+
+  - failure before COMMIT:
+      ROLLBACK OCCURS AUTOMATICALLY WITHIN MIGRATION TRANSACTION
+  - ambiguous connection or commit result:
+      HARD STOP / MANUAL GOVERNANCE REVIEW
+  - committed migration with failed DB validation:
+      RESTORE / RECOVERY DECISION REQUIRED
+  - application smoke failure after commit:
+      APPLICATION ROLLBACK / RELEASE REVERSAL REQUIRED
+  - unexpected policy/grant/security state:
+      HARD STOP / MANUAL GOVERNANCE REVIEW
+
+Do not invent or execute a down-migration as part of recovery.
+
+TASK 27 RESULT
+--------------
+Backup/recovery is the only remaining manual operational verification
+identified under the no-active-deployment, procedural-freeze model.

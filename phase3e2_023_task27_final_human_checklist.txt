@@ -1,0 +1,83 @@
+PHASE 3E-2 — TASK #27
+FINAL HUMAN PRE-APPLY CHECKLIST
+
+This checklist is a future apply gate. It was not executed as an apply
+procedure in Task 27.
+
+MIGRATION IDENTITY AND BASELINE
+-------------------------------
+[ ] Canonical Migration 023 SHA exact:
+    810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+[ ] Structural baseline remains POST-022 STRUCTURAL BASELINE MATCH.
+[ ] Structural prerequisites remain satisfied without broad catalog replay.
+[ ] Historical ledger exception acknowledged:
+    INCOMPLETE / UNCHANGED / NOT REPAIRED.
+[ ] No attempt to repair or backfill Migrations 002–022.
+[ ] Migration 024 remains absent.
+[ ] Superseded root draft excluded.
+[ ] Migration 023 is still not applied.
+
+DEPLOYMENT AND WRITERS
+----------------------
+[ ] No active production deployment is confirmed, or a coordinated release
+    plan is active because one was unexpectedly found.
+[ ] No scheduled/background writer is evidenced or left uncoordinated.
+[ ] Any independent external deployment/client has been identified or ruled
+    out by the project owner.
+[ ] Local Replit development workflow is not being used against the target DB.
+[ ] All Replit editors/operators have been notified.
+[ ] All required acknowledgements are recorded.
+[ ] No parallel live Agent task is running.
+[ ] All live writers, API clients, scripts, and harnesses are stopped.
+[ ] No Auth/MFA, Storage, document, role, or manual case activity is running.
+
+WRITE-FREEZE AND OPERATOR
+-------------------------
+[ ] Procedural write-freeze start time is recorded.
+[ ] Freeze proof is complete and the window is active.
+[ ] One named migration operator is identified.
+[ ] Validation owner is identified.
+[ ] Recovery/governance owner is identified.
+[ ] Supabase dashboard/SQL Editor activity is frozen except the approved
+    Migration 023 session.
+[ ] Exact SQL Editor procedure is ready.
+
+BACKUP / RECOVERY
+-----------------
+[ ] Supabase dashboard backup status verified.
+[ ] Latest successful backup/recovery point verified.
+[ ] PITR availability checked if applicable.
+[ ] Restore mechanism and owner identified.
+[ ] No relevant backup warning/error remains.
+[ ] Backup/recovery evidence covers the intended migration window.
+[ ] Backup/recovery assurance is recorded PASS.
+
+APPLICATION AND APPLY APPROVAL
+------------------------------
+[ ] Local/repository application compatibility is established:
+    case writes use fn_create_case, fn_update_case_details, and
+    fn_transition_case_workflow_status.
+[ ] No currently deployed revision needs coordination, or the coordinated
+    release plan is active.
+[ ] Exact canonical file is the only SQL selected.
+[ ] One controlled transaction and complete non-secret error capture are ready.
+[ ] Post-apply structural validation procedure is ready.
+[ ] Synthetic smoke procedure is ready.
+[ ] Explicit user/governance APPLY authorization is obtained.
+
+POST-APPLY RELEASE
+------------------
+[ ] Transaction result is PASS.
+[ ] DB structural, policy, grant, trigger, and RPC validation is PASS.
+[ ] Compatible application release is ready for a future deploy/publish.
+[ ] Synthetic smoke validation is PASS.
+[ ] Validation owner records all-clear.
+[ ] Normal writers are reopened only after all mandatory checks pass.
+
+CURRENT TASK 27 STATUS
+----------------------
+The procedure is operationally available, but the backup/recovery items above
+have not been manually verified and explicit APPLY authorization has not been
+obtained.
+
+Every mandatory item must be PASS before application.

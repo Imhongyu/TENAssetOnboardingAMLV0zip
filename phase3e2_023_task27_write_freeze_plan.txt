@@ -1,0 +1,114 @@
+PHASE 3E-2 — TASK #27
+OPERATIONAL WRITE-FREEZE PLAN
+
+DECISION
+--------
+Because no active published Replit deployment or automated writer is evidenced,
+a bounded procedural freeze is available. It requires no new database,
+security, grant, policy, or application change.
+
+  WRITE-FREEZE OPERATIONALLY AVAILABLE
+
+This means the procedure is available to be established before a future apply;
+it does not mean the window is active now.
+
+NAMED ROLES
+-----------
+  Migration operator:
+    One named human selected by the project owner before the window.
+
+  Freeze coordinator:
+    May be the same person, but must record notifications and acknowledgements.
+
+  Validation owner:
+    Named person responsible for post-apply DB/application validation.
+
+  Recovery/governance owner:
+    Named person who decides whether to restore, reverse the application
+    release, or stop for manual governance review.
+
+WINDOW START PROCEDURE
+----------------------
+Before any future SQL Editor activity:
+
+  1. Announce the exact start time, expected end time, canonical migration
+     path, and purpose to all project editors/operators.
+  2. Obtain acknowledgement from every known editor/operator.
+  3. Confirm no active published Replit deployment exists. If an active
+     deployment is found, stop and use COORDINATED RELEASE REQUIRED.
+  4. Identify any external deployment, scheduled process, worker, or direct
+     database client known to the project owner. If one exists and cannot be
+     coordinated, stop.
+  5. Stop normal use of the Replit development workflow and confirm no one is
+     using the API, server actions, or browser application.
+  6. Prohibit all live Agent tasks, live/test scripts, harness execution,
+     Auth/MFA testing, document operations, manual case changes, and role
+     changes.
+  7. Freeze all Supabase dashboard and SQL Editor activity except the one
+     approved Migration 023 session.
+  8. Confirm the named migration operator is the only person authorized to
+     operate that SQL Editor session.
+  9. Record the actual freeze-start timestamp and the acknowledgement list.
+
+PROOF THAT THE WINDOW IS ACTIVE
+--------------------------------
+The operator may proceed only when the review record contains:
+
+  - named migration, validation, and recovery owners;
+  - start and planned end timestamps;
+  - editor/operator notification and acknowledgements;
+  - confirmation that no active Replit deployment or automated writer is
+    present;
+  - confirmation that the local workflow, scripts, harness, Auth/MFA,
+    dashboard, and manual data activities are stopped;
+  - confirmation that no external deployment/client remains uncoordinated;
+  - backup/recovery dashboard verification marked PASS;
+  - exact canonical SHA verification;
+  - explicit user/governance APPLY authorization.
+
+If any proof item is absent, the window is not active for Migration 023.
+
+PERMITTED ACTIVITY DURING WINDOW
+--------------------------------
+Only the following is permitted:
+
+  - the one named operator's exact canonical Migration 023 SQL Editor session;
+  - capture of its success/error output without secrets;
+  - the approved immediate post-apply structural validation;
+  - the approved synthetic smoke validation after the database passes.
+
+No other live database, Auth, Storage, application, script, or dashboard action
+is permitted.
+
+WINDOW END PROCEDURE
+--------------------
+Writes remain closed after SQL execution until:
+
+  1. the transaction result is known;
+  2. structural and privilege validation passes;
+  3. the compatible application strategy is confirmed;
+  4. synthetic smoke validation passes;
+  5. the validation owner records an all-clear;
+  6. the freeze coordinator records the end time and release decision.
+
+If a live application is unexpectedly found at any point, stop and return to
+COORDINATED RELEASE REQUIRED. Do not continue under the no-deployment model.
+
+TEAM CONCURRENCY RULE
+---------------------
+One named operator only. All other editors are observers and may not:
+
+  - run the Agent against live services;
+  - run the Replit development server against the target Supabase project;
+  - run any live/test/harness script;
+  - use Supabase SQL Editor or dashboard mutation functions;
+  - deploy or publish code;
+  - perform Auth/MFA, Storage, or manual case operations.
+
+The all-clear is explicit and recorded; silence is not consent.
+
+CONTROL CLASSIFICATION
+----------------------
+This plan is procedural, not a new technical control. It does not alter live
+database security and does not guarantee control over an undisclosed external
+system. Any undisclosed or uncoordinated writer is a hard stop.
