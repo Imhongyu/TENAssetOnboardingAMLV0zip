@@ -1,0 +1,100 @@
+PHASE 3E-2 — TASK #24A
+LIVE MIGRATION-HISTORY METADATA DISAMBIGUATION
+QUERY MANIFEST — CREATED BEFORE LIVE ACCESS
+
+AUTHORIZATION
+-------------
+READ-ONLY MIGRATION-HISTORY METADATA ONLY.
+No migration-history repair, migration application, DDL, DML, RPC/function
+execution, business-table read, client-data read, grant/policy change,
+deployment, backup change, cleanup, or Migration 024 creation is authorized.
+
+CONNECTION
+----------
+Use only the existing PHASE3E2_DATABASE_URL mechanism and already-installed
+psql client. Never print the secret or connection string. Each live query
+must execute individually inside BEGIN READ ONLY / COMMIT. Maximum live
+database queries: five.
+
+CANONICAL LOCAL CHECK
+---------------------
+Canonical Migration 023:
+  supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+SHA-256:
+  810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Q24A-01
+--------
+Purpose: Discover the exact safe columns and exposed primary/unique key
+metadata for supabase_migrations.schema_migrations without reading rows.
+
+Exact read-only SQL:
+  SELECT c.column_name, c.data_type, c.udt_schema, c.udt_name,
+         c.is_nullable, c.ordinal_position,
+         tc.constraint_name, tc.constraint_type
+  FROM information_schema.columns c
+  LEFT JOIN information_schema.key_column_usage kcu
+    ON kcu.table_schema=c.table_schema
+   AND kcu.table_name=c.table_name
+   AND kcu.column_name=c.column_name
+  LEFT JOIN information_schema.table_constraints tc
+    ON tc.constraint_schema=kcu.constraint_schema
+   AND tc.table_name=kcu.table_name
+   AND tc.constraint_name=kcu.constraint_name
+  WHERE c.table_schema='supabase_migrations'
+    AND c.table_name='schema_migrations'
+  ORDER BY c.ordinal_position, tc.constraint_name;
+
+Expected output shape: column/type/nullability/ordinal metadata and optional
+primary/unique constraint names/types; no row values.
+Privacy classification: SAFE IDENTIFIER METADATA only. Any statements,
+commands, SQL, query, body, or equivalent content-bearing column is DO NOT READ.
+Hard stop: relation absent, structure unavailable, or safe identifier fields
+cannot be determined.
+
+Q24A-02
+--------
+Purpose: Determine whether the migration ledger is empty.
+
+Exact read-only SQL:
+  SELECT COUNT(*) AS total_rows
+  FROM supabase_migrations.schema_migrations;
+
+Expected output shape: one aggregate integer.
+Privacy classification: AGGREGATE ONLY.
+Hard stop: query failure. A zero count is classified MIGRATION_LEDGER_EMPTY;
+do not repair it. Continue only if safe identifier inventory remains useful.
+
+Q24A-03
+--------
+Purpose: Read the minimum safe identifier inventory after Q24A-01 confirms
+that version and name are safe fields and present.
+
+Exact read-only SQL:
+  SELECT version, name
+  FROM supabase_migrations.schema_migrations
+  ORDER BY version, name;
+
+Expected output shape: safe version/name identifiers only, deterministic order.
+Privacy classification: SAFE IDENTIFIER METADATA only.
+Hard stop: missing/unusable safe fields, unexpected content-bearing output,
+or any result that cannot be compared deterministically.
+
+Q24A-04
+--------
+Purpose: Reconcile live safe identifiers to repository filenames.
+Source: LOCAL repository files only; no live SQL.
+Exact read-only SQL: NONE.
+Expected output shape: repository migration, live identifier, match basis,
+match/no-match/ambiguous.
+Privacy classification: LOCAL METADATA ONLY.
+Hard stop: no deterministic reconciliation after the permitted inventory.
+
+SEQUENTIAL EXECUTION RULE
+-------------------------
+Execute Q24A-01 alone, inspect/classify its result, then decide whether
+Q24A-02 remains justified. Execute Q24A-02 alone, inspect/classify its result,
+then execute Q24A-03 only if Q24A-01 identified version/name as safe and the
+inventory remains useful. Q24A-04 is local only. No query may be added or
+executed without first registering it here. Do not select statements,
+commands, sql, query, body, or migration content.

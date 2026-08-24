@@ -1,0 +1,63 @@
+PHASE 3E-2 — TASK #24A
+LIVE MIGRATION-HISTORY METADATA DISAMBIGUATION
+HISTORY STRUCTURE EVIDENCE
+
+AUTHORIZATION
+-------------
+READ-ONLY MIGRATION-HISTORY METADATA ONLY.
+No history repair, migration application, DDL, DML, RPC execution,
+business-table read, client-data read, credential change, or deployment
+occurred.
+
+CANONICAL LOCAL CHECK
+---------------------
+Canonical Migration 023:
+  supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+SHA-256:
+  810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+Local verification: PASS.
+
+CONNECTION
+----------
+The existing PHASE3E2_DATABASE_URL mechanism and already-installed psql
+client were used without exposing the secret or connection string. The query
+ran individually inside BEGIN READ ONLY / COMMIT.
+
+Q24A-01
+-------
+Purpose: discover safe schema_migrations columns and key metadata without
+reading table rows.
+
+Observed:
+
+column | type | nullable | key classification
+-------|------|----------|------------------
+version | text | NO | PRIMARY KEY: schema_migrations_pkey
+statements | text[] | YES | DO NOT READ — content-bearing SQL statements
+name | text | YES | SAFE IDENTIFIER METADATA
+
+Classification: PASS.
+
+The `statements` array was identified but never selected. No migration SQL
+body, command array, stored query, or equivalent content-bearing field was
+read.
+
+Q24A-02
+-------
+Purpose: count migration ledger rows only.
+Observed total_rows: 1.
+Classification: PASS for count query.
+
+The ledger is not empty, so safe identifier inventory remained useful.
+
+Q24A-03 READINESS
+-----------------
+Q24A-01 confirmed that `version` and `name` are safe identifier fields.
+Q24A-03 was therefore justified and selected only those two fields in
+deterministic order. The `statements` field remained unread.
+
+PRIVACY
+-------
+Only column metadata, a total row count, and safe migration identifiers were
+read. No business table, client data, Auth data, or migration SQL content was
+read or recorded.

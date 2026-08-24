@@ -1,0 +1,624 @@
+PHASE 3E-2 — TASK #24A
+LIVE MIGRATION-HISTORY METADATA DISAMBIGUATION
+
+LIVE SUPABASE READ ACCESS AUTHORIZED
+MIGRATION-HISTORY METADATA ONLY
+ALL LIVE MUTATION PROHIBITED
+
+============================================================
+0. EXPLICIT USER AUTHORIZATION
+============================================================
+
+The user has explicitly authorized:
+
+TASK #24A — READ-ONLY MIGRATION-HISTORY DISAMBIGUATION
+
+This authorization permits only the narrowly scoped live metadata reads
+described below.
+
+It does NOT authorize:
+
+- applying Migration 023
+- applying any migration
+- repairing migration history
+- inserting/updating/deleting migration-history rows
+- supabase migration repair
+- DDL
+- DML
+- business-table reads
+- client-data reads
+- RPC execution
+- Auth/MFA
+- grants/policy/RLS changes
+- cleanup
+- Task #20 rollback probe
+- Task #21 cleanup/catalog proof
+- deployment
+- backup changes
+- Migration 024 creation
+
+If a repair appears necessary:
+
+STOP and report it.
+DO NOT perform it.
+
+============================================================
+1. CONTEXT
+============================================================
+
+Task #24 read-only live preflight found:
+
+LIVE_MIGRATION_HISTORY_MISMATCH
+
+Q02 returned zero rows matching the expected repository Migration 001–022
+name families in:
+
+supabase_migrations.schema_migrations
+
+However, the live catalog showed a substantial pre-023 schema baseline
+consistent with accepted repository migrations, including:
+
+- public.cases baseline
+- expected enums
+- case/audit triggers
+- fn_profile_has_effective_role
+- PI/CPI source structures
+- existing PI/CPI functions
+- expected privilege baseline
+
+Therefore Task #24A must determine what the live migration-history ledger
+actually stores and whether Task #24 Q02 used the wrong identifier convention.
+
+Do NOT assume migrations are missing merely because Q02 matched zero rows.
+
+============================================================
+2. AUTHORITATIVE LOCAL MIGRATION STATE
+============================================================
+
+Repository governance currently records:
+
+001–022:
+ACCEPTED / APPLIED / IMMUTABLE
+
+023:
+DRAFT / UNACCEPTED / NOT APPLIED
+
+Canonical Migration 023:
+
+supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+
+SHA-256:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+024:
+ABSENT
+
+Task #24A must NOT alter those statuses.
+
+============================================================
+3. SAFETY RULE — SEQUENTIAL EXECUTION
+============================================================
+
+Unlike Task #24, queries must be executed ONE AT A TIME.
+
+Required flow:
+
+prepare query
+→ register query locally
+→ inspect query for read-only safety
+→ execute exactly that query
+→ inspect result
+→ classify
+→ decide whether next query is still justified
+
+Do NOT submit multiple live queries in one batch.
+
+A HARD STOP must genuinely prevent later live queries.
+
+============================================================
+4. CONNECTION SAFETY
+============================================================
+
+Use only the already-existing authorized connection method used by Task #24:
+
+PHASE3E2_DATABASE_URL
++
+already-installed psql
+
+Do not:
+
+- print the secret
+- print the connection string
+- create credentials
+- rotate credentials
+- install tools
+- use npx
+- modify environment configuration
+
+Use BEGIN READ ONLY / COMMIT around each live query if safely supported.
+
+============================================================
+5. PRIVACY BOUNDARY
+============================================================
+
+Task #24A may read only migration-history metadata.
+
+Permitted:
+
+- information_schema metadata about schema_migrations
+- pg_catalog metadata about schema_migrations
+- row COUNT from schema_migrations
+- safe identifier/version/name columns from schema_migrations
+- timestamp metadata if useful
+- repository migration filenames locally
+
+Prohibited:
+
+- SQL migration statement bodies
+- stored SQL command arrays
+- migration contents
+- business tables
+- client data
+- Auth data
+- audit/security payloads
+- document/evidence content
+
+If schema_migrations contains a statements/commands/sql column:
+
+DO NOT SELECT IT.
+
+============================================================
+6. LOCAL QUERY MANIFEST FIRST
+============================================================
+
+Before live access create:
+
+phase3e2_023_task24A_query_manifest.txt
+
+For each potential query record:
+
+QUERY ID
+PURPOSE
+EXACT READ-ONLY SQL
+EXPECTED OUTPUT SHAPE
+PRIVACY CLASSIFICATION
+HARD-STOP CONDITION
+
+Do not execute a query absent from the manifest.
+
+============================================================
+7. Q24A-01 — TABLE STRUCTURE ONLY
+============================================================
+
+First inspect metadata describing:
+
+supabase_migrations.schema_migrations
+
+Use information_schema / pg_catalog only.
+
+Determine:
+
+- exact columns
+- column types
+- nullability
+- primary/unique constraints if exposed
+- safe candidate identifier fields
+
+Expected examples might include fields such as:
+
+version
+name
+
+but do not assume their existence.
+
+Do not retrieve any table rows yet.
+
+Classify columns into:
+
+SAFE IDENTIFIER METADATA
+DO NOT READ
+
+Any field containing SQL bodies/statements/commands must be classified:
+
+DO NOT READ
+
+============================================================
+8. Q24A-02 — TOTAL ROW COUNT
+============================================================
+
+Only if Q24A-01 succeeds:
+
+Read:
+
+COUNT(*)
+
+from:
+
+supabase_migrations.schema_migrations
+
+No row contents.
+
+Report only total count.
+
+If table is unexpectedly empty:
+
+classify:
+
+MIGRATION_LEDGER_EMPTY
+
+This is important evidence, but do not repair it.
+
+Continue only if further safe identifier inspection remains useful.
+
+============================================================
+9. Q24A-03 — SAFE IDENTIFIER INVENTORY
+============================================================
+
+Only after Q24A-01 identifies safe identifier columns.
+
+Read only the minimal safe migration identifiers necessary to understand the
+ledger.
+
+Preferred shape:
+
+version
+name
+
+if those exact fields exist.
+
+If only one safe identifier field exists, use that field only.
+
+Optional timestamp metadata may be included only if needed for chronology.
+
+DO NOT select:
+
+statements
+commands
+sql
+query
+body
+migration content
+or any equivalent content-bearing field.
+
+Limit output to metadata identifiers.
+
+Sort deterministically.
+
+============================================================
+10. Q24A-04 — REPOSITORY COMPARISON
+============================================================
+
+This step is LOCAL ONLY.
+
+Compare live safe identifiers against repository migration files 001–022.
+
+Determine whether live rows correspond by:
+
+- numeric identifier
+- timestamp identifier
+- migration name
+- basename
+- alternate normalization
+- another clearly documented Supabase convention
+
+Do not modify either side.
+
+Create a matrix:
+
+REPOSITORY MIGRATION
+LIVE IDENTIFIER
+MATCH BASIS
+MATCH / NO MATCH / AMBIGUOUS
+
+============================================================
+11. Q24A-05 — SCOPED FOLLOW-UP ONLY IF NECESSARY
+============================================================
+
+A further read-only migration-history metadata query may be executed ONLY if
+the safe identifier inventory remains genuinely ambiguous.
+
+Before execution:
+
+- add it to the manifest
+- explain why Q24A-03 was insufficient
+- verify zero SQL-body exposure
+- verify no business-data access
+
+Examples of acceptable narrow purposes:
+
+- identify exact formatting convention
+- distinguish name from version encoding
+- inspect a safe timestamp metadata field
+
+Do NOT broaden into general database inspection.
+
+Maximum live database queries for Task #24A:
+
+5
+
+If uncertainty remains after 5:
+
+STOP.
+
+============================================================
+12. REQUIRED CLASSIFICATION
+============================================================
+
+Return exactly one migration-history conclusion:
+
+A.
+
+LIVE HISTORY REPRESENTS 001–022 UNDER ALTERNATE IDENTIFIERS
+
+Meaning:
+repository 001–022 can be deterministically reconciled to the live ledger
+without modifying history.
+
+OR
+
+B.
+
+LIVE HISTORY PARTIALLY REPRESENTS 001–022
+
+Meaning:
+some but not all accepted repository migrations can be reconciled.
+
+OR
+
+C.
+
+LIVE HISTORY DOES NOT RECORD REPOSITORY 001–022
+
+Meaning:
+the schema may match but the migration ledger does not contain deterministically
+reconcilable 001–022 entries.
+
+OR
+
+D.
+
+LIVE MIGRATION HISTORY REMAINS AMBIGUOUS
+
+Meaning:
+authorized read-only metadata is insufficient to determine the relationship.
+
+Do not invent a match.
+
+============================================================
+13. IMPORTANT GOVERNANCE RULE
+============================================================
+
+Even if live schema structurally resembles Migrations 001–022:
+
+DO NOT fabricate or backfill migration-history records.
+
+DO NOT run:
+
+supabase migration repair
+
+DO NOT:
+
+INSERT into schema_migrations
+UPDATE schema_migrations
+DELETE from schema_migrations
+
+DO NOT mark migrations as applied manually.
+
+Any future history reconciliation requires a separate explicit governance
+decision.
+
+============================================================
+14. TASK #24 BLOCKER REASSESSMENT
+============================================================
+
+Based on the evidence, classify the Task #24 blocker as one of:
+
+BLOCKER RESOLVED — IDENTIFIER CONVENTION EXPLAINED
+
+BLOCKER REMAINS — PARTIAL HISTORY
+
+BLOCKER REMAINS — HISTORY NOT RECORDED
+
+BLOCKER REMAINS — AMBIGUOUS
+
+This task does NOT authorize Migration 023 application even if the blocker is
+resolved.
+
+============================================================
+15. PROCESS-CONTROL LESSON FROM TASK #24
+============================================================
+
+Record explicitly:
+
+Task #24 executed Q02–Q14 as one preconstructed read-only batch.
+
+No mutation occurred, but future hard-stop-sensitive preflights must execute
+gating queries sequentially.
+
+Task #24A follows the corrected sequential model.
+
+Do not rewrite Task #24 historical artifacts.
+
+============================================================
+16. REQUIRED ARTIFACTS
+============================================================
+
+Create only:
+
+phase3e2_023_task24A_query_manifest.txt
+
+phase3e2_023_task24A_history_structure.txt
+
+phase3e2_023_task24A_identifier_reconciliation.txt
+
+phase3e2_023_task24A_result.txt
+
+Evidence must exclude:
+
+- credentials
+- URLs containing credentials
+- SQL statement bodies from migration history
+- client/business data
+- personal data
+
+============================================================
+17. REPOSITORY HYGIENE
+============================================================
+
+Do not modify:
+
+- Migration 023
+- migrations 001–022
+- superseded draft
+- application/API/UI
+- static checker
+- harness
+- Task #18 artifacts
+- Task #20 artifacts
+- Task #21 artifacts
+- Task #24 historical evidence
+- governance docs
+- .agents/memory
+- .replit
+- package/lockfiles
+
+Only Task #24A artifacts may be created.
+
+Exclude prompt attachment.
+
+Do not commit.
+Do not push.
+
+============================================================
+18. LOCAL VALIDATION
+============================================================
+
+After the investigation run:
+
+git diff --check
+
+Verify:
+
+- canonical Migration 023 SHA unchanged
+- no tracked source changed
+- no migration changed
+- no governance change
+- no package/lockfile change
+- only four Task #24A artifacts created
+- prompt attachment excluded
+- secret scan PASS
+- no migration SQL bodies captured
+- no client data captured
+
+============================================================
+19. LIVE MUTATION ASSERTION
+============================================================
+
+Report explicitly:
+
+LIVE MUTATIONS: ZERO
+
+If anything other than zero is suspected:
+
+STOP.
+
+Do not attempt cleanup.
+
+============================================================
+20. FINAL REPORT
+============================================================
+
+Report:
+
+A. AUTHORIZATION BOUNDARY
+
+B. LOCAL BASELINE
+
+C. CONNECTION METHOD
+Sanitized only
+
+D. QUERY EXECUTION MODEL
+Confirm sequential execution
+
+E. SCHEMA_MIGRATIONS STRUCTURE
+- safe columns
+- prohibited content columns
+
+F. MIGRATION LEDGER ROW COUNT
+
+G. LIVE SAFE IDENTIFIER INVENTORY
+Do not include SQL bodies
+
+H. REPOSITORY 001–022 RECONCILIATION MATRIX
+
+I. MIGRATION-HISTORY CONCLUSION
+
+Exactly one:
+
+LIVE HISTORY REPRESENTS 001–022 UNDER ALTERNATE IDENTIFIERS
+
+LIVE HISTORY PARTIALLY REPRESENTS 001–022
+
+LIVE HISTORY DOES NOT RECORD REPOSITORY 001–022
+
+LIVE MIGRATION HISTORY REMAINS AMBIGUOUS
+
+J. TASK #24 BLOCKER STATUS
+
+Exactly one:
+
+BLOCKER RESOLVED — IDENTIFIER CONVENTION EXPLAINED
+
+BLOCKER REMAINS — PARTIAL HISTORY
+
+BLOCKER REMAINS — HISTORY NOT RECORDED
+
+BLOCKER REMAINS — AMBIGUOUS
+
+K. REPAIR ACTIONS
+Expected:
+NONE
+
+L. BUSINESS / CLIENT DATA
+Expected:
+NONE READ
+
+M. LIVE MUTATIONS
+Expected:
+ZERO
+
+N. TASK #24A ARTIFACTS
+- path
+- lines
+- bytes
+- SHA-256
+
+O. FILES CHANGED
+
+P. LOCAL VALIDATION
+
+Q. MIGRATION STATE
+
+023:
+DRAFT / UNACCEPTED / NOT APPLIED
+
+024:
+ABSENT
+
+R. APPLY AUTHORIZATION
+
+NOT GRANTED
+
+S. FINAL GATE
+
+Report exactly one:
+
+TASK #24A MIGRATION-HISTORY DISAMBIGUATION COMPLETE — RETURN FOR GOVERNANCE REVIEW
+
+or
+
+TASK #24A MIGRATION-HISTORY DISAMBIGUATION INCOMPLETE — APPLY REMAINS BLOCKED
+
+STOP AFTER REPORTING.
+DO NOT APPLY MIGRATION 023.
