@@ -1,0 +1,56 @@
+PHASE 3E-2 — TASK #31R REVIEW MANIFEST
+======================================
+
+This manifest covers every payload file placed in the review bundle. The
+manifest itself and the ZIP container are intentionally excluded from this
+self-list because including either digest would be circular: changing the
+manifest changes both its own digest and the containing ZIP digest. Their
+bytes and SHA-256 are reported separately in the final review report.
+
+GIT PROVENANCE
+--------------
+branch: main
+current HEAD: 16f0b6eafa43e9955e3fd7492c0bd9f8a1675fbd
+Task #31 implementation commit: 16f0b6eafa43e9955e3fd7492c0bd9f8a1675fbd
+Task #31 commit subject: Clean up phase 3 task 31 assets and update orchestration map
+HEAD before Task #31 commit: d75f4ab (local parent; exact full parent is recorded in Git metadata)
+REMOTE PUSH: NOT EVIDENCED LOCALLY
+
+The Task #30B dependency baseline was introduced by ancestor commit d325da2:
+- package.json pinned tsx to 4.23.12
+- package-lock.json recorded the accepted dependency graph
+Task #31 does not attribute that dependency pin or lockfile change to itself.
+Task #31 adds the phase3e2:live-acceptance script to package.json only.
+
+CANONICAL MIGRATION
+-------------------
+Migration 023 SHA-256:
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+PACKAGED PAYLOAD FILES
+----------------------
+relative path | bytes | SHA-256
+scripts/phase3e2-harness/live-acceptance.ts | 20802 | 3daa5b6d24ed9af7ce2a712426e72a00cf3bb45ff08c86168c0169d7e7114aeb
+scripts/phase3e2-harness/live-acceptance-runner.test.ts | 13371 | 1cb025cb278991f9f28dbb2c2916d01780f5465fc21d0e1cec439a9f66990a90
+package.json | 645 | a9bd52a3b325355bdf8526a35a7e5f92430d26690ebac38de078d9bd276747e1
+package-lock.json | 73578 | 52721362b372c803e2ac44fdcd1d26c658c03a9847ad78ea5ba149e01f165585
+phase3e2_023_task31_runner_architecture.txt | 3970 | 6757d44f6cc60f0f09d14efa127dc23eb96f4d84ac669ba35d10f0d6e54b3361
+phase3e2_023_task31_environment_contract.txt | 2576 | 92c2b1b09411c7333819dd0a4dc1d3ed55f2bfb35083073fc12b415c42b14a94
+phase3e2_023_task31_acceptance_orchestration_map.txt | 3236 | 617b18885ce0684cea18cd13962cb8c7a8cebd67c4064a8dfb1c9d924093ade4
+phase3e2_023_task31_static_security_review.txt | 3330 | 0fda2d32c704a01c690c67b0b5ecc411fe9606fb548f09b1a85af7d51a672680
+phase3e2_023_task31_local_validation.txt | 2518 | 8a53431f6a439638626504f02771fab6912e77ef8fdaef9bdf5e59a6b04b2f37
+phase3e2_023_task31_result.txt | 2164 | 62b536fa1e2ae6d3fb8616721b0ec09ce04871dfdd9e22f9e7d487dc4bec0e78
+phase3e2_023_task31_actual_file_review.diff | 55925 | b15687b86f50d048a5b0bb79e0ea76ac079a5d396fde53b46e67d18d07f7df27
+
+BUNDLE CONTENTS
+---------------
+The ZIP contains exactly the 11 payload files listed above plus this manifest:
+- two Task #31 implementation files
+- package.json
+- package-lock.json
+- six Task #31 evidence artifacts
+- the scoped Task #31 unified diff
+- this review manifest
+
+No node_modules, .env files, credentials, database dumps, or prompt attachment
+are included.

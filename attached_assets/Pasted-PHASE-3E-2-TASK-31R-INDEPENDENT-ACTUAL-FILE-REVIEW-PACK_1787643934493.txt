@@ -1,0 +1,267 @@
+PHASE 3E-2 — TASK #31R
+INDEPENDENT ACTUAL-FILE REVIEW PACKAGE + GIT PROVENANCE
+
+READ-ONLY / PACKAGING ONLY
+NO SOURCE CHANGES
+NO LIVE ACCESS
+NO SUPABASE
+NO DATABASE
+NO AUTH/MFA/STORAGE
+NO DEPLOYMENT
+NO COMMIT
+NO PUSH
+
+PURPOSE
+
+Prepare the exact Task #31 implementation and provenance evidence for
+independent external review.
+
+Do NOT implement the missing live runtime/factory/fixture/cleanup/scenario
+components in this task.
+
+============================================================
+1. GIT PROVENANCE
+============================================================
+
+Record:
+
+git branch --show-current
+git rev-parse HEAD
+git status --short
+
+Then determine exactly what "merged" means in the Task #31 final report.
+
+Record:
+
+- HEAD before Task #31 if recoverable from Task #31/Replit evidence
+- current HEAD
+- whether Task #31 created a Git commit
+- commit SHA if yes
+- commit subject
+- exact files contained in that commit
+- whether Task #30B package.json/package-lock.json baseline changes were also
+  included
+- whether any remote push occurred
+
+DO NOT contact a remote merely to check.
+
+Use only local Git metadata.
+
+If no evidence proves a push occurred, state:
+
+REMOTE PUSH: NOT EVIDENCED LOCALLY
+
+Do not state "no push" unless locally provable.
+
+============================================================
+2. IMPLEMENTATION FILES
+============================================================
+
+Include exact current copies of:
+
+scripts/phase3e2-harness/live-acceptance.ts
+
+scripts/phase3e2-harness/live-acceptance-runner.test.ts
+
+package.json
+
+package-lock.json
+
+============================================================
+3. TASK #31 EVIDENCE
+============================================================
+
+Include exact current copies of:
+
+phase3e2_023_task31_runner_architecture.txt
+
+phase3e2_023_task31_environment_contract.txt
+
+phase3e2_023_task31_acceptance_orchestration_map.txt
+
+phase3e2_023_task31_static_security_review.txt
+
+phase3e2_023_task31_local_validation.txt
+
+phase3e2_023_task31_result.txt
+
+============================================================
+4. IMPLEMENTATION DIFF
+============================================================
+
+Produce a genuine unified diff showing the Task #31 implementation delta.
+
+Prefer the exact pre-Task-31 baseline if local Git/checkpoint evidence makes
+that baseline provable.
+
+The diff must show at minimum:
+
+- live-acceptance.ts addition
+- live-acceptance-runner.test.ts addition
+- package.json Task #31 script change
+- Task #31 evidence additions
+
+If Task #30B's tsx pin is part of the same Git commit/checkpoint, distinguish:
+
+TASK #30B PRE-EXISTING AUTHORIZED BASELINE
+
+from:
+
+TASK #31 IMPLEMENTATION DELTA
+
+Do not silently attribute the tsx dependency pin to Task #31.
+
+Create:
+
+phase3e2_023_task31_actual_file_review.diff
+
+============================================================
+5. SECURITY / SECRET PACKAGING GATE
+============================================================
+
+Before packaging, scan the selected files and diff for:
+
+- database URLs
+- Supabase keys
+- service-role keys
+- JWTs
+- access/refresh tokens
+- passwords
+- TOTP secrets
+- session cookies
+- private credentials
+- real client/business data
+
+Do not package a secret.
+
+If any suspected secret is found:
+
+STOP.
+
+Report the FILE PATH and CATEGORY only.
+
+Do not print the secret.
+
+============================================================
+6. HASH MANIFEST
+============================================================
+
+Create:
+
+phase3e2_023_task31_review_manifest.txt
+
+For every packaged file record:
+
+relative path
+bytes
+SHA-256
+
+Also record:
+
+branch
+current HEAD
+Task #31 commit SHA if applicable
+canonical Migration 023 SHA
+
+Expected canonical Migration 023 SHA:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+============================================================
+7. REVIEW BUNDLE
+============================================================
+
+Create exactly one archive:
+
+phase3e2_023_task31_actual_file_review_bundle.zip
+
+It should contain only:
+
+- the two Task #31 implementation files
+- package.json
+- package-lock.json
+- six Task #31 evidence artifacts
+- phase3e2_023_task31_actual_file_review.diff
+- phase3e2_023_task31_review_manifest.txt
+
+No node_modules.
+
+No .env files.
+
+No credentials.
+
+No database dumps.
+
+No prompt attachment.
+
+============================================================
+8. NO IMPLEMENTATION
+============================================================
+
+Do NOT:
+
+- modify Task #31 runner
+- modify tests
+- implement live runtime factory
+- implement fixture provisioner
+- implement cleanup adapter
+- implement scenario executor
+- change package files
+- install packages
+- access Supabase
+- connect to database
+- use Auth/MFA
+- use Storage
+- deploy
+- commit
+- push
+
+This is review packaging only.
+
+============================================================
+9. FINAL REPORT
+============================================================
+
+Report:
+
+A. CURRENT BRANCH
+
+B. CURRENT HEAD
+
+C. TASK #31 MERGE/COMMIT PROVENANCE
+
+D. REMOTE PUSH STATUS
+Use only what local evidence supports.
+
+E. PACKAGE.JSON/PACKAGE-LOCK PROVENANCE
+Distinguish Task #30B baseline from Task #31 delta.
+
+F. FILES PACKAGED
+
+G. SECRET/PII SCAN
+
+H. REVIEW MANIFEST SHA-256
+
+I. REVIEW BUNDLE
+- path
+- bytes
+- SHA-256
+
+J. LIVE ACTION ACCOUNTING
+
+Expected:
+
+Supabase: 0
+Database: 0
+Auth/MFA: 0
+Storage: 0
+Migrations: 0
+Deployments: 0
+
+K. FINAL CLASSIFICATION
+
+TASK #31 ACTUAL-FILE REVIEW PACKAGE READY
+
+STOP.
+
+DO NOT START THE FOLLOW-UP IMPLEMENTATION.

@@ -110,3 +110,17 @@ mtime_ms = 1787561499212
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:525885a0-ddfc-445e-b424-ef1a79104c70/d199e4bd-6190-47bb-b941-b989fd19c208/44413cb6-4116-47a9-88b8-374b2a99e7ef"
 storage_version_token = "1787561617062469"
 content_type = "application/octet-stream"
+
+[[outputs]]
+id = "kCWJ1DdC8wygS0QO8wOkL"
+uri = "file://phase3e2_023_task31_actual_file_review_bundle.zip"
+type = "unspecified"
+title = "Task 31 actual-file review bundle"
+description = "Read-only review package containing the two implementation files, package files, six Task 31 evidence artifacts, scoped unified diff, and SHA-256 review manifest. No live access was performed."
+logical_id = "b5e60a90-f4d6-4acc-abe6-91d2c46cbe94"
+content_hash = "sha256:81e28cc24c71ffcbc052367723b8268d5136f315b5ec4c722d6b05a16882b3fb"
+size = 49788
+mtime_ms = 1787643996433
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:525885a0-ddfc-445e-b424-ef1a79104c70/b5e60a90-f4d6-4acc-abe6-91d2c46cbe94/6acb9c22-90d4-4a0a-aedf-5a08cc661b73"
+storage_version_token = "1787644024862310"
+content_type = "application/octet-stream"

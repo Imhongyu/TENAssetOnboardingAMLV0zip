@@ -1,0 +1,1528 @@
+diff --git a/package.json b/package.json
+index 3f00974..0e17aea 100644
+--- a/package.json
++++ b/package.json
+@@ -5,7 +5,8 @@
+   "scripts": {
+     "dev": "next dev -p 5000",
+     "build": "next build",
+-    "start": "next start -p 5000"
++    "start": "next start -p 5000",
++    "phase3e2:live-acceptance": "tsx scripts/phase3e2-harness/live-acceptance.ts"
+   },
+   "dependencies": {
+     "@supabase/ssr": "^0.12.4",
+diff --git a/phase3e2_023_task31_acceptance_orchestration_map.txt b/phase3e2_023_task31_acceptance_orchestration_map.txt
+new file mode 100644
+index 0000000..ced87f8
+--- /dev/null
++++ b/phase3e2_023_task31_acceptance_orchestration_map.txt
+@@ -0,0 +1,80 @@
++Phase 3E-2 Task 31 — Lane 2 Acceptance Orchestration Map
++
++Reviewed scope bound by the runner
++----------------------------------
++- Catalog/authorization cases: E1 through E6
++- Behavioral cases: F1 through F12
++- Committed concurrency case: G2 only
++
++G1 is deliberately excluded because it is a rollback-isolated Lane 1
++concurrency case. Lane 1 has no rollback proof and is prohibited.
++
++Stage map and stop conditions
++-----------------------------
++Gate 0 — Invocation
++  Requires exact --lane2 and --confirm-live-acceptance.
++  Failure: BLOCKED; no environment read needed and no runtime exists.
++
++Gate 1 — Environment
++  Requires all named environment inputs and valid URL structure.
++  Failure: BLOCKED before runtime/client construction.
++
++Gate 2 — Identity and fixture plan
++  Generates one run ID, one deterministic manifest, and one frozen fixture
++  plan; verifies synthetic marker scope and run-scoped approval.
++  Failure: BLOCKED before runtime/client construction.
++
++Gate 3 — G2 review binding
++  Looks up the reviewed G2 concurrency definition and validates its
++  transactional timeline with the existing timeline assertion.
++  Failure: BLOCKED before runtime/client construction.
++
++Gate 4 — Runtime coverage declaration
++  A supplied runtime must explicitly support every E/F/G2 ID. Unsupported
++  required scenarios are reported as BLOCKED before Auth or fixture
++  provisioning; the runner never fabricates a pass for missing behavior.
++
++Stage 5 — Preflight
++  Runtime must prove:
++  - exact canonical Migration 023 SHA
++  - Migration 023 applied
++  - Migration 024 absent
++  - deterministic fixture IDs absent
++  - Lane 2 readiness
++  Failure: BLOCKED; no fixture provisioning.
++
++Stage 6 — Auth/MFA lifecycle
++  Reuses runMfaLifecycle for all eight synthetic personas and holds the
++  resulting ephemeral sessions by persona. A lifecycle interrupted after an
++  adapter exists is treated as unreconciled Auth cleanup.
++
++Stage 7 — Fixture provisioning
++  Runtime receives only the frozen context and completed synthetic sessions.
++  Provisioning is marked started before invocation. An interruption triggers
++  exact cleanup and is classified CLEANUP_INCOMPLETE because residue cannot be
++  independently proven absent.
++
++Stage 8 — Scenario execution
++  Scenarios run in reviewed order. First failed observation stops all later
++  scheduling. Cleanup still runs for exactly owned targets.
++
++Stage 9 — Typed cleanup
++  buildTypedCleanupPlan creates only existing parameterized, manifest-scoped
++  operations. The runtime receives that plan; raw predicates and broad cleanup
++  are not accepted by this runner interface. Checked Auth cleanup runs for
++  every completed session.
++
++Stage 10 — Final reconciliation
++  On a fully successful run, the existing Lane 2 final-state assertions verify:
++  - zero residual business rows
++  - all declared removable effects absent
++  - exact declared immutable evidence only
++  - approved evidence counts and manifest attribution
++
++Only Stage 10 can produce PASS.
++
++Current live execution result
++-----------------------------
++The default CLI has no runtime factory. It stops at the runtime-registration
++gate with BLOCKED. The orchestration has been executed only with isolated
++in-memory mocks for local validation.
+\ No newline at end of file
+diff --git a/phase3e2_023_task31_environment_contract.txt b/phase3e2_023_task31_environment_contract.txt
+new file mode 100644
+index 0000000..b2cadc2
+--- /dev/null
++++ b/phase3e2_023_task31_environment_contract.txt
+@@ -0,0 +1,78 @@
++Phase 3E-2 Task 31 — Environment and Invocation Contract
++
++CLI command
++-----------
++
++  npm run phase3e2:live-acceptance -- --lane2 --confirm-live-acceptance
++
++The package script exists only to make the prospective entrypoint reproducible.
++It does not supply live authorization, a runtime adapter, or a client.
++
++Default behavior
++----------------
++
++  npm run phase3e2:live-acceptance
++
++returns a redacted BLOCKED result with exit code 2. This was locally verified.
++No live connectivity was attempted.
++
++Required exact command flags
++----------------------------
++- --lane2
++- --confirm-live-acceptance
++
++Both must be supplied exactly once. The parser BLOCKS:
++- no arguments
++- Lane 1
++- any unknown or malformed argument
++- duplicate flags
++- missing Lane 2 flag
++- missing explicit confirmation
++
++Argument values are never echoed in result messages. This prevents an opaque
++mistaken command-line value from being printed in runner output.
++
++Required environment input names
++--------------------------------
++- PHASE3E2_HARNESS_EXECUTE
++- PHASE3E2_HARNESS_LIVE_AUTHORIZATION
++- SUPABASE_URL
++- SUPABASE_ANON_KEY
++- SUPABASE_SERVICE_ROLE_KEY
++- PHASE3E2_DATABASE_URL
++
++The only accepted PHASE3E2_HARNESS_EXECUTE value is:
++
++  AUTHORIZED_LIVE_ONLY
++
++Validation before runtime/client creation
++-----------------------------------------
++The runner validates all names and values before calling a runtime factory:
++- missing or blank values are BLOCKED
++- SUPABASE_URL must be an HTTPS URL without embedded credentials
++- PHASE3E2_DATABASE_URL must parse as postgres: or postgresql: and include a
++  hostname
++- the enablement value must match exactly
++
++Values themselves are retained only in in-memory context supplied to a future
++runtime factory and are never included in runner result output or artifacts.
++
++Frozen run identity and ownership boundary
++------------------------------------------
++After invocation and environment validation, the runner creates one run ID,
++checks the established narrow run-ID grammar, then creates one deterministic
++manifest and marker. It freezes:
++- the manifest
++- the fixture key list
++- the Lane 2 label
++- the run-scoped APPROVE_<run-id> approval token
++
++The existing manifest test-scope and explicit-approval checks run before a
++runtime factory is allowed to construct a client.
++
++Current operational state
++-------------------------
++No reviewed live runtime factory exists in the repository. Therefore the CLI
++remains intentionally BLOCKED after all local gates. Task 31 did not add
++credentials, fixtures, clients, database operations, Auth/MFA calls, or a
++live execution pathway.
+\ No newline at end of file
+diff --git a/phase3e2_023_task31_local_validation.txt b/phase3e2_023_task31_local_validation.txt
+new file mode 100644
+index 0000000..15222dd
+--- /dev/null
++++ b/phase3e2_023_task31_local_validation.txt
+@@ -0,0 +1,77 @@
++Phase 3E-2 Task 31 — Local Validation Record
++
++All commands below were executed locally. No command supplied live execution
++flags with a live runtime factory, and no Supabase, database, Auth/MFA,
++storage, RPC, fixture, migration, deployment, commit, or push action occurred.
++
++1. TypeScript validation
++
++  node_modules/.bin/tsc --noEmit
++
++Result: PASS (no output, exit 0)
++
++2. Isolated Task 31 runner safety suite
++
++  node_modules/.bin/tsx scripts/phase3e2-harness/live-acceptance-runner.test.ts
++
++Result:
++
++  Phase 3E-2 runner local tests: 33 / 33 PASS
++  Live connectivity: not attempted
++
++Covered conditions include:
++- default invocation blocked
++- deterministic BLOCKED exit code
++- missing confirmation blocked
++- Lane 1 blocked
++- duplicate flags blocked
++- opaque unsupported argument not echoed
++- missing environment blocks before runtime creation
++- malformed database URL blocks before runtime creation
++- malformed run ID blocks
++- importing the module has no output or side effects
++- successful mocked E/F/G2 Lane 2 flow passes only after cleanup/reconciliation
++- typed cleanup targets retain manifest marker scope
++- hard scenario failure stops later scheduling and attempts cleanup
++- cleanup failure yields CLEANUP_INCOMPLETE and exit code 3
++- partial fixture provisioning yields CLEANUP_INCOMPLETE and attempts cleanup
++- interrupted Auth lifecycle yields CLEANUP_INCOMPLETE
++- final-state reconciliation failure cannot PASS
++- serialized result does not contain the mock service-role secret
++
++3. Preserved historical harness validation
++
++  node_modules/.bin/tsx scripts/phase3e2-harness/dry-run.ts
++
++Result:
++
++  Phase 3E-2 harness local dry-run: PASS
++  Stages validated: 8
++  R3 local safety controls validated: 192
++  Live connectivity: not attempted
++
++The historical 192-control result remains separately identifiable and was not
++merged with the new 33 runner-only checks.
++
++4. Default package-script behavior
++
++  npm run phase3e2:live-acceptance
++
++Result:
++
++  classification: BLOCKED
++  lane: bounded-committed-concurrency
++  exit code: 2
++
++The result states that explicit Lane 2 and live-confirmation flags are required.
++No runtime factory is registered, so explicit flags alone would also remain
++BLOCKED rather than create a client.
++
++Baseline preservation
++---------------------
++- Canonical Migration 023 remains unchanged.
++- Migration 024 remains absent.
++- package-lock.json remains unchanged.
++- package.json gained only the reproducibility script:
++  phase3e2:live-acceptance
++- No dependencies were installed, removed, or upgraded.
+\ No newline at end of file
+diff --git a/phase3e2_023_task31_result.txt b/phase3e2_023_task31_result.txt
+new file mode 100644
+index 0000000..15daada
+--- /dev/null
++++ b/phase3e2_023_task31_result.txt
+@@ -0,0 +1,48 @@
++Phase 3E-2 Task 31 — Result
++
++Status: COMPLETE — local-only implementation and validation
++
++Delivered
++---------
++- Added scripts/phase3e2-harness/live-acceptance.ts, a prospective Lane 2
++  acceptance orchestrator with a default fail-closed CLI.
++- Added scripts/phase3e2-harness/live-acceptance-runner.test.ts, an isolated
++  in-memory mock suite separate from the historical harness checks.
++- Added one reproducibility script in package.json:
++  phase3e2:live-acceptance.
++- Added the required Task 31 architecture, environment, orchestration,
++  security, validation, and result evidence files.
++
++Behavioral outcome
++------------------
++The runner accepts only explicit Lane 2 plus explicit confirmation, validates
++the complete environment contract before runtime construction, creates a single
++frozen synthetic run identity/manifest, validates reviewed G2, requires honest
++scenario support declarations, stops on hard failure, and requires typed
++cleanup plus final-state reconciliation before PASS.
++
++The CLI intentionally remains BLOCKED because no reviewed live runtime factory
++exists. This is the required safe outcome: the task did not invent a database
++fixture adapter, executable catalog-verified cleanup, live scenario executor,
++or Auth/MFA live adapter invocation.
++
++Local evidence
++--------------
++- TypeScript: PASS
++- Task 31 runner-only mock suite: 33 / 33 PASS
++- Existing Phase 3E-2 historical dry-run: 192 / 192 PASS
++- Default CLI: BLOCKED, exit 2, no live connectivity
++- Final architecture follow-up review: no critical fail-open or security
++  defects observed in Task 31 scope
++
++Preserved constraints
++---------------------
++- No live Supabase, database, Auth/MFA, storage, RPC, or fixture operation
++- No migration application, migration edit, Migration 024, or ledger repair
++- No package installation, npx, dependency change, lockfile change, deployment,
++  commit, or push
++- Canonical Migration 023 remains byte-identical with its accepted SHA-256:
++  810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
++
++Task 31 therefore supplies the missing safe orchestration layer while
++preserving the governance boundary that prevents an unreviewed live run.
+\ No newline at end of file
+diff --git a/phase3e2_023_task31_runner_architecture.txt b/phase3e2_023_task31_runner_architecture.txt
+new file mode 100644
+index 0000000..77906da
+--- /dev/null
++++ b/phase3e2_023_task31_runner_architecture.txt
+@@ -0,0 +1,83 @@
++Phase 3E-2 Task 31 — Fail-Closed Lane 2 Runner Architecture
++
++Purpose
++-------
++Task 31 adds a prospective, executable orchestration entrypoint at:
++
++  scripts/phase3e2-harness/live-acceptance.ts
++
++The entrypoint closes the gap identified by prior reviews: reviewed ownership,
++MFA, cleanup, acceptance, concurrency, and final-state components existed, but
++no single orchestrator composed them in a controlled order.
++
++Safety position
++---------------
++This task does not authorize or perform a live run. The CLI has no registered
++runtime factory, so even an invocation with explicit flags and complete
++environment inputs returns BLOCKED before any client, Auth adapter, database
++adapter, fixture, or network operation can be constructed.
++
++The local test suite injects in-memory mocks only. It does not use Supabase,
++the database URL, real credentials, Auth/MFA, storage, RPCs, or live fixtures.
++
++Runner composition
++------------------
++1. Parse explicit invocation flags.
++2. Validate the complete required environment contract without logging values.
++3. Generate and validate exactly one run ID.
++4. Freeze one deterministic synthetic manifest and fixture plan.
++5. Establish the run-scoped approval token and ownership guard.
++6. Validate the reviewed G2 committed-concurrency timeline.
++7. Construct a supplied runtime only after steps 1–6 complete.
++8. Require the runtime to declare support for every reviewed E1–E6, F1–F12,
++   and G2 scenario; unsupported coverage BLOCKS before provisioning.
++9. Run read-only preflight and validate Migration 023 identity, applied state,
++   absence of Migration 024, absent fixture IDs, and Lane 2 readiness.
++10. Create the reviewed bounded committed-concurrency plan.
++11. Run the existing synthetic Auth/MFA lifecycle for all eight reviewed
++    personas.
++12. Provision manifest-bound fixtures, execute reviewed scenarios in order,
++    and stop scheduling immediately on the first hard failure.
++13. Perform only typed, manifest-bound fixture cleanup plus checked
++    synthetic-Auth cleanup.
++14. Read and verify Lane 2 final state and immutable retained evidence before
++    reporting PASS.
++
++Existing reviewed components reused
++-----------------------------------
++- types.ts: run-ID grammar, deterministic synthetic manifest, Migration 023 SHA
++- safety.ts: test scoping, redaction, explicit authorization, typed cleanup
++  targets and operations
++- provisioning-design.ts: MFA lifecycle and checked Auth cleanup
++- acceptance-design.ts: reviewed E/F scenario IDs
++- concurrency-design.ts: reviewed G2 timeline and validity assertion
++- stages.ts: live mutation gate, Lane 2 plan and final-state validation
++- cleanup-design.ts: parameterized cleanup plan and evidence reconciliation
++
++No reviewed migration, package baseline, or historical dry-run logic was
++rewritten.
++
++Result classifications
++----------------------
++PASS               Only after scenario success, cleanup, and final-state /
++                   immutable-evidence reconciliation.
++FAIL               A runtime stage, scenario, or final reconciliation failed
++                   after cleanup was proven complete.
++BLOCKED            Invocation, environment, run identity, coverage, preflight,
++                   authorization, or runtime-registration gate did not pass.
++CLEANUP_INCOMPLETE An exact fixture/Auth cleanup failure occurred, an Auth
++                   lifecycle was interrupted before its session was known
++                   clean, or fixture provisioning was interrupted and cannot
++                   be independently proven residue-free.
++
++Exit codes are deterministic: PASS=0, FAIL=1, BLOCKED=2,
++CLEANUP_INCOMPLETE=3.
++
++Explicit non-goals
++------------------
++- No live runtime implementation or default live adapter was invented.
++- No database fixture provisioner, behavioral executor, or executable SQL
++  cleanup was invented.
++- No Migration 024 was added.
++- No historical migration-ledger repair, deployment, commit, push, package
++  install, or live acceptance occurred.
+\ No newline at end of file
+diff --git a/phase3e2_023_task31_static_security_review.txt b/phase3e2_023_task31_static_security_review.txt
+new file mode 100644
+index 0000000..4a22926
+--- /dev/null
++++ b/phase3e2_023_task31_static_security_review.txt
+@@ -0,0 +1,73 @@
++Phase 3E-2 Task 31 — Static Security Review
++
++Review focus
++------------
++- Fail-closed startup and no import-time execution
++- Input and environment validation before runtime/client construction
++- Synthetic ownership boundaries
++- Auth/MFA cleanup behavior
++- Typed cleanup only
++- Redacted outputs
++- Lane 1 exclusion and G2 review binding
++
++Initial review findings and resolutions
++---------------------------------------
++1. Interrupted fixture provisioning could have skipped cleanup because the
++   provisioned flag was set only after the async operation resolved.
++
++   Resolution: provisioning is marked started before invocation. Any
++   interruption triggers the typed cleanup attempt and returns
++   CLEANUP_INCOMPLETE even if a runtime claims cleanup succeeded, because the
++   interrupted provision cannot be independently proven residue-free.
++
++2. An interrupted Auth/MFA lifecycle could have left a created synthetic user
++   without a completed session and been reported as an ordinary failure.
++
++   Resolution: the runner tracks adapters that exist without completed
++   sessions. This forces CLEANUP_INCOMPLETE after checked cleanup of any known
++   completed sessions, preserving the conservative boundary for uncertain
++   synthetic-Auth residue.
++
++3. Database validation only checked a URL prefix and could accept
++   postgresql:// without a host.
++
++   Resolution: the database URL is parsed structurally, restricted to
++   postgres:/postgresql:, and requires a hostname before runtime construction.
++
++4. Unsupported argument messages included the raw supplied argument.
++
++   Resolution: messages are fixed text; raw argv is never copied into output.
++   The local runner test includes an opaque unsupported argument and verifies
++   it is not serialized.
++
++5. The runner named G2 but did not directly bind its reviewed timeline.
++
++   Resolution: it resolves the existing G2 scenario from CONCURRENCY_PLAN and
++   runs assertTransactionallyPossibleTimeline before runtime construction.
++
++Final review result
++-------------------
++An architecture review was run after implementation and a targeted follow-up
++review was run after the five resolutions. The final review found no critical
++fail-open or output-redaction defect in the Task 31 scope.
++
++Security guarantees retained
++----------------------------
++- No default live runtime, client, network call, fixture, Auth/MFA operation,
++  database operation, or SQL execution exists in the entrypoint.
++- Invocation and environment failures happen before runtime factory creation.
++- Results expose only classification, lane, optional run/marker identifiers,
++  aggregate scenario counts, cleanup state, reconciliation state, and fixed
++  messages.
++- Secret values and raw command arguments are not emitted by result
++  serialization.
++- Cleanup is represented by existing typed, exact manifest-bound operations.
++- A partially provisioned run or uncertain Auth lifecycle is not allowed to
++  appear as PASS or ordinary cleanup success.
++
++Out of scope and intentionally still blocked
++---------------------------------------------
++The repository still has no catalog-verified executable cleanup predicates,
++database fixture provisioner, live scenario executor, or reviewed runtime
++factory. This task does not invent those components; their absence blocks live
++acceptance rather than creating a false assurance.
+\ No newline at end of file
+diff --git a/scripts/phase3e2-harness/live-acceptance-runner.test.ts b/scripts/phase3e2-harness/live-acceptance-runner.test.ts
+new file mode 100644
+index 0000000..5f030aa
+--- /dev/null
++++ b/scripts/phase3e2-harness/live-acceptance-runner.test.ts
+@@ -0,0 +1,351 @@
++import { spawnSync } from "node:child_process";
++import { resolve } from "node:path";
++import {
++  exitCodeFor,
++  LIVE_EXECUTION_ENABLEMENT,
++  REQUIRED_LANE2_SCENARIO_IDS,
++  runLane2Acceptance,
++  serializeRunnerResult,
++  type CleanupResult,
++  type LiveAcceptanceRuntime,
++  type LivePreflightResult,
++  type LiveRunContext,
++  type ScenarioObservation,
++} from "./live-acceptance";
++import {
++  type AuthLifecycleAdapters,
++  type EphemeralSession,
++  type SyntheticPersonaBinding,
++} from "./provisioning-design";
++import type { BoundedCommittedConcurrencyPlan, Lane2FinalState } from "./stages";
++import { MIGRATION_023_SHA256, type PersonaKey } from "./types";
++import type { ParameterizedCleanupOperation } from "./safety";
++
++let checks = 0;
++
++function expect(condition: boolean, message: string): void {
++  checks += 1;
++  if (!condition) throw new Error(message);
++}
++
++function validEnvironment(): NodeJS.ProcessEnv {
++  return {
++    NODE_ENV: "test",
++    PHASE3E2_HARNESS_EXECUTE: LIVE_EXECUTION_ENABLEMENT,
++    PHASE3E2_HARNESS_LIVE_AUTHORIZATION: "opaque-test-authorization",
++    SUPABASE_URL: "https://synthetic.invalid.example",
++    SUPABASE_ANON_KEY: "synthetic-anon-key",
++    SUPABASE_SERVICE_ROLE_KEY: "synthetic-service-role-key",
++    PHASE3E2_DATABASE_URL: "postgresql://synthetic.invalid.example/database",
++  };
++}
++
++interface FakeRuntimeOptions {
++  readonly failScenario?: string;
++  readonly cleanupFails?: boolean;
++  readonly finalStateFails?: boolean;
++  readonly provisionFails?: boolean;
++  readonly failAuthPersona?: PersonaKey;
++}
++
++class FakeLane2Runtime implements LiveAcceptanceRuntime {
++  readonly supportedScenarioIds = new Set<string>(REQUIRED_LANE2_SCENARIO_IDS);
++  readonly scheduled: string[] = [];
++  readonly cleanupPlans: ParameterizedCleanupOperation[][] = [];
++  readonly createdUserIds = new Set<string>();
++  readonly deletedUserIds = new Set<string>();
++  fixturesProvisioned = false;
++
++  constructor(private readonly options: FakeRuntimeOptions = {}) {}
++
++  supportsScenario(scenarioId: string): boolean {
++    return this.supportedScenarioIds.has(scenarioId);
++  }
++
++  async preflight(_context: LiveRunContext): Promise<LivePreflightResult> {
++    return {
++      migrationSha256: MIGRATION_023_SHA256,
++      migration023Applied: true,
++      migration024Absent: true,
++      fixtureIdsAbsent: true,
++      lane2Ready: true,
++    };
++  }
++
++  createLane2Plan(context: LiveRunContext): BoundedCommittedConcurrencyPlan {
++    return {
++      lane: "bounded-committed-concurrency",
++      marker: context.manifest.marker,
++      fixtureKeys: ["activeAssessment"],
++      fixtureIds: { activeAssessment: context.manifest.fixtures.activeAssessment },
++      removableBusinessEffects: [{
++        fixtureKey: "activeAssessment",
++        fixtureId: context.manifest.fixtures.activeAssessment,
++        effect: "superseded-assessment-removed",
++      }],
++      retainedImmutableEvidence: [{
++        category: "audit",
++        eventType: "CASE_UPDATED",
++        fixtureKey: "activeAssessment",
++        fixtureId: context.manifest.fixtures.activeAssessment,
++        actorProfileId: null,
++        caseId: null,
++        firmId: null,
++        expectedCount: 1,
++        retentionReason: "bounded synthetic acceptance evidence",
++      }],
++      expectedFinalCounts: {
++        retainedAuditEvents: 1,
++        retainedSecurityEvents: 0,
++        residualBusinessRows: 0,
++      },
++    };
++  }
++
++  createAuthAdapters(persona: PersonaKey, context: LiveRunContext): AuthLifecycleAdapters {
++    const userId = context.manifest.users[persona];
++    const calls = this;
++    let signedIn = false;
++    const adapters: AuthLifecycleAdapters = {
++      kind: "local-mock",
++      assertMutationAuthorized() {},
++      async createUser(request) {
++        calls.createdUserIds.add(request.id);
++        return { userId: request.id };
++      },
++      async deleteUser(id) {
++        calls.deletedUserIds.add(id);
++      },
++      async fetchUserBinding(id): Promise<SyntheticPersonaBinding> {
++        return { userId: id, persona, marker: context.manifest.marker };
++      },
++      async signIn() {
++        signedIn = true;
++      },
++      async currentSessionIdentity(): Promise<SyntheticPersonaBinding> {
++        return { userId, persona, marker: context.manifest.marker };
++      },
++      async mfaEnroll() {
++        if (persona === calls.options.failAuthPersona) {
++          throw new Error("synthetic mfa enrollment failure");
++        }
++        return { factorId: "FAKE_FACTOR", totpSecret: "JBSWY3DPEHPK3PXP" };
++      },
++      async mfaChallenge() {
++        return { challengeId: "FAKE_CHALLENGE" };
++      },
++      async mfaVerify() {
++        if (!signedIn) throw new Error("mock session absent");
++      },
++      async currentAal() {
++        return "aal2";
++      },
++      async signOut() {},
++    };
++    return adapters;
++  }
++
++  async provisionFixtures(): Promise<void> {
++    this.fixturesProvisioned = true;
++    if (this.options.provisionFails) {
++      throw new Error("synthetic partial fixture provisioning failure");
++    }
++  }
++
++  async runScenario(
++    scenarioId: string,
++    _context: LiveRunContext,
++    _sessions: ReadonlyMap<PersonaKey, EphemeralSession>,
++  ): Promise<ScenarioObservation> {
++    this.scheduled.push(scenarioId);
++    if (scenarioId === this.options.failScenario) {
++      return { passed: false, failureClass: "synthetic-controlled-failure" };
++    }
++    return { passed: true };
++  }
++
++  async cleanupFixtures(
++    plan: readonly ParameterizedCleanupOperation[],
++  ): Promise<CleanupResult> {
++    this.cleanupPlans.push([...plan]);
++    if (this.options.cleanupFails) throw new Error("synthetic cleanup failure");
++    return { status: "cleaned", affectedOperationCount: plan.length };
++  }
++
++  async readLane2FinalState(
++    context: LiveRunContext,
++    plan: BoundedCommittedConcurrencyPlan,
++  ): Promise<Lane2FinalState> {
++    if (this.options.finalStateFails) {
++      return {
++        lane: "bounded-committed-concurrency",
++        residualFixtureRows: 1 as never,
++        removableBusinessEffects: [],
++        retainedImmutableEvidence: plan.retainedImmutableEvidence,
++      };
++    }
++    return {
++      lane: "bounded-committed-concurrency",
++      residualFixtureRows: 0,
++      removableBusinessEffects: plan.removableBusinessEffects.map((effect) => ({
++        ...effect,
++        observedResidualState: "absent",
++      })),
++      retainedImmutableEvidence: plan.retainedImmutableEvidence,
++    };
++  }
++}
++
++async function run(): Promise<void> {
++  const noArgs = await runLane2Acceptance([], validEnvironment());
++  expect(noArgs.classification === "BLOCKED", "No-argument invocation was not blocked.");
++  expect(exitCodeFor(noArgs) === 2, "Blocked invocation did not return exit code 2.");
++
++  const missingConfirmation = await runLane2Acceptance(["--lane2"], validEnvironment());
++  expect(missingConfirmation.classification === "BLOCKED", "Missing confirmation was accepted.");
++
++  const unsupportedLane = await runLane2Acceptance(
++    ["--lane1", "--confirm-live-acceptance"],
++    validEnvironment(),
++  );
++  expect(unsupportedLane.classification === "BLOCKED", "Lane 1 was not blocked.");
++
++  const conflictingFlags = await runLane2Acceptance(
++    ["--lane2", "--lane2", "--confirm-live-acceptance"],
++    validEnvironment(),
++  );
++  expect(conflictingFlags.classification === "BLOCKED", "Duplicate flags were accepted.");
++
++  const opaqueArgument = await runLane2Acceptance(
++    ["--authorization=opaque-test-secret"],
++    validEnvironment(),
++  );
++  expect(opaqueArgument.classification === "BLOCKED", "Opaque unsupported argument was accepted.");
++  expect(!serializeRunnerResult(opaqueArgument).includes("opaque-test-secret"), "Unsupported argument was echoed.");
++
++  let factoryCalls = 0;
++  const missingEnvironment = await runLane2Acceptance(
++    ["--lane2", "--confirm-live-acceptance"],
++    {} as NodeJS.ProcessEnv,
++    { createRuntime: () => {
++      factoryCalls += 1;
++      return new FakeLane2Runtime();
++    } },
++  );
++  expect(missingEnvironment.classification === "BLOCKED", "Missing environment was not blocked.");
++  expect(factoryCalls === 0, "Runtime factory was called before environment validation.");
++
++  const malformedDatabaseUrl = await runLane2Acceptance(
++    ["--lane2", "--confirm-live-acceptance"],
++    { ...validEnvironment(), PHASE3E2_DATABASE_URL: "postgresql://" },
++    { createRuntime: () => {
++      factoryCalls += 1;
++      return new FakeLane2Runtime();
++    } },
++  );
++  expect(malformedDatabaseUrl.classification === "BLOCKED", "Malformed database URL was accepted.");
++  expect(factoryCalls === 0, "Runtime factory was called for malformed database URL.");
++
++  const malformedRun = await runLane2Acceptance(
++    ["--lane2", "--confirm-live-acceptance"],
++    validEnvironment(),
++    { runIdFactory: () => "bad" },
++  );
++  expect(malformedRun.classification === "BLOCKED", "Malformed run configuration was accepted.");
++
++  const importProbe = spawnSync(
++    process.execPath,
++    [resolve("node_modules/tsx/dist/cli.mjs"), "-e", "import('./scripts/phase3e2-harness/live-acceptance.ts')"],
++    { cwd: process.cwd(), env: { ...process.env, ...validEnvironment() }, encoding: "utf8" },
++  );
++  expect(importProbe.status === 0, "Import-time side-effect probe failed.");
++  expect(importProbe.stdout === "" && importProbe.stderr === "", "Import produced output or side effects.");
++
++  const successfulRuntime = new FakeLane2Runtime();
++  const successful = await runLane2Acceptance(
++    ["--lane2", "--confirm-live-acceptance"],
++    validEnvironment(),
++    {
++      runIdFactory: () => "TASK31SUCCESS",
++      createRuntime: () => successfulRuntime,
++    },
++  );
++  expect(successful.classification === "PASS", "Mocked Lane 2 flow did not pass.");
++  expect(successful.scenarioCounts.passed === REQUIRED_LANE2_SCENARIO_IDS.length, "Not all scenarios passed.");
++  expect(successful.cleanupStatus === "cleaned", "Successful flow did not reconcile cleanup.");
++  expect(successful.immutableEvidenceReconciled, "Successful flow did not reconcile immutable evidence.");
++  expect(successfulRuntime.cleanupPlans.length === 1, "Cleanup was not invoked exactly once.");
++  expect(successfulRuntime.cleanupPlans[0].every((operation) =>
++    operation.target.fixtureId.length > 0 && operation.target.runMarker.startsWith("PHASE3E2_TEST_")),
++  "Cleanup contained an unscoped target.");
++  expect(successfulRuntime.createdUserIds.size === 8, "Expected eight synthetic Auth users were not provisioned.");
++  expect(successfulRuntime.deletedUserIds.size === 8, "Owned synthetic Auth users were not cleaned.");
++
++  const failedRuntime = new FakeLane2Runtime({ failScenario: REQUIRED_LANE2_SCENARIO_IDS[1] });
++  const failed = await runLane2Acceptance(
++    ["--lane2", "--confirm-live-acceptance"],
++    validEnvironment(),
++    { runIdFactory: () => "TASK31FAILURE", createRuntime: () => failedRuntime },
++  );
++  expect(failed.classification === "FAIL", "Scenario failure did not return FAIL.");
++  expect(failedRuntime.scheduled.length === 2, "Later scenarios were scheduled after hard failure.");
++  expect(failedRuntime.cleanupPlans.length === 1, "Owned cleanup was not attempted after failure.");
++
++  const cleanupFailed = await runLane2Acceptance(
++    ["--lane2", "--confirm-live-acceptance"],
++    validEnvironment(),
++    {
++      runIdFactory: () => "TASK31CLEANUP",
++      createRuntime: () => new FakeLane2Runtime({ cleanupFails: true }),
++    },
++  );
++  expect(cleanupFailed.classification === "CLEANUP_INCOMPLETE", "Cleanup failure returned PASS or FAIL.");
++  expect(exitCodeFor(cleanupFailed) === 3, "Cleanup failure did not return exit code 3.");
++
++  const partialProvisionRuntime = new FakeLane2Runtime({ provisionFails: true });
++  const partialProvision = await runLane2Acceptance(
++    ["--lane2", "--confirm-live-acceptance"],
++    validEnvironment(),
++    { runIdFactory: () => "TASK31PARTIAL", createRuntime: () => partialProvisionRuntime },
++  );
++  expect(partialProvision.classification === "CLEANUP_INCOMPLETE", "Partial provisioning did not fail closed.");
++  expect(partialProvisionRuntime.cleanupPlans.length === 1, "Partial provisioning did not attempt exact cleanup.");
++
++  const failedAuthLifecycle = await runLane2Acceptance(
++    ["--lane2", "--confirm-live-acceptance"],
++    validEnvironment(),
++    {
++      runIdFactory: () => "TASK31AUTHFAIL",
++      createRuntime: () => new FakeLane2Runtime({ failAuthPersona: "viewer" }),
++    },
++  );
++  expect(
++    failedAuthLifecycle.classification === "CLEANUP_INCOMPLETE",
++    "Failed Auth lifecycle did not remain cleanup-incomplete.",
++  );
++
++  const reconciliationFailed = await runLane2Acceptance(
++    ["--lane2", "--confirm-live-acceptance"],
++    validEnvironment(),
++    {
++      runIdFactory: () => "TASK31FINALSTATE",
++      createRuntime: () => new FakeLane2Runtime({ finalStateFails: true }),
++    },
++  );
++  expect(reconciliationFailed.classification === "FAIL", "Final reconciliation failure returned PASS.");
++  expect(!reconciliationFailed.immutableEvidenceReconciled, "Failed reconciliation was marked as reconciled.");
++
++  const serialized = serializeRunnerResult({
++    ...successful,
++    message: "safe result",
++  });
++  expect(!serialized.includes("synthetic-service-role-key"), "Runner serialization exposed a secret.");
++
++  console.log(`Phase 3E-2 runner local tests: ${checks} / ${checks} PASS`);
++  console.log("Live connectivity: not attempted");
++}
++
++run().catch((error) => {
++  console.error(error instanceof Error ? error.message : error);
++  process.exit(1);
++});
+\ No newline at end of file
+diff --git a/scripts/phase3e2-harness/live-acceptance.ts b/scripts/phase3e2-harness/live-acceptance.ts
+new file mode 100644
+index 0000000..0e0b462
+--- /dev/null
++++ b/scripts/phase3e2-harness/live-acceptance.ts
+@@ -0,0 +1,668 @@
++import { randomBytes } from "node:crypto";
++import { fileURLToPath } from "node:url";
++import { resolve } from "node:path";
++import {
++  endOfRunPersonaCleanup,
++  runMfaLifecycle,
++  type AuthLifecycleAdapters,
++  type EphemeralSession,
++} from "./provisioning-design";
++import {
++  CONCURRENCY_PLAN,
++  assertTransactionallyPossibleTimeline,
++} from "./concurrency-design";
++import {
++  assertBoundedCommittedConcurrencyPlan,
++  assertLaneFinalState,
++  gateLiveMutation,
++  type BoundedCommittedConcurrencyPlan,
++  type Lane2FinalState,
++} from "./stages";
++import {
++  buildTypedCleanupPlan,
++  verifyLaneFinalState,
++} from "./cleanup-design";
++import { ACCEPTANCE_PLAN } from "./acceptance-design";
++import {
++  assertManifestIsTestScoped,
++  redact,
++  type ParameterizedCleanupOperation,
++} from "./safety";
++import type { FixtureManifest } from "./types";
++import {
++  assertRunId,
++  createFixtureManifest,
++  MIGRATION_023_SHA256,
++  type PersonaKey,
++} from "./types";
++
++export const LIVE_EXECUTION_ENABLEMENT = "AUTHORIZED_LIVE_ONLY";
++export const LIVE_LANE = "bounded-committed-concurrency" as const;
++export const LIVE_APPROVAL_FLAG = "--confirm-live-acceptance";
++export const LIVE_LANE_FLAG = "--lane2";
++
++export const REQUIRED_LIVE_ENVIRONMENT = [
++  "PHASE3E2_HARNESS_EXECUTE",
++  "PHASE3E2_HARNESS_LIVE_AUTHORIZATION",
++  "SUPABASE_URL",
++  "SUPABASE_ANON_KEY",
++  "SUPABASE_SERVICE_ROLE_KEY",
++  "PHASE3E2_DATABASE_URL",
++] as const;
++
++export const OPTIONAL_LIVE_ENVIRONMENT = [] as const;
++
++export const REQUIRED_LIVE_PERSONAS: readonly PersonaKey[] = [
++  "admin",
++  "complianceOfficer",
++  "relationshipManager",
++  "viewer",
++  "effectiveRole",
++  "secondFirm",
++  "concurrencyA",
++  "concurrencyB",
++];
++
++/**
++ * Lane 1 is intentionally absent. The accepted catalog and authenticated
++ * scenario definitions remain the source of truth; G2 is the only concurrency
++ * scenario admitted to this Lane 2 orchestrator.
++ */
++export const REQUIRED_LANE2_SCENARIO_IDS = Object.freeze([
++  ...ACCEPTANCE_PLAN.map((scenario) => scenario.id),
++  "G2",
++] as const);
++
++export type LiveScenarioId = (typeof REQUIRED_LANE2_SCENARIO_IDS)[number];
++
++export type RunnerClassification =
++  | "PASS"
++  | "FAIL"
++  | "BLOCKED"
++  | "CLEANUP_INCOMPLETE";
++
++export type CleanupStatus =
++  | "not-started"
++  | "not-required"
++  | "cleaned"
++  | "failed";
++
++export interface RunnerScenarioCounts {
++  readonly scheduled: number;
++  readonly passed: number;
++  readonly failed: number;
++  readonly unsupported: number;
++}
++
++export interface RunnerResult {
++  readonly classification: RunnerClassification;
++  readonly lane: typeof LIVE_LANE;
++  readonly runId?: string;
++  readonly marker?: string;
++  readonly scenarioCounts: RunnerScenarioCounts;
++  readonly cleanupStatus: CleanupStatus;
++  readonly immutableEvidenceReconciled: boolean;
++  readonly message: string;
++}
++
++export interface LiveInvocation {
++  readonly lane: typeof LIVE_LANE;
++  readonly confirmed: true;
++}
++
++export interface ValidatedLiveEnvironment {
++  readonly PHASE3E2_HARNESS_EXECUTE: string;
++  readonly PHASE3E2_HARNESS_LIVE_AUTHORIZATION: string;
++  readonly SUPABASE_URL: string;
++  readonly SUPABASE_ANON_KEY: string;
++  readonly SUPABASE_SERVICE_ROLE_KEY: string;
++  readonly PHASE3E2_DATABASE_URL: string;
++}
++
++export interface FrozenFixturePlan {
++  readonly manifest: FixtureManifest;
++  readonly lane: typeof LIVE_LANE;
++  readonly marker: string;
++  readonly fixtureKeys: readonly string[];
++}
++
++export interface LiveRunContext {
++  readonly invocation: LiveInvocation;
++  readonly environment: ValidatedLiveEnvironment;
++  readonly manifest: FixtureManifest;
++  readonly fixturePlan: FrozenFixturePlan;
++  readonly approval: string;
++  readonly redact: (value: unknown) => string;
++}
++
++export interface LivePreflightResult {
++  readonly migrationSha256: string;
++  readonly migration023Applied: true;
++  readonly migration024Absent: true;
++  readonly fixtureIdsAbsent: true;
++  readonly lane2Ready: true;
++}
++
++export interface ScenarioObservation {
++  readonly passed: boolean;
++  readonly failureClass?: string;
++}
++
++export interface CleanupResult {
++  readonly status: "cleaned";
++  readonly affectedOperationCount: number;
++}
++
++export interface LiveAcceptanceRuntime {
++  /**
++   * This capability check is evaluated before fixture/Auth provisioning. A
++   * runtime must return false rather than fake support for an unimplemented
++   * scenario, especially for rollback-isolated F cases in a Lane 2 run.
++   */
++  supportsScenario(scenarioId: LiveScenarioId): boolean;
++  preflight(context: LiveRunContext): Promise<LivePreflightResult>;
++  createLane2Plan(context: LiveRunContext): BoundedCommittedConcurrencyPlan;
++  createAuthAdapters(
++    persona: PersonaKey,
++    context: LiveRunContext,
++  ): AuthLifecycleAdapters;
++  provisionFixtures(
++    context: LiveRunContext,
++    sessions: ReadonlyMap<PersonaKey, EphemeralSession>,
++  ): Promise<void>;
++  runScenario(
++    scenarioId: LiveScenarioId,
++    context: LiveRunContext,
++    sessions: ReadonlyMap<PersonaKey, EphemeralSession>,
++  ): Promise<ScenarioObservation>;
++  cleanupFixtures(
++    plan: readonly ParameterizedCleanupOperation[],
++    context: LiveRunContext,
++  ): Promise<CleanupResult>;
++  readLane2FinalState(
++    context: LiveRunContext,
++    plan: BoundedCommittedConcurrencyPlan,
++  ): Promise<Lane2FinalState>;
++}
++
++export type LiveRuntimeFactory = (
++  context: LiveRunContext,
++) => LiveAcceptanceRuntime | Promise<LiveAcceptanceRuntime>;
++
++export interface RunLane2Options {
++  readonly createRuntime?: LiveRuntimeFactory;
++  readonly runIdFactory?: () => string;
++}
++
++class BlockedInputError extends Error {
++  constructor(readonly reason: string) {
++    super(reason);
++    this.name = "BlockedInputError";
++  }
++}
++
++type MutableRunnerScenarioCounts = {
++  -readonly [Key in keyof RunnerScenarioCounts]: RunnerScenarioCounts[Key];
++};
++
++function emptyCounts(): MutableRunnerScenarioCounts {
++  return { scheduled: 0, passed: 0, failed: 0, unsupported: 0 };
++}
++
++function result(
++  classification: RunnerClassification,
++  message: string,
++  fields: Partial<Pick<RunnerResult, "runId" | "marker" | "scenarioCounts" | "cleanupStatus" | "immutableEvidenceReconciled">> = {},
++): RunnerResult {
++  return {
++    classification,
++    lane: LIVE_LANE,
++    scenarioCounts: fields.scenarioCounts ?? emptyCounts(),
++    cleanupStatus: fields.cleanupStatus ?? "not-started",
++    immutableEvidenceReconciled: fields.immutableEvidenceReconciled ?? false,
++    message,
++    ...(fields.runId ? { runId: fields.runId } : {}),
++    ...(fields.marker ? { marker: fields.marker } : {}),
++  };
++}
++
++function blocked(
++  message: string,
++  fields: Partial<Pick<RunnerResult, "runId" | "marker" | "scenarioCounts" | "cleanupStatus" | "immutableEvidenceReconciled">> = {},
++): RunnerResult {
++  return result("BLOCKED", message, fields);
++}
++
++export function parseLiveInvocation(argv: readonly string[]): LiveInvocation {
++  if (argv.length === 0) {
++    throw new BlockedInputError(
++      "Explicit Lane 2 and live-confirmation flags are required; default invocation is blocked.",
++    );
++  }
++
++  const seen = new Set<string>();
++  for (const argument of argv) {
++    if (argument !== LIVE_LANE_FLAG && argument !== LIVE_APPROVAL_FLAG) {
++      if (argument === "--lane1") {
++        throw new BlockedInputError("Lane 1 live execution is unsupported.");
++      }
++      throw new BlockedInputError("Unsupported or malformed argument was supplied.");
++    }
++    if (seen.has(argument)) {
++      throw new BlockedInputError("Duplicate or conflicting arguments were supplied.");
++    }
++    seen.add(argument);
++  }
++
++  if (!seen.has(LIVE_LANE_FLAG)) {
++    throw new BlockedInputError("Explicit --lane2 is required.");
++  }
++  if (!seen.has(LIVE_APPROVAL_FLAG)) {
++    throw new BlockedInputError("Explicit --confirm-live-acceptance is required.");
++  }
++
++  return Object.freeze({ lane: LIVE_LANE, confirmed: true });
++}
++
++function requiredNonEmpty(
++  environment: NodeJS.ProcessEnv,
++  key: (typeof REQUIRED_LIVE_ENVIRONMENT)[number],
++): string {
++  const value = environment[key];
++  if (!value || value.trim().length === 0) {
++    throw new BlockedInputError(`Required live environment input is missing: ${key}`);
++  }
++  return value;
++}
++
++function validateHttpsUrl(value: string, key: string): string {
++  let parsed: URL;
++  try {
++    parsed = new URL(value);
++  } catch {
++    throw new BlockedInputError(`Required live environment input is malformed: ${key}`);
++  }
++  if (parsed.protocol !== "https:" || parsed.username || parsed.password) {
++    throw new BlockedInputError(`Required live environment input is malformed: ${key}`);
++  }
++  return value;
++}
++
++function validateDatabaseUrl(value: string): string {
++  let parsed: URL;
++  try {
++    parsed = new URL(value);
++  } catch {
++    throw new BlockedInputError("Required live environment input is malformed: PHASE3E2_DATABASE_URL");
++  }
++  if (
++    (parsed.protocol !== "postgres:" && parsed.protocol !== "postgresql:")
++    || !parsed.hostname
++  ) {
++    throw new BlockedInputError("Required live environment input is malformed: PHASE3E2_DATABASE_URL");
++  }
++  return value;
++}
++
++export function validateLiveEnvironment(
++  environment: NodeJS.ProcessEnv,
++): ValidatedLiveEnvironment {
++  const execution = requiredNonEmpty(environment, "PHASE3E2_HARNESS_EXECUTE");
++  if (execution !== LIVE_EXECUTION_ENABLEMENT) {
++    throw new BlockedInputError(
++      "PHASE3E2_HARNESS_EXECUTE must equal the explicit live enablement value.",
++    );
++  }
++
++  return Object.freeze({
++    PHASE3E2_HARNESS_EXECUTE: execution,
++    PHASE3E2_HARNESS_LIVE_AUTHORIZATION: requiredNonEmpty(
++      environment,
++      "PHASE3E2_HARNESS_LIVE_AUTHORIZATION",
++    ),
++    SUPABASE_URL: validateHttpsUrl(requiredNonEmpty(environment, "SUPABASE_URL"), "SUPABASE_URL"),
++    SUPABASE_ANON_KEY: requiredNonEmpty(environment, "SUPABASE_ANON_KEY"),
++    SUPABASE_SERVICE_ROLE_KEY: requiredNonEmpty(environment, "SUPABASE_SERVICE_ROLE_KEY"),
++    PHASE3E2_DATABASE_URL: validateDatabaseUrl(
++      requiredNonEmpty(environment, "PHASE3E2_DATABASE_URL"),
++    ),
++  });
++}
++
++export function generateRunId(
++  now: Date = new Date(),
++  randomSuffix = randomBytes(6).toString("hex").toUpperCase(),
++): string {
++  const timestamp = now.toISOString().replace(/[^0-9TZ]/g, "");
++  const runId = `T31_${timestamp}_${randomSuffix}`;
++  assertRunId(runId);
++  return runId;
++}
++
++function freezeFixturePlan(manifest: FixtureManifest): FrozenFixturePlan {
++  assertManifestIsTestScoped(manifest);
++  return Object.freeze({
++    manifest,
++    lane: LIVE_LANE,
++    marker: manifest.marker,
++    fixtureKeys: Object.freeze(Object.keys(manifest.fixtures)),
++  });
++}
++
++function validatePreflight(preflight: LivePreflightResult): void {
++  if (
++    preflight.migrationSha256 !== MIGRATION_023_SHA256
++    || preflight.migration023Applied !== true
++    || preflight.migration024Absent !== true
++    || preflight.fixtureIdsAbsent !== true
++    || preflight.lane2Ready !== true
++  ) {
++    throw new BlockedInputError("Live preflight did not prove the accepted Lane 2 prerequisites.");
++  }
++}
++
++function validateScenarioScope(runtime: LiveAcceptanceRuntime): readonly LiveScenarioId[] {
++  return REQUIRED_LANE2_SCENARIO_IDS.filter((scenarioId) => !runtime.supportsScenario(scenarioId));
++}
++
++async function cleanupOwnedResources(
++  context: LiveRunContext,
++  runtime: LiveAcceptanceRuntime,
++  cleanupPlan: readonly ParameterizedCleanupOperation[],
++  sessions: ReadonlyMap<PersonaKey, EphemeralSession>,
++  adapters: ReadonlyMap<PersonaKey, AuthLifecycleAdapters>,
++  fixtureCleanupRequired: boolean,
++  fixtureProvisioningUnreconciled: boolean,
++  authProvisioningUnreconciled: boolean,
++): Promise<{ readonly status: CleanupStatus; readonly reason?: string }> {
++  let fixtureCleanupFailed = false;
++  if (fixtureCleanupRequired) {
++    try {
++      const cleanup = await runtime.cleanupFixtures(cleanupPlan, context);
++      if (cleanup.status !== "cleaned" || cleanup.affectedOperationCount !== cleanupPlan.length) {
++        fixtureCleanupFailed = true;
++      }
++    } catch {
++      fixtureCleanupFailed = true;
++    }
++  }
++
++  let authCleanupFailed = false;
++  for (const persona of REQUIRED_LIVE_PERSONAS) {
++    const session = sessions.get(persona);
++    const personaAdapters = adapters.get(persona);
++    if (!session || !personaAdapters) continue;
++    try {
++      await endOfRunPersonaCleanup(session, context.manifest, personaAdapters);
++    } catch {
++      authCleanupFailed = true;
++    }
++  }
++
++  if (
++    fixtureCleanupFailed
++    || authCleanupFailed
++    || fixtureProvisioningUnreconciled
++    || authProvisioningUnreconciled
++  ) {
++    return {
++      status: "failed",
++      reason: "Exact owned-fixture or synthetic-Auth cleanup did not reconcile.",
++    };
++  }
++  return {
++    status: fixtureCleanupRequired || sessions.size > 0 ? "cleaned" : "not-required",
++  };
++}
++
++async function executeAcceptanceFlow(
++  context: LiveRunContext,
++  runtime: LiveAcceptanceRuntime,
++): Promise<RunnerResult> {
++  const counts = emptyCounts();
++  const sessions = new Map<PersonaKey, EphemeralSession>();
++  const adapters = new Map<PersonaKey, AuthLifecycleAdapters>();
++  let fixturesProvisioned = false;
++  let fixtureProvisioningStarted = false;
++  let fixtureProvisioningUnreconciled = false;
++  let authProvisioningUnreconciled = false;
++  let cleanupPlan: readonly ParameterizedCleanupOperation[] = [];
++  let lane2Plan: BoundedCommittedConcurrencyPlan | undefined;
++  let stageFailure: RunnerResult | undefined;
++
++  try {
++    const unsupported = validateScenarioScope(runtime);
++    if (unsupported.length > 0) {
++      return blocked(
++        "Required reviewed scenarios are unsupported by the supplied runtime; no live mutation was started.",
++        {
++          runId: context.manifest.runId,
++          marker: context.manifest.marker,
++          scenarioCounts: { ...counts, unsupported: unsupported.length },
++        },
++      );
++    }
++
++    const preflight = await runtime.preflight(context);
++    validatePreflight(preflight);
++    cleanupPlan = buildTypedCleanupPlan(context.manifest);
++    lane2Plan = runtime.createLane2Plan(context);
++    assertBoundedCommittedConcurrencyPlan(context.manifest, lane2Plan);
++
++    for (const persona of REQUIRED_LIVE_PERSONAS) {
++      const personaAdapters = runtime.createAuthAdapters(persona, context);
++      adapters.set(persona, personaAdapters);
++      const session = await runMfaLifecycle(
++        context.manifest,
++        persona,
++        context.approval,
++        personaAdapters,
++        "aal2",
++      );
++      sessions.set(persona, session);
++    }
++
++    fixtureProvisioningStarted = true;
++    await runtime.provisionFixtures(context, sessions);
++    fixturesProvisioned = true;
++
++    for (const scenarioId of REQUIRED_LANE2_SCENARIO_IDS) {
++      counts.scheduled += 1;
++      const observation = await runtime.runScenario(scenarioId, context, sessions);
++      if (!observation.passed) {
++        counts.failed += 1;
++        stageFailure = result("FAIL", "A reviewed behavioral scenario failed; later scenarios were not scheduled.", {
++          runId: context.manifest.runId,
++          marker: context.manifest.marker,
++          scenarioCounts: { ...counts },
++          cleanupStatus: "not-started",
++        });
++        break;
++      }
++      counts.passed += 1;
++    }
++  } catch (error) {
++    if (fixtureProvisioningStarted && !fixturesProvisioned) {
++      fixtureProvisioningUnreconciled = true;
++    }
++    if (sessions.size < REQUIRED_LIVE_PERSONAS.length && adapters.size > sessions.size) {
++      authProvisioningUnreconciled = true;
++    }
++    const message = error instanceof BlockedInputError
++      ? error.reason
++      : "A reviewed acceptance stage failed; later scenarios were not scheduled.";
++    stageFailure = result(
++      error instanceof BlockedInputError ? "BLOCKED" : "FAIL",
++      message,
++      {
++        runId: context.manifest.runId,
++        marker: context.manifest.marker,
++        scenarioCounts: { ...counts },
++      },
++    );
++  }
++
++  const cleanup = await cleanupOwnedResources(
++    context,
++    runtime,
++    cleanupPlan,
++    sessions,
++    adapters,
++    fixturesProvisioned || fixtureProvisioningStarted,
++    fixtureProvisioningUnreconciled,
++    authProvisioningUnreconciled,
++  );
++  if (cleanup.status === "failed") {
++    return result("CLEANUP_INCOMPLETE", cleanup.reason ?? "Cleanup did not reconcile.", {
++      runId: context.manifest.runId,
++      marker: context.manifest.marker,
++      scenarioCounts: { ...counts },
++      cleanupStatus: "failed",
++    });
++  }
++
++  if (stageFailure) {
++    return {
++      ...stageFailure,
++      cleanupStatus: cleanup.status,
++    };
++  }
++
++  if (!lane2Plan) {
++    return blocked("Lane 2 plan was not established.", {
++      runId: context.manifest.runId,
++      marker: context.manifest.marker,
++      scenarioCounts: { ...counts },
++      cleanupStatus: cleanup.status,
++    });
++  }
++
++  try {
++    const finalState = await runtime.readLane2FinalState(context, lane2Plan);
++    assertLaneFinalState(context.manifest, finalState, lane2Plan);
++    verifyLaneFinalState(context.manifest, finalState, lane2Plan);
++    return result("PASS", "Lane 2 acceptance passed after exact cleanup and final-state reconciliation.", {
++      runId: context.manifest.runId,
++      marker: context.manifest.marker,
++      scenarioCounts: { ...counts },
++      cleanupStatus: cleanup.status,
++      immutableEvidenceReconciled: true,
++    });
++  } catch {
++    return result("FAIL", "Lane 2 final-state or immutable-evidence reconciliation failed.", {
++      runId: context.manifest.runId,
++      marker: context.manifest.marker,
++      scenarioCounts: { ...counts },
++      cleanupStatus: cleanup.status,
++    });
++  }
++}
++
++export async function runLane2Acceptance(
++  argv: readonly string[],
++  environment: NodeJS.ProcessEnv,
++  options: RunLane2Options = {},
++): Promise<RunnerResult> {
++  let invocation: LiveInvocation;
++  let validatedEnvironment: ValidatedLiveEnvironment;
++  try {
++    invocation = parseLiveInvocation(argv);
++    validatedEnvironment = validateLiveEnvironment(environment);
++  } catch (error) {
++    return blocked(error instanceof BlockedInputError ? error.reason : "Live invocation was blocked.");
++  }
++
++  let runId: string;
++  let manifest: FixtureManifest;
++  try {
++    runId = (options.runIdFactory ?? generateRunId)();
++    assertRunId(runId);
++    manifest = createFixtureManifest(runId);
++    assertManifestIsTestScoped(manifest);
++  } catch {
++    return blocked("Generated run configuration was malformed; no live action was started.");
++  }
++
++  const fixturePlan = freezeFixturePlan(manifest);
++  const approval = `APPROVE_${runId}`;
++  const context: LiveRunContext = Object.freeze({
++    invocation,
++    environment: validatedEnvironment,
++    manifest,
++    fixturePlan,
++    approval,
++    redact,
++  });
++
++  try {
++    gateLiveMutation(manifest, approval);
++    const reviewedG2 = CONCURRENCY_PLAN.find((scenario) => scenario.id === "G2");
++    if (!reviewedG2) {
++      throw new BlockedInputError("Reviewed Lane 2 concurrency definition is unavailable.");
++    }
++    assertTransactionallyPossibleTimeline(reviewedG2);
++  } catch {
++    return blocked("Run-scoped live mutation authorization could not be established.", {
++      runId,
++      marker: manifest.marker,
++    });
++  }
++
++  if (!options.createRuntime) {
++    return blocked(
++      "No reviewed live runtime factory is registered; live acceptance remains blocked.",
++      { runId, marker: manifest.marker },
++    );
++  }
++
++  try {
++    const runtime = await options.createRuntime(context);
++    return await executeAcceptanceFlow(context, runtime);
++  } catch {
++    return result("FAIL", "Live runtime construction or orchestration failed closed.", {
++      runId,
++      marker: manifest.marker,
++    });
++  }
++}
++
++export function exitCodeFor(resultValue: RunnerResult): 0 | 1 | 2 | 3 {
++  switch (resultValue.classification) {
++    case "PASS":
++      return 0;
++    case "FAIL":
++      return 1;
++    case "BLOCKED":
++      return 2;
++    case "CLEANUP_INCOMPLETE":
++      return 3;
++  }
++}
++
++export function serializeRunnerResult(resultValue: RunnerResult): string {
++  return redact({
++    classification: resultValue.classification,
++    lane: resultValue.lane,
++    runId: resultValue.runId,
++    marker: resultValue.marker,
++    scenarioCounts: resultValue.scenarioCounts,
++    cleanupStatus: resultValue.cleanupStatus,
++    immutableEvidenceReconciled: resultValue.immutableEvidenceReconciled,
++    message: resultValue.message,
++  });
++}
++
++async function main(): Promise<void> {
++  const runnerResult = await runLane2Acceptance(process.argv.slice(2), process.env);
++  process.stdout.write(`${serializeRunnerResult(runnerResult)}\n`);
++  process.exitCode = exitCodeFor(runnerResult);
++}
++
++const invokedFile = process.argv[1] ? resolve(process.argv[1]) : undefined;
++if (invokedFile && invokedFile === fileURLToPath(import.meta.url)) {
++  void main().catch(() => {
++    const failure = result("FAIL", "Runner terminated before producing a classified result.");
++    process.stdout.write(`${serializeRunnerResult(failure)}\n`);
++    process.exitCode = exitCodeFor(failure);
++  });
++}
+\ No newline at end of file
