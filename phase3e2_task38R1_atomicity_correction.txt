@@ -1,0 +1,55 @@
+PHASE 3E-2 — TASK #38R1
+MIGRATION 004 ATOMICITY SEMANTICS CORRECTION
+
+STATUS
+-------
+EXECUTION CONTRACT NOT PROVABLE — BOOTSTRAP REMAINS BLOCKED
+
+1. PRIOR TASK #38 CLASSIFICATION
+--------------------------------
+Task #38 classified Migration 004 as C using the premise that ALTER TYPE ...
+ADD VALUE could not execute inside a PostgreSQL transaction block.
+
+Task #38R1 correctly identifies that premise as version-dependent. The prior
+classification is not carried forward as a universal modern-PostgreSQL rule.
+
+2. LOCAL SOURCE FINDINGS
+------------------------
+- one ADD VALUE statement affects public.case_status;
+- new value is 'Ready for Approval';
+- no executable statement follows it;
+- the new enum value is not used before a transaction commit;
+- canonical file remains unmodified;
+- canonical SHA-256:
+  987caac0879126a84cd4ff01c0a97128f82a59f6b55615d4c3d2d4555f1b6f91
+
+3. VERSION FINDING
+------------------
+The one authorized read-only server-version query failed:
+
+- query attempts: 1
+- successful version result: 0
+- retry attempts: 0
+- sanitized error class: READ_ONLY_VERSION_QUERY_FAILURE
+
+No observed server_version or server_version_num is available. No additional
+database query is authorized by Task #38R1.
+
+4. VERSION-CORRECT DECISION
+---------------------------
+Because the observed server version is unavailable, Task #38R1 cannot prove
+which version rule applies:
+
+- transaction-compatible ADD VALUE with no pre-commit use; or
+- a server version requiring out-of-transaction ADD VALUE.
+
+The source would support SAFE EXTERNAL SINGLE TRANSACTION if the observed
+server version is transaction-compatible, because no later statement uses the
+new value. That condition was not observed or proven.
+
+5. FINAL EXECUTION CLASS
+------------------------
+MIGRATION 004 EXECUTION CONTRACT NOT PROVABLE
+
+Do not improvise autocommit, split execution, a commit boundary, or a source
+change. Bootstrap remains blocked and no migration may be applied.

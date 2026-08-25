@@ -1,0 +1,319 @@
+PHASE 3E-2 — TASK #38R1
+MIGRATION 004 ATOMICITY SEMANTICS CORRECTION
+
+READ-ONLY VERSION CHECK + LOCAL SOURCE REVIEW ONLY
+
+NO MIGRATION APPLICATION
+NO DATABASE MUTATION
+NO MAIN-POC ACCESS
+NO AUTH/MFA/STORAGE
+NO ROLLBACK PROBE
+NO BEHAVIORAL ACCEPTANCE
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #38 stopped before migration application because:
+
+supabase/migrations/004_add_ready_for_approval_status.sql
+
+was classified atomicity class C on the premise that:
+
+ALTER TYPE ... ADD VALUE
+
+cannot execute inside a PostgreSQL transaction block.
+
+That premise is version-dependent and is not correct for modern PostgreSQL.
+
+Current PostgreSQL documentation states that ALTER TYPE ... ADD VALUE may
+execute inside a transaction block, but a newly added enum value generally
+cannot be USED until after that transaction commits.
+
+Task #38R1 must determine the correct execution contract for canonical
+Migration 004 without modifying it.
+
+============================================================
+1. TARGETS
+============================================================
+
+DISPOSABLE ACCEPTANCE PROJECT:
+
+ref:
+tllpcjwhqmvfkietzghq
+
+MAIN POC — FORBIDDEN:
+
+ref:
+vwfrvxjiaoqhjaerbwau
+
+Only the disposable database may be contacted.
+
+============================================================
+2. CURRENT STATE
+============================================================
+
+Task #38:
+
+BLOCKED BEFORE MIGRATION APPLICATION
+
+Migration attempts:
+0
+
+Successful migrations:
+0
+
+Database mutations:
+0
+
+Therefore the disposable database remains unbootstrapped.
+
+Canonical Migration 023 SHA:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024:
+
+ABSENT
+
+Task #33:
+
+OPEN / UNMODIFIED
+
+============================================================
+3. LOCAL IDENTITY GATE
+============================================================
+
+Before network access:
+
+verify acceptance database credential positively contains/binds to:
+
+tllpcjwhqmvfkietzghq
+
+and does not contain:
+
+vwfrvxjiaoqhjaerbwau
+
+Do not print the credential.
+
+If target is ambiguous:
+
+STOP.
+
+============================================================
+4. ONE READ-ONLY SERVER-VERSION QUERY
+============================================================
+
+Task #38R1 authorizes exactly ONE read-only database connection/query solely
+to identify PostgreSQL server version.
+
+Use a READ ONLY transaction.
+
+Retrieve only:
+
+server_version
+server_version_num
+
+No application tables.
+No business data.
+No catalog inventory beyond version.
+
+No mutation.
+
+If connection does not positively identify the disposable target:
+
+STOP.
+
+============================================================
+5. CANONICAL MIGRATION 004 REVIEW
+============================================================
+
+Read locally:
+
+supabase/migrations/004_add_ready_for_approval_status.sql
+
+Do not modify it.
+
+Record its SHA-256.
+
+Identify:
+
+A. every ALTER TYPE ... ADD VALUE statement;
+
+B. the enum type affected;
+
+C. the new enum value(s);
+
+D. every statement occurring AFTER the ADD VALUE in the same migration;
+
+E. whether any later statement in Migration 004 USES the newly added enum
+value before a transaction commit would occur.
+
+"USES" includes, as applicable:
+
+- INSERT/UPDATE with that enum literal
+- ALTER TABLE/default using that enum value
+- function/policy/check/default definitions that require resolving the new enum
+  value
+- casts/comparisons referencing the new value
+- any other operation PostgreSQL would reject before commit.
+
+Do not infer.
+Inspect the actual file.
+
+============================================================
+6. VERSION-CORRECT POSTGRESQL RULE
+============================================================
+
+For the observed server version, classify the relevant rule using authoritative
+PostgreSQL semantics.
+
+For PostgreSQL versions where ADD VALUE is transaction-compatible:
+
+DO NOT classify the statement as requiring execution outside a transaction
+merely because it is ALTER TYPE ... ADD VALUE.
+
+Instead distinguish:
+
+A. ADD VALUE permitted within transaction AND no pre-commit use
+
+B. ADD VALUE permitted within transaction BUT later same-transaction use
+   requires a commit boundary
+
+C. observed server version genuinely requires out-of-transaction ADD VALUE
+
+Document which applies.
+
+============================================================
+7. MIGRATION 004 EXECUTION CLASS
+============================================================
+
+Return exactly one:
+
+A.
+
+SAFE EXTERNAL SINGLE TRANSACTION
+
+Use only if canonical Migration 004 can execute completely within one external
+transaction on the observed PostgreSQL version.
+
+B.
+
+REQUIRES REVIEWED COMMIT BOUNDARY
+
+Use if ADD VALUE is transaction-compatible but Migration 004 subsequently uses
+the new enum value before commit.
+
+C.
+
+REQUIRES AUTOCOMMIT / NON-ATOMIC EXECUTION
+
+Use only if the actual observed server version requires it.
+
+D.
+
+MIGRATION 004 EXECUTION CONTRACT NOT PROVABLE
+
+Do not improvise.
+
+============================================================
+8. ALL OTHER MIGRATIONS
+============================================================
+
+Re-review the Task #38 atomicity report for 001–023 for any other rules that
+were classified using obsolete PostgreSQL behavior.
+
+Do not change classifications without actual source/version justification.
+
+Report whether Migration 004 is:
+
+ONLY BLOCKER
+
+or list other concrete blockers.
+
+============================================================
+9. NO APPLICATION
+============================================================
+
+Even if Migration 004 becomes:
+
+SAFE EXTERNAL SINGLE TRANSACTION
+
+Task #38R1 MUST NOT apply:
+
+001
+004
+023
+or any other migration.
+
+A resumed migration bootstrap requires separate authorization.
+
+============================================================
+10. REQUIRED ARTIFACTS
+============================================================
+
+Create only:
+
+phase3e2_task38R1_server_version.txt
+phase3e2_task38R1_migration004_review.txt
+phase3e2_task38R1_atomicity_correction.txt
+phase3e2_task38R1_result.txt
+
+No migration copies.
+No credentials.
+
+============================================================
+11. LIVE ACCOUNTING
+============================================================
+
+MAIN POC CONNECTIONS:
+0
+
+DISPOSABLE READ-ONLY CONNECTIONS:
+1 maximum
+
+DATABASE MUTATIONS:
+0
+
+MIGRATION APPLICATIONS:
+0
+
+AUTH/MFA:
+0
+
+STORAGE:
+0
+
+ROLLBACK PROBES:
+0
+
+BEHAVIORAL ACCEPTANCE:
+0
+
+============================================================
+12. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+MIGRATION 004 ATOMICITY BLOCKER RESOLVED —
+TASK #38 BOOTSTRAP MAY BE RE-AUTHORIZED
+
+or
+
+MIGRATION 004 REQUIRES REVIEWED COMMIT-BOUNDARY PLAN —
+BOOTSTRAP REMAINS BLOCKED
+
+or
+
+MIGRATION 004 ATOMICITY BLOCKER CONFIRMED —
+BOOTSTRAP REMAINS BLOCKED
+
+or
+
+MIGRATION 004 EXECUTION CONTRACT NOT PROVABLE —
+BOOTSTRAP REMAINS BLOCKED
+
+STOP.
+
+DO NOT APPLY MIGRATIONS.

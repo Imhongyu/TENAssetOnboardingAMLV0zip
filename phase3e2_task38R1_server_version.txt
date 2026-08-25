@@ -1,0 +1,47 @@
+PHASE 3E-2 — TASK #38R1
+DISPOSABLE DATABASE SERVER VERSION
+
+STATUS
+-------
+VERSION QUERY FAILED — NO RETRY AUTHORIZED
+
+1. LOCAL TARGET GATE
+--------------------
+- disposable project reference: tllpcjwhqmvfkietzghq
+- main-POC reference: vwfrvxjiaoqhjaerbwau
+- acceptance database credential present: YES
+- PostgreSQL URI parsed locally: PASS
+- positive disposable identity binding: PASS
+- main-POC identity exclusion: PASS
+- credential value printed: NO
+
+2. AUTHORIZED LIVE ACTION
+-------------------------
+Exactly one disposable read-only server-version query was attempted using a
+READ ONLY transaction and requesting only:
+
+- server_version
+- server_version_num
+
+No application table, business row, catalog inventory, mutation, migration,
+Auth/MFA, Storage, rollback, or behavioral operation was requested.
+
+3. OBSERVED RESULT
+------------------
+- disposable read-only connection/query attempts: 1
+- successful server-version result: 0
+- server_version: NOT AVAILABLE
+- server_version_num: NOT AVAILABLE
+- sanitized error class: READ_ONLY_VERSION_QUERY_FAILURE
+- retry attempts: 0
+- main-POC connections: 0
+
+The failure output was not printed and no credential-bearing value was
+captured in evidence. Because Task #38R1 authorizes exactly one version query,
+the failure is final for this task.
+
+4. CONSEQUENCE
+---------------
+The PostgreSQL version-dependent semantics of ALTER TYPE ... ADD VALUE cannot
+be selected from an observed server version. Migration 004 therefore remains
+blocked under the Task #38R1 contract.

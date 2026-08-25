@@ -1,0 +1,123 @@
+PHASE 3E-2 — TASK #38R1
+MIGRATION 004 ATOMICITY SEMANTICS CORRECTION
+RESULT
+
+A. AUTHORIZATION BOUNDARY
+-------------------------
+Task #38R1 authorized only:
+
+- local version/source review;
+- one disposable read-only server-version query;
+- four sanitized evidence artifacts.
+
+It did not authorize migration application, database mutation, main-POC
+access, Auth/MFA, Storage, rollback testing, behavioral acceptance, Task #33
+live execution, or deployment.
+
+B. TARGET IDENTITY
+------------------
+- disposable project reference: tllpcjwhqmvfkietzghq
+- main-POC forbidden reference: vwfrvxjiaoqhjaerbwau
+- local acceptance database identity binding: PASS
+- main-POC exclusion: PASS
+- credential value printed: NO
+
+C. VERSION QUERY
+----------------
+Exactly one disposable read-only version query was attempted:
+
+- read-only connection/query attempts: 1
+- successful server-version queries: 0
+- server_version: NOT AVAILABLE
+- server_version_num: NOT AVAILABLE
+- sanitized error class: READ_ONLY_VERSION_QUERY_FAILURE
+- retries: 0
+
+The query failed before a usable version result was obtained. No second
+attempt was made.
+
+D. MIGRATION 004 SOURCE REVIEW
+------------------------------
+- source: supabase/migrations/004_add_ready_for_approval_status.sql
+- bytes: 3472
+- SHA-256:
+  987caac0879126a84cd4ff01c0a97128f82a59f6b55615d4c3d2d4555f1b6f91
+- ALTER TYPE ... ADD VALUE statements: 1
+- affected enum: public.case_status
+- new value: Ready for Approval
+- executable statements after ADD VALUE: 0
+- pre-commit use of new value: NO
+
+E. ATOMICITY CORRECTION
+-----------------------
+The earlier Task #38 C classification relied on an obsolete universal premise.
+Task #38R1 requires the actual server version. Since the one authorized version
+query failed, the version-correct rule cannot be selected.
+
+Migration 004 is therefore:
+
+MIGRATION 004 EXECUTION CONTRACT NOT PROVABLE
+
+The source would be compatible with SAFE EXTERNAL SINGLE TRANSACTION on a
+transaction-compatible server, but that server condition was not observed.
+No autocommit or split execution is authorized.
+
+F. OTHER MIGRATIONS
+-------------------
+No other migration classification was changed. No additional concrete
+blocker was reclassified or introduced. Migration 004 remains the only
+reviewed blocker for this correction, but the unavailable server version
+prevents resolving it.
+
+G. DATABASE / MIGRATION STATE
+----------------------------
+- main-POC connections: 0
+- main-POC queries: 0
+- main-POC mutations: 0
+- disposable database read-only attempts: 1
+- database mutations: 0
+- migration applications: 0
+- Auth/MFA operations: 0
+- Storage operations: 0
+- rollback probes: 0
+- behavioral acceptance runs: 0
+- deployments: 0
+
+The disposable database remains unbootstrapped. No migration ledger or
+application object was read.
+
+H. GOVERNANCE STATE
+-------------------
+- Migration 023 canonical SHA remains:
+  810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+- Migration 024: ABSENT
+- Task #33: OPEN / UNMODIFIED
+- main-POC write freeze: ACTIVE
+- migration source modifications: NONE
+
+I. TASK #38R1 ARTIFACTS
+-----------------------
+Created exactly:
+
+- phase3e2_task38R1_server_version.txt
+- phase3e2_task38R1_migration004_review.txt
+- phase3e2_task38R1_atomicity_correction.txt
+- phase3e2_task38R1_result.txt
+
+No migration copy, credential, dump, or source implementation was created.
+
+J. GIT PROVENANCE
+-----------------
+Branch: main
+HEAD observed before Task #38R1 artifact creation:
+797fbccb9a135d9889cc2e0453f18d3c30e3d513
+Manual git add/commit/push: NONE
+
+K. FINAL CLASSIFICATION
+-----------------------
+MIGRATION 004 EXECUTION CONTRACT NOT PROVABLE —
+BOOTSTRAP REMAINS BLOCKED
+
+STOP. Do not retry the version query. Do not apply migrations. Do not modify
+Migration 004. Do not create Auth users, configure MFA, use Storage, run a
+rollback probe, or run behavioral acceptance.

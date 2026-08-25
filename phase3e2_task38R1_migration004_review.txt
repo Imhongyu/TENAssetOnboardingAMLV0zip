@@ -1,0 +1,50 @@
+PHASE 3E-2 — TASK #38R1
+CANONICAL MIGRATION 004 SOURCE REVIEW
+
+STATUS
+-------
+LOCAL SOURCE REVIEW COMPLETE — FILE UNMODIFIED
+
+Source:
+supabase/migrations/004_add_ready_for_approval_status.sql
+
+File identity:
+
+- bytes: 3472
+- SHA-256: 987caac0879126a84cd4ff01c0a97128f82a59f6b55615d4c3d2d4555f1b6f91
+
+1. ALTER TYPE ... ADD VALUE INVENTORY
+-------------------------------------
+Exactly one executable enum-addition statement is present:
+
+ALTER TYPE public.case_status
+  ADD VALUE IF NOT EXISTS 'Ready for Approval'
+  BEFORE 'Approved';
+
+Affected enum type: public.case_status
+New enum value: Ready for Approval
+Position directive: BEFORE Approved
+
+2. STATEMENTS AFTER THE ENUM ADDITION
+-------------------------------------
+There are no executable SQL statements after the enum addition in Migration
+004. The remainder of the file contains comments and commented verification
+queries only.
+
+3. PRE-COMMIT USE ANALYSIS
+--------------------------
+Migration 004 does not insert, update, alter a default, define a function,
+define a policy/check, cast, compare, or otherwise use the new enum literal
+after the ADD VALUE statement.
+
+Pre-commit use of 'Ready for Approval': NO
+
+4. SOURCE CONCLUSION
+--------------------
+The source review establishes that the migration has no same-transaction use
+of the newly added enum value. It does not by itself establish whether the
+observed PostgreSQL server permits ADD VALUE inside a transaction; that
+version-dependent question required the one authorized server-version query,
+which failed.
+
+No migration copy or source modification was created.
