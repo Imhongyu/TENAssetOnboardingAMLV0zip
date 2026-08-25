@@ -6,10 +6,10 @@ DISPOSABLE ACCEPTANCE PROJECT CREATION EVIDENCE
 The project owner confirmed that one new blank disposable Supabase project
 was manually created and supplied this non-secret metadata:
 
-- project name: SupraCortex Project
-- project reference: vwfrvxjiaoqhjaerbwau
-- normalized API host: https://vwfrvxjiaoqhjaerbwau.supabase.co
-- region: Northeast Asia
+- project name: SupraCortex Phase3E2 Acceptance
+- project reference: tllpcjwhqmvfkietzghq
+- normalized API host: https://tllpcjwhqmvfkietzghq.supabase.co
+- region: Southeast Asia (Singapore)
 - creation timestamp: not provided
 - marker: PHASE3E2_DISPOSABLE_ACCEPTANCE
 
@@ -50,8 +50,18 @@ The new project remains empty and unbootstrapped at the end of Task 37.
 Migrations 001–023, Auth/MFA setup, Storage setup, rollback-probe setup, and
 behavioral acceptance remain future work and are not authorized here.
 
-5. IDENTITY LIMITATION
-----------------------
-The disposable identity has an owner-supplied positive match. A concrete
-main-POC deny-list identity was not available in approved non-secret evidence,
-so full positive-plus-negative identity certification is blocked.
+5. IDENTITY RECONCILIATION
+---------------------------
+Positive disposable-identity match: PASS against the corrected owner-supplied
+project reference and normalized API host.
+
+Negative main-POC match: PASS against both supplied non-secret main-POC
+identities:
+
+- disposable reference tllpcjwhqmvfkietzghq differs from
+  main-POC reference vwfrvxjiaoqhjaerbwau;
+- disposable API host https://tllpcjwhqmvfkietzghq.supabase.co differs from
+  main-POC API host https://vwfrvxjiaoqhjaerbwau.supabase.co.
+
+No database host identity was supplied or accessed. Independent live
+verification remains deferred because Task 37 forbids a connection.

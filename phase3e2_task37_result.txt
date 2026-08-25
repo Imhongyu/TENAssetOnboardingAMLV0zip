@@ -21,20 +21,22 @@ B. MAIN POC STATUS
 C. DISPOSABLE PROJECT
 ---------------------
 - created: YES — manually created by project owner
-- project name: SupraCortex Project
-- project reference: vwfrvxjiaoqhjaerbwau
-- normalized API host: https://vwfrvxjiaoqhjaerbwau.supabase.co
-- region: Northeast Asia
+- project name: SupraCortex Phase3E2 Acceptance
+- project reference: tllpcjwhqmvfkietzghq
+- normalized API host: https://tllpcjwhqmvfkietzghq.supabase.co
+- region: Southeast Asia (Singapore)
 - creation timestamp: NOT PROVIDED
 - environment marker: PHASE3E2_DISPOSABLE_ACCEPTANCE
 
 D. MAIN-POC DENY LIST
 ---------------------
-No concrete project reference, normalized API host, or safe non-secret
-database host identity for the protected main POC was available in approved
-repository evidence. The secret value behind PHASE3E2_DATABASE_URL was not
-accessed. Consequently, the deny-list comparison is BLOCKED / AMBIGUOUS, not
-silently treated as a pass.
+The protected main POC deny list contains these non-secret identities:
+
+- project reference: vwfrvxjiaoqhjaerbwau
+- normalized API host: https://vwfrvxjiaoqhjaerbwau.supabase.co
+
+The secret value behind PHASE3E2_DATABASE_URL was not accessed, so no database
+host identity is recorded.
 
 E. POSITIVE IDENTITY MATCH CONTRACT
 -----------------------------------
@@ -49,9 +51,16 @@ connection.
 
 F. NEGATIVE MAIN-POC MATCH CONTRACT
 -----------------------------------
-BLOCKED pending a concrete protected main-POC deny-list identity. No future
-database, PostgREST, Auth, MFA, Storage, or acceptance connection may proceed
-until the target is proven unequal to every known main-POC identity.
+PASS against every recorded concrete main-POC identity:
+
+- disposable reference tllpcjwhqmvfkietzghq differs from
+  main-POC reference vwfrvxjiaoqhjaerbwau;
+- disposable API host https://tllpcjwhqmvfkietzghq.supabase.co differs from
+  main-POC API host https://vwfrvxjiaoqhjaerbwau.supabase.co.
+
+No database host identity was supplied or accessed. Any future connection
+must still block if an additional protected identity conflicts or is
+ambiguous.
 
 G. FUTURE SECRET MAPPING
 ------------------------
@@ -108,18 +117,14 @@ O. GIT PROVENANCE
 -----------------
 Branch: main
 HEAD observed after the local artifact write:
-972a68e1bfdf16c95d7f49c4e59f1deb7c23d996
+05b9d17f33ec1fbfd82668c520c2450e81babcd7
 Manual commit/push: NONE
 
 P. FINAL GATE
 -------------
-DISPOSABLE ACCEPTANCE ENVIRONMENT CREATION PARTIAL —
-BOOTSTRAP NOT AUTHORIZED
-
-Reason: the project was created and its owner-supplied identity is frozen for
-positive matching, but the protected main-POC deny-list has no concrete
-non-secret identity in the approved evidence available to Task 37. The
-negative identity gate therefore remains blocked.
+DISPOSABLE ACCEPTANCE ENVIRONMENT CREATED —
+IDENTITY FROZEN —
+READY FOR MIGRATION BOOTSTRAP AUTHORIZATION
 
 STOP. Do not apply migrations, run SQL, create Auth users, configure MFA,
 create Storage content, create a rollback probe, or run behavioral acceptance.

@@ -13,32 +13,32 @@ implicitly by a future acceptance run.
 
 Known approved non-secret main-POC identities available for comparison:
 
-- project reference: NOT RECORDED IN APPROVED NON-SECRET EVIDENCE
-- normalized API host: NOT RECORDED IN APPROVED NON-SECRET EVIDENCE
+- project reference: vwfrvxjiaoqhjaerbwau
+- normalized API host: https://vwfrvxjiaoqhjaerbwau.supabase.co
 - database host identity: OMITTED; only the credential-bearing
   PHASE3E2_DATABASE_URL variable name is known, and its value was not accessed
 
-No safe concrete main-POC identity value is present in the repository
-evidence reviewed for Task 37. The Migration 023 SHA-256 is a migration
-artifact identity, not a project identity, and is not used as a deny-list
-value.
+The Migration 023 SHA-256 is a migration artifact identity, not a project
+identity, and is not used as a deny-list value.
 
 2. COMPARISON RESULT
 --------------------
 Target disposable project:
 
-- project reference: vwfrvxjiaoqhjaerbwau
-- normalized API host: https://vwfrvxjiaoqhjaerbwau.supabase.co
+- project reference: tllpcjwhqmvfkietzghq
+- normalized API host: https://tllpcjwhqmvfkietzghq.supabase.co
 
 Positive comparison against the frozen disposable identity: PASS based on the
 owner-supplied receipt.
 
-Negative comparison against every known main-POC identity:
-BLOCKED / AMBIGUOUS because the known concrete deny-list set is empty.
+Negative comparison against every recorded concrete main-POC identity: PASS.
 
-This is not a claim that the disposable reference equals the main POC. It is
-a fail-closed statement that inequality cannot be independently certified
-until the protected main-POC non-secret identity is recorded.
+- disposable project reference differs from main-POC reference: YES
+- disposable normalized API host differs from main-POC API host: YES
+- database host comparison: NOT AVAILABLE; no database host identity was
+  supplied or accessed
+
+No credential value was used for this reconciliation.
 
 3. FUTURE GATE
 ---------------
