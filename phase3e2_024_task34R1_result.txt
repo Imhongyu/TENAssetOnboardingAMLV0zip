@@ -1,0 +1,70 @@
+PHASE 3E-2 TASK 34R1
+MIGRATION 024 DESIGN REPAIR — SCHEMA-GROUNDED FINAL RESULT
+
+Review scope
+Read-only local review of migrations 001-023 and existing harness/source only.
+No Migration 024 SQL was created. No database or Supabase connection, Auth/MFA,
+Storage, live acceptance, migration application, deployment, commit, or push
+occurred.
+
+FK and immutability finding
+public.audit_events has immediate NO ACTION FKs to public.firms, public.cases,
+and public.profiles. public.security_events has the same three optional NO
+ACTION FKs. Neither table has an FK to funds, documents, assessments, or other
+fixture child types; their textual entity/resource IDs are not FKs.
+
+Deleting a referenced synthetic firm/case/profile is rejected. It does not
+cascade-delete the event or null the event reference. Audit/security
+immutability is implemented for ordinary application roles by RLS, grants, and
+constrained SECURITY DEFINER writers; security_events also has explicit direct
+DML revokes. There is no allowed cleanup route that deletes or mutates a public
+immutable event.
+
+Fixture and behavioral finding
+- A committed case INSERT runs case-number generation and writes CASE_CREATED.
+- A committed document INSERT writes DOCUMENT_CREATED.
+- A committed G2 assessment supersession writes
+  CPI_ASSESSMENT_SUPERSEDED.
+- F3-F12 already avoid retained evidence by rollback-isolated execution.
+- G2 specifically requires bounded retained real public evidence after Session
+  A commits, Session B observes, and Session B rolls back.
+
+Task 31 reconciliation
+The previously proposed acceptance_control immutable receipt is additional
+harness observation evidence only. It is not equivalent to—and cannot replace—
+the public CPI_ASSESSMENT_SUPERSEDED event required by the current G2 contract.
+Using it would require a separately reviewed Task 31/Task 33 evidence-type and
+final-state contract change, and that change cannot eliminate the real public
+event or its NO ACTION parents.
+
+Cleanup feasibility
+Some child fixture rows can be removed because event entity/resource IDs are
+text rather than FKs. However, the overall graph cannot end at zero mutable
+business residue while retaining the required committed G2 audit event: that
+event directly retains the synthetic firm, case, and profile. The same conflict
+appears for committed case/document provisioning.
+
+Profile/Auth conclusion
+Auth and profile identifiers are the same UUID; Auth deletion cascades to the
+profile only after restrictive business/event references are absent. A future
+private control plane needs a non-secret external-anchor ownership record for
+the externally created Auth/profile pair, but this improves proof only; it does
+not overcome public immutable FK retention.
+
+Allowlist conclusion
+The Task 34 allowlist requires revision. A future design may retain a private
+receipt only as supplemental observation and must add an external-anchor
+ownership concept. It must not implement live-enabling case/document cleanup
+or finalize-run primitives until the public-evidence retention contract is
+separately approved.
+
+LIVE ISOLATION
+Supabase: 0
+Database: 0
+Auth/MFA: 0
+Storage: 0
+Live acceptance: 0
+Migration applications: 0
+Deployments: 0
+
+MIGRATION 024 DESIGN REPAIR REQUIRED — IMPLEMENTATION NOT AUTHORIZED

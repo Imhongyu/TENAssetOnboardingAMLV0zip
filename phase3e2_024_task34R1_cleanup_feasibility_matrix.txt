@@ -1,0 +1,110 @@
+PHASE 3E-2 TASK 34R1
+CLEANUP FEASIBILITY MATRIX
+
+“Can remove while preserving immutable evidence” is evaluated against current
+schema. YES does not mean the whole synthetic graph can finalize: public event
+FKs can still block final firm/case/profile removal.
+
+fixture anchor | parent | possible immutable reference | delete behavior | side effect | removable while preserving evidence?
+
+Auth user / profile | auth.users / public.profiles
+| audit_events.user_id; security_events.user_id; many business FKs
+| Auth delete cascades profile, but child event FKs are NO ACTION
+| Auth lifecycle can create security events; profile cascade occurs only after
+  all restrictive dependents are absent
+| NO if any event references profile; otherwise CONDITIONALLY YES.
+
+firm | public.firms
+| audit_events.firm_id NOT NULL; security_events.firm_id nullable
+| NO ACTION blocks parent delete
+| no row trigger; all firm-scoped business rows also restrict
+| NO while any public event remains.
+
+fund | public.funds
+| no direct event FK
+| event tables do not reference fund
+| no row trigger; cases restrict
+| CONDITIONALLY YES after cases/dependents are absent.
+
+case | public.cases
+| audit_events.case_id; security_events.case_id
+| NO ACTION blocks parent delete
+| insert always writes CASE_CREATED; qualifying updates write audit rows
+| NO for a committed synthetic case that has its generated audit row.
+
+questionnaire version | public.cpi_questionnaire_versions
+| no direct event FK
+| no event-table FK
+| no row trigger; CPI config/assessment FKs restrict
+| CONDITIONALLY YES after descendants are gone.
+
+CPI config | public.cpi_scope_config / cpi_readiness_item_config
+| no direct event FK
+| no event-table FK
+| no row trigger; assessment/link dependencies restrict
+| CONDITIONALLY YES after descendants are gone.
+
+CPI assessment | public.cpi_assessments
+| no direct event FK; audit entity_id is TEXT, but audit references its case,
+  firm, and profile
+| no event-table assessment FK
+| no row trigger; supersession RPC writes CPI_ASSESSMENT_SUPERSEDED
+| YES for the assessment row itself after descendants, but NO for complete
+  fixture-graph cleanup if that retained audit blocks case/firm/profile removal.
+
+document | public.documents
+| no direct event FK; DOCUMENT_CREATED stores document ID as TEXT but references
+  firm/case/profile
+| no event-table document FK
+| insert writes DOCUMENT_CREATED
+| YES for document row after lineage descendants, but NO for complete graph
+  cleanup because the committed audit blocks its anchors.
+
+document extraction | public.document_extractions
+| no direct event FK
+| no event-table FK
+| no row trigger; lineage restricts
+| CONDITIONALLY YES after fields/KYC/PI descendants.
+
+document field | public.document_extracted_fields
+| audit possible only through verification RPC; no direct event FK
+| no event-table FK
+| qualifying update can create KYC/PI rows and audited verification behavior
+| CONDITIONALLY YES after generated/evidence descendants.
+
+KYC fact | public.kyc_evidence_facts
+| no direct event FK; link audit references case/firm/profile
+| no event-table FK
+| no row trigger
+| CONDITIONALLY YES after CPI links.
+
+PI evidence | public.pi_financial_evidence
+| no direct event FK; link audit references case/firm/profile
+| no event-table FK
+| no row trigger
+| CONDITIONALLY YES after CPI links.
+
+CPI evidence link | public.cpi_evidence_links
+| no direct event FK; entity ID is TEXT
+| no event-table FK
+| behavioral link/remove functions write audit; remove is normally soft history
+| CONDITIONALLY YES physically only under a separate exact cleanup path; its
+  public audit still blocks final case/firm/profile cleanup.
+
+profile additional role | public.profile_additional_roles
+| no direct event FK
+| no event-table FK
+| validation trigger only; grant/revoke RPCs audit separately
+| CONDITIONALLY YES after behavioral work.
+
+FEASIBILITY ANSWER
+NO — the current Task 34 zero-mutable-residue model cannot be satisfied as
+written alongside Task 31 G2. A committed G2 supersession must retain its real
+public audit event, whose NO ACTION FKs retain the synthetic firm/case/profile.
+Separately, committed case and document provisioning automatically create the
+same kind of blocking public audit evidence.
+
+This is not solved by deleting an event, nulling/cascading an event FK, or
+calling cleanup through SECURITY DEFINER. Those approaches respectively violate
+the immutable-record contract, mutate/degrade its attribution, or misunderstand
+trigger/FK semantics.

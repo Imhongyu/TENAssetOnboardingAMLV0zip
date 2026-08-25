@@ -1,0 +1,69 @@
+PHASE 3E-2 TASK 34R1
+AUDIT / SECURITY FOREIGN-KEY AND IMMUTABILITY INVENTORY
+
+Scope: read-only repository review of migrations 001-023 and harness source.
+The task asserts Migration 023 is applied; this artifact does not connect to a
+database or re-verify applied catalog state.
+
+FOREIGN KEYS
+No later migration modifies these two table definitions. All constraints below
+are unnamed in Migration 001, so PostgreSQL's default constraint names apply.
+No ON DELETE clause or DEFERRABLE clause is declared; PostgreSQL therefore uses
+the immediate default ON DELETE NO ACTION behavior.
+
+public.audit_events (Migration 001, lines 149-161)
+child column | parent | inferred constraint name | ON DELETE | nullable
+firm_id      | public.firms(id)    | audit_events_firm_id_fkey | NO ACTION | NO
+case_id      | public.cases(id)    | audit_events_case_id_fkey | NO ACTION | YES
+user_id      | public.profiles(id) | audit_events_user_id_fkey | NO ACTION | YES
+
+public.security_events (Migration 001, lines 170-181)
+child column | parent | inferred constraint name | ON DELETE | nullable
+firm_id      | public.firms(id)    | security_events_firm_id_fkey | NO ACTION | YES
+user_id      | public.profiles(id) | security_events_user_id_fkey | NO ACTION | YES
+case_id      | public.cases(id)    | security_events_case_id_fkey | NO ACTION | YES
+
+There is no FK from either event table to funds, documents, extractions,
+assessment/configuration rows, KYC facts, PI evidence, CPI links, or
+profile-role rows. audit_events.entity_id and security_events.resource_id are
+TEXT, not foreign keys. This distinction matters: an event can preserve a
+textual entity ID after that entity is removed, but it cannot preserve a
+synthetic firm/case/profile parent it directly references.
+
+DELETE CONSEQUENCE
+For every FK listed above, deleting the referenced parent while a matching
+event exists is rejected by the immediate NO ACTION constraint. It does not
+cascade-delete the event, set the child FK to NULL, or otherwise mutate the
+event. Changing any of those outcomes would require a schema change and would
+alter the accepted immutable-record semantics.
+
+IMMUTABILITY IMPLEMENTATION
+public.audit_events
+- Declared as the immutable business audit trail in Migration 001.
+- RLS is enabled. The sole user policy is audit_events_select; there are no
+  INSERT, UPDATE, or DELETE policies for JWT users.
+- authenticated receives SELECT only in Migration 001.
+- No table-local UPDATE/DELETE-blocking trigger, immutability function, or
+  explicit target-table DML REVOKE is present in migrations 001-023.
+- Writes are made by SECURITY DEFINER trigger/RPC paths, including
+  fn_audit_case_changes and application audit functions. Migration 023 revokes
+  direct EXECUTE on the case audit trigger function from all API principals.
+- Therefore the accepted immutability contract is enforced for ordinary API
+  roles by RLS, grants, and constrained writer functions—not by a universal
+  table trigger that constrains the table owner/superuser.
+
+public.security_events
+- Declared as the immutable access log in Migration 001.
+- RLS is enabled. The sole user policy is security_events_admin_select.
+- Migration 003 explicitly revokes INSERT, UPDATE, DELETE, and TRUNCATE from
+  PUBLIC, anon, authenticated, and service_role.
+- The sole intended writer is SECURITY DEFINER
+  public.fn_log_security_event, with empty search_path, service_role-only
+  EXECUTE, active-profile/firm checks, and event-specific validation.
+- No table-local UPDATE/DELETE-blocking trigger exists in migrations 001-023.
+
+CONCLUSION
+The public event tables are protected append-only records for accepted
+application roles. Their real FK semantics are non-cascading parent-delete
+blocks. A future acceptance design may not rely on SECURITY DEFINER to suppress
+those FKs or triggers, and may not delete/mutate the events to reach cleanup.

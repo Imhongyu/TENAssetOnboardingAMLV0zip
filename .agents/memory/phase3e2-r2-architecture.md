@@ -33,18 +33,21 @@ not as a cleanup exception. Scope any resulting proof to the exact role and
 endpoint tested; do not infer it applies to unrelated Auth, RLS, or RPC paths.
 
 For a future committed Lane 2 implementation, use a private acceptance-control
-registry for exact fixture ownership and cleanup. Do not retain public
-audit_events or security_events that reference synthetic cleanup targets:
-their firm/case/profile foreign keys prevent exact anchor cleanup. Record the
-bounded committed-concurrency receipt in a no-business-FK private control-plane
-evidence store instead, and fail reconciliation if public immutable evidence
-references the synthetic graph.
+registry for exact fixture ownership only after resolving the public-evidence
+retention conflict. The public audit/security records have non-cascading
+firm/case/profile foreign keys, so retained G2 public evidence prevents cleanup
+of those synthetic anchors. A no-business-FK control-plane receipt may be
+supplemental observation evidence only; it cannot replace Task 31's required
+public G2 evidence.
 
-**Why:** This preserves the immutable production records and the requirement
-that no synthetic business anchors remain after a bounded committed run.
+**Why:** The current zero-residual-business-row requirement conflicts with G2's
+required committed public audit evidence under the real FK semantics. Replacing
+the event would lose production-audit provenance; deleting/nulling/cascading it
+would weaken immutability.
 
-**How to apply:** Keep the control plane inaccessible to behavioral users,
-grant only narrow service-role function execution, and preserve Migration 023
-case-DML revocation. Two independent PostgreSQL sessions themselves require no
-schema support; the control plane supplies ownership, cleanup, and evidence
-controls only.
+**How to apply:** Do not authorize a live Migration 024 implementation until a
+separate review chooses and accepts either a retained evidence-anchor graph or
+another acceptance-environment/contract boundary. Keep control-plane access
+narrow, preserve Migration 023 case-DML revocation, and model Auth-created
+profile IDs as external ownership anchors. Two independent PostgreSQL sessions
+themselves require no schema support.

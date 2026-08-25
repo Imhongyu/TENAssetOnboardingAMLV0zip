@@ -1,0 +1,64 @@
+PHASE 3E-2 TASK 34R1
+DESIGN REPAIR OPTIONS AND OBJECT-ALLOWLIST CONSEQUENCE
+
+REPAIR REQUIRED
+Task 34's private registry direction remains useful for ownership proof, but
+its cleanup/evidence model is not feasible as written. A private receipt cannot
+replace the actual public audit evidence required by Task 31 G2, and committed
+case/document provisioning itself creates blocking public audit rows.
+
+OPTION 1 — retain actual public evidence and its synthetic referent graph
+Keep the CPI_ASSESSMENT_SUPERSEDED audit row and retain the exact firm, case,
+profile, and any necessary dependencies as a declared evidence graph.
+Pros: preserves real audit provenance and current FK semantics.
+Cost: violates Task 31's current zero-residual-business-row model. Requires a
+separate acceptance-contract redesign defining retained graph scope, access,
+retention period, and eventual disposition. Not authorized by Task 34.
+
+OPTION 2 — change event FK action to SET NULL or CASCADE
+Pros: would technically unblock parent deletion.
+Rejected: SET NULL mutates immutable attribution; CASCADE deletes immutable
+evidence. Both weaken the accepted audit/security contract and are not safe.
+
+OPTION 3 — private control receipt as additional observation
+Keep a no-FK private receipt only as supplemental harness evidence.
+Pros: improves run reconciliation without touching public records.
+Limit: classification A only. It cannot satisfy G2's required public evidence,
+unblock zero-residue cleanup, or substitute for Task 31/33 audit/security
+types. Any use requires a separately reviewed Task 31/33 type/final-state
+update.
+
+OPTION 4 — move every audit-producing scenario to rollback
+F3-F12 already follow this model. It preserves immutability and zero residue.
+Limit: G2's defining independent-session visibility requires a commit, so this
+does not meet the currently accepted G2 requirement.
+
+OPTION 5 — redesign the acceptance environment/contract outside this schema
+A separately governed disposable acceptance environment or a separately
+approved retained-fixture policy could resolve the lifecycle conflict.
+Limit: either option changes the accepted live-acceptance boundary and needs a
+new review; neither authorizes Migration 024 in this project.
+
+OBJECT-ALLOWLIST CONSEQUENCE
+REQUIRES DESIGN REVISION.
+
+Conceptual changes before any SQL design freeze:
+- remove immutable_evidence as a proposed replacement for public audit/security
+  evidence; retain it only if separately approved as supplemental observation;
+- add an external_anchor_ownership concept for Auth-created/profile-cascaded
+  synthetic identities, with no retained FK that blocks profile removal;
+- suspend ac_create_case, ac_create_document, ac_cleanup_case, and
+  ac_finalize_run as live-enabling objects until a separately approved public
+  evidence/retention strategy exists;
+- do not add generic cleanup, event mutation, event deletion, FK weakening,
+  RLS bypass, or direct service-role public.cases DML.
+
+IMPLEMENTATION GATES
+Before a revised allowlist can be frozen, independent review must approve:
+1. the retained-public-evidence versus zero-residue contract choice;
+2. the exact Task 31/Task 33 evidence type/final-state changes, if any;
+3. the Auth/profile external-anchor ownership lifecycle;
+4. a migration-free static proof that all non-G2 setup paths avoid unintended
+   committed public events; and
+5. a future Migration 024 design that preserves Migration 023 privileges,
+   triggers, RLS, and real behavioral evidence.

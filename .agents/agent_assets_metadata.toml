@@ -250,3 +250,101 @@ mtime_ms = 1787651753068
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:525885a0-ddfc-445e-b424-ef1a79104c70/7e4bc356-5584-4a6a-bd56-50157d9fa130/3d2edd39-2d07-440d-b0ff-21bc6ebaf421"
 storage_version_token = "1787651760308884"
 content_type = "application/octet-stream"
+
+[[outputs]]
+id = "8BgbUuZcd_NWGzOrkw0MC"
+uri = "file://phase3e2_024_task34R1_fk_immutability_inventory.txt"
+type = "text"
+title = "Task 34R1 — FK & Immutability Inventory"
+description = "Actual audit/security foreign keys, deletion behavior, and immutability controls."
+logical_id = "0286419c-09ae-43a3-9821-a66642693fa8"
+content_hash = "sha256:8a2c14d289da6cd0618f4318544440d44bc5014c0f84ad1d95ad3a354651cabf"
+size = 3868
+mtime_ms = 1787652256441
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:525885a0-ddfc-445e-b424-ef1a79104c70/0286419c-09ae-43a3-9821-a66642693fa8/446305d3-f0e5-430c-805e-50654e96f71c"
+storage_version_token = "1787652349853622"
+content_type = "text/plain"
+
+[[outputs]]
+id = "LsD_o_7ybWuAKak1nMSMs"
+uri = "file://phase3e2_024_task34R1_trigger_side_effect_inventory.txt"
+type = "text"
+title = "Task 34R1 — Trigger Side Effects"
+description = "All proposed fixture target trigger and writer-path consequences."
+logical_id = "df284dee-6fa4-4bec-a6db-1299fd198265"
+content_hash = "sha256:3cf198c4f8b077324445812ebe6ad3f806b6aa6d987b5ca12e9384bc3a56ca62"
+size = 5074
+mtime_ms = 1787652267717
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:525885a0-ddfc-445e-b424-ef1a79104c70/df284dee-6fa4-4bec-a6db-1299fd198265/923da5d3-e757-4323-9027-9be0145a1bc4"
+storage_version_token = "1787652351492677"
+content_type = "text/plain"
+
+[[outputs]]
+id = "m3qj31bDU2f9GszCI2a22"
+uri = "file://phase3e2_024_task34R1_behavioral_evidence_map.txt"
+type = "text"
+title = "Task 34R1 — Behavioral Evidence Map"
+description = "E/F/G2 audit and security effects with Task 31 reconciliation."
+logical_id = "6ee45845-34f8-483b-9b59-608d064eef94"
+content_hash = "sha256:3d58a73b7d20e5e5e6658fddde8b8a2e5eb493f05deeddf8554a9670da46e88d"
+size = 4143
+mtime_ms = 1787652276960
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:525885a0-ddfc-445e-b424-ef1a79104c70/6ee45845-34f8-483b-9b59-608d064eef94/1ffcb8fc-8bcf-40d1-99d9-60e7e5238ab8"
+storage_version_token = "1787652355530837"
+content_type = "text/plain"
+
+[[outputs]]
+id = "3O-4xDsEw2puBXDuxZODy"
+uri = "file://phase3e2_024_task34R1_cleanup_feasibility_matrix.txt"
+type = "text"
+title = "Task 34R1 — Cleanup Feasibility Matrix"
+description = "Per-anchor cleanup feasibility under the actual public-event FK rules."
+logical_id = "dbbf07be-8c9b-40af-9b93-d478c3488f5e"
+content_hash = "sha256:fdd57c69362e0cf1f341d7319ba807039e08737258249c349a2fb3c8d60c7ae7"
+size = 4498
+mtime_ms = 1787652287304
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:525885a0-ddfc-445e-b424-ef1a79104c70/dbbf07be-8c9b-40af-9b93-d478c3488f5e/2c44cd8b-ed3f-4917-b71a-952a093aa983"
+storage_version_token = "1787652357195097"
+content_type = "text/plain"
+
+[[outputs]]
+id = "r0DR1NxaiXzy8p9HCNIdq"
+uri = "file://phase3e2_024_task34R1_profile_auth_ownership_review.txt"
+type = "text"
+title = "Task 34R1 — Profile/Auth Ownership"
+description = "Exact Auth/profile identity relation and external-anchor registry need."
+logical_id = "5d36b3d3-d7f7-47a5-84f8-94b376ad0a8d"
+content_hash = "sha256:03cf3ca72aa3f6d215c88afe0efe44c679997d4acd3e522462f28f0395f8ea44"
+size = 2927
+mtime_ms = 1787652295483
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:525885a0-ddfc-445e-b424-ef1a79104c70/5d36b3d3-d7f7-47a5-84f8-94b376ad0a8d/882cdd1c-6357-4163-be6a-dc0d5da5ea5c"
+storage_version_token = "1787652358800310"
+content_type = "text/plain"
+
+[[outputs]]
+id = "s65Zej5UEsg9bCqnbNPx2"
+uri = "file://phase3e2_024_task34R1_design_repair.txt"
+type = "text"
+title = "Task 34R1 — Design Repair"
+description = "Safe repair options, rejected options, and object-allowlist consequences."
+logical_id = "d3557d8e-e706-40bf-a8ee-c222a2be1663"
+content_hash = "sha256:d4d48ba82b110cf777f70191754a0d74b49cb0f2e6b1604ef903c1018db50c27"
+size = 3500
+mtime_ms = 1787652303820
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:525885a0-ddfc-445e-b424-ef1a79104c70/d3557d8e-e706-40bf-a8ee-c222a2be1663/da6063ec-0431-48c7-94f6-4f46d3605f1c"
+storage_version_token = "1787652361205441"
+content_type = "text/plain"
+
+[[outputs]]
+id = "qZZPRuctD4dv7e4jUXamC"
+uri = "file://phase3e2_024_task34R1_result.txt"
+type = "text"
+title = "Task 34R1 — Final Result"
+description = "Schema-grounded conclusion, isolation accounting, and authorization status."
+logical_id = "253a44a4-1ce6-4100-ab74-a03a39a3a4d5"
+content_hash = "sha256:1109c1695d3eb117f1e757e0b8831b953296c5b69ad2c7b5d3505c4f8bbbcc8f"
+size = 3281
+mtime_ms = 1787652310721
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:525885a0-ddfc-445e-b424-ef1a79104c70/253a44a4-1ce6-4100-ab74-a03a39a3a4d5/667f2b15-8c80-45a6-aa24-b20029971245"
+storage_version_token = "1787652362974121"
+content_type = "text/plain"

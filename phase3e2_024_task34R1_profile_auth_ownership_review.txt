@@ -1,0 +1,55 @@
+PHASE 3E-2 TASK 34R1
+PROFILE / AUTH OWNERSHIP REVIEW
+
+CURRENT IDENTITY RELATIONSHIP
+public.profiles.id is both the profile primary key and
+REFERENCES auth.users(id) ON DELETE CASCADE (Migration 001). The IDs are
+identical; there is no profile surrogate ID or translation layer. The harness
+also sets manifest.profiles[persona] = manifest.users[persona].
+
+CURRENT OWNERSHIP PROOF
+1. The manifest derives one deterministic Auth/profile UUID per synthetic
+   persona and a run marker.
+2. The Auth lifecycle requests that exact user ID, then checks the created user,
+   its marker, and persona binding before sign-in/MFA behavior.
+3. Behavioral execution uses a genuine user-session client whose authenticated
+   subject equals the exact manifest user/profile UUID and whose AAL is proven.
+4. Before Auth deletion, the lifecycle re-reads the exact provider user binding
+   and refuses deletion if ID, marker, or persona differs.
+5. The database cascade removes public.profiles.id only after every restrictive
+   business/event child reference is absent. A live runner must prove profile
+   absence after the external Auth deletion, then permit firm cleanup.
+
+NO-SECRETS BOUNDARY
+The registry must never persist password, session, refresh/access token, MFA
+factor, TOTP secret/code, or Auth metadata payload. Email/metadata are
+supporting live-API checks only, not durable cleanup authority.
+
+GAP IN TASK 34
+Task 34's fixture_ownership registry covers database-created fixture rows but
+does not model the Auth-created user/profile pair as an externally created
+acceptance anchor. Exact identity equality alone is not enough to prove a
+future cleanup action is authorized, observed, cascaded, and reconcilable.
+
+REQUIRED CONCEPTUAL ADDITION
+If any Migration 024 implementation is reconsidered, add a private
+external_anchor_ownership registry concept, separate from business fixtures:
+- run ID, persona, provider/issuer label, exact Auth subject UUID, expected
+  profile UUID, run marker, and non-secret lifecycle state;
+- states such as PLANNED, AUTH_CREATED, PROFILE_OBSERVED, READY_FOR_DELETE,
+  AUTH_DELETED, PROFILE_CASCADE_VERIFIED, and FAILED;
+- unique run/persona and exact provider/subject ownership fences;
+- an observed profile-ID-equals-subject assertion before behavioral use and
+  after cleanup; and
+- a final record that survives profile deletion without an FK that would itself
+  block the cascade.
+
+This concept is a mapping and evidence layer, not a replacement for the
+existing profiles.id -> auth.users.id foreign key. It must remain server-only;
+Auth deletion stays in the reviewed external lifecycle adapter, never in SQL.
+
+LIMIT
+External-anchor ownership improves proof, but it cannot remove the public
+audit/security NO ACTION dependency. If retained evidence references the
+profile, the correct result is unreconciled residue rather than deleting the
+profile or silently treating a failed cascade as success.

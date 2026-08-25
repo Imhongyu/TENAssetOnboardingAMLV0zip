@@ -1,0 +1,60 @@
+PHASE 3E-2 TASK 34R1
+MIGRATION 023 BEHAVIORAL EVIDENCE MAP AND G2 RECONCILIATION
+
+Key: “public audit” is a committed success-path audit effect; transactional F
+tests roll it back. “public security” is a required effect of the scenario,
+not merely a possible unrelated login/logging side effect.
+
+CATALOG SCENARIOS
+ID | operation | audit | security | synthetic anchors | contract evidence
+E1 | direct-case DML privilege catalog | NO | NO | none | catalog proof only
+E2 | restrictive AAL2 policy catalog | NO | NO | none | catalog proof only
+E3 | case RPC signature/ACL catalog | NO | NO | none | catalog proof only
+E4 | case audit trigger definition catalog | NO | NO | none | catalog proof only
+E5 | PI/CPI RPC definition/ACL catalog | NO | NO | none | catalog proof only
+E6 | CPI evidence-link control catalog | NO | NO | none | catalog proof only
+
+ROLLBACK-ISOLATED BEHAVIOR
+ID | operation | audit | security | anchors | contract evidence
+F1 | direct DML denial matrix | NO | NO | case/principal | denial proof only
+F2 | AAL1/same-firm/cross-firm read matrix | NO | NO | profile/firm/case | access proof only
+F3 | fn_create_case positive path | YES: CASE_CREATED | NO | firm, case, profile, fund | required; roll back
+F4 | fn_update_case_details positive path | YES: CASE_UPDATED when material | NO | firm, case, profile | required; roll back
+F5 | case/link privacy payload verification | YES: source audit rows | NO | firm, case, profile, link | required; roll back
+F6 | workflow transition matrix | YES: CASE_STATUS_CHANGED on success | NO | firm, case, profile | required; roll back
+F7 | five effective-role write matrices | YES on successful PI/CPI RPCs | NO | firm, case, profile, assessment/link | required; roll back
+F8 | CPI classification/assessment supersession/config gates | YES on successful classification/assessment path | NO | firm, case, profile, assessment | required; roll back
+F9 | DOCUMENT link matrix | YES: CPI_EVIDENCE_LINKED | NO | firm, case, profile, document/assessment | required; roll back
+F10 | KYC_FACT link matrix | YES: CPI_EVIDENCE_LINKED | NO | firm, case, profile, KYC/assessment | required; roll back
+F11 | PI_EVIDENCE link matrix | YES: CPI_EVIDENCE_LINKED | NO | firm, case, profile, PI/assessment | required; roll back
+F12 | link duplicate/remove/relink/history | YES: LINKED/UNLINKED success paths | NO | firm, case, profile, link/assessment | required; roll back
+
+The accepted harness marks F3-F12 audit-unsafe and requires explicit rollback.
+F1/F2 are audit-safe. Denied/failed paths must not be counted as successful
+audit evidence. No F scenario requires a public security row as a behavioral
+acceptance assertion.
+
+CONCURRENCY
+G1 | Session A locks dedicated assessment; B times out; both roll back.
+     Public audit: NO retained row. Public security: NO required row.
+     Anchors: assessment/case/firm/profile. The contract requires zero residue.
+
+G2 | Session A commits fn_supersede_cpi_assessment; B observes the supersession,
+     rejects a stale/superseded link, rolls back; A removes declared removable
+     state. Public audit: YES, CPI_ASSESSMENT_SUPERSEDED on the committed
+     success path. Public security: NO required row. The audit row references
+     the synthetic firm, case, and actor profile. This is the declared bounded
+     immutable evidence in Task 31's committed-concurrency contract.
+
+TASK 31 / TASK 34 RECONCILIATION
+Task 31 requires exact declared retained immutable evidence for G2 and its
+types distinguish only public audit and public security categories. A proposed
+acceptance_control.immutable_evidence receipt is classification A: additional
+harness observation evidence only. It is not a valid replacement for the
+required CPI_ASSESSMENT_SUPERSEDED public audit event: it has different writer,
+provenance, FK relationships, and evidentiary meaning.
+
+Therefore Task 31 and Task 33 evidence types, final-state assertions, and
+approved G2 plan would need a separately reviewed update before any control
+receipt could be reported alongside the actual public event. That update cannot
+make the public event disappear or convert it into a cleanup exception.

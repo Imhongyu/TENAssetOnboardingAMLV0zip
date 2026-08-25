@@ -1,0 +1,323 @@
+PHASE 3E-2 — TASK #34R1
+MIGRATION 024 DESIGN REPAIR —
+SCHEMA-GROUNDED EVIDENCE / CLEANUP FEASIBILITY CLOSURE
+
+READ-ONLY / LOCAL SOURCE REVIEW ONLY
+
+NO MIGRATION 024 SQL
+NO DATABASE CONNECTION
+NO SUPABASE
+NO AUTH/MFA/STORAGE
+NO LIVE ACCEPTANCE
+NO SOURCE IMPLEMENTATION
+
+PURPOSE
+
+Independent review of Task #34 found the acceptance_control architecture
+directionally acceptable but identified unresolved interaction between:
+
+1. real public audit/security evidence;
+2. synthetic fixture cleanup;
+3. foreign-key delete semantics;
+4. provisioning/cleanup triggers;
+5. synthetic Auth/profile ownership; and
+6. Task #31's accepted retained-evidence contract.
+
+Resolve those questions from existing repository/migration/harness source
+before Migration 024 implementation is authorized.
+
+============================================================
+1. PRESERVE CURRENT STATE
+============================================================
+
+Migration 023:
+
+APPLIED / STRUCTURAL VALIDATION PASS / ACCEPTANCE PENDING
+
+Migration 024:
+
+ABSENT
+
+Do not create Migration 024.
+
+Do not modify Migration 023.
+
+Write freeze remains active.
+
+============================================================
+2. AUDIT / SECURITY FK INVENTORY
+============================================================
+
+Using migrations 001-023 and existing repository schema source only, identify
+every foreign key on:
+
+public.audit_events
+public.security_events
+
+that can reference synthetic acceptance anchors, including as applicable:
+
+firm
+case
+profile/user
+fund
+document
+assessment
+other relevant fixture IDs
+
+For every FK report:
+
+child table
+child column
+parent table/column
+constraint name
+ON DELETE action
+nullable YES/NO
+
+Do not infer delete behavior.
+
+Derive it from actual SQL/schema source.
+
+============================================================
+3. IMMUTABILITY IMPLEMENTATION
+============================================================
+
+Identify exactly how audit_events and security_events immutability is enforced:
+
+- privileges
+- triggers
+- functions
+- policies
+- other controls
+
+Determine whether deleting a referenced parent could:
+
+A. be rejected
+B. cascade-delete the immutable event
+C. set its FK to NULL
+D. otherwise mutate the event
+
+Classify each behavior against the accepted immutability contract.
+
+============================================================
+4. TRIGGER / SIDE-EFFECT INVENTORY
+============================================================
+
+For every proposed Task #34 fixture target table, determine from existing
+migrations/source whether INSERT, UPDATE, or DELETE can generate:
+
+- public.audit_events
+- public.security_events
+- another immutable row
+- another business row
+
+Include at least all 13 proposed fixture kinds.
+
+Pay particular attention to:
+
+public.cases
+
+and the proposed future effects of:
+
+ac_create_case
+ac_cleanup_case
+
+Do not assume SECURITY DEFINER suppresses triggers.
+
+============================================================
+5. MIGRATION 023 BEHAVIORAL EVIDENCE MAP
+============================================================
+
+Using canonical Migration 023 plus the accepted Task #18 / Task #31
+acceptance design, map E/F/G2 scenarios to expected audit/security effects.
+
+For every required scenario identify:
+
+scenario ID
+operation
+expected public audit event YES/NO
+expected public security event YES/NO
+expected referenced synthetic anchors
+whether that evidence is part of the actual behavioral acceptance contract
+
+Do not replace public evidence with control-plane evidence.
+
+============================================================
+6. TASK #31 G2 RECONCILIATION
+============================================================
+
+Explicitly reconcile Task #31's retained-evidence model with Task #34's
+proposed acceptance_control.immutable_evidence receipt.
+
+Classify the control-plane receipt as one of:
+
+A. additional harness observation evidence only
+
+B. valid replacement for a previously expected public event
+
+C. not safe / not equivalent
+
+Default to A unless actual accepted contracts prove B.
+
+State whether Task #31 / Task #33 evidence types would need a separately
+reviewed update.
+
+============================================================
+7. CLEANUP FEASIBILITY MATRIX
+============================================================
+
+For every synthetic fixture anchor produce:
+
+fixture kind
+parent table
+possible immutable references
+FK delete behavior
+trigger side effects
+can fixture be removed while preserving immutable evidence YES/NO
+reason
+
+Then answer:
+
+CAN THE CURRENT TASK #34 ZERO-MUTABLE-RESIDUE MODEL ACTUALLY BE SATISFIED?
+
+Return:
+
+YES
+
+NO
+
+or
+
+CONDITIONALLY, with exact conditions.
+
+============================================================
+8. PROFILE / AUTH OWNERSHIP GAP
+============================================================
+
+Determine exactly how synthetic Auth user ID and public profile ID relate in
+the current project.
+
+Using existing reviewed Auth lifecycle and schema source, establish how the
+acceptance control plane can prove:
+
+exact Auth user
+exact profile
+exact run ownership
+exact profile cascade
+
+without storing secrets or moving Auth deletion into SQL.
+
+Determine whether Task #34 requires an additional registry concept such as an
+externally-created synthetic anchor.
+
+Do not implement it.
+
+============================================================
+9. DESIGN REPAIR OPTIONS
+============================================================
+
+If the Task #34 cleanup model is not feasible as written, compare the minimum
+safe fixes.
+
+Examples to evaluate only where supported:
+
+- retain actual public immutable events while FK cleanup remains possible;
+- explicitly register external profile/Auth anchors;
+- adjust control-plane evidence to be additional rather than substitutive;
+- revise fixture ordering;
+- revise which scenarios can use committed fixtures;
+- other narrowly scoped design repair.
+
+Do NOT propose:
+
+- deleting immutable production audit evidence;
+- weakening Migration 023;
+- restoring service-role direct case DML;
+- disabling triggers/RLS merely for tests;
+- pretending a control-plane receipt is production audit evidence.
+
+============================================================
+10. UPDATED OBJECT-ALLOWLIST CONSEQUENCE
+============================================================
+
+State whether the Task #34 object allowlist is:
+
+UNCHANGED
+
+or
+
+REQUIRES DESIGN REVISION
+
+If revision is required, list conceptual additions/removals only.
+
+Do not create SQL.
+
+============================================================
+11. REQUIRED ARTIFACTS
+============================================================
+
+Create only:
+
+phase3e2_024_task34R1_fk_immutability_inventory.txt
+
+phase3e2_024_task34R1_trigger_side_effect_inventory.txt
+
+phase3e2_024_task34R1_behavioral_evidence_map.txt
+
+phase3e2_024_task34R1_cleanup_feasibility_matrix.txt
+
+phase3e2_024_task34R1_profile_auth_ownership_review.txt
+
+phase3e2_024_task34R1_design_repair.txt
+
+phase3e2_024_task34R1_result.txt
+
+No Migration 024 SQL.
+
+============================================================
+12. LIVE ISOLATION
+============================================================
+
+Supabase:
+0
+
+Database:
+0
+
+Auth/MFA:
+0
+
+Storage:
+0
+
+Live acceptance:
+0
+
+Migration applications:
+0
+
+Deployments:
+0
+
+============================================================
+13. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+MIGRATION 024 DESIGN FEASIBILITY CONFIRMED —
+READY FOR MIGRATION 024 IMPLEMENTATION DESIGN FREEZE
+
+or
+
+MIGRATION 024 DESIGN REPAIR REQUIRED —
+IMPLEMENTATION NOT AUTHORIZED
+
+or
+
+MIGRATION 024 ACCEPTANCE-CONTROL APPROACH NOT FEASIBLE
+
+STOP.
+
+DO NOT CREATE MIGRATION 024.
+DO NOT APPLY ANY MIGRATION.
+DO NOT RUN LIVE ACCEPTANCE.

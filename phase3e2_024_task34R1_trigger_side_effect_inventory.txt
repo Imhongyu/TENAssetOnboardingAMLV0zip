@@ -1,0 +1,103 @@
+PHASE 3E-2 TASK 34R1
+TASK 34 FIXTURE TARGET TRIGGER / SIDE-EFFECT INVENTORY
+
+Scope: existing migrations 001-023 only. “No trigger” means no row trigger on
+the named target table was found in those files; function/RPC side effects are
+called out separately where relevant.
+
+FIXTURE KIND | INSERT | UPDATE | DELETE / cleanup consequence
+
+firm / public.firms
+- INSERT: no audit/security/business trigger.
+- UPDATE: firms_updated_at changes updated_at only.
+- DELETE: no trigger. Must be last: event firm FKs and all firm-scoped business
+  FKs can reject deletion.
+
+fund / public.funds
+- INSERT: no trigger.
+- UPDATE: funds_updated_at changes updated_at only.
+- DELETE: no trigger; cases/dependents must already be absent.
+
+case / public.cases
+- INSERT: set_case_number BEFORE INSERT creates or increments
+  public.case_number_counters; audit_case_changes AFTER INSERT writes one public
+  CASE_CREATED audit row. The trigger runs for SECURITY DEFINER DML too. Under
+  Migration 023 the audit actor is auth.uid() or NEW.created_by when no JWT
+  exists.
+- UPDATE: cases_updated_at changes updated_at. audit_case_changes writes
+  CASE_STATUS_CHANGED for status change, CASE_UPDATED for a material field
+  change, both when both occur, and neither for no-op/internal_note-only work.
+  Migration 022's trg_enforce_hold_on_case_status can reject a held-case status
+  change without writing an event.
+- DELETE: no DELETE trigger. Existing public events referencing the case block
+  deletion. A future ac_cleanup_case cannot rely on SECURITY DEFINER to bypass
+  this and must not restore direct case DML.
+
+questionnaire-version / public.cpi_questionnaire_versions
+- INSERT/UPDATE/DELETE: no row trigger found. FKs from config/assessments impose
+  reverse-order cleanup.
+
+cpi-config / public.cpi_scope_config and public.cpi_readiness_item_config
+- INSERT/UPDATE/DELETE: no row trigger found. Assessment/config FKs impose
+  reverse-order cleanup.
+
+cpi-assessment / public.cpi_assessments
+- INSERT/UPDATE/DELETE: no generic row trigger found.
+- Function-path exception: fn_create_cpi_assessment and
+  fn_supersede_cpi_assessment write public audit rows. The latter emits
+  CPI_ASSESSMENT_SUPERSEDED (Migration 014, corrected actor column by
+  Migration 015). Migration 023 preserves its behavioral use through the
+  accepted CPI model.
+
+document / public.documents
+- INSERT: trg_validate_document_insert validates identity/tenant/path/initial
+  Uploaded status. trg_audit_document_created AFTER INSERT writes one
+  DOCUMENT_CREATED public audit row with firm/case/profile references.
+- UPDATE/DELETE: no row trigger found.
+- A metadata-only fixture does not upload Storage, but it still fires both
+  database triggers and commits the audit row if its transaction commits.
+
+document-extraction / public.document_extractions
+- INSERT/UPDATE/DELETE: no row trigger found. Fields/KYC/PI lineage FKs require
+  reverse-order cleanup.
+
+document-field / public.document_extracted_fields
+- INSERT/DELETE: no row trigger found.
+- UPDATE: a qualifying PENDING to CONFIRMED/CORRECTED transition fires
+  trg_kyc_evidence_from_verification and can create a KYC fact; the corresponding
+  PI trigger can create PI financial evidence. The verified-field RPC also
+  writes a public audit event. Typed setup must keep this path out of
+  provisioning unless it is intentionally rollback-isolated.
+
+kyc-fact / public.kyc_evidence_facts
+- INSERT/UPDATE/DELETE: no row trigger found. It is normally created from
+  field verification; direct fixture setup must preserve lineage constraints.
+
+pi-evidence / public.pi_financial_evidence
+- INSERT/UPDATE/DELETE: no row trigger found. It is normally created from field
+  verification and has protected application write paths plus lineage FKs.
+
+evidence-link / public.cpi_evidence_links
+- INSERT/UPDATE/DELETE: no row trigger found.
+- Function-path exception: fn_link_cpi_evidence writes CPI_EVIDENCE_LINKED and
+  fn_remove_cpi_evidence_link soft-removes then writes CPI_EVIDENCE_UNLINKED.
+  These are behavioral RPC effects, not safe provisioning substitutes.
+
+profile-role / public.profile_additional_roles
+- INSERT/UPDATE: trg_validate_profile_additional_role validates target/grantor
+  activity, same-firm relationship, role difference, and one-way revocation;
+  it writes no audit/security/business row.
+- DELETE: no row trigger found.
+- Function-path exception: role grant/revoke RPCs write public audit events;
+  a typed setup insert must not call them as a shortcut.
+
+SECURITY EVENTS
+No fixture-table row trigger in migrations 001-023 writes public.security_events.
+Security rows are created only by explicit validated logger calls. A future
+live Auth or application path can therefore create security evidence against
+the synthetic profile/firm/case even though the fixture DML itself does not.
+
+CRITICAL CASE CONSEQUENCE
+ac_create_case would create CASE_CREATED and ac_cleanup_case would later face
+an immediate audit_events.case_id NO ACTION block. SECURITY DEFINER changes
+privilege evaluation; it does not suppress BEFORE/AFTER triggers or FK checks.
