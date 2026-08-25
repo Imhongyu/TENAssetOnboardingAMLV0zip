@@ -1,0 +1,131 @@
+PHASE 3E-2 — TASK 36R1
+ROLLBACK CAPABILITY SCOPE REPAIR
+
+STATUS
+
+Design/local review only. No Supabase project, database, connection, API
+request, rollback probe, Auth/MFA flow, migration, or live acceptance was
+performed.
+
+1. REVIEW FINDING
+
+Task 36 correctly selected the disposable-environment service-role caller for
+the isolated acceptance-only probe and correctly prohibited generalizing that
+probe to behavioral authorization. Its F3–F12 gate nevertheless required the
+probe caller role/security context to equal the behavioral caller context.
+
+That requirement is internally inconsistent. F3–F12 must use genuine
+synthetic authenticated sessions, AAL1/AAL2 state, role authorization, and
+tenant/firm isolation where each scenario requires them. They must not use the
+service role as behavioral impersonation.
+
+2. REPAIRED CAPABILITY MODEL
+
+The probe proves exactly this capability:
+
+    POSTGREST ENDPOINT / TRANSACTION-CONFIGURATION CAPABILITY
+
+It does not prove:
+
+- authenticated-user authorization;
+- AAL1 or AAL2 enforcement;
+- role or tenant/firm authorization;
+- application actor identity;
+- any F3–F12 scenario result;
+- that a behavioral caller's request included rollback preference.
+
+The probe may continue to use the acceptance service-role API caller solely
+for the isolated acceptance-only probe table. That caller category is
+evidence metadata, not a requirement for any behavioral caller.
+
+3. RECEIPT SCOPE
+
+The future capability receipt must bind to:
+
+- exact disposable acceptance project reference;
+- normalized API URL and PostgREST endpoint identity;
+- disposable environment marker;
+- run ID and run authorization;
+- canonical Migration 023 SHA-256;
+- structural-equivalence receipt digest;
+- one probe attempt identity and request/result;
+- transaction-preference capability classification.
+
+It must not require the probe caller role to equal the caller used by F3–F12.
+The receipt proves that the exact endpoint/configuration accepted and
+acknowledged the transaction preference in the disposable project. A separate
+per-request contract proves that an individual behavioral request actually
+used and received that preference.
+
+4. TWO-LAYER PROOF
+
+Future rollback-isolated behavioral acceptance has two independent layers:
+
+Layer 1 — endpoint capability:
+
+- Task 36 service-role probe passes;
+- the receipt scope matches the disposable project, endpoint, marker, run,
+  Migration 023 hash, and structural-equivalence digest.
+
+Layer 2 — behavioral request application:
+
+- the actual F3–F12 request uses a genuine synthetic behavioral session;
+- that request sends Prefer: tx=rollback or the separately reviewed client
+  equivalent;
+- that request response has an unambiguous Preference-Applied: tx=rollback;
+- the scenario-specific zero-residue/final-state reconciliation passes.
+
+Neither layer replaces the other. A service-role receipt alone cannot prove
+that an F3–F12 request was rolled back. A behavioral response acknowledgement
+alone cannot replace the endpoint capability preflight or the scenario's
+final-state assertions.
+
+5. STALENESS REPAIR
+
+The endpoint capability receipt becomes stale when any of these changes:
+
+- disposable project identity;
+- API/PostgREST endpoint or route scope;
+- transaction configuration;
+- Migration 023 critical surface;
+- structural-equivalence receipt;
+- acceptance run scope or authorization;
+- transaction-preference behavior.
+
+A change only in the behavioral user identity does not by itself invalidate
+endpoint-level transaction capability. Every behavioral request still has to
+prove its own acknowledgement and scenario-specific final state.
+
+6. GATE CONSEQUENCE
+
+The future F3–F12 gate requires:
+
+- a scope-matching receipt with status PASS;
+- the receipt's derived verified value equal to true;
+- genuine scenario-required behavioral identity;
+- per-request rollback preference and acknowledgement PASS;
+- scenario-specific rollback/final-state reconciliation PASS.
+
+If any condition is missing, stale, contradictory, or ambiguous, stop before
+that scenario. Do not use service_role to impersonate the actor, do not infer
+rollback from zero residue, and do not silently convert the scenario to a
+committed operation.
+
+7. PRESERVED CONTROLS
+
+This repair does not change the Task 36 controls:
+
+- disposable acceptance project only;
+- main-POC project/URL/database deny list;
+- post-equivalence temporary probe table;
+- one service-role PostgREST mutation attempt;
+- Prefer: tx=rollback;
+- explicit response acknowledgement;
+- returned representation;
+- independent exact-ID zero-residue read;
+- no retry;
+- no business, audit, or security table;
+- project disposal is not rollback proof.
+
+It also does not create Migration 024, modify Migration 023, redesign G1/G2,
+modify Task 33, or authorize execution.

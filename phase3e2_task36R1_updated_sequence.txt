@@ -1,0 +1,136 @@
+PHASE 3E-2 — TASK 36R1
+UPDATED DISPOSABLE-ENVIRONMENT SEQUENCE
+
+STATUS
+
+Design/local review only. No environment, connection, object, request,
+receipt, scenario, or migration was created or executed.
+
+1. GOVERNING SPLIT
+
+The future run has two distinct proofs:
+
+- endpoint/configuration capability: one Task 36 service-role probe;
+- behavioral application: every rollback-isolated F3–F12 request proves its
+  own preference acknowledgement and scenario-specific final state.
+
+The first proof does not impersonate the second. The second does not replace
+the first.
+
+2. ORDERED FUTURE SEQUENCE
+
+Step 0 — authorization
+
+Obtain a separate human authorization naming the disposable project, run,
+marker, one probe attempt, evidence destination, and main-POC deny list. The
+authorization must prohibit real/client data, business tables,
+public.cases, public.audit_events, and public.security_events.
+
+Step 1 — target identity
+
+Before any connection, positively match the disposable project reference,
+normalized API URL, database identity, creation receipt, marker, and run
+authorization. Compare all protected main-POC identities. Missing,
+credential-bearing, conflicting, or ambiguous identity is BLOCK.
+
+Step 2 — fresh schema
+
+In the disposable project only, apply repository migrations 001–023 to an
+empty database in order. Verify Migration 023 SHA-256:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024 remains absent. Stop on any sequence failure.
+
+Step 3 — structural equivalence
+
+Run the Task 35 read-only critical structural-equivalence gate against the
+accepted Task 29R2 baseline. Do not create the probe object before every
+critical item passes.
+
+Step 4 — owner and object
+
+Select the preferred dedicated non-login acceptance-probe owner, or the
+approved disposable administrative fallback only if its controls pass the
+Task 36R1 owner contract. Create the post-equivalence
+public.__acceptance_tx_rollback_probe table and verify owner, RLS, ACLs,
+absence of triggers/foreign keys, and denial to anon/authenticated.
+
+Step 5 — bind one endpoint probe
+
+Generate one synthetic probe UUID and bind it to project, endpoint, marker,
+run, Migration 023 hash, structural-equivalence digest, and service-role
+caller category. Arm an in-memory one-attempt state machine.
+
+Step 6 — endpoint probe request
+
+Send exactly one PostgREST insert of one synthetic row with:
+
+    Prefer: tx=rollback,return=representation
+
+Require the intended one-row representation. Parse the response header with
+the strict Task 36 contract. Do not retry, switch routes, or switch roles.
+
+Step 7 — endpoint residue proof
+
+Use one separately constructed acceptance database reader to verify the exact
+probe ID. Require expected persistent count 0 and observed persistent count 0.
+Capture a sanitized endpoint capability receipt. Missing acknowledgement,
+contradiction, unreadable response, unavailable reader, or residue stops the
+run.
+
+Step 8 — close endpoint probe lifecycle
+
+On a complete PASS, capture evidence, then remove the temporary object through
+the controlled owner. If removal fails, stop with environment cleanup
+incomplete. On FAIL or NOT_VERIFIED, preserve the project/object/residue for
+review; do not compensate or retry. Project disposal is not proof.
+
+Step 9 — verify receipt scope before behavior
+
+For the F3–F12 run, require receipt PASS and exact project, endpoint,
+environment marker, run, Migration 023 hash, and structural-equivalence
+matches. Do not require the receipt's service-role caller to equal a
+behavioral caller.
+
+Step 10 — execute rollback-isolated F3–F12 requests
+
+For every request that relies on rollback:
+
+- use the genuine synthetic behavioral session required by the scenario;
+- send Prefer: tx=rollback or reviewed equivalent;
+- independently require Preference-Applied: tx=rollback;
+- pass the scenario-specific assertion and zero-residue/final-state
+  reconciliation.
+
+A missing per-request acknowledgement stops that scenario and all later
+scenarios. Never convert it to committed execution.
+
+Step 11 — G1 and G2 remain independent
+
+G1 continues using explicit database BEGIN/ROLLBACK sessions, lock timeout,
+and zero residue. It does not consume the PostgREST receipt. G2 remains
+committed Lane 2 and does not send rollback preference or change its retained
+evidence model.
+
+Step 12 — evidence and disposal
+
+Capture sanitized evidence outside the project. Obtain separate human review
+before any environment disposal. Disposal removes the environment; it cannot
+upgrade an endpoint or scenario result.
+
+3. CURRENT ACTION ACCOUNTING
+
+This sequence is design-only. All live-action values are zero:
+
+Supabase project creation: 0
+Supabase connections: 0
+Database connections: 0
+Database queries: 0
+Database mutations: 0
+Rollback probes: 0
+Auth/MFA: 0
+Storage: 0
+Migration applications: 0
+Live acceptance: 0
+Deployments: 0

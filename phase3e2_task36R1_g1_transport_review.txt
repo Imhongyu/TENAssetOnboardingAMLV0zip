@@ -1,0 +1,70 @@
+PHASE 3E-2 — TASK 36R1
+G1 TRANSPORT REVIEW
+
+STATUS
+
+Design/local review only. No G1 connection, transaction, lock, API request, or
+rollback probe was performed.
+
+1. REVIEWED CONTRACT
+
+The accepted Task 18/Task 31 concurrency contract models G1 as:
+
+- two separately constructed database sessions;
+- Session A begins an explicit database transaction;
+- Session A locks the dedicated synthetic assessment;
+- Session B begins a separate database transaction;
+- Session B attempts the conflicting update and reaches a bounded lock
+  timeout;
+- Session A rolls back;
+- Session B rolls back;
+- no session commits and no immutable evidence is retained.
+
+The accepted local safety rules explicitly require separate psql connections,
+statement/lock timeouts, no COMMIT in Lane 1, and zero residual state.
+
+2. EXACT CONCLUSION
+
+G1 uses explicit database BEGIN/ROLLBACK transport (model A), not
+PostgREST Prefer: tx=rollback transport (model B).
+
+Therefore the Task 36 service-role PostgREST capability receipt is not G1's
+transaction proof. G1 does not consume that receipt merely because both
+contracts contain the word rollback. G1's own reviewed database-session
+adapter must prove its explicit transaction, lock, timeout, rollback, and
+zero-residue assertions when G1 is eventually implemented.
+
+This conclusion is based on the accepted G1 timeline and lane safety rules in
+the existing concurrency contract; it does not authorize their execution or
+change them.
+
+3. NO G1 REDESIGN
+
+Task 36R1 does not:
+
+- replace G1 database sessions with PostgREST;
+- add Prefer: tx=rollback to G1;
+- use the service role as a G1 actor;
+- treat the Task 36 endpoint receipt as G1 evidence;
+- change the G1 lock/timeout timeline;
+- change the G1 zero-residue rule;
+- add a schema object or migration.
+
+If a future implementation changes G1 from explicit database transactions to
+PostgREST requests, that would be a separate architecture decision. It would
+require a new review of transport, identity, response acknowledgement, and
+residue controls; it cannot be inferred from this scope repair.
+
+4. G2 INDEPENDENCE
+
+G2 remains committed Lane 2:
+
+- Session A performs the reviewed committed supersession;
+- Session B independently observes committed state and rolls back only its
+  observation transaction;
+- the declared public immutable evidence graph is retained;
+- removable business state is reconciled;
+- G2 does not send Prefer: tx=rollback;
+- G2 does not consume the Task 36 capability receipt as rollback evidence.
+
+G1 and G2 remain independent of the endpoint-level F3–F12 capability model.

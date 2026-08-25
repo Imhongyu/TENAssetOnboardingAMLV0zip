@@ -1,0 +1,103 @@
+PHASE 3E-2 — TASK 36R1
+UPDATED ROLLBACK CAPABILITY RECEIPT CONTRACT
+
+STATUS
+
+Design/local review only. This is a non-secret data contract for a future
+receipt. No receipt was issued and no probe ran.
+
+1. CAPABILITY CLASSIFICATION
+
+The receipt classifies only:
+
+    POSTGREST ENDPOINT / TRANSACTION-CONFIGURATION CAPABILITY
+
+It is not a behavioral authorization receipt. In particular, the probe caller
+category must not be interpreted as the actor identity for F3–F12.
+
+2. REQUIRED NON-SECRET FIELDS
+
+The future receipt must contain exactly the reviewed non-secret fields needed
+for binding and reconciliation, including:
+
+- status: PASS, FAIL, or NOT_VERIFIED;
+- verified: derived true only when status is PASS;
+- projectRef: exact disposable acceptance project reference;
+- apiEndpointIdentity: normalized API host plus PostgREST route/object scope,
+  without credentials;
+- environmentMarker: fixed disposable-environment marker;
+- runId: exact acceptance run ID;
+- migration023Sha256: canonical Migration 023 SHA-256;
+- structuralEquivalenceDigest: accepted fresh-catalog comparison digest;
+- probeIdentity: generated probe UUID or controlled non-secret probe hash;
+- probeAttempt: exactly 1 of 1;
+- probeRequest: method, endpoint category, and requested preference;
+- headerAcknowledgement: strict parser result and normalized semantic
+  acknowledgement state;
+- representationResult: exact one-row in-request representation PASS/FAIL;
+- expectedResidueCount: exactly 0;
+- observedResidueCount: exactly 0 for PASS;
+- residueVerification: independent-reader result;
+- probeCallerCategory: acceptance-service-role;
+- endpointCapabilityClassification: the exact classification above;
+- evidenceDigest: digest/location of sanitized evidence outside the project.
+
+The project reference and endpoint identity are identifiers, not credentials.
+Any URL, connection string, API key, Authorization header, password, token,
+cookie, TOTP value, or database secret is forbidden in the receipt.
+
+3. DERIVED BOOLEAN
+
+The verified field is not independently supplied by an operator:
+
+    verified = (status == PASS)
+
+The future F3–F12 gate must also validate all binding fields and the evidence
+digest. A forged or partial `verified: true` does not pass.
+
+4. RECEIPT PASS
+
+status may be PASS only when:
+
+- target identity is the disposable project and not the main POC;
+- migrations 001–023 and Migration 023 hash passed;
+- structural equivalence passed before object creation;
+- object owner/RLS/ACL checks passed;
+- exactly one PostgREST mutation was sent;
+- request representation proves the intended synthetic write;
+- the response has one unambiguous semantic tx=rollback acknowledgement;
+- an independent exact-ID read returns expected 0 and observed 0;
+- all evidence is sanitized and bound to the same run.
+
+5. RECEIPT FAIL AND NOT_VERIFIED
+
+Use FAIL when the authorized attempt demonstrates contradictory behavior,
+including persistent probe residue or an explicit response contradiction.
+
+Use NOT_VERIFIED for missing, stale, ambiguous, malformed, unavailable, or
+unbound evidence, including an unavailable independent read or missing
+acknowledgement. Both states block F3–F12.
+
+Neither state may be repaired by retrying, changing the endpoint, changing
+the role, or deleting a residue row.
+
+6. CALLER CATEGORY IS METADATA
+
+`probeCallerCategory` records that the capability probe used the acceptance
+service-role caller. It is evidence about how the endpoint capability was
+tested. It is not a requirement that any F3–F12 behavioral caller equal that
+category.
+
+For F3–F12, the receipt must match project, endpoint, environment marker,
+Migration 023 hash, structural-equivalence digest, and run scope. The
+individual scenario request must then provide its own rollback preference,
+response acknowledgement, genuine actor/session, and scenario final-state
+proof.
+
+7. STALENESS
+
+The receipt is stale after a project, endpoint, PostgREST transaction
+configuration, Migration 023 critical-surface, structural-equivalence,
+transaction-preference, or run-scope change. A behavioral user identity change
+alone does not stale endpoint capability. The changed request still needs its
+own per-request acknowledgement.

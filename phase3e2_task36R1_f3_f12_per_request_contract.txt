@@ -1,0 +1,119 @@
+PHASE 3E-2 — TASK 36R1
+F3–F12 PER-REQUEST ROLLBACK CONTRACT
+
+STATUS
+
+Design/local review only. No behavioral session, API request, scenario, or
+rollback verification was performed.
+
+1. BEHAVIORAL IDENTITY
+
+F3–F12 retain the accepted synthetic actor/session model. For each scenario,
+use the genuine synthetic identity required by its matrix:
+
+- authenticated user where required;
+- genuine AAL1 or AAL2 assurance where required;
+- effective role authorization;
+- same-firm or cross-firm identity;
+- tenant and privacy boundaries.
+
+The service role used by the endpoint-capability probe is never substituted for
+a behavioral actor. Its probe caller category is receipt metadata only.
+
+2. REQUEST REQUIREMENT
+
+Every F3–F12 API request that relies on rollback isolation must independently
+send:
+
+    Prefer: tx=rollback
+
+or an exact client-library equivalent separately reviewed as semantically
+identical. The request must use the scenario's genuine synthetic behavioral
+session and its intended endpoint. A request without the preference is not a
+rollback-isolated request.
+
+The capability receipt does not add the header on behalf of the scenario and
+does not authorize a request that omitted it.
+
+3. RESPONSE REQUIREMENT
+
+Every such request must independently receive and validate:
+
+    Preference-Applied: tx=rollback
+
+using the strict semantic parser from the Task 36 header contract. Require
+one unambiguous tx=rollback preference. Reject missing, malformed,
+conflicting, duplicate, tx=commit, or ambiguous acknowledgement.
+
+The scenario must also verify the response appropriate to its operation and
+actor. A success status, an expected error status, or absence of a row cannot
+substitute for the acknowledgement when the request relies on rollback.
+
+If a required response acknowledgement is absent or invalid:
+
+- that scenario cannot PASS;
+- stop scheduling later F3–F12 scenarios;
+- classify the run as blocked or failed according to the existing runner
+  classification;
+- preserve evidence and stop for governance review;
+- do not resend the request or change configuration.
+
+4. TWO REQUIRED SCENARIO PROOFS
+
+For each rollback-isolated F3–F12 scenario, require both:
+
+A. actual request proof:
+
+- the actual behavioral request carried the rollback preference;
+- the actual response explicitly acknowledged tx=rollback.
+
+B. existing scenario proof:
+
+- the reviewed F3–F12 assertion matrix passed;
+- the operation's expected authorization/result behavior passed;
+- the scenario-specific zero-residue or final-state reconciliation passed;
+- no immutable evidence escaped the rollback-isolated scenario where the
+  accepted contract forbids retained evidence.
+
+Do not infer either proof from the other. The Task 36 service-role probe proves
+only endpoint/configuration capability and cannot satisfy A for a behavioral
+request.
+
+5. SCENARIO RECEIPT
+
+The future runner may retain sanitized per-request metadata:
+
+- scenario ID and request ordinal;
+- behavioral caller category and synthetic persona label;
+- endpoint identity;
+- whether the request preference was sent;
+- parsed acknowledgement result;
+- sanitized response/result category;
+- scenario-specific residue/final-state result;
+- run ID and capability-receipt digest.
+
+It must not retain API keys, Authorization headers, cookies, session tokens,
+passwords, TOTP secrets, database credentials, raw client payloads, or
+unbounded response bodies.
+
+6. CAPABILITY RECEIPT RELATION
+
+Before the first F3–F12 request, the runner must validate the endpoint-level
+receipt's project, endpoint, marker, run, Migration 023 hash, and
+structural-equivalence digest. It must not compare the service-role probe
+caller to the scenario's behavioral caller as an equality requirement.
+
+The receipt's derived verified value is necessary but not sufficient. The
+actual request acknowledgement and scenario proof are required for every
+request. A user-identity change alone does not stale the endpoint receipt,
+but it still requires the scenario's genuine session and per-request proof.
+
+7. COMMITTED FALLBACK PROHIBITION
+
+A missing per-request acknowledgement must never cause F3–F12 to continue as
+committed operations. Do not switch callers, route, preference, transaction
+mode, or cleanup semantics during the same acceptance run. The only permitted
+next action is evidence capture and governance review.
+
+G2 is excluded from this contract because it remains committed Lane 2 and must
+not receive rollback preference.

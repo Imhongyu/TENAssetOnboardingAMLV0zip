@@ -1,0 +1,94 @@
+PHASE 3E-2 — TASK 36R1
+ROLLBACK CAPABILITY SCOPE REPAIR
+FINAL RESULT
+
+STATUS
+
+Design/local review only. No project, connection, database, API request,
+rollback probe, Auth/MFA flow, migration, or live acceptance was created or
+executed.
+
+1. REPAIRED CONTRADICTION
+
+The Task 36 service-role probe is now classified only as:
+
+    POSTGREST ENDPOINT / TRANSACTION-CONFIGURATION CAPABILITY
+
+Its caller category is recorded as evidence metadata. It is not required to
+equal any F3–F12 behavioral caller and must never be used for behavioral
+impersonation.
+
+2. PRESERVED TASK 36 CONTROLS
+
+The repair preserves the disposable project boundary, main-POC deny list,
+post-equivalence probe table, one PostgREST mutation attempt,
+Prefer: tx=rollback, explicit response acknowledgement, returned
+representation, independent exact-ID zero-residue read, no retry, no business
+or immutable-evidence table, and project disposal as a separate cleanup
+boundary.
+
+3. BEHAVIORAL CONSEQUENCE
+
+Every future rollback-isolated F3–F12 request must independently:
+
+- use the genuine synthetic actor/session required by its scenario;
+- send Prefer: tx=rollback or a reviewed equivalent;
+- receive an unambiguous Preference-Applied: tx=rollback;
+- pass its existing scenario-specific zero-residue/final-state reconciliation.
+
+The endpoint receipt alone cannot make an individual behavioral request pass.
+Missing per-request acknowledgement blocks the scenario. F3–F12 must never be
+silently converted into committed operations.
+
+4. G1/G2 CONCLUSION
+
+G1 uses explicit database-session BEGIN/ROLLBACK transport with independent
+sessions, lock timeout, and zero residue. The Task 36 PostgREST receipt is not
+G1 transaction proof, and G1 is not redesigned.
+
+G2 remains committed Lane 2. It does not use rollback preference and retains
+its existing committed visibility, stale rejection, cleanup, and bounded
+immutable-evidence model.
+
+5. OWNER DECISION
+
+A dedicated non-login acceptance-probe owner is preferred but is not
+automatically mandatory. An approved disposable-environment administrative
+role is a safe fallback only when its DDL-only scope, session separation,
+ownership, ACL, RLS, and API/behavioral isolation are independently proven.
+If neither model can satisfy those controls, object creation is BLOCKED.
+
+6. MINIMUM FUTURE WIRING
+
+Future Task 33 work must add, without being implemented here:
+
+- endpoint-level capability receipt consumption with no caller-role equality
+  requirement;
+- exact receipt scope and staleness validation;
+- per-request rollback preference and acknowledgement enforcement for F3–F12;
+- genuine behavioral session preservation;
+- existing scenario-specific final-state/reconciliation enforcement;
+- G1 explicit database transport preservation;
+- G2 committed Lane 2 preservation.
+
+No source, SQL, migration, Task 33 modification, project, or configuration
+change is included in Task 36R1.
+
+7. LIVE ACCOUNTING
+
+Supabase project creation: 0
+Supabase connections: 0
+Database connections: 0
+Database queries: 0
+Database mutations: 0
+Rollback probes: 0
+Auth/MFA: 0
+Storage: 0
+Migration applications: 0
+Live acceptance: 0
+Deployments: 0
+
+8. FINAL CLASSIFICATION
+
+ROLLBACK CAPABILITY SCOPE REPAIR COMPLETE —
+DISPOSABLE ACCEPTANCE EXECUTION DESIGN READY

@@ -1,0 +1,101 @@
+PHASE 3E-2 — TASK 36R1
+PROBE OWNER MODEL
+
+STATUS
+
+Design/local review only. No role, table, ACL, RLS policy, or probe object was
+created or inspected.
+
+1. OWNER SAFETY REQUIREMENT
+
+The acceptance-only probe object must have a controlled owner that is not the
+PostgREST API caller and is not an Authenticated or anon behavioral identity.
+Ownership must be auditable in the disposable project and must not grant the
+API caller DDL, role-management, or unrelated project privileges.
+
+The owner is a lifecycle-control concern. It is not the behavioral identity
+used by F3–F12 and is not part of the endpoint capability claim.
+
+2. PREFERRED OWNER MODEL
+
+Preferred:
+
+- dedicated acceptance-probe owner role;
+- NOLOGIN and not usable by PostgREST;
+- created only in the disposable project, if the platform permits it;
+- used only for creation/removal of the temporary probe object;
+- no Auth user, anon role, authenticated role, or behavioral session can
+  assume it;
+- role identity and table ownership are recorded as sanitized categories.
+
+The preferred role is not mandatory merely because it is convenient. The
+mandatory properties are isolation, non-use by the API caller, auditable
+ownership, and effective ACL/RLS control.
+
+3. SAFE FALLBACK
+
+If the disposable platform does not permit creating a dedicated role, an
+approved disposable-environment administrative database role may own the
+temporary object only when all of these are independently verified:
+
+- the role is scoped to the disposable project and is not a main-POC or
+  production credential;
+- its use is separately authorized for DDL lifecycle only;
+- it is not exposed to PostgREST, anon, authenticated, or behavioral sessions;
+- its credentials are loaded only through the approved secret mechanism and
+  never enter evidence;
+- after object creation, the administrative session is closed before the
+  probe request;
+- PUBLIC, anon, and authenticated have no table privileges;
+- the acceptance service role has only the exact reviewed probe privileges;
+- RLS is enabled and the table has no unexpected policy, trigger, foreign key,
+  or side effect;
+- ownership, ACLs, RLS, and object identity are captured before the one
+  mutation attempt.
+
+An existing generic or shared superuser is not automatically a safe fallback.
+If its project scope, credential ownership, session separation, or catalog
+proof cannot be established, BLOCK.
+
+4. BLOCK CONDITION
+
+BLOCK before object creation if neither the dedicated role nor the approved
+disposable administrative fallback can prove:
+
+- owner identity and lifecycle authorization;
+- no API or behavioral access to owner capabilities;
+- exact service-role table privileges;
+- anon/authenticated denial;
+- RLS state;
+- no business, audit, security, foreign-key, or trigger coupling;
+- post-equivalence creation timing;
+- safe removal or whole-project disposal boundary.
+
+Do not assume the ability to create a role, use a default owner, or repair
+privileges after the probe has started.
+
+5. OBJECT AND API BOUNDARY
+
+The object remains the Task 36 post-equivalence temporary
+public.__acceptance_tx_rollback_probe table. It is not a migration and not
+Migration 024. It is created only after structural equivalence passes and is
+not used by F3–F12.
+
+The acceptance service role may perform the single represented insert and the
+reviewed exact-ID read path. It may not create, drop, alter, grant, revoke, or
+access unrelated objects through this route. The API cannot use owner
+privileges as a fallback.
+
+6. LIFECYCLE EVIDENCE
+
+Capture sanitized categories for:
+
+- owner model selected;
+- object owner category;
+- RLS and ACL pass;
+- object creation after structural equivalence;
+- one-attempt probe result;
+- removal result on PASS or preservation-on-failure decision.
+
+Do not capture role credentials, connection strings, API keys, raw ACL dumps,
+or unrestricted catalog output.

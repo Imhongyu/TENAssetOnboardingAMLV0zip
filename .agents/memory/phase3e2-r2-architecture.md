@@ -66,7 +66,9 @@ header presence or zero residue alone is insufficient. The capability proof
 must not alter Migration 023 or create evidence that cleanup cannot remove.
 
 **How to apply:** Scope the receipt to the exact disposable project, endpoint,
-caller, run, migration hash, and structural-equivalence result. Derive the
-future gate boolean only from PASS; block F3–F12 for every other state. Keep
-G2 committed and independent, and never treat project disposal as rollback
-evidence.
+probe caller category, run, migration hash, and structural-equivalence result;
+do not require that probe caller to equal a behavioral actor. Derive the future
+gate boolean only from PASS, then require every rollback-isolated F3–F12
+behavioral request to send and receive an exact rollback acknowledgement plus
+its own final-state proof. Block F3–F12 for every other state. G1 keeps its
+explicit database transaction proof; G2 stays committed and independent.

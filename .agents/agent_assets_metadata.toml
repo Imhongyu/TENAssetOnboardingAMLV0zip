@@ -628,3 +628,101 @@ mtime_ms = 1787659890876
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:525885a0-ddfc-445e-b424-ef1a79104c70/6d318c56-f11d-4101-9f40-13868b035e9f/59529627-b6ec-4489-b30e-68898c9daed9"
 storage_version_token = "1787659903342764"
 content_type = "application/octet-stream"
+
+[[outputs]]
+id = "KXyEXTenHCuLFGrG-ogWy"
+uri = "file://phase3e2_task36R1_capability_scope_repair.txt"
+type = "text"
+title = "Task 36R1 — Capability Scope Repair"
+description = "Endpoint transaction capability model separated from behavioral caller authorization."
+logical_id = "b1d334c6-662b-4336-8c48-c857e5bd2002"
+content_hash = "sha256:e90dbf002a0f69b7fa430f43da67ae593105459fa0f6cd89a18f1f350e905b2b"
+size = 4806
+mtime_ms = 1787661061768
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:525885a0-ddfc-445e-b424-ef1a79104c70/b1d334c6-662b-4336-8c48-c857e5bd2002/aee7c56d-9932-44c3-a72b-019227297d6c"
+storage_version_token = "1787661132532078"
+content_type = "text/plain"
+
+[[outputs]]
+id = "BWgITjUm8XMqCo_J5rWNj"
+uri = "file://phase3e2_task36R1_f3_f12_per_request_contract.txt"
+type = "text"
+title = "Task 36R1 — F3–F12 Per-Request Contract"
+description = "Genuine-session, per-request rollback acknowledgement, and final-state requirements."
+logical_id = "cddad5a9-ea70-46a5-a0eb-4f3f5678605f"
+content_hash = "sha256:6fbe5902ad20a6513c49655058da962d5b7ff33fb391cf37477e7524a549c0db"
+size = 4479
+mtime_ms = 1787661066613
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:525885a0-ddfc-445e-b424-ef1a79104c70/cddad5a9-ea70-46a5-a0eb-4f3f5678605f/54804e7e-33ae-4dc6-8ccb-4dfa6118f029"
+storage_version_token = "1787661133888663"
+content_type = "text/plain"
+
+[[outputs]]
+id = "vIGE3Q-ZvFTkD81ATw6_E"
+uri = "file://phase3e2_task36R1_g1_transport_review.txt"
+type = "text"
+title = "Task 36R1 — G1 Transport Review"
+description = "Conclusion that G1 uses explicit database BEGIN/ROLLBACK, not PostgREST preference."
+logical_id = "e0e0bb37-9ca3-42c9-afa7-aaca56a8c0b5"
+content_hash = "sha256:f63d744233393cc2265ce0470c9e472f10d25cd9fb528d6370937783533b5fd7"
+size = 2581
+mtime_ms = 1787661073072
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:525885a0-ddfc-445e-b424-ef1a79104c70/e0e0bb37-9ca3-42c9-afa7-aaca56a8c0b5/85a88a4b-df28-43de-8034-ac7b56e9508c"
+storage_version_token = "1787661135245604"
+content_type = "text/plain"
+
+[[outputs]]
+id = "C5Q7qx29PLg0O3oGGLp7Y"
+uri = "file://phase3e2_task36R1_probe_owner_model.txt"
+type = "text"
+title = "Task 36R1 — Probe Owner Model"
+description = "Preferred owner, safe administrative fallback, and fail-closed ACL/RLS conditions."
+logical_id = "c1f5f6c2-37f1-4884-8ee6-c4848c13dc90"
+content_hash = "sha256:af74f9fd9008cdaf1e53dc99a17f5e0bc737a69affb60598c17e5f356f57da47"
+size = 3886
+mtime_ms = 1787661080965
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:525885a0-ddfc-445e-b424-ef1a79104c70/c1f5f6c2-37f1-4884-8ee6-c4848c13dc90/5fd6532d-8c1a-4ca6-a178-1241753e9aa9"
+storage_version_token = "1787661136594350"
+content_type = "text/plain"
+
+[[outputs]]
+id = "_g5dj_Kf2ws51R5sRE0NA"
+uri = "file://phase3e2_task36R1_updated_receipt_contract.txt"
+type = "text"
+title = "Task 36R1 — Updated Receipt Contract"
+description = "Exact non-secret endpoint capability receipt fields and scope/staleness rules."
+logical_id = "8994bd64-6c82-45aa-8d88-f66eb62faa89"
+content_hash = "sha256:9fcf19a7c7c5deda629665a059d260d28a87ef727ec1f827fd60c3292f4ae674"
+size = 4220
+mtime_ms = 1787661091312
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:525885a0-ddfc-445e-b424-ef1a79104c70/8994bd64-6c82-45aa-8d88-f66eb62faa89/e5589896-d026-4c1f-937b-619d35bb868f"
+storage_version_token = "1787661138042506"
+content_type = "text/plain"
+
+[[outputs]]
+id = "5LJPmRJCjrnnuJipgQD5d"
+uri = "file://phase3e2_task36R1_updated_sequence.txt"
+type = "text"
+title = "Task 36R1 — Updated Environment Sequence"
+description = "Future endpoint-probe flow followed by per-request F3–F12 enforcement."
+logical_id = "ec184547-9831-479f-8462-600a178a7689"
+content_hash = "sha256:7998b4c9a272a772d730ddd7c3349914fb440115039c7225d567098df031a5be"
+size = 4904
+mtime_ms = 1787661097634
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:525885a0-ddfc-445e-b424-ef1a79104c70/ec184547-9831-479f-8462-600a178a7689/3391ff8b-c65e-494e-b49f-7ce07dfcfd4f"
+storage_version_token = "1787661139367379"
+content_type = "text/plain"
+
+[[outputs]]
+id = "8tnNd1nyUToRgRYDumXm5"
+uri = "file://phase3e2_task36R1_result.txt"
+type = "text"
+title = "Task 36R1 — Final Result"
+description = "Scope-repair conclusions, G1/G2 separation, future wiring, and live-action accounting."
+logical_id = "9476f4be-38dc-4a5a-b685-01471e9e94f1"
+content_hash = "sha256:9016e8e94746095a5bc51cd52f30c20f6d1fb5197729817cd712711954c61e5a"
+size = 3269
+mtime_ms = 1787661098610
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:525885a0-ddfc-445e-b424-ef1a79104c70/9476f4be-38dc-4a5a-b685-01471e9e94f1/329dbfa7-4748-46d2-81ff-ca794002fc78"
+storage_version_token = "1787661140711378"
+content_type = "text/plain"
