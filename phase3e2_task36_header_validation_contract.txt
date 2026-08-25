@@ -1,0 +1,111 @@
+PHASE 3E-2 — TASK 36
+DISPOSABLE-ENVIRONMENT ROLLBACK SUPPORT
+RESPONSE-HEADER VALIDATION CONTRACT
+
+STATUS
+
+Design-only. No HTTP request was issued and no response header was observed.
+
+1. REQUEST CONTRACT
+
+The future probe sends exactly one POST request to the acceptance-only
+PostgREST table endpoint. The request has:
+
+- the verified disposable acceptance API URL;
+- the acceptance service-role API credential loaded in memory;
+- one JSON object containing the exact synthetic probe UUID, run ID, marker,
+  and fixed probe label;
+- a request preference asking for rollback and representation:
+
+    Prefer: tx=rollback,return=representation
+
+The request preference is not evidence. Only the response acknowledgement,
+the in-request representation, and the independent zero-residue check can
+establish the capability result.
+
+The adapter must capture only sanitized response metadata. It must not log or
+serialize the API key, Authorization value, database credential, cookies,
+session tokens, or unrestricted body content.
+
+2. RESPONSE REQUIREMENTS
+
+The request must complete normally with a permitted successful insert status
+from the reviewed PostgREST contract, normally 201 or the separately reviewed
+equivalent. The response body must contain exactly one returned row. That row
+must contain the exact generated probe UUID, exact run ID, exact environment
+marker, and exact fixed payload label. Server-generated timestamp fields may
+be present only if they are not used to identify a different row.
+
+Reject the response if it is empty, has more than one row, is not valid JSON,
+contains a different probe ID, contains a different run or marker, reports a
+different mutation, or has a status outside the reviewed success contract.
+Do not infer an in-request write from a success status without the returned
+representation.
+
+3. HEADER COLLECTION
+
+Header names are case-insensitive. The parser must collect every
+Preference-Applied field value exposed by the HTTP client, including repeated
+fields, without reading a value from an unrelated request header.
+
+For strict validation:
+
+1. If no Preference-Applied field exists, return NOT VERIFIED.
+2. Combine repeated field values in received order using the HTTP field-value
+   list semantics.
+3. Reject an empty field, an empty comma-separated member, quoted syntax,
+   control characters, or a malformed preference token.
+4. Trim only permitted surrounding optional whitespace.
+5. Parse comma-separated preference members as independent tokens.
+6. Permit unrelated well-formed response preferences only when the parser
+   recognizes their token grammar; do not silently discard malformed members.
+7. Compare preference names and token values using ASCII case folding only.
+8. Require exactly one tx preference whose complete normalized token is:
+
+       tx=rollback
+
+9. Reject tx=commit, any second tx preference, a value such as rollbackish,
+   whitespace inside the token, a parameter suffix, a quoted value, or any
+   conflicting/ambiguous tx member.
+
+The parser may accept `Tx=Rollback` as the same HTTP preference semantics after
+ASCII case folding, but it must not accept `tx = rollback`, `tx=rollbackish`,
+`tx=rollback;anything`, or an inferred value. A platform-specific equivalent
+is not accepted by this contract unless a separate design review defines its
+exact syntax and semantics.
+
+4. VALIDATION RESULT
+
+The header result has one of these states:
+
+- PASS: exactly one unambiguous semantic tx=rollback acknowledgement;
+- NOT VERIFIED: missing, malformed, unsupported, conflicting, or ambiguous
+  acknowledgement;
+- FAIL: an explicit contradictory acknowledgement or a response that
+  contradicts the reviewed rollback contract.
+
+The distinction does not permit continuation. Both NOT VERIFIED and FAIL stop
+F3–F12. The implementation must not turn a missing header plus zero residue
+into PASS.
+
+5. ONE-ATTEMPT RULE
+
+After the one mutation request is sent, do not resend it. Do not alter
+PostgREST configuration, add a preference, change the API route, use a
+different role, or issue a second mutation. If a response is received, the
+future runner may perform the one exact-ID residue read required by the
+zero-residue contract. If transport ends without a trustworthy response, it
+must classify support as NOT VERIFIED and preserve the environment for review.
+
+6. EVIDENCE RECORD
+
+The sanitized record may contain HTTP status category, whether a single row
+representation matched, the normalized acknowledgement state, and a hash of
+the response body or probe ID. It must not contain raw authorization headers,
+API keys, credentials, cookies, response bodies with secrets, or server
+configuration.
+
+The record must bind the result to the target project reference, endpoint,
+service-role caller category, run ID, Migration 023 hash, and structural-
+equivalence receipt digest. A header captured for another target or request is
+not usable evidence.

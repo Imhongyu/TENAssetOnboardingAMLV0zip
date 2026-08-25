@@ -1,0 +1,152 @@
+PHASE 3E-2 — TASK 36
+DISPOSABLE-ENVIRONMENT ROLLBACK SUPPORT
+FUTURE DISPOSABLE ENVIRONMENT SEQUENCE
+
+STATUS
+
+Design-only. This sequence is not an execution log. Every step below is a
+future gated action unless explicitly marked as a design assertion.
+
+1. SEQUENCE PRINCIPLES
+
+The order is fail-closed. A failed step stops all later steps. The main POC is
+never a probe target. The acceptance project is not created by Task 36, and
+the probe is never run before the fresh migration and structural-equivalence
+gates.
+
+The sequence has one HTTP data mutation attempt and one independent exact-ID
+residue read. DDL lifecycle operations for the acceptance-only table are
+separately governed and are not additional probe mutations.
+
+2. ORDERED STEPS
+
+Step 0 — independent execution authorization
+
+Obtain a future human-approved authorization naming the disposable project,
+run ID, environment marker, exact probe purpose, one-attempt limit, and
+evidence destination. The authorization must explicitly forbid the main POC,
+real/client data, business fixtures, public.cases, public.audit_events, and
+public.security_events.
+
+Step 1 — positive target identity and deny-list gate
+
+Before opening any connection, verify the expected disposable project
+reference, API URL, database identity, creation receipt, marker, and
+run-bound authorization. Compare all three protected main-POC identities.
+Reject missing, conflicting, credential-bearing, or ambiguous identity.
+
+Step 2 — fresh environment bootstrap
+
+Only in the disposable project, apply repository migrations 001 through 023
+to an empty database exactly once and in order. Verify the canonical Migration
+023 SHA-256:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024 remains absent and is not created. Stop on any sequence error.
+
+Step 3 — critical structural equivalence
+
+Capture the fresh catalog evidence and compare it read-only with the accepted
+Task 29R2 baseline. Require every Migration-023-critical item to pass,
+including cases RLS/policy semantics, case privileges, protected RPC
+attributes/ACLs, hardened routine fingerprints, helper invariants, trigger
+surface, and the Migration-023 allowlist. Any missing, extra, ambiguous, or
+unclassified item blocks the probe.
+
+Step 4 — create the acceptance-only probe object
+
+After Step 3 passes, create only the governed public
+__acceptance_tx_rollback_probe table. Verify its owner, RLS state, ACLs,
+absence of foreign keys/triggers, and inaccessible status for anon and
+authenticated. Record sanitized catalog evidence. If any check fails, do not
+send a request.
+
+Step 5 — bind the probe run
+
+Generate one unpredictable synthetic UUID in memory. Bind it to the run ID,
+marker, target identity, endpoint, acceptance service-role caller category,
+Migration 023 hash, and structural-equivalence receipt digest. Do not log
+credentials or the raw Authorization header. Arm an in-memory one-attempt
+state machine; a second attempt is invalid.
+
+Step 6 — issue one bounded API mutation
+
+Send exactly one PostgREST insert with one synthetic row and the request
+preference for tx=rollback and representation. Do not use a behavioral
+session, a business fixture, an existing row, or an immutable-evidence path.
+Capture the response once. Do not retry on timeout or non-success.
+
+Step 7 — validate the response
+
+Require the reviewed success status, exactly one returned representation, and
+exact probe ID/run/marker/payload equality. Parse every
+Preference-Applied response field with the strict header contract. Require
+exactly one semantic tx=rollback and reject missing, conflicting, malformed,
+or ambiguous values.
+
+Step 8 — independent residue verification
+
+After the response, construct the separate acceptance database connection and
+perform one read-only exact-ID lookup scoped to the probe table, run ID, and
+probe UUID. Require a single scalar expected count 0 and observed count 0.
+Unknown, unreadable, timeout, or positive results stop the run.
+
+Step 9 — classify and capture evidence
+
+Classify PASS only when Steps 1–8 all pass. Classify FAIL when the accepted
+target and attempted operation demonstrate contradictory persistence or
+contract behavior. Classify NOT_VERIFIED for missing/ambiguous evidence,
+identity or transport uncertainty, or unavailable independent verification.
+Write sanitized evidence outside the project before any object removal.
+
+Step 10 — lifecycle close
+
+On PASS, after evidence capture and zero-residue proof, remove the
+acceptance-only probe object and record successful removal. If removal fails,
+stop with cleanup incomplete and defer disposal. On FAIL or NOT_VERIFIED,
+preserve the project and object/residue for review; do not compensate, retry,
+or alter configuration.
+
+Step 11 — F3–F12 gate
+
+Consume only a scope-matching PASS receipt. If it is not PASS, stop before
+F3 and request governance review. Never silently convert F3–F12 to committed
+operations. G1/G2 remain on their existing reviewed paths, with G2 still the
+only committed Lane 2 concurrency lane.
+
+Step 12 — separate environment disposal
+
+After evidence is safely retained and no investigation requires the project,
+obtain a separate human disposal decision. Project retirement/deletion is
+outside rollback verification and cannot change its classification.
+
+3. STOP CONDITIONS
+
+Stop immediately for:
+
+- any main-POC identity match or ambiguous target;
+- missing fresh migrations, wrong Migration 023 hash, or Migration 024;
+- failed structural equivalence;
+- unexpected probe object security state;
+- any second-attempt condition;
+- non-success transport or response mismatch;
+- missing/ambiguous Preference-Applied acknowledgement;
+- any nonzero or unavailable exact-ID residue result;
+- cleanup, evidence, or identity reconciliation failure.
+
+4. CURRENT ACCOUNTING
+
+This is a design sequence only. Current live-action totals are all zero:
+
+Supabase project creation: 0
+Supabase connections: 0
+Database connections: 0
+Database queries: 0
+Database mutations: 0
+Auth/MFA: 0
+Storage: 0
+Migration applications: 0
+Rollback probes: 0
+Live acceptance: 0
+Deployments: 0

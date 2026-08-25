@@ -1,0 +1,410 @@
+PHASE 3E-2 — TASK #36
+DISPOSABLE-ENVIRONMENT ROLLBACK SUPPORT
+FEASIBILITY + EXECUTION CONTRACT
+
+DESIGN / LOCAL REVIEW ONLY
+
+NO SUPABASE PROJECT CREATION
+NO SUPABASE CONNECTION
+NO DATABASE QUERY
+NO DATABASE MUTATION
+NO AUTH/MFA/STORAGE
+NO MIGRATION APPLICATION
+NO LIVE ACCEPTANCE
+NO DEPLOYMENT
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #35 disposable acceptance environment architecture passed independent
+design review.
+
+One prerequisite remains unresolved:
+
+F3-F12 require genuine rollback-isolated behavior, but live
+`Prefer: tx=rollback` / `Preference-Applied: tx=rollback` support has never
+been proven.
+
+Task #36 must design the exact safe verification procedure that will later be
+executed ONLY inside the disposable acceptance environment.
+
+Task #36 must NOT perform that verification now.
+
+============================================================
+1. CURRENT STATE
+============================================================
+
+Main POC Migration 023:
+
+APPLIED / STRUCTURAL VALIDATION PASS / ACCEPTANCE PENDING
+
+Canonical Migration 023 SHA-256:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024:
+
+ABSENT / NOT REQUIRED FOR CURRENT ACCEPTANCE PATH
+
+Task #35:
+
+DISPOSABLE ACCEPTANCE ENVIRONMENT DESIGN
+INDEPENDENT REVIEW PASS
+
+Task #33:
+
+OPEN / LIVE BINDING BLOCKED
+
+Main POC write freeze:
+
+ACTIVE
+
+No disposable acceptance project exists yet.
+
+============================================================
+2. OBJECTIVE
+============================================================
+
+Design a fail-closed verification proving all of the following in the future
+disposable acceptance project:
+
+1. the HTTP/API layer accepts:
+
+Prefer: tx=rollback
+
+2. the response explicitly confirms:
+
+Preference-Applied: tx=rollback
+
+or the exact platform-supported equivalent;
+
+3. a bounded write is observed inside the request;
+
+4. the write leaves ZERO persistent residue afterward;
+
+5. the probe does not rely on production/client data;
+
+6. the probe does not weaken or modify Migration 023.
+
+Header presence alone is NOT sufficient.
+
+Zero residue alone is NOT sufficient.
+
+Both explicit rollback acknowledgement AND zero residue are required.
+
+============================================================
+3. MAIN POC PROHIBITION
+============================================================
+
+The rollback probe must NEVER be executed against the main POC project.
+
+Design explicit deny-list protection for:
+
+- main POC project ref
+- main POC project URL
+- main POC database endpoint
+
+If target identity equals or ambiguously resembles the protected main POC:
+
+BLOCK.
+
+============================================================
+4. DISPOSABLE ENVIRONMENT ONLY
+============================================================
+
+The future probe may run only after:
+
+- disposable acceptance project exists;
+- migrations 001-023 have applied successfully;
+- Migration 023 SHA is verified;
+- critical structural equivalence against main POC passes;
+- environment identity has been verified as disposable acceptance only.
+
+Do not run the probe before structural equivalence.
+
+============================================================
+5. PROBE TARGET DESIGN
+============================================================
+
+Determine the safest possible probe target.
+
+Do NOT use:
+
+- real/client data
+- existing demo rows
+- existing business fixture rows
+- public.cases
+- public.audit_events
+- public.security_events
+- any table whose mutation could generate immutable production-path evidence
+  or interfere with accepted behavioral scenarios
+
+Evaluate whether the disposable acceptance environment should create a
+temporary ACCEPTANCE-ONLY rollback probe primitive after structural
+equivalence.
+
+Preferred direction if technically required:
+
+- an isolated acceptance-only probe table/object;
+- created only in the disposable environment;
+- not represented as Migration 024;
+- not added to production repository migrations;
+- inaccessible to anon/authenticated behavioral actors;
+- used solely to verify rollback capability;
+- removed after the capability check where safe.
+
+Do NOT implement it in Task #36.
+
+============================================================
+6. ACCEPTANCE-ONLY PROBE OBJECT GOVERNANCE
+============================================================
+
+If an acceptance-only probe object is required, specify:
+
+- schema
+- table/object name
+- columns
+- owner
+- RLS state
+- ACLs
+- caller
+- creation timing
+- deletion timing
+- why it cannot affect the Migration-023 structural equivalence decision
+
+It must be created only AFTER critical structural equivalence has already
+passed.
+
+It must not be part of the canonical migration set.
+
+Explain how its presence/removal will be recorded in acceptance evidence.
+
+============================================================
+7. EXACT PROBE OPERATION
+============================================================
+
+Design exactly one bounded mutation.
+
+For example conceptually:
+
+- generate one unique synthetic probe UUID;
+- issue one API mutation using `Prefer: tx=rollback`;
+- require the response acknowledgement;
+- verify the request itself reports the intended mutation;
+- perform a separate read afterward proving the exact probe UUID is absent.
+
+Do not use this conceptual example blindly.
+
+Derive the exact operation from the available Supabase/PostgREST architecture.
+
+============================================================
+8. RESPONSE-HEADER CONTRACT
+============================================================
+
+Define strict parsing for the rollback acknowledgement.
+
+Require exact semantic presence of:
+
+tx=rollback
+
+Do not accept:
+
+- missing Preference-Applied
+- tx=commit
+- malformed header
+- ambiguous header
+- inferred rollback based only on absence of residue
+
+If acknowledgement is not exact:
+
+ROLLBACK SUPPORT NOT VERIFIED.
+
+============================================================
+9. ZERO-RESIDUE CONTRACT
+============================================================
+
+After the rollback request, require an independent verification that the exact
+probe ID is absent.
+
+Do not use broad counts alone.
+
+Require:
+
+exact probe ID
+expected persistent count = 0
+observed persistent count = 0
+
+If residue exists:
+
+ROLLBACK SUPPORT FAIL.
+
+============================================================
+10. ONE PROBE ATTEMPT
+============================================================
+
+Future execution authorization should permit:
+
+ONE rollback-support probe attempt.
+
+No automatic retry.
+
+If the request fails, header is ambiguous, or residue remains:
+
+STOP.
+
+Do not change configuration and try again during the same acceptance run.
+
+============================================================
+11. CONSEQUENCE FOR F3-F12
+============================================================
+
+Define the governance consequence.
+
+If rollback support PASS:
+
+F3-F12 may use the already-reviewed rollback-isolated acceptance architecture.
+
+If rollback support FAIL or NOT VERIFIED:
+
+F3-F12 MUST NOT run under the rollback-isolated contract.
+
+The behavioral acceptance must stop for governance review.
+
+Do not silently convert F3-F12 into committed operations.
+
+============================================================
+12. G1/G2 INDEPENDENCE
+============================================================
+
+State explicitly:
+
+- G1/G2 do not become rollback-support evidence merely because they use
+  transactions;
+- G2 remains committed Lane 2;
+- the rollback-support probe exists solely to establish F3-F12 capability.
+
+Do not redesign G1/G2.
+
+============================================================
+13. ENVIRONMENT DISPOSAL
+============================================================
+
+Even if the acceptance-only probe object or probe residue is unexpectedly
+retained, disposal of the entire disposable project is the ultimate
+environment cleanup boundary.
+
+However, rollback verification itself still requires ZERO probe-row residue.
+
+Do not treat future project deletion as evidence that tx=rollback worked.
+
+============================================================
+14. TASK #33 CONSEQUENCE
+============================================================
+
+Determine the minimum future Task #33 wiring needed to:
+
+- consume a verified boolean rollback capability;
+- refuse F3-F12 unless the capability evidence is PASS;
+- preserve Lane 2 G2 behavior.
+
+Do not implement that wiring in Task #36.
+
+============================================================
+15. REQUIRED ARTIFACTS
+============================================================
+
+Create only:
+
+phase3e2_task36_rollback_probe_architecture.txt
+
+phase3e2_task36_probe_target_security_model.txt
+
+phase3e2_task36_header_validation_contract.txt
+
+phase3e2_task36_zero_residue_contract.txt
+
+phase3e2_task36_f3_f12_execution_gate.txt
+
+phase3e2_task36_disposable_environment_sequence.txt
+
+phase3e2_task36_result.txt
+
+No SQL.
+No source implementation.
+No migration.
+
+============================================================
+16. LIVE ISOLATION
+============================================================
+
+Task #36 must report:
+
+Supabase project creation:
+0
+
+Supabase connections:
+0
+
+Database connections:
+0
+
+Database queries:
+0
+
+Database mutations:
+0
+
+Auth/MFA:
+0
+
+Storage:
+0
+
+Migration applications:
+0
+
+Rollback probes:
+0
+
+Live acceptance:
+0
+
+Deployments:
+0
+
+============================================================
+17. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+ROLLBACK SUPPORT VERIFICATION CONTRACT COMPLETE —
+READY FOR INDEPENDENT DESIGN REVIEW
+
+or
+
+ROLLBACK SUPPORT VERIFICATION DESIGN PARTIAL —
+DISPOSABLE ACCEPTANCE EXECUTION REMAINS BLOCKED
+
+or
+
+SAFE ROLLBACK VERIFICATION APPROACH NOT AVAILABLE
+
+============================================================
+18. FINAL GATE
+============================================================
+
+DO NOT:
+
+create a Supabase project
+connect to Supabase
+create the probe object
+run a rollback probe
+apply migrations
+modify Task #33
+create Migration 024
+release the write freeze
+start Phase 4
+
+STOP.

@@ -1,0 +1,93 @@
+PHASE 3E-2 — TASK 36
+DISPOSABLE-ENVIRONMENT ROLLBACK SUPPORT
+FINAL RESULT
+
+STATUS
+
+Design/local review only. This result records a future feasibility and
+execution contract. It is not a rollback-support verification result.
+
+1. CURRENT STATE
+
+The main POC remains unchanged:
+
+- Migration 023 is applied and structurally validated;
+- canonical Migration 023 SHA-256 is
+  810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46;
+- Migration 024 is absent and not required for the current acceptance path;
+- the main-POC write freeze is active;
+- no disposable acceptance project exists;
+- Task 33 remains OPEN / LIVE BINDING BLOCKED.
+
+Task 35 disposable-environment design passed its independent design-review
+boundary. Task 36 does not execute the unresolved rollback-support probe.
+
+2. DESIGN DECISION
+
+The safe future procedure is available and is narrowly scoped:
+
+- create a temporary acceptance-only probe table only after fresh migrations
+  001–023 and critical structural equivalence pass;
+- expose no new production migration or Migration 024;
+- permit only the acceptance service-role caller to use the object;
+- issue exactly one PostgREST insert with Prefer: tx=rollback and
+  return=representation;
+- require a returned representation proving the one synthetic write was
+  visible inside the request;
+- require strict, unambiguous Preference-Applied: tx=rollback semantics;
+- perform one independent exact-ID database read requiring expected count 0 and
+  observed count 0;
+- stop permanently for the run on any failure, ambiguity, or retry condition.
+
+The probe does not use public.cases, public.audit_events,
+public.security_events, any business fixture, any immutable-evidence path, or
+any production/client data. Project disposal remains a later human cleanup
+boundary and is not rollback evidence.
+
+3. F3–F12 CONSEQUENCE
+
+F3–F12 may run under the reviewed rollback-isolated contract only after a
+scope-matching future probe receipt is PASS. The future Task 33 adapter must
+derive its verified boolean from that receipt and refuse F3–F12 for every
+other state. A failed or unverified probe must stop acceptance for governance
+review; it must never be silently converted to committed operations.
+
+G1 and G2 are independent. Their use of transactions does not prove rollback
+support. G2 remains committed Lane 2 and retains its exact reviewed evidence
+and cleanup semantics. Task 36 does not redesign either scenario.
+
+4. REQUIRED FUTURE WIRING, NOT IMPLEMENTED HERE
+
+Future Task 33 work will need:
+
+- a disposable-project identity and main-POC deny-list adapter;
+- fresh 001–023 bootstrap and exact Migration 023 verification;
+- Task 35 structural-equivalence preflight;
+- post-equivalence probe-object creation and security verification;
+- one-attempt PostgREST mutation adapter;
+- strict response-header and representation parser;
+- independent exact-ID residue reader;
+- typed rollback capability receipt consumed before F3;
+- preservation of Lane 2 G2 behavior and evidence reconciliation.
+
+No source implementation, SQL, migration, adapter bundle, Task 33 edit, or
+configuration change is included in Task 36.
+
+5. LIVE ISOLATION ACCOUNTING
+
+Supabase project creation: 0
+Supabase connections: 0
+Database connections: 0
+Database queries: 0
+Database mutations: 0
+Auth/MFA: 0
+Storage: 0
+Migration applications: 0
+Rollback probes: 0
+Live acceptance: 0
+Deployments: 0
+
+6. FINAL CLASSIFICATION
+
+ROLLBACK SUPPORT VERIFICATION CONTRACT COMPLETE —
+READY FOR INDEPENDENT DESIGN REVIEW

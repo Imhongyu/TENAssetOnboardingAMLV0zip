@@ -53,4 +53,20 @@ only after sanitized evidence capture and a separate human gate. Migration 024
 is not required for this acceptance path. Keep control-plane access narrow,
 preserve Migration 023 case-DML revocation, and model Auth-created profile IDs
 as external ownership anchors. Two independent PostgreSQL sessions themselves
-require no schema support.
+ require no schema support.
+
+Future rollback-isolated F3–F12 execution requires a separate disposable-
+environment capability probe: one service-role PostgREST write to a temporary
+acceptance-only object after structural equivalence, an exact
+Preference-Applied: tx=rollback acknowledgement, and one independent exact-ID
+zero-residue read. No retry is allowed.
+
+**Why:** A committed public/business mutation cannot safely prove rollback, and
+header presence or zero residue alone is insufficient. The capability proof
+must not alter Migration 023 or create evidence that cleanup cannot remove.
+
+**How to apply:** Scope the receipt to the exact disposable project, endpoint,
+caller, run, migration hash, and structural-equivalence result. Derive the
+future gate boolean only from PASS; block F3–F12 for every other state. Keep
+G2 committed and independent, and never treat project disposal as rollback
+evidence.

@@ -1,0 +1,152 @@
+PHASE 3E-2 — TASK 36
+DISPOSABLE-ENVIRONMENT ROLLBACK SUPPORT
+PROBE TARGET SECURITY MODEL
+
+STATUS
+
+Design-only. The target object and its privileges do not exist. No database
+connection, DDL, API request, or privilege change was performed.
+
+1. TARGET OBJECT
+
+The future disposable acceptance project may create exactly this temporary
+post-equivalence object:
+
+- schema: public;
+- table: __acceptance_tx_rollback_probe;
+- owner: a dedicated non-login acceptance-probe owner role;
+- columns: probe_id UUID primary key, run_id UUID, marker TEXT, payload TEXT,
+  and an optional server-generated created_at timestamp;
+- foreign keys: none;
+- triggers: none;
+- generated side effects: none;
+- canonical migrations: none;
+- API purpose: one rollback-capability probe only.
+
+The object is not part of Migration 001–023, is not Migration 024, and must not
+be added to the repository migration set. It is created only after the
+Migration-023-critical structural-equivalence gate has passed. Its presence
+therefore cannot be used to make a non-equivalent canonical schema appear
+equivalent.
+
+The owner role is non-login and is not used as an API caller. DDL lifecycle
+operations are performed only by the separately authorized acceptance
+environment owner. The service-role API identity receives only the narrowly
+required table privileges for the probe. No browser, anon session, or
+authenticated behavioral session receives access.
+
+2. RLS AND ACL REQUIREMENTS
+
+Before the probe is armed, the future adapter must verify and record:
+
+- row-level security is enabled;
+- row-level security is forced for the table where the platform permits the
+  reviewed owner/admin setup;
+- PUBLIC has no table privileges;
+- anon has no table privileges;
+- authenticated has no table privileges;
+- the acceptance service role has only the reviewed insert/select privileges
+  needed for the request and any independent API fallback read;
+- the dedicated owner role is not a login role and has no API session;
+- there are no unexpected grants, policies, triggers, foreign keys, or
+  sequences with broader ownership or execution exposure.
+
+The chosen service-role path is not a production authorization pattern. The
+service role is accepted only because the future probe is an environment-owner
+operation in a disposable project, and its credential never enters the
+behavioral session or evidence stream. If service-role access cannot be
+narrowed and positively verified, BLOCK before creating or mutating the
+object.
+
+The probe object must not be accessible to anon or authenticated actors. A
+failed permission check is a security/preflight BLOCK, not evidence that
+rollback works.
+
+3. MAIN-POC DENY LIST
+
+The future run must carry a protected identity record containing the main POC
+project reference, main POC project URL, and main POC database identity. The
+values are supplied through the approved environment-control mechanism and are
+never written into review artifacts, logs, or evidence.
+
+The target must also carry the expected disposable acceptance project
+reference, URL, database identity, environment marker, run ID, and
+acceptance authorization. The following comparisons are mandatory before any
+connection:
+
+- exact project-reference comparison;
+- normalized HTTPS URL host comparison, ignoring only a trailing slash and
+  default HTTPS port;
+- normalized database-host, port, and database-identity comparison;
+- acceptance-project creation receipt comparison;
+- marker and run-authorization comparison.
+
+Reject and BLOCK if any target equals a protected main-POC identity. Also
+BLOCK when identity is incomplete, a target can be interpreted as either
+project, the URL and database identity disagree, a supplied value includes
+credentials, or normalization cannot classify the target unambiguously. A
+missing deny-list value is not permission to proceed.
+
+Do not select the current project, a default project, a remembered credential,
+or a value from the main POC by fallback. Do not rely on the absence of a
+substring alone as positive acceptance identity. The target must match the
+expected disposable project, and it must not match any protected identity.
+
+4. CREDENTIAL AND NETWORK SEPARATION
+
+The future acceptance project has its own anon key, service-role key,
+database credential, Auth namespace, and Storage namespace. The probe needs no
+Storage and no behavioral user credential. Credentials are loaded only from
+the approved secret/environment mechanism, held in memory, and excluded from
+all receipts.
+
+The HTTP adapter must use the acceptance API URL and acceptance service-role
+key as one bound pair. It must not combine an acceptance URL with a main-POC
+key, database URL, Auth namespace, or Storage namespace. The independent
+residue reader must use the acceptance database identity and a separately
+constructed database connection, not the HTTP request object, an Auth user
+session, or a shared transaction.
+
+5. OBJECT LIFECYCLE GOVERNANCE
+
+Creation:
+
+- only after migration bootstrap, exact Migration 023 hash verification,
+  critical structural equivalence, and identity checks;
+- only after a human-approved future execution authorization;
+- only in the disposable project;
+- record sanitized pre/post catalog and ACL evidence.
+
+Use:
+
+- one generated synthetic probe ID;
+- one service-role PostgREST mutation request;
+- one independent exact-ID residue verification;
+- no retry, alternate route, cleanup mutation, or configuration change.
+
+Removal:
+
+- on PASS, only after evidence capture and zero-residue verification;
+- on FAIL or NOT VERIFIED, preserve the object and project for review;
+- if removal fails after PASS, classify environment cleanup as incomplete and
+  defer project disposal; never rerun the probe.
+
+6. NON-INTERFERENCE GUARANTEES
+
+The object has no reference to public.cases, audit_events, security_events,
+firms, profiles, documents, assessments, Auth users, or Storage objects. It
+does not invoke any Migration-023 routine or trigger. It has no data used by
+E1–E6, F1–F12, G1, or G2. Its post-equivalence creation cannot alter the
+already completed structural comparison. Its removal cannot alter the
+canonical migration set.
+
+Any unexpected dependency, grant, trigger, policy, catalog object, or
+immutable evidence reference is an immediate BLOCK before the one mutation.
+
+7. SAFE EVIDENCE
+
+Permitted evidence includes the object name, object owner category, RLS/ACL
+outcome, project/run marker, structural-equivalence receipt digest, and
+sanitized PASS/FAIL/NOT VERIFIED classification. Do not record credentials,
+database URLs containing credentials, API headers, session tokens, raw
+payloads, or unrestricted catalog output.

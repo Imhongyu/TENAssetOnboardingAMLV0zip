@@ -1,0 +1,107 @@
+PHASE 3E-2 — TASK 36
+DISPOSABLE-ENVIRONMENT ROLLBACK SUPPORT
+F3–F12 EXECUTION GATE
+
+STATUS
+
+Design-only. The gate is not wired into Task 33 and no F3–F12 scenario ran.
+
+1. GOVERNANCE DECISION
+
+F3–F12 may use the previously reviewed rollback-isolated acceptance
+architecture only when a future rollback-capability receipt has classification
+PASS. The receipt must come from the same disposable project, API endpoint,
+caller security context, Migration 023 hash, structural-equivalence result,
+and acceptance run scope that will execute F3–F12.
+
+A receipt with FAIL, NOT VERIFIED, BLOCKED, UNKNOWN, missing fields, a
+different target, or a different security/endpoint scope is not capability
+evidence. It blocks F3–F12.
+
+2. CAPABILITY CONSUMPTION
+
+The minimum future Task 33 wiring is a fail-closed adapter result with:
+
+- capability status: PASS, FAIL, or NOT_VERIFIED;
+- verified boolean: true only when status is PASS;
+- project reference and endpoint scope;
+- caller-role scope;
+- run ID and disposable marker;
+- Migration 023 SHA-256;
+- structural-equivalence receipt digest;
+- one-attempt receipt identity;
+- header validation result;
+- in-request representation result;
+- exact-ID expected and observed residue counts;
+- sanitized evidence location/digest.
+
+The boolean is derived, never supplied as an independent user-controlled
+flag:
+
+    rollbackCapabilityVerified = (receipt.status === PASS)
+
+Before F3 is scheduled, the runner must require the derived boolean and every
+scope field to match the current frozen context. Missing, extra, stale, or
+unparseable receipt data blocks the stage. No local/mock result can satisfy
+the future live gate.
+
+This is a design contract only; no TypeScript or runtime change is included in
+Task 36.
+
+3. F3–F12 PASS PATH
+
+When and only when the receipt is PASS:
+
+1. preserve the receipt as a prerequisite artifact;
+2. confirm the current target identity, migration hash, structural result,
+   endpoint, caller, and run authorization still match;
+3. execute F3–F12 under the already-reviewed rollback-isolated contract;
+4. require each scenario to retain its existing assertion and cleanup rules;
+5. stop on the first scenario failure or cleanup uncertainty;
+6. do not reinterpret later behavior as additional rollback-support proof.
+
+The capability receipt authorizes the reviewed rollback mechanism for its
+declared scope; it does not authorize unrelated mutations or a broader role.
+
+4. BLOCKED PATH
+
+If the receipt is FAIL or NOT_VERIFIED:
+
+- do not schedule F3;
+- do not create F4–F12 fixtures or Auth sessions solely to try them;
+- do not convert F3–F12 to committed transactions;
+- do not bypass the gate with a command-line flag or local mock;
+- stop for governance review;
+- preserve the disposable environment and sanitized probe evidence where
+  applicable.
+
+If the probe was blocked before its one mutation, the same rule applies. A
+future operator must not “try once more” during that acceptance run.
+
+5. G1/G2 INDEPENDENCE
+
+G1 and G2 do not become rollback-support evidence merely because their
+scenario timelines contain transactions. G1 remains governed by its accepted
+rollback-isolated scenario contract and its own zero-residue assertions. G2
+remains the committed Lane 2 concurrency scenario with two independent
+sessions, committed visibility, stale rejection, and the exact bounded public
+immutable evidence graph.
+
+Task 36 does not redesign G1, G2, their cleanup, or their evidence mapping.
+The rollback probe exists solely to establish the capability prerequisite for
+future F3–F12 execution.
+
+6. PROOF SCOPE AND STALENESS
+
+A PASS receipt becomes stale if the project identity, PostgREST configuration,
+endpoint, caller role, Migration 023 surface, structural-equivalence result,
+or transaction preference behavior changes. It also becomes stale if the
+receipt cannot be linked to the current run authorization. Stale evidence is
+NOT_VERIFIED. Because the probe permits only one attempt, staleness requires a
+new separately authorized acceptance run, not an in-run retry.
+
+7. CURRENT TASK BOUNDARY
+
+Task 36 creates no source implementation, no adapter bundle, no SQL, no
+migration, no environment object, and no Task 33 modification. The future
+wiring described above remains a separate reviewed implementation step.

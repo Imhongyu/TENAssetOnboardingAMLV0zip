@@ -502,3 +502,101 @@ mtime_ms = 1787659140070
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:525885a0-ddfc-445e-b424-ef1a79104c70/043874b7-e8fc-4f1f-9301-3ebab9a2d1b5/9464d454-6925-448d-8d17-aa6579b9bf8f"
 storage_version_token = "1787659161407115"
 content_type = "application/octet-stream"
+
+[[outputs]]
+id = "o3iqASYe0Kl268XMxpPMB"
+uri = "file://phase3e2_task36_rollback_probe_architecture.txt"
+type = "text"
+title = "Task 36 — Rollback Probe Architecture"
+description = "One-attempt disposable-environment PostgREST rollback verification design."
+logical_id = "6aef0bfe-5049-4dfa-ad3b-adc3e815fe16"
+content_hash = "sha256:c3d2727957edf3e0f9b8d700ac1e80f334b510943854905d864169fbda114f67"
+size = 7839
+mtime_ms = 1787659525919
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:525885a0-ddfc-445e-b424-ef1a79104c70/6aef0bfe-5049-4dfa-ad3b-adc3e815fe16/4c567555-aed0-4a4c-a995-c3a98311ac01"
+storage_version_token = "1787659628566114"
+content_type = "text/plain"
+
+[[outputs]]
+id = "A9WgN253BUg6iU8Dk3DXh"
+uri = "file://phase3e2_task36_probe_target_security_model.txt"
+type = "text"
+title = "Task 36 — Probe Target Security Model"
+description = "Main-POC deny-list, acceptance-only object governance, RLS, ACL, and lifecycle rules."
+logical_id = "162437e9-7206-4191-8bef-3cf27b114552"
+content_hash = "sha256:6f998fc2716f61bd23bddcde2d535d91a99f90f3a5c77f7ab7e882728d620163"
+size = 6667
+mtime_ms = 1787659533127
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:525885a0-ddfc-445e-b424-ef1a79104c70/162437e9-7206-4191-8bef-3cf27b114552/27fd6f6d-0fde-49ed-b309-d6758910590a"
+storage_version_token = "1787659629850225"
+content_type = "text/plain"
+
+[[outputs]]
+id = "jJyM9_fLNbwDQI_AKfoIr"
+uri = "file://phase3e2_task36_header_validation_contract.txt"
+type = "text"
+title = "Task 36 — Header Validation Contract"
+description = "Strict Preference-Applied parsing and in-request representation requirements."
+logical_id = "2260c130-1368-46d6-9867-4332c5b83fe5"
+content_hash = "sha256:c64d10d6e51634da177164ce13dfdded66dab3802f2d5301b48988ba6cf92b23"
+size = 4915
+mtime_ms = 1787659551603
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:525885a0-ddfc-445e-b424-ef1a79104c70/2260c130-1368-46d6-9867-4332c5b83fe5/f60b658d-3e71-4c0a-b4d4-ad3fcf1f0534"
+storage_version_token = "1787659631142257"
+content_type = "text/plain"
+
+[[outputs]]
+id = "qbSFGz4SfSdXGR88qBY4k"
+uri = "file://phase3e2_task36_zero_residue_contract.txt"
+type = "text"
+title = "Task 36 — Zero-Residue Contract"
+description = "Independent exact-ID verification, evidence rules, and failure handling."
+logical_id = "e6b3e5fc-42ba-4004-beb5-1b7f07037c4e"
+content_hash = "sha256:4931316e4b4865779a0917d27282918f2843707f264ab93c2aa93308e3a56c09"
+size = 4426
+mtime_ms = 1787659566821
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:525885a0-ddfc-445e-b424-ef1a79104c70/e6b3e5fc-42ba-4004-beb5-1b7f07037c4e/4c36d46a-1bd6-4122-a86f-15a17eb58bc4"
+storage_version_token = "1787659632431027"
+content_type = "text/plain"
+
+[[outputs]]
+id = "VJgt1fV-TeRKBwbWmzZ0V"
+uri = "file://phase3e2_task36_f3_f12_execution_gate.txt"
+type = "text"
+title = "Task 36 — F3–F12 Execution Gate"
+description = "Fail-closed capability receipt requirements without changing G1/G2."
+logical_id = "4b5d2513-4eba-4587-8408-0df043439573"
+content_hash = "sha256:ca5a9c3bdd2daa22c636acc79defce7eb4171c308d88fcfcca1a83f472e3095f"
+size = 4308
+mtime_ms = 1787659579116
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:525885a0-ddfc-445e-b424-ef1a79104c70/4b5d2513-4eba-4587-8408-0df043439573/a4e07f73-24ce-4acc-9736-b50babd2f2d7"
+storage_version_token = "1787659633778817"
+content_type = "text/plain"
+
+[[outputs]]
+id = "tvnPukfA7TV98Uj31NsbO"
+uri = "file://phase3e2_task36_disposable_environment_sequence.txt"
+type = "text"
+title = "Task 36 — Disposable Environment Sequence"
+description = "Ordered future workflow from identity gate through later disposal decision."
+logical_id = "ac48316f-b5f9-4ec3-b7f3-08a4a9037612"
+content_hash = "sha256:535f90ef0d38f3d9b1ec241b218f9957053a28db7e3108912ae3a32ad680cdf9"
+size = 6130
+mtime_ms = 1787659593578
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:525885a0-ddfc-445e-b424-ef1a79104c70/ac48316f-b5f9-4ec3-b7f3-08a4a9037612/fc4bce6c-2222-4940-9814-0e31d24f4467"
+storage_version_token = "1787659635136941"
+content_type = "text/plain"
+
+[[outputs]]
+id = "pMsTIdFu4AIiPT-ciCySZ"
+uri = "file://phase3e2_task36_result.txt"
+type = "text"
+title = "Task 36 — Final Result"
+description = "Current boundary, future wiring requirements, live-action accounting, and final classification."
+logical_id = "731eb887-d9d7-46c7-8d09-1a7f68c9415c"
+content_hash = "sha256:cd41a653c48b2596a843d7e9c636fdbbc9c803841d429b105188a2ccc33216da"
+size = 3515
+mtime_ms = 1787659594324
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:525885a0-ddfc-445e-b424-ef1a79104c70/731eb887-d9d7-46c7-8d09-1a7f68c9415c/0cd1bd10-2844-4bee-a391-ca3259a4d25d"
+storage_version_token = "1787659636426962"
+content_type = "text/plain"

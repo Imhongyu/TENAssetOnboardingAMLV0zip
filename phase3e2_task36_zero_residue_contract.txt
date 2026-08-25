@@ -1,0 +1,104 @@
+PHASE 3E-2 — TASK 36
+DISPOSABLE-ENVIRONMENT ROLLBACK SUPPORT
+ZERO-RESIDUE CONTRACT
+
+STATUS
+
+Design-only. No probe row was created and no residue verification query was
+performed.
+
+1. PURPOSE
+
+The rollback response must be followed by one independent verification that
+the exact synthetic probe row is not persistent. This check is mandatory even
+when the response explicitly acknowledges tx=rollback. Project deletion,
+absence from a broad count, or a successful HTTP status is not a substitute.
+
+2. INDEPENDENT READER
+
+The future runner constructs a second database connection after the HTTP
+request has completed. It must not reuse the HTTP client, an Auth user
+session, the mutation connection, a shared transaction, or a connection pool
+transaction context. The reader uses the acceptance database identity already
+validated by the environment gate and performs a read-only, parameterized
+exact-ID lookup.
+
+The lookup is bounded to:
+
+- the fixed acceptance-only table;
+- the current run ID;
+- the exact generated probe UUID.
+
+It must return one scalar persistent-row count, not a broad table count or an
+unbounded row dump. The expected count is exactly 0. The observed count must
+be exactly 0. A missing table, multiple result rows, an unreadable count,
+unknown state, timeout, or connection error is NOT VERIFIED, not zero.
+
+An optional independent PostgREST read may corroborate the result, but it
+cannot replace the separately constructed database read unless a later review
+proves that it is independent and has equivalent exact-ID semantics. No second
+write is permitted.
+
+3. RESULT MATRIX
+
+The future classifier applies this order:
+
+1. If identity, migration, structural, object-security, or transport
+   preconditions fail, classify NOT VERIFIED and stop.
+2. If the HTTP response lacks an exact tx=rollback acknowledgement, classify
+   NOT VERIFIED or FAIL according to the header contract and stop.
+3. If the returned representation does not prove the intended one-row write,
+   classify FAIL and stop.
+4. If the independent count is unavailable or not exactly one scalar zero,
+   classify NOT VERIFIED and stop.
+5. If the independent count is greater than zero, classify FAIL and stop.
+6. Only when the acknowledgement is exact, the in-request representation
+   matches, and the independent count is exactly zero may the result be PASS.
+
+The exact probe UUID is always carried through the evidence record. No broad
+count or absence of unrelated rows may make the result look successful.
+
+4. RESIDUE HANDLING
+
+If the exact probe row is present, do not delete it to manufacture zero
+residue, do not issue a compensating mutation, and do not retry the probe.
+Preserve the disposable project and the sanitized failure evidence for
+independent review. The entire project may later be disposed of under the
+separate human gate, but deletion is not evidence that rollback worked.
+
+If the count is zero but the header is missing or ambiguous, the result remains
+NOT VERIFIED. If the header passes but the read is unavailable, the result
+remains NOT VERIFIED. Both independent facts are required.
+
+On a PASS, capture the zero count and exact probe identity before dropping the
+acceptance-only object. If object removal fails, the capability evidence may
+still be retained as PASS only with a separate environment-cleanup-incomplete
+classification that blocks acceptance completion and project disposal until
+review. The runner must never re-probe.
+
+5. EVIDENCE SAFETY
+
+Allowed:
+
+- run ID and synthetic probe UUID or its controlled hash;
+- table/object category;
+- expected count 0 and observed count 0;
+- independent-reader distinctness label;
+- sanitized timing band and outcome;
+- Migration 023 hash and structural-equivalence receipt digest.
+
+Forbidden:
+
+- database URLs containing credentials;
+- database credentials, API keys, or Authorization headers;
+- passwords, TOTP secrets, factor/challenge IDs, or session tokens;
+- raw request/response bodies;
+- broad query output, database dumps, or business payloads.
+
+6. RELATION TO PROJECT DISPOSAL
+
+The zero-residue assertion is about the probe row before disposal. The
+disposable project is a later cleanup boundary for any object or unexpected
+residue retained after a failed attempt. The future acceptance owner must
+capture evidence outside the project and obtain a separate human disposal
+decision. Project deletion cannot convert NOT VERIFIED or FAIL into PASS.
