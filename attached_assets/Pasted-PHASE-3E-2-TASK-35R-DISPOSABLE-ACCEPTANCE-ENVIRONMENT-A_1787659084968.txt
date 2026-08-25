@@ -1,0 +1,222 @@
+PHASE 3E-2 — TASK #35R
+DISPOSABLE ACCEPTANCE ENVIRONMENT
+ACTUAL-FILE DESIGN REVIEW PACKAGE
+
+PACKAGING / READ-ONLY ONLY
+
+NO SUPABASE PROJECT CREATION
+NO SUPABASE CONNECTION
+NO DATABASE
+NO AUTH/MFA/STORAGE
+NO MIGRATION APPLICATION
+NO LIVE ACCEPTANCE
+NO SOURCE IMPLEMENTATION
+NO COMMIT
+NO PUSH
+
+PURPOSE
+
+Prepare the exact Task #35 disposable-acceptance-environment architecture
+artifacts for independent external review.
+
+Do NOT implement or create the acceptance environment.
+
+============================================================
+1. PACKAGE THESE EXACT FILES
+============================================================
+
+Include exact current copies of:
+
+phase3e2_task35_acceptance_environment_architecture.txt
+
+phase3e2_task35_migration_bootstrap_plan.txt
+
+phase3e2_task35_structural_equivalence_contract.txt
+
+phase3e2_task35_auth_session_plan.txt
+
+phase3e2_task35_bounded_residue_contract.txt
+
+phase3e2_task35_environment_safety_model.txt
+
+phase3e2_task35_result.txt
+
+============================================================
+2. PROVENANCE
+============================================================
+
+Record:
+
+git branch --show-current
+git rev-parse HEAD
+git status --short
+
+Confirm canonical Migration 023 SHA-256:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Confirm:
+
+no supabase/migrations/024*.sql exists
+
+Do not contact Git remotes.
+
+============================================================
+3. SECRET / CLIENT-DATA SCAN
+============================================================
+
+Scan all seven files for:
+
+- database URLs
+- Supabase keys
+- service-role keys
+- JWTs
+- access/refresh tokens
+- passwords
+- TOTP secrets
+- private keys
+- real client/business data
+- real personal data
+
+Do not treat descriptive phrases such as:
+
+"no real clients"
+
+as actual client-data findings.
+
+If a genuine suspected secret or real-data item is found:
+
+STOP.
+
+Report only:
+
+FILE PATH
+CATEGORY
+
+Do not reproduce the value.
+
+============================================================
+4. REVIEW MANIFEST
+============================================================
+
+Create:
+
+phase3e2_task35R_review_manifest.txt
+
+For each of the seven Task #35 artifacts record:
+
+relative path
+lines
+bytes
+SHA-256
+
+Also record:
+
+branch
+HEAD
+Migration 023 SHA
+Migration 024 status
+
+============================================================
+5. REVIEW ZIP
+============================================================
+
+Create exactly:
+
+phase3e2_task35_actual_file_review_bundle.zip
+
+The ZIP must contain only:
+
+- the seven Task #35 artifacts
+- phase3e2_task35R_review_manifest.txt
+
+No source files.
+No migration SQL.
+No node_modules.
+No .env.
+No credentials.
+No database dump.
+No prompt attachment.
+
+============================================================
+6. DO NOT IMPLEMENT
+============================================================
+
+Do NOT:
+
+- create a Supabase acceptance project
+- connect to Supabase
+- apply migrations
+- modify Task #33
+- create Migration 024
+- change Migration 023
+- change source
+- run Auth/MFA/Storage
+- run live acceptance
+- deploy
+- commit
+- push
+
+Independent design review comes first.
+
+============================================================
+7. FINAL REPORT
+============================================================
+
+Report:
+
+A. BRANCH
+
+B. HEAD
+
+C. MIGRATION 023 HASH
+
+D. MIGRATION 024 STATUS
+
+Expected:
+
+ABSENT
+
+E. FILES PACKAGED
+
+F. SECRET / CLIENT-DATA SCAN
+
+G. MANIFEST
+- path
+- lines
+- bytes
+- SHA-256
+
+H. REVIEW ZIP
+- path
+- bytes
+- SHA-256
+
+I. LIVE ACTION ACCOUNTING
+
+Expected all zero:
+
+Supabase project creation
+Supabase connections
+Database connections
+Database queries
+Auth/MFA
+Storage
+Migration applications
+Live acceptance
+Deployments
+
+J. TASK #33 STATUS
+
+Expected:
+
+OPEN / UNMODIFIED
+
+K. FINAL CLASSIFICATION
+
+TASK #35 DISPOSABLE ACCEPTANCE ENVIRONMENT DESIGN REVIEW PACKAGE READY
+
+STOP.
+
+DO NOT CREATE THE ACCEPTANCE ENVIRONMENT.
+DO NOT RUN LIVE ACCEPTANCE.
