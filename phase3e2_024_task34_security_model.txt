@@ -1,0 +1,73 @@
+PHASE 3E-2 TASK 34
+SECURITY DEFINER, IDENTITY, AND ACL MODEL
+
+Principle
+Migration 024 is a control plane, not an alternate behavioral API. It may
+provision/reconcile exact synthetic fixtures; it must never model a user,
+replace an AAL session, bypass effective-role checks, or broaden production
+table privileges.
+
+Roles and exposure
+- anon: no schema USAGE, table privilege, sequence privilege, or function
+  EXECUTE in acceptance_control.
+- authenticated: no acceptance_control privilege. Behavioral testing continues
+  only through genuine synthetic user sessions and existing public RPCs/RLS.
+- service_role: no new direct business-table DML grant. It receives EXECUTE
+  only on the enumerated control-plane functions.
+- postgres migration owner: owns tables/functions and is the SECURITY DEFINER
+  owner. Do not create an unavailable dedicated database role in Migration 024.
+- PUBLIC: explicit REVOKE on schema, tables, sequences, and every function.
+
+Function hardening requirements
+Every listed SECURITY DEFINER function must:
+1. be owned by postgres, never service_role;
+2. use SET search_path = pg_catalog and schema-qualify every
+   acceptance_control, public, and auth reference;
+3. accept only typed scalar run/key/count/digest inputs or the structurally
+   validated fixed manifest plan; never a caller table name, predicate, SQL,
+   arbitrary JSON payload, or dynamic identifier;
+4. validate exact run grammar, marker derived from run, registry state,
+   fixture kind/table allowlist, exact deterministic UUID, dependencies, and
+   one-row expectations before a base-table mutation;
+5. use fixed SQL branches only; no EXECUTE, format, concatenated predicates,
+   broad marker scan, date range, or fallback identity;
+6. use SELECT ... FOR UPDATE on the exact ownership row during create/cleanup
+   state transitions to prevent duplicate or concurrent adoption;
+7. fail the whole call on collision, ownership uncertainty, count mismatch,
+   unexpected state, or forbidden event reference; and
+8. return only IDs, keys, counts, fixed statuses, and redacted reason codes.
+   No password, token, TOTP, client payload, raw SQL, or database URL may be
+   returned or logged.
+
+Grant pattern
+For every function:
+- REVOKE ALL ON FUNCTION ... FROM PUBLIC, anon, authenticated;
+- GRANT EXECUTE ON FUNCTION ... TO service_role only.
+For every table/sequence:
+- REVOKE ALL FROM PUBLIC, anon, authenticated, service_role;
+- no direct GRANT back to service_role.
+The functions execute with their owner rights; direct DML remains unavailable.
+
+Migration 023 invariants
+- Keep REVOKE INSERT, UPDATE, DELETE ON public.cases from service_role.
+- Do not change cases_aal2, tenant policies, effective-role helper, or public
+  case/PI/CPI function ACLs.
+- Do not add a service-role behavioral client or allow a control-plane function
+  to call public behavioral RPCs as a simulated user.
+- Do not disable RLS. SECURITY DEFINER is limited to exact fixture control work
+  after registry verification.
+
+Auth/MFA boundary
+Auth lifecycle remains outside SQL: the reviewed server-only Auth adapter owns
+auto-confirmed synthetic user creation, genuine sign-in, MFA enrollment,
+challenge/verification, AAL assertion, checked deletion, and profile-cascade
+verification. Migration 024 stores no password, factor, session, JWT, refresh
+token, or MFA secret. It may validate an already created profile ID as a
+dependency only.
+
+Evidence protection
+Public audit/security rows are never DELETE/UPDATE targets. If a proposed G2
+path creates a public immutable row that references a synthetic firm/case/user,
+reconciliation fails and the run cannot finalize. The private immutable receipt
+has no such FK and is append-only by omission of UPDATE/DELETE grants and by
+function-only insert.

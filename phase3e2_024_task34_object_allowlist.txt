@@ -1,0 +1,107 @@
+PHASE 3E-2 TASK 34
+PROPOSED MIGRATION 024 OBJECT ALLOWLIST
+
+Only the following objects are in scope for a future Migration 024. No SQL is
+created by this design. Any object not listed below is out of scope.
+
+SCHEMA
+1. Schema: acceptance_control
+   Purpose: non-PostgREST, private acceptance-control plane.
+   Owner: postgres migration owner.
+   Exposure: not added to an API exposed-schema list.
+   ACL: PUBLIC, anon, and authenticated have no USAGE or object privileges;
+   service_role receives only the listed function EXECUTEs.
+
+TABLES
+2. acceptance_control.runs
+   Purpose: one immutable run-control row per exact run ID.
+   Fields: run_id, marker, manifest_digest, state, planned_at, finalized_at.
+   Constraints: strict run/marker grammar; unique marker; state allowlist.
+   Owner/ACL: postgres; no direct table grants.
+
+3. acceptance_control.fixture_ownership
+   Purpose: exact ownership registry.
+   Fields: run_id, fixture_key, fixture_kind, resource_table, object_id,
+   ownership_marker, creation_state, cleanup_disposition, created_at,
+   cleaned_at, cleanup_result.
+   Constraints: FK to runs; unique (run_id, fixture_key), unique
+   (resource_table, object_id), fixed CHECK allowlists for the 13 reviewed
+   fixture kinds/tables/states; no business/client payload.
+   Owner/ACL: postgres; no direct table grants.
+
+4. acceptance_control.immutable_evidence
+   Purpose: append-only bounded G2 acceptance receipt with no FK to a synthetic
+   profile, firm, case, or business fixture.
+   Fields: run_id, evidence_key, fixture_key, fixture_id, evidence_type,
+   expected_count, observed_count, outcome_digest, recorded_at.
+   Constraints: FK to runs and fixture_ownership by run/key only; unique
+   (run_id, evidence_key); fixed evidence type allowlist; expected/observed
+   count bounded to non-negative integers; no DELETE/UPDATE route.
+   Owner/ACL: postgres; no direct table grants.
+
+INDEXES
+5. runs_marker_uq
+6. fixture_ownership_run_key_uq
+7. fixture_ownership_resource_object_uq
+8. fixture_ownership_run_cleanup_idx
+9. immutable_evidence_run_key_uq
+All indexes are implementation details of the three tables above and create no
+new business-table index.
+
+SECURITY DEFINER FUNCTIONS
+10. acceptance_control.ac_plan_run(run_id, marker, manifest_digest,
+    fixture_plan_json)
+    Validates and registers the complete fixed manifest descriptor set before
+    any create. fixture_plan_json is structural metadata only: fixed keys,
+    kinds, table names, exact UUIDs, dependency keys, and cleanup disposition.
+    It carries no generic payload, arbitrary SQL, or table name outside the
+    fixed allowlist.
+
+11. acceptance_control.ac_create_firm(run_id, fixture_key)
+12. acceptance_control.ac_create_fund(run_id, fixture_key)
+13. acceptance_control.ac_create_case(run_id, fixture_key)
+14. acceptance_control.ac_create_questionnaire_version(run_id, fixture_key)
+15. acceptance_control.ac_create_cpi_config(run_id, fixture_key)
+16. acceptance_control.ac_create_cpi_assessment(run_id, fixture_key)
+17. acceptance_control.ac_create_document(run_id, fixture_key)
+18. acceptance_control.ac_create_document_extraction(run_id, fixture_key)
+19. acceptance_control.ac_create_document_field(run_id, fixture_key)
+20. acceptance_control.ac_create_kyc_fact(run_id, fixture_key)
+21. acceptance_control.ac_create_pi_evidence(run_id, fixture_key)
+22. acceptance_control.ac_create_cpi_evidence_link(run_id, fixture_key)
+23. acceptance_control.ac_create_profile_role_grant(run_id, fixture_key)
+Each function has fixed target table(s), fixed dependency checks, fixed legal
+status/enum values, an exact registry lookup, exact collision check, exact
+one-row registration, and no general table/payload argument.
+
+24. acceptance_control.ac_cleanup_fixture(run_id, fixture_key)
+    Handles only non-case registered fixtures using an internal fixed CASE
+    allowlist. It returns object/table/exact ID/ownership proof/pre-count/
+    affected-count/post-count/status. No caller table name or SQL fragment.
+
+25. acceptance_control.ac_cleanup_case(run_id, fixture_key)
+    Separate narrow case cleanup. It can delete only a registered case whose
+    exact row ID, run, fixture key, kind, table, marker and pre-count all match.
+
+26. acceptance_control.ac_record_g2_evidence(run_id, fixture_key,
+    expected_count, outcome_digest)
+    Append-only control-plane evidence receipt for the declared committed G2
+    effect. It rejects any duplicate, wrong key, wrong count, or uncleaned
+    public audit/security reference.
+
+27. acceptance_control.ac_reconcile_run(run_id)
+    Read-only reconciliation returning every registered fixture's counts/state,
+    residual business count, declared control evidence, and zero/nonzero public
+    audit/security evidence referencing any synthetic cleanup target.
+
+28. acceptance_control.ac_finalize_run(run_id)
+    Changes a fully reconciled run from CLEANED to FINALIZED only when all
+    removable fixtures are absent, expected control evidence is exact, and
+    forbidden public audit/security references are zero.
+
+EXPLICITLY EXCLUDED
+- Any change to public.cases privileges, RLS, cases_aal2, or Migration 023 RPCs.
+- New production business columns, run-marker columns, roles, extensions,
+  triggers on public business tables, generic SQL executors, or dynamic SQL.
+- Any Auth/MFA, Storage, PostgREST exposure, or service-role behavioral
+  impersonation object.

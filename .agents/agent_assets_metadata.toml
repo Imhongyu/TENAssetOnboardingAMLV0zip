@@ -124,3 +124,101 @@ mtime_ms = 1787643996433
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:525885a0-ddfc-445e-b424-ef1a79104c70/b5e60a90-f4d6-4acc-abe6-91d2c46cbe94/6acb9c22-90d4-4a0a-aedf-5a08cc661b73"
 storage_version_token = "1787644024862310"
 content_type = "application/octet-stream"
+
+[[outputs]]
+id = "I7xKumBKsimwipiyW2wjV"
+uri = "file://phase3e2_024_task34_architecture_decision.txt"
+type = "text"
+title = "Task 34 — Architecture Decision"
+description = "Private acceptance-control architecture and retention decision."
+logical_id = "7a307d41-30bd-420a-8e6a-7a06a9e7e83e"
+content_hash = "sha256:dce842fc6f0d1b931803887ea30fbc8d67de2b99900b53db40d09038f2649701"
+size = 4801
+mtime_ms = 1787650376055
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:525885a0-ddfc-445e-b424-ef1a79104c70/7a307d41-30bd-420a-8e6a-7a06a9e7e83e/f0b65b4d-e447-4126-9ec2-6565bc981cab"
+storage_version_token = "1787650505241685"
+content_type = "text/plain"
+
+[[outputs]]
+id = "BxjWgy4ECTTYLfz4rfCh-"
+uri = "file://phase3e2_024_task34_object_allowlist.txt"
+type = "text"
+title = "Task 34 — Object Allowlist"
+description = "Exact proposed Migration 024 schema, tables, functions, and exclusions."
+logical_id = "4a7e8e9e-562d-4bbe-86db-159bb3696d2a"
+content_hash = "sha256:ebcf8256bc3811c10bf017d792ea11a15dc9a859247a956290fd78ed78b4657a"
+size = 5383
+mtime_ms = 1787650388433
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:525885a0-ddfc-445e-b424-ef1a79104c70/4a7e8e9e-562d-4bbe-86db-159bb3696d2a/ee868a39-fe03-4711-83e0-a6acabdd27f9"
+storage_version_token = "1787650506669943"
+content_type = "text/plain"
+
+[[outputs]]
+id = "iZyrV6iHoa77xyzuWhNPu"
+uri = "file://phase3e2_024_task34_security_model.txt"
+type = "text"
+title = "Task 34 — Security Model"
+description = "SECURITY DEFINER, ACL, identity, and evidence boundaries."
+logical_id = "71282ea7-acd6-49c2-a8d0-1b311f406149"
+content_hash = "sha256:14de1fc4967a817847bcb9c9196dec8f2c55c74b7f1fcc9341263b4971f9500c"
+size = 3763
+mtime_ms = 1787650398347
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:525885a0-ddfc-445e-b424-ef1a79104c70/71282ea7-acd6-49c2-a8d0-1b311f406149/0563c848-433d-43fb-a530-f0fbd5e09cd3"
+storage_version_token = "1787650508015850"
+content_type = "text/plain"
+
+[[outputs]]
+id = "r48z_-YGS5KaoDiHi-6yu"
+uri = "file://phase3e2_024_task34_fixture_ownership_design.txt"
+type = "text"
+title = "Task 34 — Fixture Ownership"
+description = "Registry lifecycle and typed fixture-creation design."
+logical_id = "7b2613ef-deba-4f0a-98da-b28082ec0d37"
+content_hash = "sha256:63dff945dda1f90bd5f0a30cf8d58578b00b49be2005f4b0c3953542c8218f5b"
+size = 4772
+mtime_ms = 1787650409243
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:525885a0-ddfc-445e-b424-ef1a79104c70/7b2613ef-deba-4f0a-98da-b28082ec0d37/cfb7d4c4-ece0-4126-be10-7b63a0d5358f"
+storage_version_token = "1787650509457165"
+content_type = "text/plain"
+
+[[outputs]]
+id = "BcYvm0AsQ1abvk7Ib3PgT"
+uri = "file://phase3e2_024_task34_cleanup_evidence_design.txt"
+type = "text"
+title = "Task 34 — Cleanup & Evidence"
+description = "Exact cleanup, case boundary, and immutable-evidence reconciliation."
+logical_id = "daf50532-c085-44c2-9222-70b19d963cda"
+content_hash = "sha256:7e22831bbc1085ba1ae80abc7d063ed924f112df8d3fb555739e91abdfbf05fd"
+size = 4151
+mtime_ms = 1787650419559
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:525885a0-ddfc-445e-b424-ef1a79104c70/daf50532-c085-44c2-9222-70b19d963cda/e7ef764f-78bb-4191-9330-6d45607053dd"
+storage_version_token = "1787650510837470"
+content_type = "text/plain"
+
+[[outputs]]
+id = "emcbuvUHxzxR167gLOvS9"
+uri = "file://phase3e2_024_task34_static_acceptance_contract.txt"
+type = "text"
+title = "Task 34 — Static Acceptance Contract"
+description = "Future Migration 024 static gates and invariant checks."
+logical_id = "e1213fd4-b1ab-4c35-8fd9-4987dc1d3bd4"
+content_hash = "sha256:d15c07b17d1eda4828cd2637353a930894a3994093e1a628c9cc774b8c0059e1"
+size = 4088
+mtime_ms = 1787650429055
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:525885a0-ddfc-445e-b424-ef1a79104c70/e1213fd4-b1ab-4c35-8fd9-4987dc1d3bd4/64614e4e-cf22-40e8-910b-6bbc5213f053"
+storage_version_token = "1787650512384278"
+content_type = "text/plain"
+
+[[outputs]]
+id = "afi1hGzrxS6IkF73Mx-lR"
+uri = "file://phase3e2_024_task34_result.txt"
+type = "text"
+title = "Task 34 — Final Report"
+description = "Full architecture decision, safeguards, isolation accounting, and next gate."
+logical_id = "5e562af1-6842-43bd-840d-0fbb4b24166c"
+content_hash = "sha256:efc874ca1682b23b2c69cf5ff4c000b7e044e36e76ee49d0850206c4bc81c3e0"
+size = 4346
+mtime_ms = 1787650439451
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:525885a0-ddfc-445e-b424-ef1a79104c70/5e562af1-6842-43bd-840d-0fbb4b24166c/b5086e7a-4ff0-456b-878d-260be46e1f51"
+storage_version_token = "1787650513702259"
+content_type = "text/plain"

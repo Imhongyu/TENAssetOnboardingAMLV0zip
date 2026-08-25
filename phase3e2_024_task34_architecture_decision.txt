@@ -1,0 +1,88 @@
+PHASE 3E-2 TASK 34
+MIGRATION 024 ACCEPTANCE-SUPPORT ARCHITECTURE DECISION
+
+Decision
+Design Migration 024 as a private, service-role-only acceptance-control plane
+named acceptance_control. It records exact run ownership, creates only the
+reviewed synthetic fixture graph through typed primitives, performs
+ownership-proven cleanup, and reconciles bounded immutable acceptance evidence.
+
+This is a design only. It creates no migration file, SQL, database object,
+connection, Auth/MFA resource, fixture, or live acceptance result.
+
+Why a private control plane
+- Existing business tables do not share a universal run-marker column.
+- Migration 023 intentionally revokes direct case DML from service_role and
+  preserves AAL2, effective-role, tenant, and audit protections.
+- Adding marker columns to every business table would widen the acceptance
+  footprint and mix test control metadata with production data.
+- A non-exposed schema with fixed typed functions can bind run, fixture key,
+  object type, ID, creation state, and cleanup disposition without granting
+  general-purpose table access.
+
+Repository-grounded fixture scope
+The control plane must support only the existing manifest graph:
+- firms, funds, cases, and active additional-role grants;
+- CPI questionnaire versions, item configuration, active/superseded
+  assessments;
+- documents, extractions, extracted fields, current/stale KYC facts and PI
+  evidence, and active/removed CPI evidence links.
+No AML, hold, exception, Auth, MFA, Storage-object, real client, or arbitrary
+business fixture type is admitted unless a separately reviewed manifest change
+adds it.
+
+Creation model
+1. ac_plan_run records one syntactically valid run ID, exact marker, manifest
+   digest, and the fixed allowed fixture-key-to-ID set before any create.
+2. Each ac_create_* function accepts only an exact registered fixture key and
+   exact deterministic UUID. It validates key kind, dependencies, expected
+   firm/case relationships, required enum/status values, and absence of the
+   exact ID in both registry and base table.
+3. The function inserts the typed, minimal marker-only row(s), checks the
+   returned ID/count, and atomically registers CREATED ownership. Any collision,
+   mismatch, or non-one-row result fails the transaction; there is no adoption,
+   overwrite, broad search, generic table parameter, or free-form payload.
+4. Behavioral F cases continue to use genuine synthetic authenticated AAL1/AAL2
+   sessions and the Migration 023 RPCs. Control-plane functions provision and
+   reconcile only; they never impersonate a behavioral actor.
+
+Case creation and cleanup
+Migration 024 must add an acceptance-only SECURITY DEFINER case fixture
+primitive and a separate exact case-cleanup primitive. Both derive authority
+from the private registry and use a fixed run/key/ID lookup. They do not restore
+direct INSERT, UPDATE, or DELETE grants on public.cases and do not expose a
+generic case ID delete endpoint.
+
+Immutable evidence decision
+Existing public.audit_events and public.security_events reference synthetic
+firm/case/profile rows. Retaining such rows would prevent the required cleanup
+of those anchors, and deleting or nulling them would violate immutability.
+Therefore a safe committed G2 path must:
+- retain zero public audit/security events that reference a cleanup target;
+- record its bounded, immutable acceptance result in
+  acceptance_control.immutable_evidence, which stores no foreign keys and no
+  client payload; and
+- fail closed if a committed acceptance operation creates an undeclared public
+  audit/security row.
+The evidence row is an acceptance-control receipt, not a replacement for the
+production audit trail. A future runner must update its retained-evidence type
+to distinguish control-plane evidence from public audit/security evidence.
+
+G2 conclusion
+Two independent PostgreSQL connections need no schema object. The accepted G2
+sequence uses two separately spawned persistent sessions, Session A commits the
+declared supersession, Session B observes then rolls back, and Session A cleans
+only the declared removable effect. Migration 024 supplies ownership/cleanup
+and evidence guarantees, not connection plurality.
+
+Production retention recommendation
+Choose option B: retain the tightly inaccessible control plane only through the
+separately authorized Phase 3 acceptance window, then remove it in a later
+governed migration before ordinary client production. It should never become a
+general operational administration API.
+
+Unblocking consequence
+After a separately implemented, statically accepted, independently reviewed
+Migration 024, Task 33 may replace its local adapters with concrete adapters
+that call only this allowlist. It remains blocked until that separate work and
+its live authorization occur.

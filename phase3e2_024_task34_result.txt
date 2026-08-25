@@ -1,0 +1,90 @@
+PHASE 3E-2 TASK 34
+MIGRATION 024 ACCEPTANCE-SUPPORT ARCHITECTURE DESIGN — FINAL REPORT
+
+Purpose and boundary
+Task 34 designed the smallest safe control plane required to unblock a future
+Lane 2 acceptance implementation. It is read-only architecture work. No
+Migration 024 SQL was created; no database, Supabase, Auth/MFA, Storage, live
+acceptance, deployment, or write-freeze change occurred.
+
+Proposed architecture
+- Create a private acceptance_control schema, not exposed to PostgREST.
+- Keep production business tables unchanged; record exact run/fixture ownership
+  in acceptance_control.runs and acceptance_control.fixture_ownership.
+- Add acceptance_control.immutable_evidence as a bounded, append-only,
+  no-business-FK G2 receipt.
+- Use only the fixed function and table allowlist in
+  phase3e2_024_task34_object_allowlist.txt.
+
+Fixture ownership and typed provisioning
+- One plan function fixes run ID, marker, manifest digest, reviewed key/kind/
+  table/UUID descriptors, dependency graph, and cleanup disposition.
+- Thirteen typed creation functions cover only the current firm/fund/case/CPI/
+  document/extraction/KYC/PI/link/profile-role fixture graph.
+- Every creation operation requires PLANNED registry ownership, exact UUID
+  absence, satisfied dependencies, fixed legal status/enum values, one-row
+  result, and atomic CREATED registration.
+- No adoption, overwrite, broad discovery, table argument, free-form business
+  payload, or control-plane behavioral impersonation is permitted.
+
+Cleanup design
+- Separate exact case cleanup is required because Migration 023 intentionally
+  revokes direct service-role case DML.
+- Other fixture cleanup uses an internal fixed kind-to-table CASE allowlist and
+  reverse dependency order.
+- Every cleanup result records exact object ID, ownership proof, pre-count,
+  affected count, post-count, and fixed status. Any ambiguity fails closed.
+- Auth/MFA deletion stays in the reviewed Auth lifecycle; profile cascade is
+  proved before firm removal.
+
+Evidence model
+- Public audit_events/security_events remain immutable and are never deleted,
+  updated, or used as a retained synthetic cleanup exception.
+- Because those tables reference firm/case/profile anchors, any retained public
+  event reference blocks safe cleanup. Future committed G2 must prove zero such
+  retained public references.
+- One bounded immutable acceptance_control receipt records the observed G2
+  effect without a business FK or client payload. Reconciliation requires exact
+  receipt cardinality and zero undeclared public immutable references.
+
+Security model
+- postgres owns all future control objects and SECURITY DEFINER functions.
+- Every function uses fixed safe search_path, schema-qualified references,
+  exact argument/ownership/count validation, fixed SQL branches, and no dynamic
+  SQL.
+- PUBLIC, anon, and authenticated receive no control-plane access. service_role
+  receives EXECUTE only on allowlisted functions; it receives no new direct
+  business-table DML grant.
+- Migration 023 case privileges, cases_aal2, tenant isolation, effective-role
+  behavior, and behavioral-session requirements remain unchanged.
+
+G2 and production retention
+- G2 needs two independent persistent PostgreSQL sessions, not schema support
+  for connection plurality. Migration 024 supplies ownership, exact cleanup,
+  and evidence controls only.
+- Recommend removing the private control plane in a separately governed
+  migration after the narrowly authorized acceptance window and before normal
+  client production.
+
+Static acceptance gate
+The future implementation must satisfy the object allowlist, ACL/search_path/
+owner controls, no business privilege widening, no RLS disablement, no dynamic
+SQL, exact registry lifecycle, bounded cleanup counts, immutable-evidence
+rules, and unchanged Migration 023 hash described in
+phase3e2_024_task34_static_acceptance_contract.txt.
+
+Live isolation accounting
+DATABASE MUTATIONS: 0
+MIGRATION APPLICATIONS: 0
+AUTH/MFA: 0
+STORAGE: 0
+LIVE ACCEPTANCE: 0
+DEPLOYMENT: 0
+
+Next gate
+This design requires independent design review. It does not authorize creation
+or application of Migration 024, a live adapter bundle, database connectivity,
+fixture creation, or live acceptance.
+
+MIGRATION 024 ACCEPTANCE-SUPPORT ARCHITECTURE DESIGN COMPLETE —
+READY FOR INDEPENDENT DESIGN REVIEW

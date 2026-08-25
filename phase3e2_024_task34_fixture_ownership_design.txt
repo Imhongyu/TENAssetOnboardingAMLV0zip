@@ -1,0 +1,108 @@
+PHASE 3E-2 TASK 34
+FIXTURE OWNERSHIP REGISTRY AND TYPED CREATION DESIGN
+
+Registry lifecycle
+PLANNED -> CREATED -> CLEANED -> FINALIZED
+                  -> FAILED
+No existing row is adopted. A collision leaves the planned item FAILED; it is
+never converted to CREATED. A fixture may be cleaned only from CREATED.
+
+Run registration
+ac_plan_run receives one fresh run ID, the exact PHASE3E2_TEST_<run-id> marker,
+a hash of the reviewed manifest, and a structural descriptor array. It rejects:
+- invalid grammar or marker mismatch;
+- any duplicate fixture key, UUID, resource table, or object ID;
+- an unreviewed key/kind/table/disposition;
+- a dependency outside the fixed graph;
+- a descriptor containing a business/client payload;
+- an existing run ID, marker, or existing exact base-table ID.
+
+fixture_ownership is the sole authority for cleanup. For each item it records:
+- run_id and ownership_marker;
+- fixture_key and fixture_kind;
+- resource_table and exact object_id/key;
+- PLANNED/CREATED/FAILED/CLEANED state;
+- expected cleanup disposition;
+- timestamps and fixed cleanup outcome.
+The registry has metadata only. It does not duplicate client names, documents,
+notes, financial values, credentials, or other business payload.
+
+Typed fixture creation primitives
+Each primitive receives (run_id, fixture_key), reads only the matching PLANNED
+registry row, validates all declared dependencies are CREATED, performs an
+exact-ID absence check, creates its fixed minimal synthetic row, verifies one
+exact result, and marks the registry CREATED atomically.
+
+1. ac_create_firm
+   Keys: primaryFirm, secondFirm.
+   Validates marker-only name and exact ID; creates two isolated tenant anchors.
+
+2. ac_create_fund
+   Keys: primaryFund, secondFund.
+   Requires matching created firm; creates active same-firm fund only.
+
+3. ac_create_case
+   Keys: primaryCase, secondCase.
+   Requires matching firm/fund and synthetic profile dependency. Uses a narrow
+   control-plane insert under SECURITY DEFINER solely for fixture setup; it
+   preserves case-number, status, tenant, and trigger invariants. It is not a
+   substitute for fn_create_case behavioral testing.
+
+4. ac_create_questionnaire_version
+   Keys: questionnaireVersion, inactiveQuestionnaireVersion.
+   Creates only the reviewed primary-firm versions and active/inactive state.
+
+5. ac_create_cpi_config
+   Keys: activeConfig, inactiveConfig, otherFirmConfig.
+   Requires exact questionnaire/version/firm relationship and fixed item-code
+   configurations needed for positive, inactive, and cross-firm controls.
+
+6. ac_create_cpi_assessment
+   Keys: activeAssessment, supersededAssessment.
+   Requires the primary case/config/version and fixed assessment-key relation.
+   It creates the active/superseded pair using actual CPI restrictions; no
+   general assessment payload or arbitrary status is accepted.
+
+7. ac_create_document
+   Keys: documentEligible, documentRejected, documentOtherCase.
+   Requires exact firm/case/profile. It creates metadata-only synthetic
+   document rows with fixed allowed/rejected status and unique marker path.
+   It does not upload a Storage object.
+
+8. ac_create_document_extraction
+   Keys: documentExtractionCurrent, documentExtractionStale.
+   Requires the eligible document and enforces fixed current/stale version
+   relationships.
+
+9. ac_create_document_field
+   Keys: documentFieldCurrent, documentFieldStale.
+   Requires corresponding extraction and validates actual field/status
+   constraints.
+
+10. ac_create_kyc_fact
+    Keys: kycCurrent, kycStale.
+    Requires matching case/document/extraction/field lineage and the exact
+    currentness anchor.
+
+11. ac_create_pi_evidence
+    Keys: piCurrent, piStale.
+    Requires matching case/document/extraction lineage and currentness.
+
+12. ac_create_cpi_evidence_link
+    Keys: activeEvidenceLink, removedEvidenceLink.
+    Requires active assessment/config and one allowed source; creates only the
+    declared active/removed history shape. Duplicate/relink negative scenarios
+    remain behavioral calls, not fixture-control behavior.
+
+13. ac_create_profile_role_grant
+    Key: effectiveRoleGrant.
+    Requires the primary firm and already Auth-created synthetic profile.
+    Creates exactly one active additional-role record with fixed permitted role.
+
+Collision, compensation, and ordering
+The fixed dependency graph is the manifest graph: firms; funds/profiles;
+cases/questionnaire; configs; assessments/documents; extraction/field/KYC/PI;
+evidence links; role grant. A failure rolls back its own transaction. A later
+cleanup function may compensate only registry rows proven CREATED for this run,
+in reverse dependency order. It never deletes PLANNED, FAILED, retained
+evidence, or a row whose registry/base-row identity differs.

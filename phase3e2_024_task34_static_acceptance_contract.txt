@@ -1,0 +1,75 @@
+PHASE 3E-2 TASK 34
+STATIC ACCEPTANCE CONTRACT FOR A FUTURE MIGRATION 024
+
+Scope and immutability
+1. Migration 023 file remains byte-identical with SHA-256
+   810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46.
+2. A future Migration 024 creates only the exact objects in
+   phase3e2_024_task34_object_allowlist.txt.
+3. No migration changes 001-023, repairs the historical ledger, or creates an
+   unrelated schema object.
+
+Privilege and RLS checks
+4. No INSERT/UPDATE/DELETE grant on public.cases is restored for PUBLIC, anon,
+   authenticated, or service_role.
+5. cases_aal2 remains restrictive and unchanged.
+6. No existing business-table RLS is disabled, relaxed, or replaced.
+7. PUBLIC, anon, and authenticated have no schema/table/sequence/function
+   privilege in acceptance_control.
+8. service_role receives EXECUTE only on the allowlisted functions and no
+   direct acceptance_control table privilege or new direct business-table DML.
+
+SECURITY DEFINER checks
+9. Every listed function is SECURITY DEFINER, owned by postgres, uses a fixed
+   safe search_path, and schema-qualifies all references.
+10. Every function has explicit REVOKE from PUBLIC, anon, authenticated and
+    explicit GRANT only to service_role.
+11. No function body uses dynamic SQL, EXECUTE, format-built identifiers,
+    caller-supplied table/predicate/SQL, or a generic JSON business payload.
+12. No function accepts an arbitrary object ID without exact run/key ownership
+    lookup and deterministic-manifest identity validation.
+
+Ownership and creation checks
+13. Registry constraints enforce unique run/key and table/object identity plus
+    fixed kind/table/state/disposition allowlists.
+14. ac_plan_run rejects malformed run/marker, duplicate fixture descriptors,
+    arbitrary kind/table, unknown dependency, and any existing exact base ID.
+15. Each ac_create_* branch proves all dependencies CREATED, exact base-row
+    absence, and one-row creation/registration atomically.
+16. Collision, ownership mismatch, unexpected count, or response-shape
+    mismatch fails closed with no adoption or overwrite.
+17. Registry stores only control metadata, never client/business payload,
+    credentials, tokens, MFA material, or raw SQL.
+
+Cleanup checks
+18. Every cleanup call locks an exact CREATED registry row and reports
+    ownership/pre-count/affected-count/post-count/status.
+19. No cleanup endpoint accepts a table name, wildcard, date range, blank run,
+    marker search, raw SQL, or arbitrary case ID.
+20. Case cleanup is a separate fixed function and never changes Migration 023
+    grants or policies.
+21. Cleanup follows the declared reverse dependency order; Auth deletion and
+    profile cascade remain outside SQL.
+22. Any 0, >1, or mismatched count produces an unreconciled failure state.
+
+Evidence and G2 checks
+23. No UPDATE/DELETE path exists for public.audit_events or public.security_events.
+24. Reconciliation proves zero public immutable rows reference a cleanup target
+    before synthetic firm/case/profile cleanup.
+25. immutable_evidence is append-only, FK-free to business fixtures, exact-run
+    attributable, bounded, and unique per declared evidence key.
+26. G2 creates exactly the declared control receipt after Session B observes and
+    rolls back; it retains no undeclared public audit/security row.
+27. G2 requires two independent persistent database sessions with explicit
+    timeout/rollback behavior; no schema object is used to fake independence.
+
+Required future validation
+28. Parse/schema/ACL/function-definition checks must run before any live
+    mutation. Mock tests must prove every malformed run, descriptor, dependency,
+    collision, truthy malformed adapter, count mismatch, and forbidden event
+    reference fails before mutation.
+29. A separately authorized live preflight must prove the same catalog/ACL
+    predicates against the applied database before any fixture exists.
+30. Implementation, application, and live acceptance remain unauthorized until
+    independent review accepts this design and the future migration's static
+    evidence.

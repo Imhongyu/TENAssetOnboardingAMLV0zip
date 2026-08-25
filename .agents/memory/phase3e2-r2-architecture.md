@@ -31,3 +31,20 @@ case.
 **How to apply:** Treat this as a precondition for live rollback verification,
 not as a cleanup exception. Scope any resulting proof to the exact role and
 endpoint tested; do not infer it applies to unrelated Auth, RLS, or RPC paths.
+
+For a future committed Lane 2 implementation, use a private acceptance-control
+registry for exact fixture ownership and cleanup. Do not retain public
+audit_events or security_events that reference synthetic cleanup targets:
+their firm/case/profile foreign keys prevent exact anchor cleanup. Record the
+bounded committed-concurrency receipt in a no-business-FK private control-plane
+evidence store instead, and fail reconciliation if public immutable evidence
+references the synthetic graph.
+
+**Why:** This preserves the immutable production records and the requirement
+that no synthetic business anchors remain after a bounded committed run.
+
+**How to apply:** Keep the control plane inaccessible to behavioral users,
+grant only narrow service-role function execution, and preserve Migration 023
+case-DML revocation. Two independent PostgreSQL sessions themselves require no
+schema support; the control plane supplies ownership, cleanup, and evidence
+controls only.

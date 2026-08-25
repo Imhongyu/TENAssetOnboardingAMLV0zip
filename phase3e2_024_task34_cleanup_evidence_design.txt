@@ -1,0 +1,79 @@
+PHASE 3E-2 TASK 34
+EXACT CLEANUP AND IMMUTABLE EVIDENCE DESIGN
+
+Cleanup preconditions
+Before any delete, ac_cleanup_fixture or ac_cleanup_case must lock and verify
+the exact fixture_ownership row:
+- run_id, marker, fixture_key, fixture_kind, resource_table, object_id;
+- state is CREATED and cleanup disposition is REMOVABLE;
+- object ID equals the reviewed manifest ID;
+- every dependency/child required for reverse-FK cleanup is already absent;
+- pre-count is exactly 1 and the base row still satisfies the fixed synthetic
+  identity predicate for that fixture type.
+Any 0, >1, non-owned, wrong-kind, wrong-table, or ambiguous result is a hard
+stop with no deletion.
+
+Case cleanup
+ac_cleanup_case(run_id, fixture_key) is separate because Migration 023 revoked
+direct public.cases DML from service_role. It performs a fixed exact operation:
+1. resolve only a registry row where kind=case and table=public.cases;
+2. prove the exact UUID, run/marker, synthetic firm/fund relationship, and
+   expected generated fixture shape;
+3. prove no remaining registered dependent document, CPI, KYC, PI, or evidence
+   fixture exists and no retained public immutable row references the case;
+4. delete only public.cases.id = registered object_id inside the fixed function;
+5. require affected count=1 and post-count=0; mark the registry CLEANED.
+It accepts no caller-supplied table, predicate, arbitrary case ID, or dynamic
+SQL. It does not restore any base-table grant or weaken cases_aal2.
+
+Other mutable fixture cleanup
+ac_cleanup_fixture uses a fixed internal CASE keyed by registry fixture_kind:
+- CPI evidence links, then KYC/PI facts and document field/extraction lineage;
+- documents;
+- CPI assessments, configurations, and questionnaire versions;
+- profile additional-role grant;
+- funds;
+- cases through ac_cleanup_case only;
+- firms only after checked Auth deletion/profile cascade proves no profile
+  dependent remains.
+Each branch contains schema-qualified, exact-ID SQL and table-specific ownership
+checks. There is no generic resource table input.
+
+Returned cleanup evidence
+Every cleanup call returns and records:
+object type | exact object ID | ownership verified | pre-count |
+affected count | post-count | state | fixed reason code
+Expected normal result is verified=true, 1, 1, 0, CLEANED. The final
+reconciliation reads the registry, not an inferred marker search.
+
+Auth/MFA sequencing
+The control plane does not delete Auth users. After ordinary registered
+dependencies and role grants are CLEANED, the existing checked Auth lifecycle
+deletes each exact synthetic Auth user. The runner then proves the profile
+cascade, after which ac_cleanup_fixture may remove the now-unreferenced firms.
+
+Immutable public audit/security model
+public.audit_events has firm/case/user foreign keys and public.security_events
+can reference the same anchors. They are immutable and must never be cleanup
+targets. The control plane must query them only by the fixed set of exact
+synthetic IDs registered for the run:
+- zero public audit/security rows referencing a cleanup target is required
+  before that target is deleted;
+- an undeclared row is a reconciliation failure, not a cleanup exception;
+- the future G2 mutation path is approved only if its committed operation emits
+  no retained public audit/security reference to the synthetic graph.
+
+Bounded retained acceptance evidence
+ac_record_g2_evidence records exactly one immutable, no-FK receipt for each
+approved committed G2 effect after Session B has observed it and rolled back.
+It includes run/key/fixture UUID, fixed evidence type, expected=observed count,
+and a digest of redacted outcome categories—not user, firm, case, raw payload,
+token, or SQL. It is append-only and never cleanup-targeted.
+
+ac_reconcile_run requires:
+- every removable registry record is CLEANED with exact 1/1/0 evidence;
+- zero residual registered business rows;
+- zero retained public audit/security references to a synthetic cleanup target;
+- exact cardinality and values of declared immutable control receipts; and
+- no undeclared registry object or evidence row.
+Only then may ac_finalize_run mark the run FINALIZED.
