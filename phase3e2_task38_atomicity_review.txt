@@ -1,0 +1,64 @@
+PHASE 3E-2 — TASK 38
+MIGRATION 001–023 ATOMICITY REVIEW
+
+STATUS
+-------
+LOCAL STATIC REVIEW COMPLETE — APPLICATION BLOCKED BY MIGRATION 004
+
+Classification contract:
+
+- A = migration contains its own valid internal BEGIN/COMMIT boundary;
+- B = no explicit transaction control and no statement known to require
+  execution outside a transaction; use one external transaction;
+- C = atomicity not provable; stop before application.
+
+The BEGIN tokens inside function bodies were not treated as migration
+transaction controls. Explicit top-level controls and known transaction
+constraints were reviewed separately.
+
+SEQUENCE | MODE | REVIEW
+---------|------|--------
+001 | B | No top-level transaction control; function-body BEGIN blocks only.
+002 | B | No top-level transaction control; function-body BEGIN block only.
+003 | B | No top-level transaction control; function-body BEGIN block only.
+004 | C | ALTER TYPE ... ADD VALUE is documented in the migration as requiring execution outside an explicit transaction; no internal BEGIN/COMMIT boundary.
+005 | B | No top-level transaction control; function-body BEGIN blocks only.
+006 | B | No top-level transaction control; function-body BEGIN blocks only.
+007 | B | No top-level transaction control; function-body BEGIN block only.
+008 | B | No top-level transaction control; function-body BEGIN block only.
+009 | B | No top-level transaction control; function-body BEGIN blocks only.
+010 | B | No top-level transaction control; function-body BEGIN blocks only.
+011 | B | No explicit transaction control or known outside-transaction statement.
+012 | B | No top-level transaction control; function-body BEGIN blocks only.
+013 | B | No top-level transaction control; function-body BEGIN blocks only.
+014 | B | No top-level transaction control; function-body BEGIN blocks only.
+015 | B | No top-level transaction control; function-body BEGIN blocks only.
+016 | B | No top-level transaction control; function-body BEGIN block only.
+017 | B | No top-level transaction control; function-body BEGIN block only.
+018 | B | No top-level transaction control; function-body BEGIN blocks only.
+019 | B | No top-level transaction control; function-body BEGIN blocks only.
+020 | A | Explicit top-level BEGIN at line 112 and COMMIT at line 2426 wrap the migration.
+021 | A | Explicit pre-transaction enum addition followed by internal top-level BEGIN/COMMIT at lines 229/4956; existing boundary must be preserved unchanged.
+022 | A | Explicit top-level BEGIN at line 82 and COMMIT at line 2488 wrap the migration.
+023 | A | Explicit top-level BEGIN at line 37 and COMMIT at line 1729 wrap the migration.
+
+1. BLOCKING FINDING
+-------------------
+Migration 004 is not eligible for the Task #38 A or B execution paths:
+
+- it has no internal transaction boundary for mode A;
+- its enum extension is explicitly documented as requiring execution outside an
+  explicit transaction;
+- mode B expressly excludes statements known to require execution outside a
+  transaction;
+- Task #38 provides no authorization to improvise a split execution mode or
+  alter the migration.
+
+2. PRESERVATION RULE
+--------------------
+Do not modify, split, wrap, replay, manually recreate, or selectively apply
+Migration 004. Do not proceed to Migration 005 or any later migration.
+
+3. DECISION
+-----------
+C RESULT — STOP BEFORE DATABASE ACCESS AND MIGRATION APPLICATION.

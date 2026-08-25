@@ -1,0 +1,52 @@
+PHASE 3E-2 — TASK 38
+FROZEN CANONICAL MIGRATION HASH MANIFEST
+
+STATUS
+-------
+FROZEN LOCAL MANIFEST — NO LIVE APPLICATION AUTHORIZED
+
+Source root:
+supabase/migrations/
+
+Inclusion rule:
+Exactly one canonical SQL file for each sequence 001 through 023, in numeric
+order. No root copies, drafts, review artifacts, attached prompts, or
+Migration 024 are included.
+
+SEQUENCE | RELATIVE PATH | BYTES | SHA-256
+---------|---------------|-------|---------
+001 | supabase/migrations/001_v1_phase1.sql | 11680 | 971a75e897b60485497b036d9eec92c89a19910129251ed418f9937995ddffec
+002 | supabase/migrations/002_audit_triggers.sql | 8269 | b1fe40299b7a20841156c5a91d55e0c79f17aa7f995e193bbf49311b45d24576
+003 | supabase/migrations/003_security_event_logging.sql | 13830 | 0b12b6ab1dbdd762e92f321de1ba8fec204d13f4cad226822818ab8530ed11de
+004 | supabase/migrations/004_add_ready_for_approval_status.sql | 3472 | 987caac0879126a84cd4ff01c0a97128f82a59f6b55615d4c3d2d4555f1b6f91
+005 | supabase/migrations/005_secure_documents.sql | 51142 | 8a5cdf0db142a3b6f980a71b1d6c5bb0ad2b9ad899becc618433c14659ef5303
+006 | supabase/migrations/006_document_extraction.sql | 61365 | dcfe68a9abc4c0e6d821772cc68c73c060b91a18d284100da3e7264f97e521b2
+007 | supabase/migrations/007_fix_not_applicable_audit_event.sql | 12499 | 952cae2172c5c41b3e62412a8b7c6f3280fc1a98ce5d9b2494c0e7605981bf95
+008 | supabase/migrations/008_enforce_single_field_verification.sql | 15970 | 48ac725f30f19ed206ed0669b023892c17d21caab2d1aa82571963111d575aac
+009 | supabase/migrations/009_add_replay_attempt_reason.sql | 13404 | dd8c2a69749da9eae9fd02ef006a5ea39f54717ce894263ba175178cd13b148a
+010 | supabase/migrations/010_kyc_evidence_model.sql | 34341 | 407098da0d5957b089a217fb1c9bb6e91b19c53ba8c715050c6d94aa45db617a
+011 | supabase/migrations/011_kyc_completeness_consistency.sql | 24304 | 848d65a3713253b63d77150aecec75f6fa045ba1adb07bc393102a73c682b231
+012 | supabase/migrations/012_pi_financial_evidence_monetary.sql | 65879 | b1eb548680f0a5120c3ff75444a70110b8b8c9a14c43a1e257b145f0035e41e4
+013 | supabase/migrations/013_fix_pi_advisory_lock_signature.sql | 21833 | 8fc33028cb235485efc67a3209b83b085164a0e93e0adb5e1692173c276d64df
+014 | supabase/migrations/014_cpi_assessment_readiness.sql | 70666 | 98c2c3531052b7521d95299ec69156af50692415e31c2740ec923e7cb3dd2426
+015 | supabase/migrations/015_fix_cpi_audit_event_actor_column.sql | 41445 | 64ca11bf81e12bfb6645bee1673f9897adbc43bf84f1219d602395147d9d87e9
+016 | supabase/migrations/016_fix_cpi_decision_maker_add_new_record.sql | 11664 | af4f27a59a408a7433084d8f242549d42a77edf519fd5048124ce7d053bac7a1
+017 | supabase/migrations/017_prevent_duplicate_active_cpi_evidence_links.sql | 11912 | fd722cbb88a6746e5a0c6d0e678aeea505ba3c13eed1c2e4c32671536f4bbe2d
+018 | supabase/migrations/018_aml_questionnaire_foundation.sql | 77174 | 13b048bfa3b3a1892cf5bdc103ce0f0aa830ba932531305173716ab103e2f01d
+019 | supabase/migrations/019_fix_aml_supersession_fk_order.sql | 26041 | 9bd3c4558f35e9f62a95f4301aa623edf8781c6626a6244adb6aa46afd83e200
+020 | supabase/migrations/020_aml_sow_sof_evidence_cdd_foundation.sql | 103306 | 1b45bea6b5476a3abf1a37783739736fd46d94f5c84040280fb6ab7b5b6cd433
+021 | supabase/migrations/021_aml_screening_risk_cdd_ro_approval_foundation.sql | 232942 | 7e821268c66066ee812b1daaa08c02e9453eb59077e5a4daeda2e92aedbcfda3
+022 | supabase/migrations/022_phase3e_exceptions_holds_multi_role_foundation.sql | 109613 | b04c7c9dc116c13b9400a2ed984f30de7a7f7d28e9b3933c58b829e91ec3e119
+023 | supabase/migrations/023_phase3e2_case_mutation_hardening.sql | 79371 | 810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Manifest checks:
+
+- rows: 23
+- sequence coverage: 001–023 exactly once
+- Migration 023 required SHA: PASS
+- Migration 024: ABSENT
+- manifest frozen before any live access: YES
+- migration source modified after freeze: NO
+
+No credential, database URL, API key, database dump, or migration copy is
+included.
