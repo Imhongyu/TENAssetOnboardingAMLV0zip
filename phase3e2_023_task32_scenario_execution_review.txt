@@ -1,0 +1,34 @@
+PHASE 3E-2 TASK 32 SCENARIO EXECUTION REVIEW
+
+Coverage contract
+- The executor supports the Task 31 E1-E6 catalog cases, F1-F12 behavioral
+  matrix, and G2 only. The runner rejects a runtime missing any required case.
+- G2 reuses the accepted concurrency timeline assertion. G1 and any Lane 1
+  path remain absent.
+
+Behavioral identity
+- Each behavioral matrix entry states its actor, requested assurance level,
+  exact manifest fixture target, operation, and expected result.
+- Catalog checks have no behavioral session. Every F/G behavioral request
+  carries a user-session capability, never an admin or control-plane client.
+- Session capabilities preserve subject user ID, assurance at authentication,
+  origin, and opaque local capability ID.
+
+AAL distinction
+- Pre-MFA sign-in records an immutable AAL1 capability.
+- MFA verification records a separate post-verification AAL2 capability.
+- The executor validates the matching capability, assurance, origin, and
+  subject before dispatching a behavioral request. It cannot make an AAL1
+  path by relabeling an AAL2 request.
+
+Denial and stop behavior
+- Expected authorization denial is counted as evidence and does not abort.
+- Unexpected error fails the scenario.
+- Unexpected success on a negative request fails the scenario; direct-case-DML
+  success uses the critical failure class.
+- The Task 31 runner stops later scenarios after a failed observation and then
+  attempts exact cleanup.
+
+Conclusion
+Scenario dispatch is explicit, user-session-bound, AAL-aware, and limited to
+the accepted Lane 2 set. All execution in this task used local fake IO.

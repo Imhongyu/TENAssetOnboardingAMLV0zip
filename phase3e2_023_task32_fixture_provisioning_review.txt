@@ -1,0 +1,37 @@
+PHASE 3E-2 TASK 32 FIXTURE PROVISIONING REVIEW
+
+Exact fixture model
+- Every fixture is derived from the frozen manifest and carries its exact ID,
+  run ID, marker, object type, allowlisted table, and expected disposition.
+- Dependency ordering is derived from the manifest graph. A dependency must be
+  CREATED or RETAINED before its dependent fixture can be attempted.
+- The provisioner has no caller-provided row, wildcard query, demo-record
+  adoption, update, or broad cleanup path.
+
+Collision and ownership
+- Before each create, the provisioner asks an injected exact-ID store only
+  whether that table/id exists.
+- Any existing exact ID is a collision, even if it appears synthetic. The
+  state becomes FAILED and provisioning stops without overwrite or adoption.
+- A successful create must return the exact manifest ID and then survive an
+  exact ownership re-read of run, marker, object type, and table.
+
+Lifecycle and compensation
+- Every descriptor starts PLANNED and may become CREATED, FAILED, CLEANED, or
+  RETAINED.
+- Partial failure retains precise lifecycle state. PLANNED rows are never
+  cleanup targets.
+- compensateCreated re-reads ownership and deletes only CREATED fixtures with
+  exact current-run ownership. Unproven rows remain unresolved rather than
+  being deleted.
+
+Local verification
+- Dedicated tests cover collision failure, partial creation state, and
+  compensation that cleans a CREATED row while leaving a never-attempted
+  PLANNED dependency untouched.
+- The in-memory store is keyed only by allowlisted table plus exact ID and
+  exposes no pattern or bulk operation.
+
+Conclusion
+Fixture provisioning is deterministic, manifest-bound, collision-safe, and
+fail-closed. No fixture was provisioned outside in-memory test state.

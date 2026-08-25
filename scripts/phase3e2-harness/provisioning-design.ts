@@ -135,6 +135,7 @@ export class EndOfRunCleanupError extends Error {
 }
 
 const LIVE_EXECUTION_ENABLEMENT = "AUTHORIZED_LIVE_ONLY";
+export const LIVE_AUTH_MUTATION_SECRET_ENV = "PHASE3E2_HARNESS_LIVE_AUTHORIZATION_SECRET";
 
 /**
  * A future live run needs two independent approvals: the reviewed run-scoped
@@ -148,7 +149,7 @@ function assertLiveAuthMutationAuthorization(
   liveAuthorization: string | undefined,
 ): void {
   const enabled = process.env.PHASE3E2_HARNESS_EXECUTE;
-  const authorizationSecret = process.env.PHASE3E2_HARNESS_LIVE_AUTHORIZATION;
+  const authorizationSecret = process.env[LIVE_AUTH_MUTATION_SECRET_ENV];
   if (
     enabled !== LIVE_EXECUTION_ENABLEMENT
     || !authorizationSecret

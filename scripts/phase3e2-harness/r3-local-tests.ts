@@ -237,7 +237,7 @@ async function runLifecycleControls(manifest: FixtureManifest): Promise<void> {
   // is bound without constructing a Supabase client.
   {
     process.env.PHASE3E2_HARNESS_EXECUTE = "AUTHORIZED_LIVE_ONLY";
-    process.env.PHASE3E2_HARNESS_LIVE_AUTHORIZATION = "FAKE_LOCAL_LIVE_GATE_SECRET";
+    process.env.PHASE3E2_HARNESS_LIVE_AUTHORIZATION_SECRET = "FAKE_LOCAL_LIVE_GATE_SECRET";
     try {
       const liveAuthorization = createHmac("sha256", "FAKE_LOCAL_LIVE_GATE_SECRET")
         .update(`${manifest.runId}\u0000${manifest.marker}\u0000admin`)
@@ -259,7 +259,7 @@ async function runLifecycleControls(manifest: FixtureManifest): Promise<void> {
       );
     } finally {
       delete process.env.PHASE3E2_HARNESS_EXECUTE;
-      delete process.env.PHASE3E2_HARNESS_LIVE_AUTHORIZATION;
+      delete process.env.PHASE3E2_HARNESS_LIVE_AUTHORIZATION_SECRET;
     }
   }
 

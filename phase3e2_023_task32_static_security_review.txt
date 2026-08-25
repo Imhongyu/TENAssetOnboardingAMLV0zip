@@ -1,0 +1,53 @@
+PHASE 3E-2 TASK 32 STATIC SECURITY REVIEW
+
+Review scope
+- runtime-factory.ts
+- fixture-provisioner.ts
+- scenario-executor.ts
+- cleanup-adapter.ts
+- task32-local.test.ts
+- Task 31 orchestration and cleanup/provisioning contracts
+
+Findings
+- PASS after corrective review.
+- New modules have no Supabase client import, HTTP fetch, database client,
+  process spawn, shell execution, RPC invocation, SQL execution, timer, or
+  import-time side effect.
+- Factory construction validates the exact run-bound authorization and makes
+  no fixture/Auth/MFA/database mutation.
+- The normal CLI remains blocked without a runtime factory. The explicit
+  `--reviewed-lane2-runtime` selection reaches only a fail-closed production
+  seam; absent a complete separately reviewed adapter bundle it returns
+  BLOCKED and cannot select in-memory adapters.
+- The production composition verifies every dependency at runtime, not only by
+  TypeScript type. An incomplete JavaScript-shaped bundle is rejected before
+  local-capable composition can run.
+- The run-bound acceptance token and Auth mutation HMAC secret use distinct
+  environment inputs; a deterministic acceptance token cannot be repurposed
+  as an Auth mutation credential.
+- Fixture IDs, ownership markers, tables, and compensation are exact and
+  manifest-bound.
+- Behavioral IO receives immutable pre-MFA or post-MFA user-session
+  capabilities, not a control-plane identity. Capability subject, assurance,
+  and origin are validated before use.
+- Negative authorization outcomes are classified separately from unexpected
+  errors and unexpected success. Direct DML unexpected success is critical.
+- Only G2 is composed; no Lane 1 or rollback dependency was introduced.
+- Cleanup rejects untyped/broad targets, emits per-fixture evidence, and never
+  targets immutable evidence.
+- Immutable reconciliation is one-to-one against the approved G2 declaration,
+  including run, fixture, actor, category, event type, and exact counts.
+- Runner PASS remains impossible if cleanup, Auth closure, or final-state
+  reconciliation fails.
+- Runner serialization continues through the existing redactor. New code does
+  not emit credential, token, TOTP, factor, challenge, SQL, or client payload.
+
+Independent review note
+- Focused architecture reviews identified and corrected capability provenance,
+  immutable-evidence attribution, explicit CLI wiring, Auth-secret separation,
+  and runtime production-bundle validation gaps. Final follow-up review
+  reported no remaining blocking correctness or safety defect.
+
+Live isolation
+- This static review was local source analysis only. No live connectivity was
+  attempted.

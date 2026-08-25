@@ -1,0 +1,36 @@
+PHASE 3E-2 TASK 32 CLEANUP AND RECONCILIATION REVIEW
+
+Typed cleanup boundary
+- The adapter accepts only the reviewed ParameterizedCleanupOperation shape:
+  catalog-verification-required, executable=false, exact manifest fixture ID,
+  exact marker, expected allowlisted table, and matching fixture kind.
+- There is no raw SQL, wildcard, broad delete, truncate, date range, or
+  delete-all-test-records input.
+- The injected catalog IO has exact verify/delete/count methods only.
+
+Per-fixture evidence
+- Each mutable target reports object type, table, exact ID, run ID, ownership
+  proof, pre-cleanup count, affected count, post-cleanup count, and result.
+- A present non-owned row is not deleted and produces CLEANUP_INCOMPLETE.
+- A normal local mutable fixture produces exact 1/1/0 cleanup evidence.
+- The runner treats cleanup failure or count mismatch as CLEANUP_INCOMPLETE,
+  which dominates any successful scenario result.
+
+Immutable evidence
+- Audit/security evidence is never a cleanup target.
+- Reconciliation requires one observed item for every approved G2 declaration,
+  matched by run ID, exact fixture ID, actor, category, event type, expected
+  bounded count, observed bounded count, and ATTRIBUTED status.
+- Missing, duplicate, cross-fixture, cross-actor, mismatched, or un-attributed
+  observations fail cleanup or final-state validation.
+
+Final state
+- Every approved removable G2 effect must be absent by exact ID.
+- Immutable evidence is rechecked against the same approved declaration before
+  Lane2FinalState is returned.
+- Synthetic Auth/MFA closure is checked after the runner's independent checked
+  Auth cleanup and before final PASS.
+
+Conclusion
+Cleanup is exact and ownership-proven. Immutable evidence is retained and
+reconciled rather than deleted. No external cleanup action occurred.

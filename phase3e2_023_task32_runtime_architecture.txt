@@ -1,0 +1,60 @@
+PHASE 3E-2 TASK 32 RUNTIME ARCHITECTURE REVIEW
+
+Scope
+- Local implementation and mock validation only.
+- The existing Task 31 runner remains the orchestration authority. Ordinary
+  CLI invocation remains fail-closed because no runtime factory is registered
+  by default.
+
+Runtime factory
+- createReviewedLane2RuntimeFactory is construction-only. It validates a
+  confirmed Lane 2 invocation, frozen manifest identity, exact fixture plan,
+  explicit APPROVE_<runId> approval, and run-bound environment authorization
+  before returning a runtime.
+- Factory construction creates only local objects when the default local
+  dependencies are used. It does not call a database, Supabase, Auth, MFA,
+  Storage, RPC, SQL, or scenario operation.
+- Future live implementations must inject the same narrow IO contracts; this
+  task does not register, construct, or invoke a live client.
+
+Explicit CLI wiring
+- `--reviewed-lane2-runtime` is an additional explicit selection flag. It
+  resolves a reviewed production-factory seam only after the normal CLI and
+  environment gates have run.
+- Without a separately reviewed live adapter bundle, that selected seam returns
+  a classified BLOCKED result before fixture, Auth/MFA, database, or scenario
+  activity. It never falls back to local in-memory defaults.
+- createReviewedProductionLane2RuntimeFactory synchronously requires every
+  preflight, Auth/session, fixture, scenario/G2, cleanup, and Auth-closure
+  dependency before it can delegate to the runtime composition.
+
+Run authorization contract
+- PHASE3E2_HARNESS_LIVE_AUTHORIZATION must equal:
+  PHASE3E2_LIVE_ACCEPT:<exact_run_id>
+- Generic values, malformed values, and values bound to another run fail
+  before runtime construction.
+- This value is an operational confirmation token, not a password or secret;
+  it is never included in runner output.
+- Auth mutation HMAC uses the separate
+  PHASE3E2_HARNESS_LIVE_AUTHORIZATION_SECRET input. The acceptance token is
+  never reused as an Auth mutation secret.
+
+Runtime composition
+- ExactSyntheticFixtureProvisioner owns frozen fixture state and exact-ID
+  provisioning.
+- Lane2ScenarioExecutor receives only catalog requests or behavioral
+  user-session capabilities.
+- CatalogVerifiedCleanupAdapter consumes typed cleanup targets and returns
+  exact per-fixture evidence plus immutable-evidence reconciliation.
+- InMemoryAuthLifecycle, InMemoryExactFixtureStore, InMemoryScenarioIo, and
+  InMemoryCatalogCleanupIo are local test implementations of those boundaries.
+
+Lane boundary
+- Only bounded committed concurrency G2 is composed with the accepted
+  concurrency state machine.
+- No Lane 1 runtime, rollback preference, migration action, default live
+  activation, or fallback runtime was added.
+
+Conclusion
+The new factory is structurally ready for a separately reviewed future adapter
+injection. It does not authorize or perform live acceptance.

@@ -40,6 +40,7 @@ export const LIVE_EXECUTION_ENABLEMENT = "AUTHORIZED_LIVE_ONLY";
 export const LIVE_LANE = "bounded-committed-concurrency" as const;
 export const LIVE_APPROVAL_FLAG = "--confirm-live-acceptance";
 export const LIVE_LANE_FLAG = "--lane2";
+export const REVIEWED_RUNTIME_FLAG = "--reviewed-lane2-runtime";
 
 export const REQUIRED_LIVE_ENVIRONMENT = [
   "PHASE3E2_HARNESS_EXECUTE",
@@ -108,6 +109,7 @@ export interface RunnerResult {
 export interface LiveInvocation {
   readonly lane: typeof LIVE_LANE;
   readonly confirmed: true;
+  readonly runtimeSelection: "external" | "reviewed-cli";
 }
 
 export interface ValidatedLiveEnvironment {
@@ -242,7 +244,11 @@ export function parseLiveInvocation(argv: readonly string[]): LiveInvocation {
 
   const seen = new Set<string>();
   for (const argument of argv) {
-    if (argument !== LIVE_LANE_FLAG && argument !== LIVE_APPROVAL_FLAG) {
+    if (
+      argument !== LIVE_LANE_FLAG
+      && argument !== LIVE_APPROVAL_FLAG
+      && argument !== REVIEWED_RUNTIME_FLAG
+    ) {
       if (argument === "--lane1") {
         throw new BlockedInputError("Lane 1 live execution is unsupported.");
       }
@@ -261,7 +267,11 @@ export function parseLiveInvocation(argv: readonly string[]): LiveInvocation {
     throw new BlockedInputError("Explicit --confirm-live-acceptance is required.");
   }
 
-  return Object.freeze({ lane: LIVE_LANE, confirmed: true });
+  return Object.freeze({
+    lane: LIVE_LANE,
+    confirmed: true,
+    runtimeSelection: seen.has(REVIEWED_RUNTIME_FLAG) ? "reviewed-cli" : "external",
+  });
 }
 
 function requiredNonEmpty(
@@ -610,7 +620,9 @@ export async function runLane2Acceptance(
 
   if (!options.createRuntime) {
     return blocked(
-      "No reviewed live runtime factory is registered; live acceptance remains blocked.",
+      invocation.runtimeSelection === "reviewed-cli"
+        ? "Reviewed Lane 2 runtime was selected but no reviewed live adapter bundle is registered."
+        : "No reviewed live runtime factory is registered; live acceptance remains blocked.",
       { runId, marker: manifest.marker },
     );
   }
@@ -618,7 +630,10 @@ export async function runLane2Acceptance(
   try {
     const runtime = await options.createRuntime(context);
     return await executeAcceptanceFlow(context, runtime);
-  } catch {
+  } catch (error) {
+    if (error instanceof Error && error.name === "ReviewedRuntimeUnavailableError") {
+      return blocked(error.message, { runId, marker: manifest.marker });
+    }
     return result("FAIL", "Live runtime construction or orchestration failed closed.", {
       runId,
       marker: manifest.marker,
@@ -652,8 +667,20 @@ export function serializeRunnerResult(resultValue: RunnerResult): string {
   });
 }
 
+export async function resolveCliRuntimeOptions(
+  argv: readonly string[],
+): Promise<RunLane2Options> {
+  if (!argv.includes(REVIEWED_RUNTIME_FLAG)) return {};
+  const runtimeFactory = await import("./runtime-factory");
+  return {
+    createRuntime: runtimeFactory.createExplicitlySelectedReviewedRuntimeFactory(),
+  };
+}
+
 async function main(): Promise<void> {
-  const runnerResult = await runLane2Acceptance(process.argv.slice(2), process.env);
+  const argv = process.argv.slice(2);
+  const options = await resolveCliRuntimeOptions(argv);
+  const runnerResult = await runLane2Acceptance(argv, process.env, options);
   process.stdout.write(`${serializeRunnerResult(runnerResult)}\n`);
   process.exitCode = exitCodeFor(runnerResult);
 }
