@@ -1,0 +1,316 @@
+PHASE 3E-2 — TASK #27G
+POC GIT HISTORY HYGIENE GOVERNANCE DISPOSITION
+
+LOCAL REVIEW / DOCUMENTATION ONLY
+NO HISTORY REWRITE
+NO SUPABASE
+NO DATABASE
+NO NETWORK
+NO MIGRATION
+
+============================================================
+1. PURPOSE
+============================================================
+
+Task #27F proved that the temporary pre-023 recovery handoff files:
+
+DO_NOT_COMMIT_PHASE3E2_PRE023_BACKUP_20260824T085037Z.tar.gz
+
+DO_NOT_COMMIT_PHASE3E2_PRE023_BACKUP_20260824T085037Z.sha256.txt
+
+are:
+
+- absent from current working tree
+- absent from Git index
+- absent from HEAD
+
+but appeared in reachable local commits:
+
+8b2f907
+80914d4
+
+The project is currently a POC.
+
+Task #27G records the governance disposition of this local-history issue.
+
+Do NOT rewrite Git history.
+
+============================================================
+2. ESTABLISHED DATA-SCOPE FACTS
+============================================================
+
+Preserve the already-verified Task #27D/#27E facts:
+
+Recovery checkpoint was SCHEMA ONLY.
+
+TABLE DATA entries:
+0
+
+BLOB DATA entries:
+0
+
+Business/client rows exported:
+NONE
+
+Auth user data exported:
+NONE
+
+Storage object contents exported:
+NONE
+
+Obvious secret scan:
+PASS / none detected
+
+External recovery copy:
+VERIFIED
+
+Current Replit handoff copies:
+REMOVED
+
+Do not reopen or recreate the archive.
+
+============================================================
+3. RISK CLASSIFICATION
+============================================================
+
+Classify the historical Git objects as:
+
+POC REPOSITORY HYGIENE / CONFIDENTIALITY DEBT
+
+and NOT as:
+
+- live database integrity failure
+- Migration 023 structural blocker
+- backup integrity failure
+- client-data leak based on available evidence
+- credential compromise based on available evidence
+
+Reason:
+
+The historical archive contains schema/security recovery material but no
+exported business/client rows or detected credentials.
+
+============================================================
+4. NO HISTORY REWRITE DECISION
+============================================================
+
+Record:
+
+NO GIT HISTORY REWRITE DURING CURRENT PHASE 3E-2 POC WORK
+
+Rationale:
+
+- shared Replit development environment
+- existing accepted evidence tied to current commit history
+- history rewrite introduces collaboration/provenance risk
+- offending files no longer exist in HEAD/index/working tree
+- checkpoint contained schema only
+- no known client/business row content or credentials
+
+Do not run:
+
+git filter-repo
+git filter-branch
+BFG
+rebase
+reset
+commit --amend
+or any equivalent history rewrite.
+
+============================================================
+5. PUBLICATION / PUSH RESTRICTION
+============================================================
+
+Record a hard governance rule:
+
+CURRENT POC REPOSITORY HISTORY MUST NOT BE USED AS THE INITIAL HISTORY OF A
+NEW COMPANY-CONTROLLED OR CLIENT-FACING REPOSITORY WITHOUT SANITIZATION.
+
+Before:
+
+- company GitHub migration
+- production repository establishment
+- client repository handoff
+- external source-code distribution
+- broad team onboarding outside the current controlled POC environment
+
+perform a separately reviewed repository-sanitization transition.
+
+============================================================
+6. FUTURE SANITIZATION STRATEGY
+============================================================
+
+Preferred future strategy:
+
+CREATE A CLEAN ACCEPTED BASELINE
+
+rather than rewriting the current shared POC history in place.
+
+Conceptually:
+
+1. freeze accepted source state
+2. verify migration/governance artifacts
+3. exclude temporary/prompt/backup material
+4. create clean company-controlled repository history
+5. establish accepted baseline/tag
+6. retain old POC repository only as restricted historical evidence if needed
+
+Do NOT execute this now.
+
+============================================================
+7. MIGRATION 023 CONSEQUENCE
+============================================================
+
+Determine whether the local historical backup objects materially affect:
+
+- Migration 023 canonical SQL
+- current database state
+- structural prerequisite evidence
+- external recovery checkpoint
+- write-freeze capability
+- Migration 023 transaction behavior
+
+Expected:
+
+NO
+
+Therefore classify:
+
+GIT HISTORY HYGIENE ISSUE DOES NOT BLOCK MIGRATION 023 POC APPLY SAFETY
+
+This statement is limited to Migration 023 safety.
+
+============================================================
+8. CANONICAL MIGRATION CHECK
+============================================================
+
+Verify locally:
+
+supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+
+SHA-256:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Do not modify it.
+
+============================================================
+9. REQUIRED ARTIFACT
+============================================================
+
+Create only:
+
+phase3e2_023_task27G_git_history_governance_disposition.txt
+
+Include:
+
+- Task #27F finding
+- risk classification
+- no-history-rewrite decision
+- future publication restriction
+- future clean-baseline strategy
+- Migration 023 consequence
+- canonical Migration 023 hash
+
+No backup contents.
+No SQL contents.
+No secrets.
+
+============================================================
+10. HARD PROHIBITIONS
+============================================================
+
+DO NOT:
+
+- access Supabase
+- access database
+- use network
+- fetch/push
+- rewrite history
+- modify Git index
+- apply Migration 023
+- modify source
+- modify migrations
+- modify prior evidence
+- modify configuration
+- commit
+
+============================================================
+11. FINAL REPORT
+============================================================
+
+Report:
+
+A. TASK #27F FINDING
+
+B. CURRENT FILE/INDEX/HEAD STATE
+
+C. HISTORICAL COMMIT PRESENCE
+
+D. RISK CLASSIFICATION
+
+E. HISTORY REWRITE DECISION
+
+Expected:
+
+DEFERRED — DO NOT REWRITE SHARED POC HISTORY
+
+F. REPOSITORY PUBLICATION RESTRICTION
+
+Expected:
+
+SANITIZATION REQUIRED BEFORE NEW COMPANY/CLIENT REPOSITORY PUBLICATION
+
+G. FUTURE SANITIZATION STRATEGY
+
+Expected:
+
+CLEAN ACCEPTED BASELINE
+
+H. MIGRATION 023 CONSEQUENCE
+
+Expected:
+
+NOT A POC MIGRATION 023 SAFETY BLOCKER
+
+I. CANONICAL MIGRATION 023 SHA
+
+J. ARTIFACT
+- path
+- lines
+- bytes
+- SHA-256
+
+K. SUPABASE ACCESS
+NONE
+
+L. DATABASE ACCESS
+NONE
+
+M. NETWORK ACCESS
+NONE
+
+N. LIVE MUTATIONS
+ZERO
+
+O. MIGRATION STATE
+
+023:
+DRAFT / UNACCEPTED / NOT APPLIED
+
+024:
+ABSENT
+
+P. APPLY AUTHORIZATION
+NOT GRANTED
+
+Q. FINAL GATE
+
+Report exactly:
+
+POC GIT HISTORY HYGIENE RISK DISPOSITIONED —
+READY FOR FINAL WRITE-FREEZE PREPARATION
+
+STOP.
+
+DO NOT APPLY MIGRATION 023.
