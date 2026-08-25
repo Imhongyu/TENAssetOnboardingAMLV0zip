@@ -1,0 +1,156 @@
+PHASE 3E-2 — TASK 29R1
+LIVE POST-APPLY STRUCTURAL EVIDENCE
+
+AUTHORIZATION / FREEZE
+The project owner confirmed that the write freeze remained active and had not
+been breached since Task 29. Migration 023 was not rerun. No application,
+parallel Agent task, Supabase mutation, Auth/MFA, Storage, test/harness/smoke
+mutation, deployment/publish, or external writer was reported.
+
+R1 MANIFEST
+phase3e2_023_task29R1_query_manifest.txt
+
+Registered queries: 8.
+Executed queries: 8.
+Execution: sequential, one separate read-only psql session per query.
+Query errors: ZERO.
+Retries/corrections/substitutions during live access: ZERO.
+
+R1-01 / ORIGINAL P29-01 — CASE POLICY
+Raw catalog output contains cases_aal2 with:
+- permissive: RESTRICTIVE
+- command: ALL
+- role: authenticated
+- no WITH CHECK expression
+- USING expression semantically equivalent to the canonical AAL2 predicate
+
+The query assertion cases_aal2_matches was false because pg_policies.qual
+renders the expression with PostgreSQL-added SELECT/type-cast formatting:
+
+(( SELECT ((auth.jwt() -> 'aal'::text))::text AS text) = '"aal2"'::text)
+
+This differs textually from the literal expected by the verifier while
+preserving the same policy semantics. The raw policy metadata therefore
+supports:
+
+MIGRATION 023 CASE POLICY STATE MATCH
+
+However, the frozen R1 assertion did not reconcile to true, and the query did
+not include a relrowsecurity field. The R1 policy scope is therefore recorded
+as PARTIAL for corrected-validation purposes, not as a database mismatch.
+
+R1-02 / ORIGINAL P29-02 — DIRECT CASE DML PRIVILEGES
+Raw output confirms:
+- authenticated SELECT: true
+- anon INSERT/UPDATE/DELETE: false
+- authenticated INSERT/UPDATE/DELETE: false
+- service_role INSERT/UPDATE/DELETE: false
+
+Classification:
+CASE DML PRIVILEGE STATE MATCH
+
+R1-03 / ORIGINAL P29-03 — NEW CASE RPCS
+All three exact identities are present and return uuid. Raw metadata confirms
+PostgreSQL ownership, SECURITY DEFINER, VOLATILE plpgsql, and authenticated
+EXECUTE only; anon and service_role EXECUTE are false.
+
+The raw proconfig is search_path="" for all three. The manifest's
+empty_search_path predicate was false because it tested for the wrong literal
+search_path= rather than the catalog value search_path="". This is a verifier
+assertion defect, not observed function metadata drift.
+
+Underlying RPC metadata classification:
+MATCH.
+Corrected-validation scope classification: PARTIAL.
+
+R1-04 / ORIGINAL P29-04 — REPLACED / HARDENED ROUTINES
+All six exact identities are present. Every expected result type, owner,
+SECURITY DEFINER state, VOLATILE posture, plpgsql language, and EXECUTE ACL
+matches. Every normalized source-body fingerprint and normalized length
+matches the canonical expected pair:
+
+fn_audit_case_changes: 814682f6c9134e1b2bedfe3a08436f0a / 2207
+fn_set_pi_case_classification: 2c7ca623aa87d03d8b42379ab1f16407 / 2878
+fn_record_cpi_readiness_response: cec99bc2ff698da6ff305d5d49cfe1d7 / 4281
+fn_manage_cpi_decision_maker: 679159364c02c4dc5226a4a011b970e8 / 4782
+fn_link_cpi_evidence: 60fbb4d380f9967acab1be43f3c8d426 / 6048
+fn_remove_cpi_evidence_link: 95fc420bd815c99d58e5c8a237506ed8 / 1957
+
+The raw proconfig is search_path="" for all six. The manifest's
+empty_search_path predicate was false for the same wrong-literal reason
+described under R1-03.
+
+Underlying routine body/security classification:
+BODY MATCH / SEMANTIC MATCH.
+Corrected-validation scope classification: PARTIAL.
+
+R1-05 / ORIGINAL P29-05 — CRITICAL HELPERS
+Both helpers are present. The accepted fingerprints and normalized lengths
+match exactly:
+
+fn_profile_has_effective_role: 8e8719b10a8f72f1e86b12d027f7265b / 331
+generate_case_number: c35970958478d3075c025c1ba4d17e5b / 479
+
+Owner, SECURITY DEFINER, volatility, language, and ACL metadata match the
+accepted invariants. The effective-role helper's raw proconfig is
+search_path=""; the case-number helper has empty proconfig as accepted. The
+manifest's generic empty_search_path flag is false for the effective-role
+helper because of the wrong-literal verifier defect; this is not collateral
+function drift.
+
+Underlying helper classification:
+NO MATERIAL COLLATERAL DRIFT.
+Corrected-validation scope classification: PARTIAL.
+
+R1-06 / ORIGINAL P29-06 — CASE TRIGGERS
+The four expected non-internal triggers are enabled and correctly bound:
+- audit_case_changes -> fn_audit_case_changes()
+- cases_updated_at -> update_updated_at()
+- set_case_number -> generate_case_number()
+- trg_enforce_hold_on_case_status -> fn_trg_enforce_hold_on_case_status()
+
+Classification:
+CASE TRIGGER STATE MATCH
+
+R1-07 / ORIGINAL P29-07 — SECURITY AUTOMATION
+ensure_rls is enabled for ddl_command_end with exactly:
+CREATE TABLE, CREATE TABLE AS, SELECT INTO.
+It is bound to SECURITY DEFINER public.rls_auto_enable(). All reported
+body-safety predicates are true.
+
+Classification:
+RLS AUTOMATION UNCHANGED
+
+R1-08 / ORIGINAL P29-08 — MIGRATION 023 ALLOWLIST
+All ten allowlisted objects are present_as_expected=true:
+one cases_aal2 policy and the nine canonical function identities.
+
+Classification:
+MIGRATION 023 POST-APPLY ALLOWLIST RECONCILED
+
+OVERALL EVIDENCE INTERPRETATION
+The raw catalog/definition results show no observed Migration 023
+security/structural mismatch. The corrected R1 verifier still contains
+over-strict or wrong-literal assertions in the policy and search_path checks,
+and it did not directly return the cases RLS-enabled flag. Under the R1 rule
+that all eight scopes must reconcile through the frozen validation, the result
+cannot be classified PASS.
+
+BUSINESS / CLIENT DATA
+NONE READ.
+
+MIGRATION LEDGER
+INCOMPLETE / UNCHANGED / NOT REPAIRED.
+The migration ledger was not queried or modified.
+
+SAFETY ACCOUNTING
+Migration 023 application attempts in R1: ZERO.
+Database mutations: ZERO.
+Function/RPC executions: ZERO.
+Auth/MFA operations: ZERO.
+Storage operations: ZERO.
+Deployments: ZERO.
+Synthetic acceptance: ZERO.
+
+WRITE FREEZE
+REMAINS ACTIVE.

@@ -1,0 +1,130 @@
+PHASE 3E-2 — TASK 29R1
+VERIFIER ROOT-CAUSE AND STATIC REVIEW
+
+AUTHORIZATION BOUNDARY
+Task 29R1 is authorized only to inspect and correct the failed verifier,
+statically review the eight original post-apply catalog queries, perform a
+narrow corrected read-only validation, and classify the post-apply structural
+state. Migration 023 is not reapplied or edited. No DDL, DML, GRANT, REVOKE,
+function execution, Auth/MFA, Storage, deployment, synthetic acceptance, or
+migration-ledger operation is authorized.
+
+FREEZE CONTINUITY
+The project owner explicitly confirmed:
+
+WRITE FREEZE REMAINS ACTIVE AND HAS NOT BEEN BREACHED SINCE TASK #29.
+
+Since Task 29, no live application workflow, parallel live Agent task,
+Supabase mutation, Auth/MFA operation, Storage operation, test/harness/smoke
+mutation, deployment/publish, external writer, or Migration 023 rerun was
+reported.
+
+ORIGINAL FAILURE
+Original query: P29-01 in
+phase3e2_023_task29_postapply_query_manifest.txt.
+
+Exact failing expression:
+
+permissive = false
+
+PostgreSQL catalog column:
+pg_policies.permissive
+
+Left-hand SQL type:
+text.
+
+Right-hand SQL type:
+boolean.
+
+Root cause:
+The query compared the text-valued policy mode column to the boolean literal
+false. PostgreSQL has no text = boolean operator, producing:
+
+ERROR: operator does not exist: text = boolean
+
+INTENDED COMPARISON
+Migration 023 creates cases_aal2 as a restrictive policy. The original query
+intended to assert that the policy mode was RESTRICTIVE, not permissive.
+
+CORRECTED EXPRESSION
+
+permissive = 'RESTRICTIVE'
+
+The quoted literal is text and matches the catalog representation of the
+restrictive policy mode. The correction changes only the type-safe predicate;
+it preserves the original P29-01 evidence purpose of verifying policy mode,
+command, roles, USING expression, and WITH CHECK expression.
+
+ROOT-CAUSE CLASSIFICATION
+VERIFICATION QUERY TYPE BUG —
+DATABASE STATE NOT IMPLICATED BY THE ERROR ITSELF
+
+STATIC REVIEW SCOPE
+The original Task 29 manifest was not modified. The new R1 manifest preserves
+the same eight conceptual evidence scopes and contains the corrected P29-01
+SQL plus the seven remaining queries unchanged.
+
+P29-01 / R1-01:
+CORRECTION REQUIRED.
+Defect: permissive = false compared text with boolean.
+Correction: permissive = 'RESTRICTIVE'.
+Evidence purpose preserved: YES.
+Other reviewed predicates and catalog references are type-compatible.
+
+P29-02 / R1-02:
+UNCHANGED — STATIC REVIEW PASS.
+The privilege predicates use valid has_table_privilege calls; the relation ACL
+and privilege checks remain catalog/privilege metadata only.
+Evidence purpose preserved: YES.
+
+P29-03 / R1-03:
+UNCHANGED — STATIC REVIEW PASS.
+The exact regprocedure lookups, pg_proc metadata, text-array search_path
+predicate, and function privilege checks are type-compatible.
+Evidence purpose preserved: YES.
+
+P29-04 / R1-04:
+UNCHANGED — STATIC REVIEW PASS.
+The expected metadata rows, source-body normalization, md5/length expressions,
+and function privilege checks are type-compatible.
+Evidence purpose preserved: YES.
+
+P29-05 / R1-05:
+UNCHANGED — STATIC REVIEW PASS.
+The accepted helper fingerprints and catalog metadata expressions are
+type-compatible and do not execute either helper.
+Evidence purpose preserved: YES.
+
+P29-06 / R1-06:
+UNCHANGED — STATIC REVIEW PASS.
+Trigger catalog joins, trigger-definition generation, and ordering are valid.
+Evidence purpose preserved: YES.
+
+P29-07 / R1-07:
+UNCHANGED — STATIC REVIEW PASS.
+Event-trigger metadata, function-body safety predicates, position checks, and
+ordering are type-compatible.
+Evidence purpose preserved: YES.
+
+P29-08 / R1-08:
+UNCHANGED — STATIC REVIEW PASS.
+The allowlist CASE has boolean EXISTS and to_regprocedure branches, and the
+catalog identity lookup is valid. No migration ledger object is referenced.
+Evidence purpose preserved: YES.
+
+STATIC REVIEW CONCLUSION
+Only the known P29-01 text/boolean comparison required correction. No other
+obvious type, cast, alias, overload, catalog-column, NULL/boolean, CASE, or
+syntax defect was identified locally.
+
+LIVE ACCESS STATUS AT ARTIFACT CREATION
+No R1 live query had been executed when this root-cause record was created.
+
+TASK 29 PRESERVATION
+All original Task 29 artifacts remain unchanged, including its formal result:
+
+MIGRATION 023 APPLIED —
+POST-APPLY STRUCTURAL VALIDATION FAIL
+
+Task 29R1 determines whether that result was caused solely by the verifier
+defect; it does not rewrite Task 29 evidence.

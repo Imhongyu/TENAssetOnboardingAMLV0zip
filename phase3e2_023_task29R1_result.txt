@@ -1,0 +1,162 @@
+PHASE 3E-2 — TASK 29R1 RESULT
+CORRECTED POST-APPLY STRUCTURAL VALIDATION
+
+A. AUTHORIZATION BOUNDARY
+Task 29R1 authorization was limited to local verifier inspection, static
+review, a new frozen catalog-only manifest, sequential read-only validation,
+and structural classification. Migration 023 was not reapplied or edited.
+
+B. WRITE-FREEZE CONTINUITY
+CONFIRMED:
+WRITE FREEZE REMAINS ACTIVE AND HAS NOT BEEN BREACHED SINCE TASK #29.
+
+C. MIGRATION 023 CURRENT STATE
+Migration 023 was already applied successfully by Kelvin Yu through the
+authorized manual Supabase SQL Editor process. The canonical SHA remains:
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024:
+ABSENT.
+
+D. TASK #29 FAILURE ROOT CAUSE
+Original failing expression:
+permissive = false
+
+Left-hand type: text, from pg_policies.permissive.
+Right-hand type: boolean, from false.
+Intended comparison: assert that cases_aal2 is RESTRICTIVE.
+Corrected comparison:
+permissive = 'RESTRICTIVE'
+
+The original failure was a verifier type defect.
+
+E. ROOT-CAUSE CLASSIFICATION
+VERIFICATION QUERY TYPE BUG —
+DATABASE STATE NOT IMPLICATED BY THE ERROR ITSELF
+
+F. STATIC REVIEW OF P29-01 THROUGH P29-08
+P29-01: CORRECTION REQUIRED — permissive text/boolean defect corrected;
+evidence purpose preserved YES.
+P29-02: UNCHANGED — STATIC REVIEW PASS; purpose preserved YES.
+P29-03: UNCHANGED — STATIC REVIEW PASS; purpose preserved YES.
+P29-04: UNCHANGED — STATIC REVIEW PASS; purpose preserved YES.
+P29-05: UNCHANGED — STATIC REVIEW PASS; purpose preserved YES.
+P29-06: UNCHANGED — STATIC REVIEW PASS; purpose preserved YES.
+P29-07: UNCHANGED — STATIC REVIEW PASS; purpose preserved YES.
+P29-08: UNCHANGED — STATIC REVIEW PASS; purpose preserved YES.
+
+The live output additionally revealed that the frozen verifier used
+search_path= instead of the catalog's search_path="" representation in several
+boolean assertions, and compared a generated policy expression textually
+instead of semantically. These verifier limitations are recorded without
+retrying or modifying the frozen R1 manifest.
+
+G. R1 QUERY MANIFEST
+Manifest:
+phase3e2_023_task29R1_query_manifest.txt
+Registered: 8.
+Executed: 8.
+Sequential: YES.
+Errors: ZERO.
+Retries/corrections/substitutions during live access: ZERO.
+
+H. CASE POLICY STATE
+Raw policy metadata semantically matches Migration 023:
+MIGRATION 023 CASE POLICY STATE MATCH
+
+The manifest assertion was false because of generated expression formatting,
+and the query did not directly include relrowsecurity. Corrected-validation
+scope: PARTIAL.
+
+I. DIRECT CASE DML PRIVILEGES
+CASE DML PRIVILEGE STATE MATCH.
+
+J. NEW CASE RPCS
+Underlying catalog metadata: MATCH.
+Corrected-validation scope: PARTIAL because the raw search_path="" metadata was
+reported through a wrong-literal boolean assertion.
+
+K. REPLACED / HARDENED ROUTINES
+Underlying body fingerprints, lengths, security metadata, and ACLs:
+BODY MATCH / SEMANTIC MATCH.
+Corrected-validation scope: PARTIAL for the same search_path assertion issue.
+
+L. CRITICAL HELPER COLLATERAL CHECK
+NO MATERIAL COLLATERAL DRIFT.
+Corrected-validation scope: PARTIAL for the same generic search_path assertion
+issue on the effective-role helper.
+
+M. CASE TRIGGER STATE
+CASE TRIGGER STATE MATCH.
+
+N. RLS AUTOMATION
+RLS AUTOMATION UNCHANGED.
+
+O. MIGRATION 023 POST-APPLY ALLOWLIST
+MIGRATION 023 POST-APPLY ALLOWLIST RECONCILED.
+
+P. BUSINESS / CLIENT DATA
+NONE READ.
+
+Q. HISTORICAL MIGRATION LEDGER
+INCOMPLETE / UNCHANGED / NOT REPAIRED.
+
+R. CORRECTED POST-APPLY CLASSIFICATION
+MIGRATION 023 APPLIED —
+CORRECTED POST-APPLY STRUCTURAL VALIDATION PARTIAL
+
+The underlying catalog output shows no observed Migration 023 structural or
+security mismatch, but the frozen R1 verifier did not fully reconcile all
+required assertions and did not directly verify the cases RLS-enabled flag.
+
+S. TASK #29 SUPERSESSION CONSEQUENCE
+Task #29 evidence and its formal FAIL result remain unchanged. R1 identifies
+the original type bug and provides partial corrected evidence, but it does not
+supersede Task #29's structural conclusion because R1 did not achieve PASS.
+
+T. MIGRATION STATUS
+023:
+APPLIED / STRUCTURAL VALIDATION PARTIAL / ACCEPTANCE BLOCKED
+
+024:
+ABSENT.
+
+U. WRITE FREEZE
+REMAINS ACTIVE.
+
+V. TASK #29R1 ARTIFACTS
+The four permitted artifacts are:
+phase3e2_023_task29R1_verifier_root_cause.txt
+phase3e2_023_task29R1_query_manifest.txt
+phase3e2_023_task29R1_live_structural_evidence.txt
+phase3e2_023_task29R1_result.txt
+
+W. FILES CHANGED
+Only the four Task 29R1 artifacts were created. The temporary Task 29R1
+prompt attachment was removed as expressly authorized after completion.
+Task #29 artifacts, migration source, other migrations, source/configuration,
+packages, lockfiles, prior evidence, governance documents, memory, and Git
+history were not modified.
+
+X. LIVE SAFETY ACCOUNTING
+Migration 023 application attempts in R1: ZERO.
+Database mutations: ZERO.
+Function/RPC executions: ZERO.
+Auth/MFA operations: ZERO.
+Storage operations: ZERO.
+Deployments: ZERO.
+Migration ledger operations: ZERO.
+Business/client data read: NONE.
+
+Y. APPLY AUTHORIZATION
+NOT APPLICABLE — MIGRATION 023 ALREADY APPLIED.
+
+Z. FINAL GATE
+MIGRATION 023 CORRECTED STRUCTURAL VALIDATION NOT ACCEPTED —
+WRITE FREEZE REMAINS ACTIVE —
+RETURN FOR GOVERNANCE REVIEW
+
+DO NOT REAPPLY MIGRATION 023.
+DO NOT RUN SYNTHETIC ACCEPTANCE.
+DO NOT RELEASE THE WRITE FREEZE.
+DO NOT DEPLOY.
