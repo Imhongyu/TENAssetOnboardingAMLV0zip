@@ -1,0 +1,84 @@
+PHASE 3E-2 — TASK #38R3
+SANITIZED CONNECTIVITY DIAGNOSTIC
+
+CLASSIFICATION
+--------------
+DISPOSABLE DATABASE TARGET VALIDATION FAIL —
+NO CONNECTION ATTEMPTED
+
+1. CONNECTION STATUS
+--------------------
+The disposable database connection did not occur. The local URI structure
+gate failed before psql could be invoked.
+
+- psql invocation: 0
+- connection attempts: 0
+- SQL sent to PostgreSQL: NO
+- PostgreSQL session established: NO
+
+2. FAILURE PHASE
+----------------
+LOCAL URI STRUCTURE VALIDATION BEFORE CONNECTION
+
+This was not a DNS, network, TLS, authentication, PostgreSQL parsing, or
+catalog-evaluation failure. No server-side diagnostic exists because no server
+connection was attempted.
+
+3. SANITIZED STRUCTURAL REASON
+------------------------------
+The acceptance URI did not satisfy all required Task #38R3 constraints:
+
+- database name was not positively validated as postgres;
+- session pooler port was not positively validated as 5432;
+- hostname was not positively validated as a Supabase pooler hostname;
+- sslmode=require was not positively validated.
+
+Passing checks:
+
+- PostgreSQL URI scheme;
+- disposable project identity;
+- absence of main-POC identity;
+- username/project identity consistency.
+
+Actual URI components are not recorded.
+
+4. SQL STATUS
+-------------
+The following SQL was authorized but NOT attempted:
+
+BEGIN READ ONLY;
+
+SELECT
+  1 AS connectivity_ok,
+  current_setting('server_version') AS server_version,
+  current_setting('server_version_num') AS server_version_num,
+  current_database() AS database_name,
+  current_user AS database_user;
+
+COMMIT;
+
+5. ERROR INFORMATION
+--------------------
+- PostgreSQL SQLSTATE: NOT AVAILABLE
+- PostgreSQL error code: NOT AVAILABLE
+- psql error code: NOT AVAILABLE
+- server error message: NOT AVAILABLE
+- client error message: NOT AVAILABLE
+- sanitized classification: LOCAL_URI_STRUCTURE_GATE_FAILURE
+
+No raw stderr existed because psql was never invoked. No credential, password,
+full URI, host, token, or credential-bearing parameter was written.
+
+6. ACCOUNTING
+-------------
+- main-POC connections: 0
+- disposable connection attempts: 0
+- database mutations: 0
+- migration applications: 0
+- Auth/MFA operations: 0
+- Storage operations: 0
+- rollback probes: 0
+- behavioral acceptance runs: 0
+
+No retry, reconnect, fallback, secret modification, query, or migration
+application was performed.

@@ -1,0 +1,252 @@
+PHASE 3E-2 — TASK #38R3
+DISPOSABLE DATABASE CONNECTIVITY DIAGNOSTIC
+
+ONE READ-ONLY CONNECTION ATTEMPT MAXIMUM
+
+NO MIGRATION APPLICATION
+NO DATABASE MUTATION
+NO MAIN-POC ACCESS
+NO AUTH/MFA/STORAGE
+NO ROLLBACK PROBE
+NO BEHAVIORAL ACCEPTANCE
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #38R2 was blocked because its single psql freshness attempt exited 1
+and discarded stderr before the failure phase could be classified.
+
+Task #38R3 exists only to determine whether Replit can establish a valid
+PostgreSQL session to the disposable acceptance database and, if not, preserve
+a SAFE SANITIZED failure classification.
+
+Do not apply migrations.
+
+============================================================
+1. TARGET
+============================================================
+
+DISPOSABLE:
+
+project ref:
+tllpcjwhqmvfkietzghq
+
+MAIN POC — FORBIDDEN:
+
+project ref:
+vwfrvxjiaoqhjaerbwau
+
+Use only:
+
+PHASE3E2_ACCEPTANCE_DATABASE_URL
+
+Do not print its value.
+
+============================================================
+2. LOCAL URI STRUCTURE GATE
+============================================================
+
+Parse the secret locally without printing it.
+
+Require:
+
+- postgres/postgresql scheme
+- project identity contains:
+  tllpcjwhqmvfkietzghq
+- project identity does NOT contain:
+  vwfrvxjiaoqhjaerbwau
+- database name:
+  postgres
+- Session pooler port:
+  5432
+- hostname is a Supabase pooler hostname
+- username/project identity is consistent with:
+  postgres.tllpcjwhqmvfkietzghq
+- SSL requested at least as:
+  sslmode=require
+
+Do not print:
+
+password
+full URI
+credential-bearing query parameters
+
+If URI structure is invalid:
+
+STOP BEFORE CONNECTION.
+
+Return the structural reason only.
+
+============================================================
+3. ONE CONNECTION ATTEMPT
+============================================================
+
+Authorize exactly ONE psql invocation.
+
+Use:
+
+-X
+-v ON_ERROR_STOP=1
+
+Set a bounded connection timeout.
+
+Execute only:
+
+BEGIN READ ONLY;
+
+SELECT
+  1 AS connectivity_ok,
+  current_setting('server_version') AS server_version,
+  current_setting('server_version_num') AS server_version_num,
+  current_database() AS database_name,
+  current_user AS database_user;
+
+COMMIT;
+
+No catalog/application query.
+
+No mutation.
+
+============================================================
+4. DIAGNOSTIC PRESERVATION
+============================================================
+
+Capture stdout/stderr temporarily.
+
+Never place raw credential values in evidence.
+
+If psql fails, classify stderr locally into one of:
+
+DNS_RESOLUTION_FAILURE
+NETWORK_TIMEOUT
+CONNECTION_REFUSED
+TLS_SSL_FAILURE
+PASSWORD_AUTHENTICATION_FAILURE
+POOLER_TENANT_OR_USERNAME_FAILURE
+DATABASE_NOT_FOUND
+CONNECTION_URI_PARSE_FAILURE
+POSTGRESQL_QUERY_FAILURE
+OTHER_SANITIZED_CONNECTION_FAILURE
+
+Preserve only:
+
+- classification
+- SQLSTATE if safely available
+- sanitized server/client error text
+
+Redact:
+
+- password
+- full connection URI
+- credentials
+- tokens
+
+Do not delete the temporary stderr until sanitized diagnostic evidence has
+been generated.
+
+Then delete the temporary raw diagnostic file.
+
+============================================================
+5. SUCCESS CONTRACT
+============================================================
+
+PASS requires:
+
+connectivity_ok = 1
+
+server_version = 17.6
+or the actual current disposable server version
+
+server_version_num = 170006
+or its corresponding actual current value
+
+database_name = postgres
+
+database_user consistent with the disposable pooler connection
+
+and:
+
+target identity remains positively bound to:
+tllpcjwhqmvfkietzghq
+
+No migration/application object query is authorized.
+
+============================================================
+6. ONE ATTEMPT ONLY
+============================================================
+
+No retry.
+
+If connection/query fails:
+
+STOP.
+
+Do not change the secret automatically.
+
+Do not switch pooler modes automatically.
+
+Do not use the direct IPv6 connection as fallback.
+
+Do not apply migrations.
+
+============================================================
+7. ARTIFACTS
+============================================================
+
+Create only:
+
+phase3e2_task38R3_connection_preflight.txt
+phase3e2_task38R3_sanitized_diagnostic.txt
+phase3e2_task38R3_result.txt
+
+============================================================
+8. LIVE ACCOUNTING
+============================================================
+
+MAIN POC CONNECTIONS:
+0
+
+DISPOSABLE CONNECTION ATTEMPTS:
+1 maximum
+
+DATABASE MUTATIONS:
+0
+
+MIGRATION APPLICATIONS:
+0
+
+AUTH/MFA:
+0
+
+STORAGE:
+0
+
+ROLLBACK PROBES:
+0
+
+BEHAVIORAL ACCEPTANCE:
+0
+
+============================================================
+9. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+DISPOSABLE DATABASE CONNECTIVITY PASS —
+TASK #38 BOOTSTRAP MAY BE RE-AUTHORIZED
+
+or
+
+DISPOSABLE DATABASE CONNECTIVITY FAIL —
+BOOTSTRAP REMAINS BLOCKED
+
+or
+
+DISPOSABLE DATABASE TARGET VALIDATION FAIL —
+NO CONNECTION ATTEMPTED
+
+STOP.
+
+DO NOT APPLY MIGRATIONS.

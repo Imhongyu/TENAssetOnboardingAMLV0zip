@@ -1,0 +1,56 @@
+PHASE 3E-2 — TASK #38R3
+DISPOSABLE DATABASE CONNECTIVITY PREFLIGHT
+
+STATUS
+------
+FAIL — STOPPED BEFORE CONNECTION
+
+1. AUTHORIZED TARGET
+--------------------
+- disposable project reference: tllpcjwhqmvfkietzghq
+- forbidden main-POC reference: vwfrvxjiaoqhjaerbwau
+- credential used for local inspection: PHASE3E2_ACCEPTANCE_DATABASE_URL
+- credential value printed: NO
+
+2. LOCAL URI STRUCTURE GATE
+---------------------------
+The acceptance credential was parsed locally without printing its value.
+
+Check                                      Result
+-----------------------------------------  ------
+postgres/postgresql scheme                 PASS
+disposable project identity present        PASS
+main-POC identity absent                   PASS
+database name is postgres                  FAIL
+session pooler port is 5432                FAIL
+hostname is Supabase pooler hostname       FAIL
+username matches postgres.<project-ref>   PASS
+sslmode=require                            FAIL
+
+The actual parsed values for failed checks are intentionally not recorded.
+No full URI, password, host, credential-bearing query parameter, token, or
+credential value was printed or written.
+
+3. STOP DECISION
+----------------
+The URI structure is invalid under the Task #38R3 gate. The failure occurred
+before any database connection attempt.
+
+Required response:
+
+DISPOSABLE DATABASE TARGET VALIDATION FAIL —
+NO CONNECTION ATTEMPTED
+
+4. LIVE ACCOUNTING AT STOP
+--------------------------
+- main-POC connections: 0
+- disposable connection attempts: 0
+- database mutations: 0
+- migration applications: 0
+- Auth/MFA operations: 0
+- Storage operations: 0
+- rollback probes: 0
+- behavioral acceptance runs: 0
+
+No automatic secret change, pooler-mode switch, direct IPv6 fallback, retry,
+reconnect, query, or migration application was performed.
