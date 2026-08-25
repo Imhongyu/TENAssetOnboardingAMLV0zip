@@ -1,0 +1,77 @@
+Phase 3E-2 Task 31 — Local Validation Record
+
+All commands below were executed locally. No command supplied live execution
+flags with a live runtime factory, and no Supabase, database, Auth/MFA,
+storage, RPC, fixture, migration, deployment, commit, or push action occurred.
+
+1. TypeScript validation
+
+  node_modules/.bin/tsc --noEmit
+
+Result: PASS (no output, exit 0)
+
+2. Isolated Task 31 runner safety suite
+
+  node_modules/.bin/tsx scripts/phase3e2-harness/live-acceptance-runner.test.ts
+
+Result:
+
+  Phase 3E-2 runner local tests: 33 / 33 PASS
+  Live connectivity: not attempted
+
+Covered conditions include:
+- default invocation blocked
+- deterministic BLOCKED exit code
+- missing confirmation blocked
+- Lane 1 blocked
+- duplicate flags blocked
+- opaque unsupported argument not echoed
+- missing environment blocks before runtime creation
+- malformed database URL blocks before runtime creation
+- malformed run ID blocks
+- importing the module has no output or side effects
+- successful mocked E/F/G2 Lane 2 flow passes only after cleanup/reconciliation
+- typed cleanup targets retain manifest marker scope
+- hard scenario failure stops later scheduling and attempts cleanup
+- cleanup failure yields CLEANUP_INCOMPLETE and exit code 3
+- partial fixture provisioning yields CLEANUP_INCOMPLETE and attempts cleanup
+- interrupted Auth lifecycle yields CLEANUP_INCOMPLETE
+- final-state reconciliation failure cannot PASS
+- serialized result does not contain the mock service-role secret
+
+3. Preserved historical harness validation
+
+  node_modules/.bin/tsx scripts/phase3e2-harness/dry-run.ts
+
+Result:
+
+  Phase 3E-2 harness local dry-run: PASS
+  Stages validated: 8
+  R3 local safety controls validated: 192
+  Live connectivity: not attempted
+
+The historical 192-control result remains separately identifiable and was not
+merged with the new 33 runner-only checks.
+
+4. Default package-script behavior
+
+  npm run phase3e2:live-acceptance
+
+Result:
+
+  classification: BLOCKED
+  lane: bounded-committed-concurrency
+  exit code: 2
+
+The result states that explicit Lane 2 and live-confirmation flags are required.
+No runtime factory is registered, so explicit flags alone would also remain
+BLOCKED rather than create a client.
+
+Baseline preservation
+---------------------
+- Canonical Migration 023 remains unchanged.
+- Migration 024 remains absent.
+- package-lock.json remains unchanged.
+- package.json gained only the reproducibility script:
+  phase3e2:live-acceptance
+- No dependencies were installed, removed, or upgraded.

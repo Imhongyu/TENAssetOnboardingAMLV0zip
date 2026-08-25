@@ -1,0 +1,78 @@
+Phase 3E-2 Task 31 — Environment and Invocation Contract
+
+CLI command
+-----------
+
+  npm run phase3e2:live-acceptance -- --lane2 --confirm-live-acceptance
+
+The package script exists only to make the prospective entrypoint reproducible.
+It does not supply live authorization, a runtime adapter, or a client.
+
+Default behavior
+----------------
+
+  npm run phase3e2:live-acceptance
+
+returns a redacted BLOCKED result with exit code 2. This was locally verified.
+No live connectivity was attempted.
+
+Required exact command flags
+----------------------------
+- --lane2
+- --confirm-live-acceptance
+
+Both must be supplied exactly once. The parser BLOCKS:
+- no arguments
+- Lane 1
+- any unknown or malformed argument
+- duplicate flags
+- missing Lane 2 flag
+- missing explicit confirmation
+
+Argument values are never echoed in result messages. This prevents an opaque
+mistaken command-line value from being printed in runner output.
+
+Required environment input names
+--------------------------------
+- PHASE3E2_HARNESS_EXECUTE
+- PHASE3E2_HARNESS_LIVE_AUTHORIZATION
+- SUPABASE_URL
+- SUPABASE_ANON_KEY
+- SUPABASE_SERVICE_ROLE_KEY
+- PHASE3E2_DATABASE_URL
+
+The only accepted PHASE3E2_HARNESS_EXECUTE value is:
+
+  AUTHORIZED_LIVE_ONLY
+
+Validation before runtime/client creation
+-----------------------------------------
+The runner validates all names and values before calling a runtime factory:
+- missing or blank values are BLOCKED
+- SUPABASE_URL must be an HTTPS URL without embedded credentials
+- PHASE3E2_DATABASE_URL must parse as postgres: or postgresql: and include a
+  hostname
+- the enablement value must match exactly
+
+Values themselves are retained only in in-memory context supplied to a future
+runtime factory and are never included in runner result output or artifacts.
+
+Frozen run identity and ownership boundary
+------------------------------------------
+After invocation and environment validation, the runner creates one run ID,
+checks the established narrow run-ID grammar, then creates one deterministic
+manifest and marker. It freezes:
+- the manifest
+- the fixture key list
+- the Lane 2 label
+- the run-scoped APPROVE_<run-id> approval token
+
+The existing manifest test-scope and explicit-approval checks run before a
+runtime factory is allowed to construct a client.
+
+Current operational state
+-------------------------
+No reviewed live runtime factory exists in the repository. Therefore the CLI
+remains intentionally BLOCKED after all local gates. Task 31 did not add
+credentials, fixtures, clients, database operations, Auth/MFA calls, or a
+live execution pathway.

@@ -1,0 +1,80 @@
+Phase 3E-2 Task 31 — Lane 2 Acceptance Orchestration Map
+
+Reviewed scope bound by the runner
+----------------------------------
+- Catalog/authorization cases: E1 through E6
+- Behavioral cases: F1 through F12
+- Committed concurrency case: G2 only
+
+G1 is deliberately excluded because it is a rollback-isolated Lane 1
+concurrency case. Lane 1 has no rollback proof and is prohibited.
+
+Stage map and stop conditions
+-----------------------------
+Gate 0 — Invocation
+  Requires exact --lane2 and --confirm-live-acceptance.
+  Failure: BLOCKED; no environment read needed and no runtime exists.
+
+Gate 1 — Environment
+  Requires all named environment inputs and valid URL structure.
+  Failure: BLOCKED before runtime/client construction.
+
+Gate 2 — Identity and fixture plan
+  Generates one run ID, one deterministic manifest, and one frozen fixture
+  plan; verifies synthetic marker scope and run-scoped approval.
+  Failure: BLOCKED before runtime/client construction.
+
+Gate 3 — G2 review binding
+  Looks up the reviewed G2 concurrency definition and validates its
+  transactional timeline with the existing timeline assertion.
+  Failure: BLOCKED before runtime/client construction.
+
+Gate 4 — Runtime coverage declaration
+  A supplied runtime must explicitly support every E/F/G2 ID. Unsupported
+  required scenarios are reported as BLOCKED before Auth or fixture
+  provisioning; the runner never fabricates a pass for missing behavior.
+
+Stage 5 — Preflight
+  Runtime must prove:
+  - exact canonical Migration 023 SHA
+  - Migration 023 applied
+  - Migration 024 absent
+  - deterministic fixture IDs absent
+  - Lane 2 readiness
+  Failure: BLOCKED; no fixture provisioning.
+
+Stage 6 — Auth/MFA lifecycle
+  Reuses runMfaLifecycle for all eight synthetic personas and holds the
+  resulting ephemeral sessions by persona. A lifecycle interrupted after an
+  adapter exists is treated as unreconciled Auth cleanup.
+
+Stage 7 — Fixture provisioning
+  Runtime receives only the frozen context and completed synthetic sessions.
+  Provisioning is marked started before invocation. An interruption triggers
+  exact cleanup and is classified CLEANUP_INCOMPLETE because residue cannot be
+  independently proven absent.
+
+Stage 8 — Scenario execution
+  Scenarios run in reviewed order. First failed observation stops all later
+  scheduling. Cleanup still runs for exactly owned targets.
+
+Stage 9 — Typed cleanup
+  buildTypedCleanupPlan creates only existing parameterized, manifest-scoped
+  operations. The runtime receives that plan; raw predicates and broad cleanup
+  are not accepted by this runner interface. Checked Auth cleanup runs for
+  every completed session.
+
+Stage 10 — Final reconciliation
+  On a fully successful run, the existing Lane 2 final-state assertions verify:
+  - zero residual business rows
+  - all declared removable effects absent
+  - exact declared immutable evidence only
+  - approved evidence counts and manifest attribution
+
+Only Stage 10 can produce PASS.
+
+Current live execution result
+-----------------------------
+The default CLI has no runtime factory. It stops at the runtime-registration
+gate with BLOCKED. The orchestration has been executed only with isolated
+in-memory mocks for local validation.

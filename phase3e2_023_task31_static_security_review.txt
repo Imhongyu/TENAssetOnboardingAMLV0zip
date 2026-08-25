@@ -1,0 +1,73 @@
+Phase 3E-2 Task 31 — Static Security Review
+
+Review focus
+------------
+- Fail-closed startup and no import-time execution
+- Input and environment validation before runtime/client construction
+- Synthetic ownership boundaries
+- Auth/MFA cleanup behavior
+- Typed cleanup only
+- Redacted outputs
+- Lane 1 exclusion and G2 review binding
+
+Initial review findings and resolutions
+---------------------------------------
+1. Interrupted fixture provisioning could have skipped cleanup because the
+   provisioned flag was set only after the async operation resolved.
+
+   Resolution: provisioning is marked started before invocation. Any
+   interruption triggers the typed cleanup attempt and returns
+   CLEANUP_INCOMPLETE even if a runtime claims cleanup succeeded, because the
+   interrupted provision cannot be independently proven residue-free.
+
+2. An interrupted Auth/MFA lifecycle could have left a created synthetic user
+   without a completed session and been reported as an ordinary failure.
+
+   Resolution: the runner tracks adapters that exist without completed
+   sessions. This forces CLEANUP_INCOMPLETE after checked cleanup of any known
+   completed sessions, preserving the conservative boundary for uncertain
+   synthetic-Auth residue.
+
+3. Database validation only checked a URL prefix and could accept
+   postgresql:// without a host.
+
+   Resolution: the database URL is parsed structurally, restricted to
+   postgres:/postgresql:, and requires a hostname before runtime construction.
+
+4. Unsupported argument messages included the raw supplied argument.
+
+   Resolution: messages are fixed text; raw argv is never copied into output.
+   The local runner test includes an opaque unsupported argument and verifies
+   it is not serialized.
+
+5. The runner named G2 but did not directly bind its reviewed timeline.
+
+   Resolution: it resolves the existing G2 scenario from CONCURRENCY_PLAN and
+   runs assertTransactionallyPossibleTimeline before runtime construction.
+
+Final review result
+-------------------
+An architecture review was run after implementation and a targeted follow-up
+review was run after the five resolutions. The final review found no critical
+fail-open or output-redaction defect in the Task 31 scope.
+
+Security guarantees retained
+----------------------------
+- No default live runtime, client, network call, fixture, Auth/MFA operation,
+  database operation, or SQL execution exists in the entrypoint.
+- Invocation and environment failures happen before runtime factory creation.
+- Results expose only classification, lane, optional run/marker identifiers,
+  aggregate scenario counts, cleanup state, reconciliation state, and fixed
+  messages.
+- Secret values and raw command arguments are not emitted by result
+  serialization.
+- Cleanup is represented by existing typed, exact manifest-bound operations.
+- A partially provisioned run or uncertain Auth lifecycle is not allowed to
+  appear as PASS or ordinary cleanup success.
+
+Out of scope and intentionally still blocked
+---------------------------------------------
+The repository still has no catalog-verified executable cleanup predicates,
+database fixture provisioner, live scenario executor, or reviewed runtime
+factory. This task does not invent those components; their absence blocks live
+acceptance rather than creating a false assurance.

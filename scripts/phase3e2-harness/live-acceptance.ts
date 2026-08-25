@@ -1,0 +1,668 @@
+import { randomBytes } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import { resolve } from "node:path";
+import {
+  endOfRunPersonaCleanup,
+  runMfaLifecycle,
+  type AuthLifecycleAdapters,
+  type EphemeralSession,
+} from "./provisioning-design";
+import {
+  CONCURRENCY_PLAN,
+  assertTransactionallyPossibleTimeline,
+} from "./concurrency-design";
+import {
+  assertBoundedCommittedConcurrencyPlan,
+  assertLaneFinalState,
+  gateLiveMutation,
+  type BoundedCommittedConcurrencyPlan,
+  type Lane2FinalState,
+} from "./stages";
+import {
+  buildTypedCleanupPlan,
+  verifyLaneFinalState,
+} from "./cleanup-design";
+import { ACCEPTANCE_PLAN } from "./acceptance-design";
+import {
+  assertManifestIsTestScoped,
+  redact,
+  type ParameterizedCleanupOperation,
+} from "./safety";
+import type { FixtureManifest } from "./types";
+import {
+  assertRunId,
+  createFixtureManifest,
+  MIGRATION_023_SHA256,
+  type PersonaKey,
+} from "./types";
+
+export const LIVE_EXECUTION_ENABLEMENT = "AUTHORIZED_LIVE_ONLY";
+export const LIVE_LANE = "bounded-committed-concurrency" as const;
+export const LIVE_APPROVAL_FLAG = "--confirm-live-acceptance";
+export const LIVE_LANE_FLAG = "--lane2";
+
+export const REQUIRED_LIVE_ENVIRONMENT = [
+  "PHASE3E2_HARNESS_EXECUTE",
+  "PHASE3E2_HARNESS_LIVE_AUTHORIZATION",
+  "SUPABASE_URL",
+  "SUPABASE_ANON_KEY",
+  "SUPABASE_SERVICE_ROLE_KEY",
+  "PHASE3E2_DATABASE_URL",
+] as const;
+
+export const OPTIONAL_LIVE_ENVIRONMENT = [] as const;
+
+export const REQUIRED_LIVE_PERSONAS: readonly PersonaKey[] = [
+  "admin",
+  "complianceOfficer",
+  "relationshipManager",
+  "viewer",
+  "effectiveRole",
+  "secondFirm",
+  "concurrencyA",
+  "concurrencyB",
+];
+
+/**
+ * Lane 1 is intentionally absent. The accepted catalog and authenticated
+ * scenario definitions remain the source of truth; G2 is the only concurrency
+ * scenario admitted to this Lane 2 orchestrator.
+ */
+export const REQUIRED_LANE2_SCENARIO_IDS = Object.freeze([
+  ...ACCEPTANCE_PLAN.map((scenario) => scenario.id),
+  "G2",
+] as const);
+
+export type LiveScenarioId = (typeof REQUIRED_LANE2_SCENARIO_IDS)[number];
+
+export type RunnerClassification =
+  | "PASS"
+  | "FAIL"
+  | "BLOCKED"
+  | "CLEANUP_INCOMPLETE";
+
+export type CleanupStatus =
+  | "not-started"
+  | "not-required"
+  | "cleaned"
+  | "failed";
+
+export interface RunnerScenarioCounts {
+  readonly scheduled: number;
+  readonly passed: number;
+  readonly failed: number;
+  readonly unsupported: number;
+}
+
+export interface RunnerResult {
+  readonly classification: RunnerClassification;
+  readonly lane: typeof LIVE_LANE;
+  readonly runId?: string;
+  readonly marker?: string;
+  readonly scenarioCounts: RunnerScenarioCounts;
+  readonly cleanupStatus: CleanupStatus;
+  readonly immutableEvidenceReconciled: boolean;
+  readonly message: string;
+}
+
+export interface LiveInvocation {
+  readonly lane: typeof LIVE_LANE;
+  readonly confirmed: true;
+}
+
+export interface ValidatedLiveEnvironment {
+  readonly PHASE3E2_HARNESS_EXECUTE: string;
+  readonly PHASE3E2_HARNESS_LIVE_AUTHORIZATION: string;
+  readonly SUPABASE_URL: string;
+  readonly SUPABASE_ANON_KEY: string;
+  readonly SUPABASE_SERVICE_ROLE_KEY: string;
+  readonly PHASE3E2_DATABASE_URL: string;
+}
+
+export interface FrozenFixturePlan {
+  readonly manifest: FixtureManifest;
+  readonly lane: typeof LIVE_LANE;
+  readonly marker: string;
+  readonly fixtureKeys: readonly string[];
+}
+
+export interface LiveRunContext {
+  readonly invocation: LiveInvocation;
+  readonly environment: ValidatedLiveEnvironment;
+  readonly manifest: FixtureManifest;
+  readonly fixturePlan: FrozenFixturePlan;
+  readonly approval: string;
+  readonly redact: (value: unknown) => string;
+}
+
+export interface LivePreflightResult {
+  readonly migrationSha256: string;
+  readonly migration023Applied: true;
+  readonly migration024Absent: true;
+  readonly fixtureIdsAbsent: true;
+  readonly lane2Ready: true;
+}
+
+export interface ScenarioObservation {
+  readonly passed: boolean;
+  readonly failureClass?: string;
+}
+
+export interface CleanupResult {
+  readonly status: "cleaned";
+  readonly affectedOperationCount: number;
+}
+
+export interface LiveAcceptanceRuntime {
+  /**
+   * This capability check is evaluated before fixture/Auth provisioning. A
+   * runtime must return false rather than fake support for an unimplemented
+   * scenario, especially for rollback-isolated F cases in a Lane 2 run.
+   */
+  supportsScenario(scenarioId: LiveScenarioId): boolean;
+  preflight(context: LiveRunContext): Promise<LivePreflightResult>;
+  createLane2Plan(context: LiveRunContext): BoundedCommittedConcurrencyPlan;
+  createAuthAdapters(
+    persona: PersonaKey,
+    context: LiveRunContext,
+  ): AuthLifecycleAdapters;
+  provisionFixtures(
+    context: LiveRunContext,
+    sessions: ReadonlyMap<PersonaKey, EphemeralSession>,
+  ): Promise<void>;
+  runScenario(
+    scenarioId: LiveScenarioId,
+    context: LiveRunContext,
+    sessions: ReadonlyMap<PersonaKey, EphemeralSession>,
+  ): Promise<ScenarioObservation>;
+  cleanupFixtures(
+    plan: readonly ParameterizedCleanupOperation[],
+    context: LiveRunContext,
+  ): Promise<CleanupResult>;
+  readLane2FinalState(
+    context: LiveRunContext,
+    plan: BoundedCommittedConcurrencyPlan,
+  ): Promise<Lane2FinalState>;
+}
+
+export type LiveRuntimeFactory = (
+  context: LiveRunContext,
+) => LiveAcceptanceRuntime | Promise<LiveAcceptanceRuntime>;
+
+export interface RunLane2Options {
+  readonly createRuntime?: LiveRuntimeFactory;
+  readonly runIdFactory?: () => string;
+}
+
+class BlockedInputError extends Error {
+  constructor(readonly reason: string) {
+    super(reason);
+    this.name = "BlockedInputError";
+  }
+}
+
+type MutableRunnerScenarioCounts = {
+  -readonly [Key in keyof RunnerScenarioCounts]: RunnerScenarioCounts[Key];
+};
+
+function emptyCounts(): MutableRunnerScenarioCounts {
+  return { scheduled: 0, passed: 0, failed: 0, unsupported: 0 };
+}
+
+function result(
+  classification: RunnerClassification,
+  message: string,
+  fields: Partial<Pick<RunnerResult, "runId" | "marker" | "scenarioCounts" | "cleanupStatus" | "immutableEvidenceReconciled">> = {},
+): RunnerResult {
+  return {
+    classification,
+    lane: LIVE_LANE,
+    scenarioCounts: fields.scenarioCounts ?? emptyCounts(),
+    cleanupStatus: fields.cleanupStatus ?? "not-started",
+    immutableEvidenceReconciled: fields.immutableEvidenceReconciled ?? false,
+    message,
+    ...(fields.runId ? { runId: fields.runId } : {}),
+    ...(fields.marker ? { marker: fields.marker } : {}),
+  };
+}
+
+function blocked(
+  message: string,
+  fields: Partial<Pick<RunnerResult, "runId" | "marker" | "scenarioCounts" | "cleanupStatus" | "immutableEvidenceReconciled">> = {},
+): RunnerResult {
+  return result("BLOCKED", message, fields);
+}
+
+export function parseLiveInvocation(argv: readonly string[]): LiveInvocation {
+  if (argv.length === 0) {
+    throw new BlockedInputError(
+      "Explicit Lane 2 and live-confirmation flags are required; default invocation is blocked.",
+    );
+  }
+
+  const seen = new Set<string>();
+  for (const argument of argv) {
+    if (argument !== LIVE_LANE_FLAG && argument !== LIVE_APPROVAL_FLAG) {
+      if (argument === "--lane1") {
+        throw new BlockedInputError("Lane 1 live execution is unsupported.");
+      }
+      throw new BlockedInputError("Unsupported or malformed argument was supplied.");
+    }
+    if (seen.has(argument)) {
+      throw new BlockedInputError("Duplicate or conflicting arguments were supplied.");
+    }
+    seen.add(argument);
+  }
+
+  if (!seen.has(LIVE_LANE_FLAG)) {
+    throw new BlockedInputError("Explicit --lane2 is required.");
+  }
+  if (!seen.has(LIVE_APPROVAL_FLAG)) {
+    throw new BlockedInputError("Explicit --confirm-live-acceptance is required.");
+  }
+
+  return Object.freeze({ lane: LIVE_LANE, confirmed: true });
+}
+
+function requiredNonEmpty(
+  environment: NodeJS.ProcessEnv,
+  key: (typeof REQUIRED_LIVE_ENVIRONMENT)[number],
+): string {
+  const value = environment[key];
+  if (!value || value.trim().length === 0) {
+    throw new BlockedInputError(`Required live environment input is missing: ${key}`);
+  }
+  return value;
+}
+
+function validateHttpsUrl(value: string, key: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    throw new BlockedInputError(`Required live environment input is malformed: ${key}`);
+  }
+  if (parsed.protocol !== "https:" || parsed.username || parsed.password) {
+    throw new BlockedInputError(`Required live environment input is malformed: ${key}`);
+  }
+  return value;
+}
+
+function validateDatabaseUrl(value: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    throw new BlockedInputError("Required live environment input is malformed: PHASE3E2_DATABASE_URL");
+  }
+  if (
+    (parsed.protocol !== "postgres:" && parsed.protocol !== "postgresql:")
+    || !parsed.hostname
+  ) {
+    throw new BlockedInputError("Required live environment input is malformed: PHASE3E2_DATABASE_URL");
+  }
+  return value;
+}
+
+export function validateLiveEnvironment(
+  environment: NodeJS.ProcessEnv,
+): ValidatedLiveEnvironment {
+  const execution = requiredNonEmpty(environment, "PHASE3E2_HARNESS_EXECUTE");
+  if (execution !== LIVE_EXECUTION_ENABLEMENT) {
+    throw new BlockedInputError(
+      "PHASE3E2_HARNESS_EXECUTE must equal the explicit live enablement value.",
+    );
+  }
+
+  return Object.freeze({
+    PHASE3E2_HARNESS_EXECUTE: execution,
+    PHASE3E2_HARNESS_LIVE_AUTHORIZATION: requiredNonEmpty(
+      environment,
+      "PHASE3E2_HARNESS_LIVE_AUTHORIZATION",
+    ),
+    SUPABASE_URL: validateHttpsUrl(requiredNonEmpty(environment, "SUPABASE_URL"), "SUPABASE_URL"),
+    SUPABASE_ANON_KEY: requiredNonEmpty(environment, "SUPABASE_ANON_KEY"),
+    SUPABASE_SERVICE_ROLE_KEY: requiredNonEmpty(environment, "SUPABASE_SERVICE_ROLE_KEY"),
+    PHASE3E2_DATABASE_URL: validateDatabaseUrl(
+      requiredNonEmpty(environment, "PHASE3E2_DATABASE_URL"),
+    ),
+  });
+}
+
+export function generateRunId(
+  now: Date = new Date(),
+  randomSuffix = randomBytes(6).toString("hex").toUpperCase(),
+): string {
+  const timestamp = now.toISOString().replace(/[^0-9TZ]/g, "");
+  const runId = `T31_${timestamp}_${randomSuffix}`;
+  assertRunId(runId);
+  return runId;
+}
+
+function freezeFixturePlan(manifest: FixtureManifest): FrozenFixturePlan {
+  assertManifestIsTestScoped(manifest);
+  return Object.freeze({
+    manifest,
+    lane: LIVE_LANE,
+    marker: manifest.marker,
+    fixtureKeys: Object.freeze(Object.keys(manifest.fixtures)),
+  });
+}
+
+function validatePreflight(preflight: LivePreflightResult): void {
+  if (
+    preflight.migrationSha256 !== MIGRATION_023_SHA256
+    || preflight.migration023Applied !== true
+    || preflight.migration024Absent !== true
+    || preflight.fixtureIdsAbsent !== true
+    || preflight.lane2Ready !== true
+  ) {
+    throw new BlockedInputError("Live preflight did not prove the accepted Lane 2 prerequisites.");
+  }
+}
+
+function validateScenarioScope(runtime: LiveAcceptanceRuntime): readonly LiveScenarioId[] {
+  return REQUIRED_LANE2_SCENARIO_IDS.filter((scenarioId) => !runtime.supportsScenario(scenarioId));
+}
+
+async function cleanupOwnedResources(
+  context: LiveRunContext,
+  runtime: LiveAcceptanceRuntime,
+  cleanupPlan: readonly ParameterizedCleanupOperation[],
+  sessions: ReadonlyMap<PersonaKey, EphemeralSession>,
+  adapters: ReadonlyMap<PersonaKey, AuthLifecycleAdapters>,
+  fixtureCleanupRequired: boolean,
+  fixtureProvisioningUnreconciled: boolean,
+  authProvisioningUnreconciled: boolean,
+): Promise<{ readonly status: CleanupStatus; readonly reason?: string }> {
+  let fixtureCleanupFailed = false;
+  if (fixtureCleanupRequired) {
+    try {
+      const cleanup = await runtime.cleanupFixtures(cleanupPlan, context);
+      if (cleanup.status !== "cleaned" || cleanup.affectedOperationCount !== cleanupPlan.length) {
+        fixtureCleanupFailed = true;
+      }
+    } catch {
+      fixtureCleanupFailed = true;
+    }
+  }
+
+  let authCleanupFailed = false;
+  for (const persona of REQUIRED_LIVE_PERSONAS) {
+    const session = sessions.get(persona);
+    const personaAdapters = adapters.get(persona);
+    if (!session || !personaAdapters) continue;
+    try {
+      await endOfRunPersonaCleanup(session, context.manifest, personaAdapters);
+    } catch {
+      authCleanupFailed = true;
+    }
+  }
+
+  if (
+    fixtureCleanupFailed
+    || authCleanupFailed
+    || fixtureProvisioningUnreconciled
+    || authProvisioningUnreconciled
+  ) {
+    return {
+      status: "failed",
+      reason: "Exact owned-fixture or synthetic-Auth cleanup did not reconcile.",
+    };
+  }
+  return {
+    status: fixtureCleanupRequired || sessions.size > 0 ? "cleaned" : "not-required",
+  };
+}
+
+async function executeAcceptanceFlow(
+  context: LiveRunContext,
+  runtime: LiveAcceptanceRuntime,
+): Promise<RunnerResult> {
+  const counts = emptyCounts();
+  const sessions = new Map<PersonaKey, EphemeralSession>();
+  const adapters = new Map<PersonaKey, AuthLifecycleAdapters>();
+  let fixturesProvisioned = false;
+  let fixtureProvisioningStarted = false;
+  let fixtureProvisioningUnreconciled = false;
+  let authProvisioningUnreconciled = false;
+  let cleanupPlan: readonly ParameterizedCleanupOperation[] = [];
+  let lane2Plan: BoundedCommittedConcurrencyPlan | undefined;
+  let stageFailure: RunnerResult | undefined;
+
+  try {
+    const unsupported = validateScenarioScope(runtime);
+    if (unsupported.length > 0) {
+      return blocked(
+        "Required reviewed scenarios are unsupported by the supplied runtime; no live mutation was started.",
+        {
+          runId: context.manifest.runId,
+          marker: context.manifest.marker,
+          scenarioCounts: { ...counts, unsupported: unsupported.length },
+        },
+      );
+    }
+
+    const preflight = await runtime.preflight(context);
+    validatePreflight(preflight);
+    cleanupPlan = buildTypedCleanupPlan(context.manifest);
+    lane2Plan = runtime.createLane2Plan(context);
+    assertBoundedCommittedConcurrencyPlan(context.manifest, lane2Plan);
+
+    for (const persona of REQUIRED_LIVE_PERSONAS) {
+      const personaAdapters = runtime.createAuthAdapters(persona, context);
+      adapters.set(persona, personaAdapters);
+      const session = await runMfaLifecycle(
+        context.manifest,
+        persona,
+        context.approval,
+        personaAdapters,
+        "aal2",
+      );
+      sessions.set(persona, session);
+    }
+
+    fixtureProvisioningStarted = true;
+    await runtime.provisionFixtures(context, sessions);
+    fixturesProvisioned = true;
+
+    for (const scenarioId of REQUIRED_LANE2_SCENARIO_IDS) {
+      counts.scheduled += 1;
+      const observation = await runtime.runScenario(scenarioId, context, sessions);
+      if (!observation.passed) {
+        counts.failed += 1;
+        stageFailure = result("FAIL", "A reviewed behavioral scenario failed; later scenarios were not scheduled.", {
+          runId: context.manifest.runId,
+          marker: context.manifest.marker,
+          scenarioCounts: { ...counts },
+          cleanupStatus: "not-started",
+        });
+        break;
+      }
+      counts.passed += 1;
+    }
+  } catch (error) {
+    if (fixtureProvisioningStarted && !fixturesProvisioned) {
+      fixtureProvisioningUnreconciled = true;
+    }
+    if (sessions.size < REQUIRED_LIVE_PERSONAS.length && adapters.size > sessions.size) {
+      authProvisioningUnreconciled = true;
+    }
+    const message = error instanceof BlockedInputError
+      ? error.reason
+      : "A reviewed acceptance stage failed; later scenarios were not scheduled.";
+    stageFailure = result(
+      error instanceof BlockedInputError ? "BLOCKED" : "FAIL",
+      message,
+      {
+        runId: context.manifest.runId,
+        marker: context.manifest.marker,
+        scenarioCounts: { ...counts },
+      },
+    );
+  }
+
+  const cleanup = await cleanupOwnedResources(
+    context,
+    runtime,
+    cleanupPlan,
+    sessions,
+    adapters,
+    fixturesProvisioned || fixtureProvisioningStarted,
+    fixtureProvisioningUnreconciled,
+    authProvisioningUnreconciled,
+  );
+  if (cleanup.status === "failed") {
+    return result("CLEANUP_INCOMPLETE", cleanup.reason ?? "Cleanup did not reconcile.", {
+      runId: context.manifest.runId,
+      marker: context.manifest.marker,
+      scenarioCounts: { ...counts },
+      cleanupStatus: "failed",
+    });
+  }
+
+  if (stageFailure) {
+    return {
+      ...stageFailure,
+      cleanupStatus: cleanup.status,
+    };
+  }
+
+  if (!lane2Plan) {
+    return blocked("Lane 2 plan was not established.", {
+      runId: context.manifest.runId,
+      marker: context.manifest.marker,
+      scenarioCounts: { ...counts },
+      cleanupStatus: cleanup.status,
+    });
+  }
+
+  try {
+    const finalState = await runtime.readLane2FinalState(context, lane2Plan);
+    assertLaneFinalState(context.manifest, finalState, lane2Plan);
+    verifyLaneFinalState(context.manifest, finalState, lane2Plan);
+    return result("PASS", "Lane 2 acceptance passed after exact cleanup and final-state reconciliation.", {
+      runId: context.manifest.runId,
+      marker: context.manifest.marker,
+      scenarioCounts: { ...counts },
+      cleanupStatus: cleanup.status,
+      immutableEvidenceReconciled: true,
+    });
+  } catch {
+    return result("FAIL", "Lane 2 final-state or immutable-evidence reconciliation failed.", {
+      runId: context.manifest.runId,
+      marker: context.manifest.marker,
+      scenarioCounts: { ...counts },
+      cleanupStatus: cleanup.status,
+    });
+  }
+}
+
+export async function runLane2Acceptance(
+  argv: readonly string[],
+  environment: NodeJS.ProcessEnv,
+  options: RunLane2Options = {},
+): Promise<RunnerResult> {
+  let invocation: LiveInvocation;
+  let validatedEnvironment: ValidatedLiveEnvironment;
+  try {
+    invocation = parseLiveInvocation(argv);
+    validatedEnvironment = validateLiveEnvironment(environment);
+  } catch (error) {
+    return blocked(error instanceof BlockedInputError ? error.reason : "Live invocation was blocked.");
+  }
+
+  let runId: string;
+  let manifest: FixtureManifest;
+  try {
+    runId = (options.runIdFactory ?? generateRunId)();
+    assertRunId(runId);
+    manifest = createFixtureManifest(runId);
+    assertManifestIsTestScoped(manifest);
+  } catch {
+    return blocked("Generated run configuration was malformed; no live action was started.");
+  }
+
+  const fixturePlan = freezeFixturePlan(manifest);
+  const approval = `APPROVE_${runId}`;
+  const context: LiveRunContext = Object.freeze({
+    invocation,
+    environment: validatedEnvironment,
+    manifest,
+    fixturePlan,
+    approval,
+    redact,
+  });
+
+  try {
+    gateLiveMutation(manifest, approval);
+    const reviewedG2 = CONCURRENCY_PLAN.find((scenario) => scenario.id === "G2");
+    if (!reviewedG2) {
+      throw new BlockedInputError("Reviewed Lane 2 concurrency definition is unavailable.");
+    }
+    assertTransactionallyPossibleTimeline(reviewedG2);
+  } catch {
+    return blocked("Run-scoped live mutation authorization could not be established.", {
+      runId,
+      marker: manifest.marker,
+    });
+  }
+
+  if (!options.createRuntime) {
+    return blocked(
+      "No reviewed live runtime factory is registered; live acceptance remains blocked.",
+      { runId, marker: manifest.marker },
+    );
+  }
+
+  try {
+    const runtime = await options.createRuntime(context);
+    return await executeAcceptanceFlow(context, runtime);
+  } catch {
+    return result("FAIL", "Live runtime construction or orchestration failed closed.", {
+      runId,
+      marker: manifest.marker,
+    });
+  }
+}
+
+export function exitCodeFor(resultValue: RunnerResult): 0 | 1 | 2 | 3 {
+  switch (resultValue.classification) {
+    case "PASS":
+      return 0;
+    case "FAIL":
+      return 1;
+    case "BLOCKED":
+      return 2;
+    case "CLEANUP_INCOMPLETE":
+      return 3;
+  }
+}
+
+export function serializeRunnerResult(resultValue: RunnerResult): string {
+  return redact({
+    classification: resultValue.classification,
+    lane: resultValue.lane,
+    runId: resultValue.runId,
+    marker: resultValue.marker,
+    scenarioCounts: resultValue.scenarioCounts,
+    cleanupStatus: resultValue.cleanupStatus,
+    immutableEvidenceReconciled: resultValue.immutableEvidenceReconciled,
+    message: resultValue.message,
+  });
+}
+
+async function main(): Promise<void> {
+  const runnerResult = await runLane2Acceptance(process.argv.slice(2), process.env);
+  process.stdout.write(`${serializeRunnerResult(runnerResult)}\n`);
+  process.exitCode = exitCodeFor(runnerResult);
+}
+
+const invokedFile = process.argv[1] ? resolve(process.argv[1]) : undefined;
+if (invokedFile && invokedFile === fileURLToPath(import.meta.url)) {
+  void main().catch(() => {
+    const failure = result("FAIL", "Runner terminated before producing a classified result.");
+    process.stdout.write(`${serializeRunnerResult(failure)}\n`);
+    process.exitCode = exitCodeFor(failure);
+  });
+}

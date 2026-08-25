@@ -1,0 +1,48 @@
+Phase 3E-2 Task 31 — Result
+
+Status: COMPLETE — local-only implementation and validation
+
+Delivered
+---------
+- Added scripts/phase3e2-harness/live-acceptance.ts, a prospective Lane 2
+  acceptance orchestrator with a default fail-closed CLI.
+- Added scripts/phase3e2-harness/live-acceptance-runner.test.ts, an isolated
+  in-memory mock suite separate from the historical harness checks.
+- Added one reproducibility script in package.json:
+  phase3e2:live-acceptance.
+- Added the required Task 31 architecture, environment, orchestration,
+  security, validation, and result evidence files.
+
+Behavioral outcome
+------------------
+The runner accepts only explicit Lane 2 plus explicit confirmation, validates
+the complete environment contract before runtime construction, creates a single
+frozen synthetic run identity/manifest, validates reviewed G2, requires honest
+scenario support declarations, stops on hard failure, and requires typed
+cleanup plus final-state reconciliation before PASS.
+
+The CLI intentionally remains BLOCKED because no reviewed live runtime factory
+exists. This is the required safe outcome: the task did not invent a database
+fixture adapter, executable catalog-verified cleanup, live scenario executor,
+or Auth/MFA live adapter invocation.
+
+Local evidence
+--------------
+- TypeScript: PASS
+- Task 31 runner-only mock suite: 33 / 33 PASS
+- Existing Phase 3E-2 historical dry-run: 192 / 192 PASS
+- Default CLI: BLOCKED, exit 2, no live connectivity
+- Final architecture follow-up review: no critical fail-open or security
+  defects observed in Task 31 scope
+
+Preserved constraints
+---------------------
+- No live Supabase, database, Auth/MFA, storage, RPC, or fixture operation
+- No migration application, migration edit, Migration 024, or ledger repair
+- No package installation, npx, dependency change, lockfile change, deployment,
+  commit, or push
+- Canonical Migration 023 remains byte-identical with its accepted SHA-256:
+  810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Task 31 therefore supplies the missing safe orchestration layer while
+preserving the governance boundary that prevents an unreviewed live run.

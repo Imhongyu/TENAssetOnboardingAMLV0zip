@@ -1,0 +1,83 @@
+Phase 3E-2 Task 31 — Fail-Closed Lane 2 Runner Architecture
+
+Purpose
+-------
+Task 31 adds a prospective, executable orchestration entrypoint at:
+
+  scripts/phase3e2-harness/live-acceptance.ts
+
+The entrypoint closes the gap identified by prior reviews: reviewed ownership,
+MFA, cleanup, acceptance, concurrency, and final-state components existed, but
+no single orchestrator composed them in a controlled order.
+
+Safety position
+---------------
+This task does not authorize or perform a live run. The CLI has no registered
+runtime factory, so even an invocation with explicit flags and complete
+environment inputs returns BLOCKED before any client, Auth adapter, database
+adapter, fixture, or network operation can be constructed.
+
+The local test suite injects in-memory mocks only. It does not use Supabase,
+the database URL, real credentials, Auth/MFA, storage, RPCs, or live fixtures.
+
+Runner composition
+------------------
+1. Parse explicit invocation flags.
+2. Validate the complete required environment contract without logging values.
+3. Generate and validate exactly one run ID.
+4. Freeze one deterministic synthetic manifest and fixture plan.
+5. Establish the run-scoped approval token and ownership guard.
+6. Validate the reviewed G2 committed-concurrency timeline.
+7. Construct a supplied runtime only after steps 1–6 complete.
+8. Require the runtime to declare support for every reviewed E1–E6, F1–F12,
+   and G2 scenario; unsupported coverage BLOCKS before provisioning.
+9. Run read-only preflight and validate Migration 023 identity, applied state,
+   absence of Migration 024, absent fixture IDs, and Lane 2 readiness.
+10. Create the reviewed bounded committed-concurrency plan.
+11. Run the existing synthetic Auth/MFA lifecycle for all eight reviewed
+    personas.
+12. Provision manifest-bound fixtures, execute reviewed scenarios in order,
+    and stop scheduling immediately on the first hard failure.
+13. Perform only typed, manifest-bound fixture cleanup plus checked
+    synthetic-Auth cleanup.
+14. Read and verify Lane 2 final state and immutable retained evidence before
+    reporting PASS.
+
+Existing reviewed components reused
+-----------------------------------
+- types.ts: run-ID grammar, deterministic synthetic manifest, Migration 023 SHA
+- safety.ts: test scoping, redaction, explicit authorization, typed cleanup
+  targets and operations
+- provisioning-design.ts: MFA lifecycle and checked Auth cleanup
+- acceptance-design.ts: reviewed E/F scenario IDs
+- concurrency-design.ts: reviewed G2 timeline and validity assertion
+- stages.ts: live mutation gate, Lane 2 plan and final-state validation
+- cleanup-design.ts: parameterized cleanup plan and evidence reconciliation
+
+No reviewed migration, package baseline, or historical dry-run logic was
+rewritten.
+
+Result classifications
+----------------------
+PASS               Only after scenario success, cleanup, and final-state /
+                   immutable-evidence reconciliation.
+FAIL               A runtime stage, scenario, or final reconciliation failed
+                   after cleanup was proven complete.
+BLOCKED            Invocation, environment, run identity, coverage, preflight,
+                   authorization, or runtime-registration gate did not pass.
+CLEANUP_INCOMPLETE An exact fixture/Auth cleanup failure occurred, an Auth
+                   lifecycle was interrupted before its session was known
+                   clean, or fixture provisioning was interrupted and cannot
+                   be independently proven residue-free.
+
+Exit codes are deterministic: PASS=0, FAIL=1, BLOCKED=2,
+CLEANUP_INCOMPLETE=3.
+
+Explicit non-goals
+------------------
+- No live runtime implementation or default live adapter was invented.
+- No database fixture provisioner, behavioral executor, or executable SQL
+  cleanup was invented.
+- No Migration 024 was added.
+- No historical migration-ledger repair, deployment, commit, push, package
+  install, or live acceptance occurred.
