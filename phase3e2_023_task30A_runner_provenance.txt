@@ -1,0 +1,41 @@
+PHASE 3E-2 — TASK 30A
+REVIEWED RUNNER PROVENANCE
+
+PURPOSE
+Task 30A is limited to restoring the exact reviewed local runner and
+reproducing the accepted Task 18 192 / 192 dry-run. It does not authorize
+Supabase, database, Auth/MFA, Storage, live acceptance, migration activity,
+deployment, or harness modification.
+
+ACCEPTED DRY-RUN EVIDENCE
+The accepted Task 18/R3.2 local validation artifact records:
+  npx tsx scripts/phase3e2-harness/dry-run.ts
+  192 / 192 PASS
+
+CURRENT PROJECT DEPENDENCY GRAPH
+package.json does not declare tsx.
+package-lock.json contains no tsx package entry.
+No tracked dependency metadata records an exact tsx version.
+
+CURRENT TOOLING
+Node:
+  v24.13.0
+
+npm:
+  11.6.2
+
+tsx:
+  node_modules/.bin/tsx ABSENT
+
+PROVENANCE DETERMINATION
+The accepted evidence identifies an npx-invoked runner, but does not identify
+a project dependency or exact locked tsx version. The current package graph
+cannot recover that exact runner from the tracked lockfile.
+
+REVIEWED RUNNER PROVENANCE NOT PROVABLE
+
+STOP CONDITION
+Task 30A requires provenance to be established before restoration. Because
+the exact reviewed runner is not declared or locked, dependency restoration
+was not authorized. No npm ci, npm install, npx, network package retrieval,
+or harness run was performed.

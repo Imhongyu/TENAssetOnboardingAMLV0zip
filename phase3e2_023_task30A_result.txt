@@ -1,0 +1,106 @@
+PHASE 3E-2 — TASK 30A
+RESTORE REVIEWED LOCAL HARNESS RUNNER RESULT
+
+A. PURPOSE / AUTHORIZATION BOUNDARY
+Task 30A authorized only local runner provenance review, restoration of the
+exact locked dependency graph if recoverable, and reproduction of the
+accepted local harness dry-run. It did not authorize live acceptance or any
+Supabase, database, Auth/MFA, Storage, migration, deployment, package-edit,
+or harness-edit operation.
+
+B. MIGRATION 023 STATUS
+023: APPLIED / STRUCTURAL VALIDATION PASS / ACCEPTANCE PENDING
+024: ABSENT
+
+C. RUNNER PROVENANCE
+Accepted runner mechanism:
+  npx tsx scripts/phase3e2-harness/dry-run.ts
+
+Locked/reviewed tsx version:
+  NOT IDENTIFIED
+
+Evidence source:
+  phase3e2_harness_R3_2_local_validation_redacted.txt
+
+package.json does not declare tsx and package-lock.json contains no tsx
+entry. The accepted evidence does not establish an exact locked version.
+
+REVIEWED RUNNER PROVENANCE NOT PROVABLE
+
+D. INITIAL RUNNER STATE
+node_modules/.bin/tsx: ABSENT
+Node: v24.13.0
+npm: 11.6.2
+
+E. DEPENDENCY RESTORATION
+Required: NO — provenance was not established.
+Exact command: NOT RUN
+Network used: NO
+Package/lockfile modification: ZERO
+
+F. FINAL RUNNER
+Executable: node_modules/.bin/tsx ABSENT
+Reviewed version match: NOT PROVABLE
+
+G. HARNESS SOURCE INTEGRITY
+The current scripts/phase3e2-harness source has no worktree diff. Accepted
+Task 18/R3.2 review evidence remains present. No harness file was modified.
+
+H. TYPESCRIPT CHECK
+Not run under Task 30A because Section 3 provenance failed and requires an
+immediate stop before restoration or validation.
+
+I. LOCAL DRY-RUN
+Command:
+  node_modules/.bin/tsx scripts/phase3e2-harness/dry-run.ts
+
+Result:
+NOT RUN — exact reviewed runner unavailable
+
+192 / 192 PASS:
+NOT REPRODUCED
+
+J. LIVE ISOLATION
+Supabase access: NONE
+Database access: NONE
+Auth/MFA: NONE
+Storage: NONE
+Synthetic fixture creation: ZERO
+Live mutations: ZERO
+Harness live acceptance runs: ZERO
+Migration applications: ZERO
+Deployments: ZERO
+Network package retrieval: NONE
+
+K. TRACKED FILE CHANGES
+No package.json, package-lock.json, migration, source, harness, configuration,
+prior evidence, governance, memory, or Git-history file was modified.
+
+L. TASK 30A ARTIFACTS
+The four authorized Task 30A artifacts were created. Final line counts,
+byte sizes, and SHA-256 values are collected by the final local hygiene
+check.
+
+M. WRITE FREEZE
+REMAINS ACTIVE
+
+N. MIGRATION STATE
+023:
+APPLIED / STRUCTURAL VALIDATION PASS / ACCEPTANCE PENDING
+
+024:
+ABSENT
+
+O. LIVE ACCEPTANCE AUTHORIZATION
+NOT GRANTED BY TASK 30A
+
+P. FINAL CLASSIFICATION
+REVIEWED RUNNER PROVENANCE NOT PROVABLE
+
+Q. FINAL GATE
+LOCAL HARNESS EXECUTION ENVIRONMENT NOT ACCEPTED —
+LIVE ACCEPTANCE REMAINS BLOCKED
+
+Task 30A did not inherit or consume Task 30's live acceptance authorization.
+No live acceptance, synthetic fixture provisioning, or write-freeze release
+may begin.

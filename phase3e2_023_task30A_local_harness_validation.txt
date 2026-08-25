@@ -1,0 +1,36 @@
+PHASE 3E-2 — TASK 30A
+LOCAL HARNESS VALIDATION
+
+STATUS: BLOCKED BEFORE EXECUTION
+
+The accepted command is recorded as:
+  npx tsx scripts/phase3e2-harness/dry-run.ts
+
+Task 30A prohibits npx and arbitrary/latest tsx installation. The exact
+reviewed tsx version is not present in package.json or package-lock.json, and
+node_modules/.bin/tsx is absent. Therefore the accepted local runner cannot
+be restored from the current locked dependency graph.
+
+TYPESCRIPT CHECK:
+NOT RUN UNDER TASK 30A
+
+LOCAL DRY-RUN:
+NOT RUN
+
+REQUIRED RESULT:
+192 / 192 PASS — NOT REPRODUCED
+
+No harness source was modified. No Supabase client, database, Auth/MFA,
+Storage, network service, live adapter, synthetic fixture, or migration was
+accessed.
+
+LIVE ISOLATION
+Supabase access: NONE
+Database access: NONE
+Auth/MFA: NONE
+Storage: NONE
+Synthetic fixture creation: ZERO
+Live mutations: ZERO
+Harness live acceptance runs: ZERO
+Migration applications: ZERO
+Deployments: ZERO

@@ -1,0 +1,26 @@
+PHASE 3E-2 — TASK 30A
+DEPENDENCY RESTORATION RECORD
+
+RESTORATION REQUIRED:
+NO — provenance gate failed first.
+
+AUTHORIZED RESTORATION COMMAND:
+NOT RUN
+
+The command npm ci --ignore-scripts --no-audit --no-fund was not eligible
+because package.json and package-lock.json do not contain the exact reviewed
+tsx dependency/version. Task 30A prohibits installing tsx directly, using
+npx, using an arbitrary/latest version, editing package metadata, or changing
+lockfiles.
+
+NETWORK USED:
+NO
+
+PACKAGE/LOCKFILE MODIFICATION:
+ZERO
+
+FINAL RUNNER:
+node_modules/.bin/tsx remains ABSENT
+
+No dependency restoration, package retrieval, package regeneration, or
+configuration change was attempted.
