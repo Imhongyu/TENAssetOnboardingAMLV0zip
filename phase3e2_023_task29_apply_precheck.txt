@@ -1,0 +1,74 @@
+PHASE 3E-2 — TASK 29
+MIGRATION 023 CONTROLLED APPLICATION PRECHECK
+
+APPLY AUTHORIZATION
+The project owner explicitly authorized one controlled live application of the
+exact canonical Migration 023 through the manual Supabase SQL Editor only.
+This does not authorize Migration 024, replay or repair of Migrations 002–022,
+schema_migrations changes, the root draft, additional SQL remediation,
+synthetic mutations, Auth/MFA or Storage testing, deployment, or publishing.
+
+FREEZE CONTINUITY
+WRITE FREEZE REMAINS ACTIVE AND HAS NOT BEEN BREACHED SINCE TASK #28.
+The project owner confirmed that no editor/operator used live application
+workflows, no live Replit Agent task ran, no Supabase mutation occurred, no
+Auth/MFA or Storage action occurred, no test/harness/smoke write occurred, no
+deployment/publish occurred, and no external writer appeared.
+
+MIGRATION OPERATOR
+Kelvin Yu.
+
+LOCAL FINAL PRE-APPLY VERIFICATION
+Branch: main.
+HEAD: 4e45e5c27ea3b96293574e3391e295e2d6c4cd8e.
+
+Canonical path:
+supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+
+Canonical path exists: PASS.
+Canonical SHA-256:
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+Required SHA-256: MATCH.
+
+Migration 024: ABSENT.
+
+Superseded root draft:
+023_phase3e2_case_mutation_hardening.sql.txt
+Status: PRESENT LOCALLY BUT EXPLICITLY EXCLUDED.
+It must not be copied, pasted, or executed.
+
+TRANSACTION BOUNDARY
+Canonical file contains exactly one top-level BEGIN; and exactly one final
+top-level COMMIT;. First non-comment statement: BEGIN;. Last non-comment
+statement: COMMIT;.
+Transaction boundary: PASS.
+
+APPROVED APPLICATION METHOD
+MANUAL SUPABASE SQL EDITOR ONLY.
+The Agent will not run Migration 023 through psql, a CLI, an API, or remote
+tooling.
+
+ONE-ATTEMPT RULE
+Kelvin Yu must copy the entire canonical file into a blank SQL Editor query
+and execute it exactly once. Do not add ledger statements, repair SQL, extra
+DDL, extra GRANT/REVOKE, manual fixes, comments that alter execution, or any
+other migration.
+
+If the SQL Editor reports any error or ambiguous result, do not rerun, edit,
+repair, or compensate. Record sanitized error text and stop for governance
+review. If the SQL Editor reports success, provide the explicit confirmation:
+
+MIGRATION 023 SQL EDITOR EXECUTION COMPLETED SUCCESSFULLY.
+
+POST-APPLY STATE
+The write freeze must remain active after SQL Editor success. No post-apply
+query is permitted until the operator provides the explicit success
+confirmation. No synthetic acceptance or application use is permitted under
+Task #29.
+
+PRECHECK RESULT
+CANONICAL MIGRATION 023 HASH MATCH —
+MANUAL APPLICATION READY —
+WRITE FREEZE REMAINS ACTIVE
+
+DO NOT APPLY THROUGH THIS AGENT.
