@@ -1,0 +1,199 @@
+PHASE 3E-2 — TASK #34R
+MIGRATION 024 DESIGN ACTUAL-FILE REVIEW PACKAGE
+
+READ-ONLY / PACKAGING ONLY
+
+NO MIGRATION IMPLEMENTATION
+NO MIGRATION 024 SQL
+NO SUPABASE
+NO DATABASE
+NO AUTH/MFA/STORAGE
+NO LIVE ACCEPTANCE
+NO SOURCE CHANGES
+NO COMMIT
+NO PUSH
+
+PURPOSE
+
+Prepare the exact Task #34 Migration 024 architecture-design artifacts for
+independent external review.
+
+Do NOT implement Migration 024.
+
+============================================================
+1. PACKAGE THESE EXACT FILES
+============================================================
+
+Include exact current copies of:
+
+phase3e2_024_task34_result.txt
+
+phase3e2_024_task34_architecture_decision.txt
+
+phase3e2_024_task34_object_allowlist.txt
+
+phase3e2_024_task34_security_model.txt
+
+phase3e2_024_task34_fixture_ownership_design.txt
+
+phase3e2_024_task34_cleanup_evidence_design.txt
+
+phase3e2_024_task34_static_acceptance_contract.txt
+
+============================================================
+2. CURRENT PROVENANCE
+============================================================
+
+Record:
+
+git branch --show-current
+git rev-parse HEAD
+git status --short
+
+Confirm:
+
+Migration 023 canonical SHA-256 remains:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Confirm:
+
+no supabase/migrations/024*.sql exists
+
+Do not contact Git remotes.
+
+============================================================
+3. SECRET / CLIENT-DATA SCAN
+============================================================
+
+Scan the seven design files for:
+
+- database URLs
+- Supabase/service-role keys
+- JWT/access/refresh tokens
+- passwords
+- TOTP secrets
+- private keys
+- real client/business data
+- real personal data
+
+If a suspected secret is found:
+
+STOP.
+
+Report file path and category only.
+
+Do not reproduce the value.
+
+============================================================
+4. DESIGN REVIEW MANIFEST
+============================================================
+
+Create:
+
+phase3e2_024_task34R_review_manifest.txt
+
+For each of the seven design artifacts record:
+
+relative path
+lines
+bytes
+SHA-256
+
+Also record:
+
+branch
+HEAD
+Migration 023 SHA
+Migration 024 existence status
+
+============================================================
+5. REVIEW BUNDLE
+============================================================
+
+Create exactly:
+
+phase3e2_024_task34_actual_file_review_bundle.zip
+
+The ZIP must contain only:
+
+- the seven Task #34 design artifacts
+- phase3e2_024_task34R_review_manifest.txt
+
+No prompt attachment.
+No node_modules.
+No source files.
+No migration SQL.
+No credentials.
+No database dump.
+
+============================================================
+6. NO IMPLEMENTATION
+============================================================
+
+DO NOT:
+
+- create Migration 024
+- create SQL
+- modify Task #34 artifacts
+- modify Task #33
+- modify Migration 023
+- connect to Supabase
+- run database queries
+- run Auth/MFA/Storage
+- run acceptance
+- deploy
+- commit
+- push
+
+============================================================
+7. FINAL REPORT
+============================================================
+
+Report:
+
+A. BRANCH
+
+B. HEAD
+
+C. MIGRATION 023 HASH
+
+D. MIGRATION 024 STATUS
+
+Expected:
+
+ABSENT
+
+E. FILES PACKAGED
+
+F. SECRET / CLIENT-DATA SCAN
+
+G. MANIFEST
+- path
+- bytes
+- SHA-256
+
+H. REVIEW ZIP
+- path
+- bytes
+- SHA-256
+
+I. LIVE ACTION ACCOUNTING
+
+Expected all zero:
+
+Supabase
+Database
+Auth/MFA
+Storage
+Migration application
+Live acceptance
+Deployment
+
+J. FINAL CLASSIFICATION
+
+TASK #34 MIGRATION 024 DESIGN REVIEW PACKAGE READY
+
+STOP.
+
+DO NOT IMPLEMENT MIGRATION 024.

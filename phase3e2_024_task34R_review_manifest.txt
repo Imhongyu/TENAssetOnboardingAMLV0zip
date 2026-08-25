@@ -1,0 +1,62 @@
+PHASE 3E-2 TASK 34R — DESIGN REVIEW MANIFEST
+
+PACKAGING MODE: READ-ONLY / PACKAGING ONLY
+SOURCE ARTIFACTS: seven current Task 34 design files
+
+PROVENANCE
+branch: main
+HEAD: 2f8daf55e79ee4880b02d9bd75414d3fb133d28e
+Migration 023 SHA-256: 810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+Migration 024 existence: ABSENT (no supabase/migrations/024*.sql)
+git status basis: captured before manifest and ZIP creation
+git status --short (before manifest and ZIP creation):
+?? attached_assets/Pasted-PHASE-3E-2-TASK-34R-MIGRATION-024-DESIGN-ACTUAL-FILE-RE_1787651694819.txt
+
+DESIGN ARTIFACTS
+path: phase3e2_024_task34_result.txt
+lines: 89
+bytes: 4346
+SHA-256: efc874ca1682b23b2c69cf5ff4c000b7e044e36e76ee49d0850206c4bc81c3e0
+
+path: phase3e2_024_task34_architecture_decision.txt
+lines: 87
+bytes: 4801
+SHA-256: dce842fc6f0d1b931803887ea30fbc8d67de2b99900b53db40d09038f2649701
+
+path: phase3e2_024_task34_object_allowlist.txt
+lines: 106
+bytes: 5383
+SHA-256: ebcf8256bc3811c10bf017d792ea11a15dc9a859247a956290fd78ed78b4657a
+
+path: phase3e2_024_task34_security_model.txt
+lines: 72
+bytes: 3763
+SHA-256: 14de1fc4967a817847bcb9c9196dec8f2c55c74b7f1fcc9341263b4971f9500c
+
+path: phase3e2_024_task34_fixture_ownership_design.txt
+lines: 107
+bytes: 4772
+SHA-256: 63dff945dda1f90bd5f0a30cf8d58578b00b49be2005f4b0c3953542c8218f5b
+
+path: phase3e2_024_task34_cleanup_evidence_design.txt
+lines: 78
+bytes: 4151
+SHA-256: 7e22831bbc1085ba1ae80abc7d063ed924f112df8d3fb555739e91abdfbf05fd
+
+path: phase3e2_024_task34_static_acceptance_contract.txt
+lines: 74
+bytes: 4088
+SHA-256: d15c07b17d1eda4828cd2637353a930894a3994093e1a628c9cc774b8c0059e1
+
+SECRET / CLIENT-DATA SCAN
+Result: PASS — no actual database URLs, credentials, tokens, private keys, email addresses, phone numbers, or real client/personal data found.
+Scan scope: the seven design artifacts only; textual security terminology was not treated as a credential.
+
+LIVE ACTION ACCOUNTING
+Supabase: 0
+Database: 0
+Auth/MFA: 0
+Storage: 0
+Migration application: 0
+Live acceptance: 0
+Deployment: 0
