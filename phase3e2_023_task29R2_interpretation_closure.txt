@@ -1,0 +1,82 @@
+PHASE 3E-2 — TASK 29R2
+LOCAL INTERPRETATION CLOSURE
+
+AUTHORIZATION
+Task 29R2 authorizes local interpretation of Task 29R1 evidence and exactly
+one additional live read-only catalog SELECT for public.cases RLS state.
+No database mutation, migration application, function/RPC execution,
+Auth/MFA, Storage, deployment, ledger operation, synthetic acceptance, or
+second live query is authorized.
+
+WRITE-FREEZE CONTINUITY
+The project owner explicitly confirmed that the write freeze remains active
+and has not been breached since Task 29R1. No live application workflow,
+parallel live Agent task, Supabase mutation, Auth/MFA action, Storage
+operation, test/harness/smoke mutation, deployment/publish, external writer,
+or Migration 023 rerun occurred.
+
+CANONICAL MIGRATION
+Path:
+supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+
+Expected SHA-256:
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+LOCAL PRECHECK
+The canonical path exists and its SHA-256 matches exactly. Migration 024 is
+absent. Task 29 and Task 29R1 evidence artifacts are present and unchanged.
+No live query was used for these checks.
+
+POLICY INTERPRETATION CLOSURE
+POLICY SEMANTIC MATCH CONFIRMED
+
+The canonical policy is:
+  CREATE POLICY cases_aal2
+    ON public.cases
+    AS RESTRICTIVE FOR ALL TO authenticated
+    USING ((SELECT (auth.jwt() -> 'aal')::text) = '"aal2"');
+
+Task 29R1 raw metadata confirmed:
+- policy name cases_aal2
+- table public.cases
+- RESTRICTIVE mode
+- FOR ALL command
+- authenticated role
+- no WITH CHECK expression
+- effective USING logic equivalent to the canonical AAL2 predicate
+
+PostgreSQL's pg_policies deparser added SELECT-wrapper, type-cast,
+parenthesis, and whitespace formatting. The rendered expression:
+(( SELECT ((auth.jwt() -> 'aal'::text))::text AS text) = '"aal2"'::text)
+is semantically equivalent to the canonical predicate. The prior exact-text
+assertion was therefore a verifier interpretation defect, not a structural
+policy mismatch.
+
+SEARCH_PATH INTERPRETATION CLOSURE
+EMPTY SEARCH_PATH MATCH CONFIRMED
+
+The canonical Migration 023 SECURITY DEFINER routines use:
+  SET search_path = ''
+
+Task 29R1 raw function metadata represented this configuration as:
+  search_path=""
+
+This is PostgreSQL's catalog representation of the intended empty
+function-level search_path. The prior assertion tested search_path= and was
+therefore a wrong-literal verifier defect. The raw metadata does not show
+function search_path drift.
+
+INHERITED R1 EVIDENCE
+Task 29R1 completed all eight frozen catalog checks with zero query errors,
+zero database mutations, zero function/RPC executions, and no business or
+client data read. Its raw evidence remains consistent with the canonical
+Migration 023 structural contract. The only unresolved item is the direct
+relation-level RLS flag for public.cases, which is reserved for the one
+frozen live query in the accompanying manifest.
+
+LIVE ACCESS GATE
+The local policy and search_path closure conditions both passed. The exact
+single live catalog query is frozen in:
+  phase3e2_023_task29R2_query_manifest.txt
+
+No live query has been executed by this artifact.

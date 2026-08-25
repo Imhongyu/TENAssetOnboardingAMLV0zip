@@ -1,0 +1,46 @@
+PHASE 3E-2 — TASK 29R2
+ONE-QUERY READ-ONLY CATALOG MANIFEST
+
+AUTHORIZATION
+Exactly ONE additional live read-only catalog SELECT is authorized.
+No retry is authorized. No second live query is authorized.
+
+PURPOSE
+Confirm that public.cases has row-level security enabled after Migration 023.
+
+DATA SCOPE
+pg_catalog metadata only.
+BUSINESS / CLIENT DATA EXPOSURE: NONE
+
+EXECUTION ENVELOPE
+BEGIN READ ONLY;
+ONE SELECT;
+COMMIT;
+
+FROZEN SELECT
+SELECT
+  c.oid::regclass::text AS relation_name,
+  c.relrowsecurity AS rls_enabled,
+  c.relforcerowsecurity AS force_rls
+FROM pg_catalog.pg_class c
+JOIN pg_catalog.pg_namespace n
+  ON n.oid = c.relnamespace
+WHERE n.nspname = 'public'
+  AND c.relname = 'cases'
+  AND c.relkind IN ('r','p');
+
+EXPECTED RESULT
+Exactly one row.
+relation_name: public.cases or semantically equivalent qualified identity.
+rls_enabled: true.
+force_rls: record the observed value; no FORCE RLS requirement is imposed
+unless explicitly required by canonical Migration 023.
+
+SAFETY
+Database mutations: ZERO
+Migration applications: ZERO
+Function/RPC executions: ZERO
+Auth/MFA: ZERO
+Storage: ZERO
+Deployments: ZERO
+Migration ledger operations: ZERO

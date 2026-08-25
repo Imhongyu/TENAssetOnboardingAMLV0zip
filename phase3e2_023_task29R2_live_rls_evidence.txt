@@ -1,0 +1,44 @@
+PHASE 3E-2 — TASK 29R2
+LIVE READ-ONLY RLS EVIDENCE
+
+MANIFEST
+phase3e2_023_task29R2_query_manifest.txt
+
+AUTHORIZED LIVE OPERATION
+Exactly one live read-only catalog SELECT was authorized and executed.
+The query used pg_catalog.pg_class and pg_catalog.pg_namespace only.
+No business or client data was read.
+
+EXECUTION ENVELOPE
+BEGIN READ ONLY;
+ONE SELECT;
+COMMIT;
+
+RAW SESSION OUTPUT
+BEGIN
+cases|t|f
+COMMIT
+
+INTERPRETATION
+The query returned exactly one row. The qualified relation identity is
+public.cases; PostgreSQL rendered the regclass text as cases because the
+relation is in the queried public namespace.
+
+relation_name: cases (qualified by the query as public.cases)
+rls_enabled: true
+force_rls: false
+
+PUBLIC.CASES RLS ENABLED — CONFIRMED
+
+SAFETY ACCOUNTING FOR THIS QUERY
+Live SELECTs: 1
+Database mutations: ZERO
+Migration applications: ZERO
+Function/RPC executions: ZERO
+Auth/MFA: ZERO
+Storage: ZERO
+Deployments: ZERO
+Migration ledger operations: ZERO
+Retries: ZERO
+Query errors: ZERO
+Business/client data read: NONE

@@ -1,0 +1,161 @@
+PHASE 3E-2 — TASK 29R2
+FINAL POST-APPLY STRUCTURAL VALIDATION CLOSURE
+
+A. AUTHORIZATION BOUNDARY
+Task 29R2 was limited to:
+- preserving Task 29 and Task 29R1 evidence;
+- locally resolving policy-expression and empty-search_path interpretation;
+- exactly one live read-only catalog SELECT for public.cases RLS state;
+- full structural reconciliation.
+
+No migration application, DDL, DML, GRANT/REVOKE, RLS or policy change,
+function/RPC execution, Auth/MFA action, Storage operation, deployment,
+synthetic acceptance, ledger operation, or second live query was performed.
+
+B. WRITE-FREEZE CONTINUITY
+The project owner explicitly confirmed that the write freeze remained active
+and had not been breached since Task 29R1. The confirmation covered live
+application workflows, parallel Agent work, Supabase mutations, Auth/MFA,
+Storage, tests/harnesses, deployments, external writers, and Migration 023
+reruns.
+
+C. CANONICAL MIGRATION 023 HASH
+Path:
+supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+
+SHA-256:
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+D. POLICY INTERPRETATION CLOSURE
+POLICY SEMANTIC MATCH CONFIRMED
+
+Task 29R1 raw metadata matches the canonical cases_aal2 policy semantics:
+public.cases, RESTRICTIVE, FOR ALL, authenticated, no WITH CHECK, and an
+effective USING expression requiring AAL2. PostgreSQL's added SELECT wrapper,
+casts, parentheses, and deparser formatting are semantically immaterial.
+The prior exact-text assertion was a verifier interpretation defect.
+
+E. SEARCH_PATH INTERPRETATION CLOSURE
+EMPTY SEARCH_PATH MATCH CONFIRMED
+
+Migration 023 intentionally uses SET search_path = '' for its SECURITY
+DEFINER routines. Task 29R1 raw metadata represents this as search_path="",
+which is the intended empty function-level search_path. The prior
+search_path= assertion used the wrong catalog literal.
+
+F. ONE-QUERY MANIFEST
+Registered manifest:
+phase3e2_023_task29R2_query_manifest.txt
+
+Live SELECTs registered: 1
+Live SELECTs executed: 1
+Retries: 0
+Query errors: 0
+
+G. PUBLIC.CASES RLS STATE
+The one authorized query returned exactly one catalog row:
+
+relation_name: cases (qualified by the query as public.cases)
+rls_enabled: true
+force_rls: false
+
+PUBLIC.CASES RLS ENABLED — CONFIRMED
+
+H. INHERITED TASK 29R1 EVIDENCE
+Task 29R1's eight read-only catalog checks completed with zero query errors,
+zero database mutations, zero function/RPC executions, and no business or
+client data read. Its raw evidence remains unchanged and consistent with
+the canonical Migration 023 structural contract.
+
+I. FULL STRUCTURAL RECONCILIATION
+The complete Migration 023 structural contract is reconciled:
+
+1. public.cases RLS enabled: CONFIRMED
+2. cases_aal2 policy canonical semantics: CONFIRMED
+3. direct case DML privilege hardening: CONFIRMED by Task 29R1
+4. three new case RPCs: CONFIRMED by Task 29R1
+5. six replaced/hardened routines: CONFIRMED by Task 29R1
+6. critical non-replaced helpers: NO COLLATERAL DRIFT by Task 29R1
+7. cases trigger state: CONFIRMED by Task 29R1
+8. ensure_rls / rls_auto_enable unchanged: CONFIRMED by Task 29R1
+9. Migration 023 object allowlist: RECONCILED by Task 29R1
+10. empty function search_path controls: CONFIRMED
+
+No new material mismatch was discovered.
+
+J. FINAL CLASSIFICATION
+MIGRATION 023 APPLIED —
+POST-APPLY STRUCTURAL VALIDATION PASS
+
+K. SUPERSESSION CONSEQUENCE
+Task 29 remains preserved as the original post-apply verifier run that
+failed due to a verifier type bug.
+
+Task 29R1 remains preserved as the corrected verifier run that was PARTIAL
+because of two interpretation issues and one missing direct RLS flag.
+
+Task 29R2 closes those verification gaps without database remediation or
+Migration 023 reapplication and supersedes the prior structural validation
+conclusion for current governance purposes.
+
+Historical evidence was not deleted or edited.
+
+L. MIGRATION STATUS
+023:
+APPLIED / STRUCTURAL VALIDATION PASS / ACCEPTANCE PENDING
+
+024:
+ABSENT
+
+This is not an ACCEPTED status. Controlled synthetic behavioral acceptance
+remains separately required.
+
+M. HISTORICAL MIGRATION LEDGER
+INCOMPLETE / UNCHANGED / NOT REPAIRED
+
+The historical migration ledger was not queried or modified.
+
+N. BUSINESS / CLIENT DATA
+NONE READ
+
+Only catalog metadata was read during Task 29R2.
+
+O. WRITE FREEZE
+REMAINS ACTIVE
+
+Do not release the freeze, use application workflows, deploy, allow
+teammates to resume, or run synthetic acceptance under this task.
+
+P. R2 ARTIFACTS
+The four authorized Task 29R2 artifacts are:
+- phase3e2_023_task29R2_interpretation_closure.txt
+- phase3e2_023_task29R2_query_manifest.txt
+- phase3e2_023_task29R2_live_rls_evidence.txt
+- phase3e2_023_task29R2_result.txt
+
+Final line counts, byte sizes, and SHA-256 values are collected by the
+post-write local hygiene check.
+
+Q. FILES CHANGED
+Created only the four authorized Task 29R2 artifacts. Removed only the
+temporary Task 29R2 prompt attachment as authorized at task completion.
+Task 29 and Task 29R1 artifacts, Migration 023, other migrations, source,
+configuration, packages, lockfiles, governance documents, memory, and Git
+history were not modified.
+
+R. LIVE SAFETY ACCOUNTING
+Live SELECTs: 1
+Database mutations: ZERO
+Migration applications: ZERO
+Function/RPC executions: ZERO
+Auth/MFA: ZERO
+Storage: ZERO
+Deployments: ZERO
+Migration ledger operations: ZERO
+Retries: ZERO
+Query errors: ZERO
+
+S. FINAL GATE
+MIGRATION 023 STRUCTURAL VALIDATION COMPLETE —
+SYNTHETIC BEHAVIORAL ACCEPTANCE REQUIRED —
+WRITE FREEZE REMAINS ACTIVE
