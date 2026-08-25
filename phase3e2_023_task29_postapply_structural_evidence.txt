@@ -1,0 +1,64 @@
+PHASE 3E-2 — TASK 29
+POST-APPLY STRUCTURAL VALIDATION EVIDENCE
+
+POST-APPLY GATE
+Manual SQL Editor success was explicitly confirmed by Kelvin Yu:
+
+MIGRATION 023 SQL EDITOR EXECUTION COMPLETED SUCCESSFULLY.
+
+READ-ONLY MANIFEST
+Manifest:
+phase3e2_023_task29_postapply_query_manifest.txt
+
+Registered queries: 8.
+Execution mode: sequential, separate psql sessions.
+Queries executed: 1.
+Queries not executed after hard stop: P29-02, P29-03, P29-04, P29-05,
+P29-06, P29-07, P29-08.
+Query errors: 1.
+Retries/corrections/substitutions: ZERO.
+
+P29-01 RESULT
+The catalog-only cases policy query was submitted in a read-only transaction
+and returned:
+
+ERROR: operator does not exist: text = boolean
+
+The query was not corrected or rerun. No material policy result was accepted
+from this failed query.
+
+STRUCTURAL CONTRACT RESULTS
+Case policy state: NOT PROVEN.
+Case direct DML privilege state: NOT PROVEN.
+New case RPC identities/security metadata: NOT PROVEN.
+Replaced function bodies/security metadata: NOT PROVEN.
+Critical non-replaced helper collateral check: NOT PROVEN.
+Case trigger state: NOT PROVEN.
+RLS automation state: NOT PROVEN.
+Migration 023 object allowlist completeness: NOT PROVEN.
+
+The NOT PROVEN classifications reflect the mandated hard stop after the first
+verification-query error. They do not assert that the live objects mismatched
+the canonical migration.
+
+SAFETY ACCOUNTING
+Business/client data read: NONE.
+Application functions executed: ZERO.
+Synthetic mutations: ZERO.
+Post-apply database mutations: ZERO.
+Auth/MFA operations: ZERO.
+Storage operations: ZERO.
+Migration ledger queried or modified: ZERO.
+Historical migration ledger: INCOMPLETE / UNCHANGED / NOT REPAIRED.
+
+STRUCTURAL CLASSIFICATION
+MIGRATION 023 APPLIED —
+POST-APPLY STRUCTURAL VALIDATION FAIL
+
+Reason: the first frozen structural query errored, so the complete required
+structural/security contract could not be reconciled within Task 29.
+
+WRITE FREEZE
+REMAINS ACTIVE.
+Acceptance is blocked pending governance review and a separately authorized
+post-apply validation attempt. Synthetic acceptance is not authorized here.

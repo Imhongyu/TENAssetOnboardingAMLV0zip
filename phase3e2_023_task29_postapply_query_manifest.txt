@@ -1,0 +1,519 @@
+PHASE 3E-2 — TASK 29
+FROZEN POST-APPLY STRUCTURAL READ-ONLY QUERY MANIFEST
+
+POST-APPLY GATE
+The authorized operator confirmed:
+
+MIGRATION 023 SQL EDITOR EXECUTION COMPLETED SUCCESSFULLY.
+
+The write freeze remains active. These queries are the only live database
+actions authorized by Task 29. They inspect PostgreSQL catalog metadata and
+generated routine/trigger definitions only. They do not execute application
+functions, read business/client rows, query Auth or Storage, or query the
+historical migration ledger.
+
+CONNECTION AND EXECUTION
+Use only the existing PHASE3E2_DATABASE_URL and already-installed psql.
+Never print or persist the connection string.
+
+Run each query in its own separate psql session, sequentially, as:
+
+BEGIN READ ONLY;
+<exactly one query below>;
+COMMIT;
+
+Do not batch queries. Do not add, correct, retry, or substitute a query after
+the first live query begins. If any query errors or returns unexpected
+structural drift, commit the current read-only transaction and stop for
+governance review.
+
+BUSINESS / CLIENT DATA BOUNDARY
+Every query below is catalog-only. Business/client data read: NONE.
+Do not query public.cases rows, profiles, documents, AML/CPI/PI data, evidence,
+audit rows, security-event rows, Auth users, Storage objects, or
+supabase_migrations.schema_migrations.
+
+EXPECTED POST-APPLY OBJECT SET
+Policy: public.cases_aal2.
+New functions:
+  public.fn_create_case(text,public.client_type,uuid,numeric,text,uuid,text)
+  public.fn_update_case_details(uuid,jsonb)
+  public.fn_transition_case_workflow_status(uuid,public.case_status)
+Replaced functions:
+  public.fn_audit_case_changes()
+  public.fn_set_pi_case_classification(uuid,text,text)
+  public.fn_record_cpi_readiness_response(uuid,uuid,text,text)
+  public.fn_manage_cpi_decision_maker(text,uuid,uuid,text,text,text,text,text,numeric,text,text,text)
+  public.fn_link_cpi_evidence(uuid,uuid,text,uuid,text)
+  public.fn_remove_cpi_evidence_link(uuid)
+
+============================================================
+P29-01 — CASE POLICY POST-APPLY STATE
+============================================================
+
+PURPOSE
+Confirm the new restrictive AAL2 policy exists on public.cases with the exact
+policy metadata, while retaining the accepted legacy policy state.
+
+EXACT OBJECTS
+pg_policies rows for public.cases only.
+
+EXPECTED OUTPUT
+The result contains cases_aal2 with permissive=false, cmd=ALL, roles including
+authenticated, the canonical AAL2 USING expression, and no WITH CHECK. The
+existing accepted policies remain. No unexpected material policy drift exists.
+
+READ-ONLY JUSTIFICATION
+Policy catalog metadata only; no public.cases row is read.
+
+HARD-STOP CONDITION
+Missing cases_aal2, wrong restrictive/AAL2 metadata, unexpected material policy
+drift, or query error.
+
+EXACT SQL
+SELECT jsonb_build_object(
+  'policies', COALESCE((
+    SELECT jsonb_agg(
+      jsonb_build_object(
+        'schemaname', schemaname,
+        'tablename', tablename,
+        'policyname', policyname,
+        'permissive', permissive,
+        'cmd', cmd,
+        'roles', array_to_string(roles, ','),
+        'using_expression', COALESCE(qual, ''),
+        'with_check_expression', COALESCE(with_check, '')
+      ) ORDER BY policyname
+    )
+    FROM pg_policies
+    WHERE schemaname = 'public' AND tablename = 'cases'
+  ), '[]'::jsonb),
+  'cases_aal2_matches', EXISTS (
+    SELECT 1
+    FROM pg_policies
+    WHERE schemaname = 'public'
+      AND tablename = 'cases'
+      AND policyname = 'cases_aal2'
+      AND permissive = false
+      AND cmd = 'ALL'
+      AND roles @> ARRAY['authenticated']::name[]
+      AND qual = '((auth.jwt() -> ''aal''::text))::text = ''"aal2"''::text'
+      AND COALESCE(with_check, '') = ''
+  )
+) AS cases_policy_postapply;
+
+============================================================
+P29-02 — CASE DIRECT DML PRIVILEGE POST-APPLY STATE
+============================================================
+
+PURPOSE
+Confirm Migration 023 revoked direct INSERT, UPDATE, and DELETE on
+public.cases from PUBLIC, anon, authenticated, and service_role while
+authenticated SELECT remains available.
+
+EXACT OBJECTS
+public.cases relation ACL and PostgreSQL privilege checks for the four named
+principals.
+
+EXPECTED OUTPUT
+All direct DML checks are false for anon, authenticated, and service_role.
+The authenticated SELECT check is true. The raw relation ACL is retained for
+the governance record.
+
+READ-ONLY JUSTIFICATION
+Relation ACL catalog metadata and privilege predicates only; no table row is
+read and no privilege is changed.
+
+HARD-STOP CONDITION
+Any required revocation/grant predicate differs, relation is missing, or query
+error.
+
+EXACT SQL
+SELECT jsonb_build_object(
+  'relation_acl', COALESCE(c.relacl::text, ''),
+  'relation_identity', c.oid::regclass::text,
+  'authenticated_select', has_table_privilege(
+    'authenticated', 'public.cases', 'SELECT'
+  ),
+  'principals', jsonb_build_object(
+    'anon', jsonb_build_object(
+      'insert', has_table_privilege('anon', 'public.cases', 'INSERT'),
+      'update', has_table_privilege('anon', 'public.cases', 'UPDATE'),
+      'delete', has_table_privilege('anon', 'public.cases', 'DELETE')
+    ),
+    'authenticated', jsonb_build_object(
+      'insert', has_table_privilege('authenticated', 'public.cases', 'INSERT'),
+      'update', has_table_privilege('authenticated', 'public.cases', 'UPDATE'),
+      'delete', has_table_privilege('authenticated', 'public.cases', 'DELETE')
+    ),
+    'service_role', jsonb_build_object(
+      'insert', has_table_privilege('service_role', 'public.cases', 'INSERT'),
+      'update', has_table_privilege('service_role', 'public.cases', 'UPDATE'),
+      'delete', has_table_privilege('service_role', 'public.cases', 'DELETE')
+    )
+  )
+) AS cases_dml_privilege_postapply
+FROM pg_class c
+JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE n.nspname = 'public' AND c.relname = 'cases';
+
+============================================================
+P29-03 — NEW CASE RPC IDENTITIES AND SECURITY METADATA
+============================================================
+
+PURPOSE
+Confirm the three new case mutation RPCs exist with exact signatures, return
+types, SECURITY DEFINER posture, volatility, empty search_path, and intended
+EXECUTE ACL.
+
+EXACT OBJECTS
+The three exact public function identities introduced by Migration 023.
+
+EXPECTED OUTPUT
+Three present rows. Each function is PostgreSQL-owned, SECURITY DEFINER,
+VOLATILE plpgsql with search_path=, executable by authenticated, and not
+executable by anon or service_role. Return type is uuid.
+
+READ-ONLY JUSTIFICATION
+pg_proc, pg_roles, pg_language, and function privilege metadata only; no
+function is executed.
+
+HARD-STOP CONDITION
+Missing identity, signature/return/security/configuration/ACL drift, or query
+error.
+
+EXACT SQL
+WITH expected(signature) AS (
+  VALUES
+    ('public.fn_create_case(text,public.client_type,uuid,numeric,text,uuid,text)'),
+    ('public.fn_update_case_details(uuid,jsonb)'),
+    ('public.fn_transition_case_workflow_status(uuid,public.case_status)')
+)
+SELECT e.signature AS expected_signature,
+       p.oid::regprocedure::text AS found_identity,
+       pg_get_function_result(p.oid) AS result_type,
+       r.rolname AS owner_name,
+       p.prosecdef AS security_definer,
+       p.provolatile AS volatility,
+       COALESCE(array_to_string(p.proconfig, ';'), '') AS proconfig,
+       (p.proconfig @> ARRAY['search_path=']::text[]) AS empty_search_path,
+       COALESCE(p.proacl::text, '') AS execute_acl,
+       l.lanname AS language_name,
+       has_function_privilege('authenticated', p.oid, 'EXECUTE')
+         AS authenticated_execute,
+       has_function_privilege('anon', p.oid, 'EXECUTE') AS anon_execute,
+       has_function_privilege('service_role', p.oid, 'EXECUTE')
+         AS service_role_execute
+FROM expected e
+LEFT JOIN pg_proc p ON p.oid = to_regprocedure(e.signature)
+LEFT JOIN pg_roles r ON r.oid = p.proowner
+LEFT JOIN pg_language l ON l.oid = p.prolang
+ORDER BY e.signature;
+
+============================================================
+P29-04 — REPLACED FUNCTION BODY AND SECURITY STATE
+============================================================
+
+PURPOSE
+Confirm every function explicitly replaced by Migration 023 has the expected
+identity, return type, SECURITY DEFINER posture, volatility, empty search_path,
+language, EXECUTE ACL, and normalized source-body fingerprint. The fingerprints
+are derived from the canonical migration body after removing SQL line comments
+and whitespace, matching the accepted catalog fingerprint method.
+
+EXACT OBJECTS
+The six exact replaced function identities listed below.
+
+EXPECTED OUTPUT
+Six present rows with these normalized MD5 and length pairs:
+
+fn_audit_case_changes: 814682f6c9134e1b2bedfe3a08436f0a / 2207
+fn_set_pi_case_classification: 2c7ca623aa87d03d8b42379ab1f16407 / 2878
+fn_record_cpi_readiness_response: cec99bc2ff698da6ff305d5d49cfe1d7 / 4281
+fn_manage_cpi_decision_maker: 679159364c02c4dc5226a4a011b970e8 / 4782
+fn_link_cpi_evidence: 60fbb4d380f9967acab1be43f3c8d426 / 6048
+fn_remove_cpi_evidence_link: 95fc420bd815c99d58e5c8a237506ed8 / 1957
+
+The trigger-only audit function has authenticated_execute=false. The other five
+replaced RPCs have authenticated_execute=true. All six have anon_execute=false
+and service_role_execute=false.
+
+READ-ONLY JUSTIFICATION
+pg_proc and related catalog metadata only. pg_get_functiondef is not used to
+avoid capturing source text; the fingerprint is calculated from p.prosrc and
+the function is not executed.
+
+HARD-STOP CONDITION
+Any missing function, fingerprint/length/security/configuration/ACL drift, or
+query error.
+
+EXACT SQL
+WITH expected(
+  signature,
+  expected_result,
+  expected_md5,
+  expected_length,
+  expected_authenticated_execute
+) AS (
+  VALUES
+    ('public.fn_audit_case_changes()', 'trigger',
+     '814682f6c9134e1b2bedfe3a08436f0a', 2207, false),
+    ('public.fn_set_pi_case_classification(uuid,text,text)', 'jsonb',
+     '2c7ca623aa87d03d8b42379ab1f16407', 2878, true),
+    ('public.fn_record_cpi_readiness_response(uuid,uuid,text,text)', 'uuid',
+     'cec99bc2ff698da6ff305d5d49cfe1d7', 4281, true),
+    ('public.fn_manage_cpi_decision_maker(text,uuid,uuid,text,text,text,text,text,numeric,text,text,text)', 'uuid',
+     '679159364c02c4dc5226a4a011b970e8', 4782, true),
+    ('public.fn_link_cpi_evidence(uuid,uuid,text,uuid,text)', 'uuid',
+     '60fbb4d380f9967acab1be43f3c8d426', 6048, true),
+    ('public.fn_remove_cpi_evidence_link(uuid)', 'void',
+     '95fc420bd815c99d58e5c8a237506ed8', 1957, true)
+)
+SELECT e.signature AS expected_signature,
+       p.oid::regprocedure::text AS found_identity,
+       pg_get_function_result(p.oid) AS result_type,
+       e.expected_result,
+       r.rolname AS owner_name,
+       p.prosecdef AS security_definer,
+       p.provolatile AS volatility,
+       COALESCE(array_to_string(p.proconfig, ';'), '') AS proconfig,
+       (p.proconfig @> ARRAY['search_path=']::text[]) AS empty_search_path,
+       COALESCE(p.proacl::text, '') AS execute_acl,
+       l.lanname AS language_name,
+       e.expected_md5,
+       md5(regexp_replace(
+         regexp_replace(p.prosrc, E'--[^\\n]*', '', 'g'),
+         '[[:space:]]+', '', 'g'
+       )) AS observed_md5,
+       e.expected_length,
+       length(regexp_replace(
+         regexp_replace(p.prosrc, E'--[^\\n]*', '', 'g'),
+         '[[:space:]]+', '', 'g'
+       )) AS observed_length,
+       e.expected_authenticated_execute,
+       has_function_privilege('authenticated', p.oid, 'EXECUTE')
+         AS authenticated_execute,
+       has_function_privilege('anon', p.oid, 'EXECUTE') AS anon_execute,
+       has_function_privilege('service_role', p.oid, 'EXECUTE')
+         AS service_role_execute
+FROM expected e
+LEFT JOIN pg_proc p ON p.oid = to_regprocedure(e.signature)
+LEFT JOIN pg_roles r ON r.oid = p.proowner
+LEFT JOIN pg_language l ON l.oid = p.prolang
+ORDER BY e.signature;
+
+============================================================
+P29-05 — CRITICAL NON-REPLACED HELPER COLLATERAL CHECK
+============================================================
+
+PURPOSE
+Confirm the exact accepted identity, result, owner, SECURITY DEFINER state,
+volatility, configuration, ACL, language, normalized source fingerprint, and
+normalized source length for the two helpers Migration 023 relies upon without
+replacing.
+
+EXACT OBJECTS
+public.fn_profile_has_effective_role(uuid,uuid,public.user_role)
+public.generate_case_number()
+
+EXPECTED OUTPUT
+Expected normalized body fingerprints and lengths:
+fn_profile_has_effective_role = 8e8719b10a8f72f1e86b12d027f7265b / 331
+generate_case_number = c35970958478d3075c025c1ba4d17e5b / 479
+
+The effective-role helper remains postgres-owned SECURITY DEFINER, STABLE,
+empty-search_path, and postgres-only execute ACL. The case-number helper
+remains postgres-owned SECURITY DEFINER, VOLATILE, empty proconfig, with its
+accepted trigger-only posture.
+
+READ-ONLY JUSTIFICATION
+pg_proc and related catalog metadata only; the helpers are not executed.
+
+HARD-STOP CONDITION
+Missing helper, fingerprint/security/configuration/ACL drift, or query error.
+
+EXACT SQL
+WITH expected(signature, expected_normalized_md5, expected_normalized_length) AS (
+  VALUES
+    ('public.fn_profile_has_effective_role(uuid,uuid,public.user_role)',
+     '8e8719b10a8f72f1e86b12d027f7265b', 331),
+    ('public.generate_case_number()',
+     'c35970958478d3075c025c1ba4d17e5b', 479)
+)
+SELECT e.signature AS expected_signature,
+       p.oid::regprocedure::text AS found_identity,
+       pg_get_function_result(p.oid) AS result_type,
+       r.rolname AS owner_name,
+       p.prosecdef AS security_definer,
+       p.provolatile AS volatility,
+       COALESCE(array_to_string(p.proconfig, ';'), '') AS proconfig,
+       (p.proconfig @> ARRAY['search_path=']::text[]) AS empty_search_path,
+       COALESCE(p.proacl::text, '') AS execute_acl,
+       l.lanname AS language_name,
+       e.expected_normalized_md5,
+       md5(regexp_replace(
+         regexp_replace(p.prosrc, E'--[^\\n]*', '', 'g'),
+         '[[:space:]]+', '', 'g'
+       )) AS observed_normalized_md5,
+       e.expected_normalized_length,
+       length(regexp_replace(
+         regexp_replace(p.prosrc, E'--[^\\n]*', '', 'g'),
+         '[[:space:]]+', '', 'g'
+       )) AS observed_normalized_length
+FROM expected e
+LEFT JOIN pg_proc p ON p.oid = to_regprocedure(e.signature)
+LEFT JOIN pg_roles r ON r.oid = p.proowner
+LEFT JOIN pg_language l ON l.oid = p.prolang
+ORDER BY e.signature;
+
+============================================================
+P29-06 — CASE TRIGGER STATE
+============================================================
+
+PURPOSE
+Confirm the relevant non-internal triggers on public.cases remain enabled and
+bound to the accepted functions, including case numbering and audit paths.
+
+EXACT OBJECTS
+Non-internal pg_trigger rows for public.cases and their bound pg_proc metadata.
+
+EXPECTED OUTPUT
+Expected enabled trigger identities remain bound:
+set_case_number to generate_case_number,
+cases_updated_at to update_updated_at,
+audit_case_changes to fn_audit_case_changes,
+trg_enforce_hold_on_case_status to fn_trg_enforce_hold_on_case_status.
+
+READ-ONLY JUSTIFICATION
+Trigger catalog metadata and generated trigger definitions only; no trigger is
+executed and no table row is read.
+
+HARD-STOP CONDITION
+Missing, disabled, extra materially relevant trigger, unexpected function
+binding, or query error.
+
+EXACT SQL
+SELECT t.tgname AS trigger_name,
+       t.tgenabled AS enabled_state,
+       t.tgisinternal AS is_internal,
+       p.oid::regprocedure::text AS trigger_function,
+       pg_get_triggerdef(t.oid, true) AS trigger_definition
+FROM pg_trigger t
+JOIN pg_class c ON c.oid = t.tgrelid
+JOIN pg_namespace n ON n.oid = c.relnamespace
+JOIN pg_proc p ON p.oid = t.tgfoid
+WHERE n.nspname = 'public'
+  AND c.relname = 'cases'
+  AND NOT t.tgisinternal
+ORDER BY t.tgname;
+
+============================================================
+P29-07 — RLS AUTOMATION STATE
+============================================================
+
+PURPOSE
+Confirm ensure_rls and public.rls_auto_enable() remain unchanged and benign.
+
+EXACT OBJECTS
+pg_event_trigger ensure_rls and public.rls_auto_enable() catalog metadata.
+
+EXPECTED OUTPUT
+One enabled ddl_command_end event trigger bound to SECURITY DEFINER
+public.rls_auto_enable(), with tags limited to CREATE TABLE, CREATE TABLE AS,
+and SELECT INTO. All reported safety predicates are true.
+
+READ-ONLY JUSTIFICATION
+Event-trigger/function catalog metadata and body-safety predicates only;
+neither the event trigger nor the routine is executed.
+
+HARD-STOP CONDITION
+Missing/disabled binding, tag/event/security/body-safety drift, or query error.
+
+EXACT SQL
+SELECT evt.evtname AS event_trigger_name,
+       evt.evtevent AS event_name,
+       evt.evtenabled AS enabled_state,
+       array_to_string(evt.evttags, ',') AS tag_filter,
+       p.oid::regprocedure::text AS routine_identity,
+       r.rolname AS owner_name,
+       p.prosecdef AS security_definer,
+       COALESCE(array_to_string(p.proconfig, ';'), '') AS proconfig,
+       COALESCE(p.proacl::text, '') AS execute_acl,
+       md5(regexp_replace(
+         regexp_replace(p.prosrc, E'--[^\\n]*', '', 'g'),
+         '[[:space:]]+', '', 'g'
+       )) AS normalized_body_md5,
+       position('pg_event_trigger_ddl_commands' in p.prosrc) > 0 AS uses_event_command_api,
+       position('ALTER TABLE IF EXISTS' in upper(p.prosrc)) > 0 AS uses_alter_if_exists,
+       position('ENABLE ROW LEVEL SECURITY' in upper(p.prosrc)) > 0 AS enables_rls,
+       position('FORCE ROW LEVEL SECURITY' in upper(p.prosrc)) = 0 AS avoids_force_rls,
+       position('CREATE POLICY' in upper(p.prosrc)) = 0 AS avoids_policy_ddl,
+       position('GRANT ' in upper(p.prosrc)) = 0 AS avoids_grants,
+       position('REVOKE ' in upper(p.prosrc)) = 0 AS avoids_revokes
+FROM pg_event_trigger evt
+JOIN pg_proc p ON p.oid = evt.evtfoid
+JOIN pg_namespace n ON n.oid = p.pronamespace
+JOIN pg_roles r ON r.oid = p.proowner
+WHERE evt.evtname = 'ensure_rls'
+  AND n.nspname = 'public'
+  AND p.proname = 'rls_auto_enable'
+  AND pg_get_function_identity_arguments(p.oid) = '';
+
+============================================================
+P29-08 — MIGRATION 023 OBJECT ALLOWLIST COMPLETENESS
+============================================================
+
+PURPOSE
+Confirm every policy/function identity that Migration 023 must create or
+replace is present after application. This is a narrow allowlist check, not
+broad database archaeology.
+
+EXACT OBJECTS
+The canonical Migration 023 policy and nine canonical function identities.
+
+EXPECTED OUTPUT
+Every row has present_as_expected=true. No migration ledger object is queried.
+
+READ-ONLY JUSTIFICATION
+Catalog identity lookups only; no function is executed and no table row is read.
+
+HARD-STOP CONDITION
+Any expected object is absent or query error.
+
+EXACT SQL
+WITH expected(object_kind, identity) AS (
+  VALUES
+    ('policy', 'public.cases_aal2'),
+    ('function', 'public.fn_create_case(text,public.client_type,uuid,numeric,text,uuid,text)'),
+    ('function', 'public.fn_update_case_details(uuid,jsonb)'),
+    ('function', 'public.fn_transition_case_workflow_status(uuid,public.case_status)'),
+    ('function', 'public.fn_audit_case_changes()'),
+    ('function', 'public.fn_set_pi_case_classification(uuid,text,text)'),
+    ('function', 'public.fn_record_cpi_readiness_response(uuid,uuid,text,text)'),
+    ('function', 'public.fn_manage_cpi_decision_maker(text,uuid,uuid,text,text,text,text,text,numeric,text,text,text)'),
+    ('function', 'public.fn_link_cpi_evidence(uuid,uuid,text,uuid,text)'),
+    ('function', 'public.fn_remove_cpi_evidence_link(uuid)')
+)
+SELECT object_kind,
+       identity,
+       CASE
+         WHEN object_kind = 'policy' THEN EXISTS (
+           SELECT 1
+           FROM pg_policies
+           WHERE schemaname = 'public'
+             AND tablename = 'cases'
+             AND policyname = 'cases_aal2'
+         )
+         ELSE to_regprocedure(identity) IS NOT NULL
+       END AS present_as_expected
+FROM expected
+ORDER BY object_kind, identity;
+
+QUERY COUNT
+Registered queries: 8.
+Executed queries: 0 at manifest freeze.
+
+FINAL LIVE-ACCESS RULE
+Once P29-01 starts, do not add, correct, retry, or substitute any query. A
+query error, unexpected material drift, or need for another query requires
+stopping live access and returning for governance review.

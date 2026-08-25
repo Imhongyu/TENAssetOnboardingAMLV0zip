@@ -1,0 +1,128 @@
+PHASE 3E-2 — TASK 29 RESULT
+MIGRATION 023 CONTROLLED LIVE APPLICATION +
+IMMEDIATE POST-APPLY STRUCTURAL VERIFICATION
+
+A. EXPLICIT APPLY AUTHORIZATION
+CONFIRMED for canonical Migration 023 only, manual Supabase SQL Editor only,
+one attempt.
+
+B. FREEZE CONTINUITY CONFIRMATION
+CONFIRMED. The write freeze remained active and had not been breached since
+Task 28.
+
+C. MIGRATION OPERATOR
+Kelvin Yu.
+
+D. PRE-APPLY REPOSITORY STATE
+Branch: main.
+HEAD: 4e45e5c27ea3b96293574e3391e295e2d6c4cd8e.
+
+E. CANONICAL MIGRATION
+Path:
+supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+SHA-256:
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+Hash/path verification: PASS.
+Migration 024: ABSENT.
+Root-level superseded draft: EXCLUDED.
+Reviewed transaction boundary: PASS.
+
+F. APPLICATION METHOD
+MANUAL SUPABASE SQL EDITOR.
+
+G. APPLICATION ATTEMPTS
+Expected: 1.
+Recorded: 1.
+
+H. APPLICATION RESULT
+SUCCESS CONFIRMED by the required exact operator confirmation.
+
+I. APPLICATION TIMESTAMP
+2026-08-25T04:18:32Z.
+
+J. SQL ERROR
+SQL Editor application error: NONE REPORTED.
+Post-apply verification error: ERROR: operator does not exist: text = boolean
+
+K. POST-APPLY QUERY MANIFEST
+Registered: 8.
+Executed: 1.
+Sequential: YES.
+Errors: 1.
+P29-02 through P29-08: NOT EXECUTED after the mandated hard stop.
+
+L. CASE POLICY STATE
+NOT PROVEN — post-apply P29-01 query errored.
+
+M. CASE DML PRIVILEGES
+NOT PROVEN — not queried after the hard stop.
+
+N. NEW CASE RPCs
+NOT PROVEN — not queried after the hard stop.
+
+O. REPLACED FUNCTION BODIES
+NOT PROVEN — not queried after the hard stop.
+
+P. CRITICAL HELPER COLLATERAL CHECK
+NOT PROVEN — not queried after the hard stop.
+
+Q. CASE TRIGGERS
+NOT PROVEN — not queried after the hard stop.
+
+R. RLS AUTOMATION
+NOT PROVEN — not queried after the hard stop.
+
+S. BUSINESS / CLIENT DATA
+NONE READ.
+
+T. HISTORICAL MIGRATION LEDGER
+INCOMPLETE / UNCHANGED / NOT REPAIRED.
+
+U. POST-APPLY STRUCTURAL CLASSIFICATION
+MIGRATION 023 APPLIED —
+POST-APPLY STRUCTURAL VALIDATION FAIL
+
+This classification is caused by the mandated stop on the first verification
+query error; it does not claim that the live database structurally mismatches
+Migration 023.
+
+V. MIGRATION STATUS
+023: APPLIED / STRUCTURAL VALIDATION FAIL / ACCEPTANCE BLOCKED.
+024: ABSENT.
+
+W. WRITE FREEZE
+REMAINS ACTIVE.
+
+X. TASK 29 ARTIFACTS
+The five permitted artifacts are:
+phase3e2_023_task29_apply_precheck.txt
+phase3e2_023_task29_application_record.txt
+phase3e2_023_task29_postapply_query_manifest.txt
+phase3e2_023_task29_postapply_structural_evidence.txt
+phase3e2_023_task29_result.txt
+
+Y. FILES CHANGED
+Only the five Task 29 artifacts were created during this task. The temporary
+Task 29 prompt attachment was removed as expressly authorized. Migration
+source, application source/configuration, package files, lockfiles, prior
+evidence, governance documents, and Git history were not modified.
+
+Z. APPLY / POST-APPLY SAFETY ACCOUNTING
+Migration file applied: canonical Migration 023 only.
+Migration application attempts: 1.
+Migration ledger repair: ZERO.
+Post-apply database mutations: ZERO.
+Application RPC executions: ZERO.
+Auth/MFA operations: ZERO.
+Storage operations: ZERO.
+Deployments: ZERO.
+Synthetic acceptance: NOT RUN.
+
+AA. FINAL GATE
+MIGRATION 023 APPLY / STRUCTURAL VALIDATION NOT ACCEPTED —
+WRITE FREEZE REMAINS ACTIVE —
+RETURN FOR GOVERNANCE REVIEW
+
+DO NOT RUN SYNTHETIC ACCEPTANCE.
+DO NOT RELEASE THE WRITE FREEZE.
+DO NOT DEPLOY.
