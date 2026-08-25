@@ -1,0 +1,1107 @@
+PHASE 3E-2 — TASK #32
+IMPLEMENT REVIEWED LANE 2 LIVE RUNTIME INTEGRATION
+
+LOCAL IMPLEMENTATION + MOCK VALIDATION ONLY
+
+NO SUPABASE CONNECTION
+NO DATABASE CONNECTION
+NO AUTH/MFA LIVE ACTION
+NO STORAGE LIVE ACTION
+NO LIVE ACCEPTANCE
+NO MIGRATION
+NO DEPLOYMENT
+
+============================================================
+0. EXPLICIT AUTHORIZATION
+============================================================
+
+The project owner authorizes:
+
+TASK #32 — IMPLEMENT REVIEWED LANE 2 LIVE RUNTIME INTEGRATION
+
+This task may implement the missing runtime components required by the
+accepted Task #31 fail-closed Lane 2 orchestration shell.
+
+It is an IMPLEMENTATION / LOCAL VALIDATION task only.
+
+Task #32 does NOT authorize any live connection or live behavioral run.
+
+============================================================
+1. CURRENT AUTHORITATIVE STATE
+============================================================
+
+Migration 023:
+
+APPLIED / STRUCTURAL VALIDATION PASS / ACCEPTANCE PENDING
+
+Canonical Migration 023:
+
+supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+
+Canonical SHA-256:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024:
+
+ABSENT
+
+Historical migration ledger:
+
+INCOMPLETE / UNCHANGED / NOT REPAIRED
+
+Task #30B runner baseline:
+
+tsx:
+4.23.12
+
+Original Phase 3E-2 harness dry-run:
+
+192 / 192 PASS
+
+Task #31 runner-only tests:
+
+33 / 33 PASS
+
+Task #31 independent actual-file review:
+
+PASS FOR IMPLEMENTED SCOPE
+
+Task #31 accepted classification:
+
+FAIL-CLOSED LANE 2 ORCHESTRATION SHELL ACCEPTED
+
+Live execution remains BLOCKED because the following reviewed implementations
+do not yet exist:
+
+1. live runtime factory
+2. exact synthetic fixture provisioner
+3. real Lane 2 scenario executor
+4. catalog-verified cleanup/final-state adapter
+
+============================================================
+2. TASK #31 SOURCE IS THE ORCHESTRATION AUTHORITY
+============================================================
+
+Existing accepted runner:
+
+scripts/phase3e2-harness/live-acceptance.ts
+
+Existing runner local tests:
+
+scripts/phase3e2-harness/live-acceptance-runner.test.ts
+
+Do not replace or redesign the Task #31 orchestration architecture.
+
+Prefer implementing adapters consumed by that runner.
+
+Only make minimal Task #31 wiring changes if necessary to bind newly reviewed
+interfaces/components.
+
+============================================================
+3. HARD LIVE BOUNDARY
+============================================================
+
+Task #32 MUST NOT:
+
+- connect to Supabase
+- connect to PostgreSQL
+- use PHASE3E2_DATABASE_URL for connectivity
+- instantiate a networked Supabase client that performs requests
+- invoke RPCs
+- execute SQL
+- create/update/delete rows
+- create Auth users
+- sign in
+- enroll/challenge/verify MFA
+- access Storage
+- create fixtures
+- perform cleanup against live data
+- apply/reapply Migration 023
+- create Migration 024
+- repair migration history
+- deploy/publish
+- run live acceptance
+
+All validation must use:
+
+MOCKS / FAKES / LOCAL IN-MEMORY ADAPTERS ONLY.
+
+============================================================
+4. NO PACKAGE INSTALLATION
+============================================================
+
+Do not:
+
+npm install
+npm update
+npm audit fix
+npm dedupe
+npx
+
+Do not add dependencies.
+
+Preserve:
+
+tsx = 4.23.12
+
+and the existing package-lock dependency graph.
+
+============================================================
+5. REQUIRED IMPLEMENTATION COMPONENTS
+============================================================
+
+Implement the following four missing production-capable components behind
+clean interfaces:
+
+A. REVIEWED LIVE RUNTIME FACTORY
+
+B. EXACT SYNTHETIC FIXTURE PROVISIONER
+
+C. REAL LANE 2 SCENARIO EXECUTOR
+
+D. CATALOG-VERIFIED CLEANUP + FINAL-STATE ADAPTER
+
+These components must be locally testable without connectivity.
+
+============================================================
+6. LIVE RUNTIME FACTORY — REQUIREMENTS
+============================================================
+
+Implement a factory that can, in a future authorized live run, construct the
+approved runtime dependencies required by Task #31.
+
+The factory must be:
+
+CONSTRUCTION-ONLY.
+
+Before any mutable operation it must:
+
+- validate configuration
+- validate explicit live authorization
+- validate Lane 2
+- validate run identity
+- construct required clients/adapters
+- return the runtime object
+
+Runtime factory construction itself MUST NOT:
+
+- create Auth users
+- enroll MFA
+- create fixtures
+- call RPCs
+- mutate database
+- execute behavioral scenarios
+
+If factory construction fails:
+
+ZERO live mutation must have occurred.
+
+============================================================
+7. EXPLICIT RUN-SPECIFIC LIVE AUTHORIZATION
+============================================================
+
+Task #31 currently recognizes:
+
+PHASE3E2_HARNESS_LIVE_AUTHORIZATION
+
+Do not treat an arbitrary non-empty string as sufficient live authorization.
+
+Implement a deterministic run-specific contract.
+
+The authorization value must be cryptographically non-secret or operationally
+safe and must bind to the frozen acceptance run identity.
+
+A suitable conceptual requirement is:
+
+expected authorization =
+"PHASE3E2_LIVE_ACCEPT:" + exact_run_id
+
+The exact implementation may use an equivalent deterministic structure.
+
+Requirements:
+
+- must bind to exact run ID
+- malformed value rejected
+- authorization for another run rejected
+- generic values such as "yes", "true", "approved" rejected
+- value is not a password or secret
+- do not print unnecessary environment content
+
+Document the final contract.
+
+============================================================
+8. ENVIRONMENT VALIDATION
+============================================================
+
+Build explicit schema/validation for the future live environment contract.
+
+Derive names from existing Task #18 / Task #31 adapters wherever already
+defined.
+
+Classify each input:
+
+REQUIRED
+OPTIONAL
+PROHIBITED
+
+Validation must happen before runtime creation.
+
+At minimum validate structurally:
+
+- database/Supabase endpoint format if applicable
+- run ID
+- run-specific authorization
+- required synthetic identity configuration
+- any existing adapter-specific required settings
+
+Never log credential values.
+
+============================================================
+9. NO IMPORT-TIME SIDE EFFECTS
+============================================================
+
+Importing any Task #32 module must NOT:
+
+- connect
+- inspect live services
+- read credentials unnecessarily
+- construct network clients that perform requests
+- create timers/background activity
+- mutate global live state
+
+All behavior must require explicit function invocation.
+
+============================================================
+10. SYNTHETIC FIXTURE PROVISIONER
+============================================================
+
+Implement a provisioner capable of creating the exact Lane 2 synthetic
+fixture set during a future live run.
+
+It must bind every fixture to:
+
+- exact run ID
+- exact fixture ID
+- exact object/table type
+- exact ownership marker
+- exact expected disposition
+
+Fixture IDs must be generated/frozen before provisioning.
+
+Do not use existing demo records.
+
+Do not adopt existing rows.
+
+============================================================
+11. COLLISION / OWNERSHIP PRECHECK
+============================================================
+
+Before creating each future fixture, the provisioner must support an exact
+existence/ownership precheck.
+
+If an exact planned ID/key already exists:
+
+FAIL CLOSED.
+
+Do not:
+
+- overwrite
+- update
+- adopt
+- reinterpret it as test data
+
+The provisioner must make collision handling deterministic.
+
+============================================================
+12. PROVISIONING COMPENSATION
+============================================================
+
+Provisioning may fail partially.
+
+Implement deterministic compensation state tracking.
+
+For each attempted fixture track:
+
+PLANNED
+CREATED
+FAILED
+CLEANED
+RETAINED
+
+On partial failure:
+
+cleanup may target only exact fixtures proven CREATED by the current run.
+
+No cleanup of merely PLANNED fixtures.
+
+============================================================
+13. SYNTHETIC AUTH / MFA PROVISIONING
+============================================================
+
+Where Task #18 requires synthetic Auth/MFA behavior:
+
+reuse the reviewed lifecycle architecture.
+
+Future live implementation must support:
+
+- obviously synthetic Auth identity
+- exact Auth user ID capture
+- Task #32 runtime ownership binding
+- genuine session establishment
+- genuine AAL2 establishment
+- exact Auth deletion by owned user ID
+- MFA lifecycle closure
+
+Do not use service-role behavioral impersonation.
+
+============================================================
+14. INSUFFICIENT-AAL SCENARIO — CRITICAL
+============================================================
+
+The insufficient-AAL negative scenario must use a GENUINE session whose
+assurance level is below AAL2.
+
+Do NOT simulate insufficient AAL by:
+
+- relabeling an AAL2 session
+- modifying expected metadata only
+- using an AAL2 token and pretending it is AAL1
+
+Implement orchestration support for distinct session states:
+
+AAL1 / pre-MFA session
+
+and
+
+AAL2 / post-MFA session
+
+where required by the accepted scenario matrix.
+
+Mock tests must verify these are distinct identities/session states.
+
+============================================================
+15. REAL SCENARIO EXECUTOR
+============================================================
+
+Implement the concrete executor interface for Migration 023 behaviors.
+
+It must be able to execute the reviewed Task #31 scenario contract in a future
+authorized live run.
+
+Coverage where supported by Migration 023 / accepted harness:
+
+- authorized case creation
+- authorized case update
+- authorized workflow transition
+- insufficient AAL rejection
+- unauthorized-role rejection
+- same-firm authorization
+- cross-firm rejection
+- direct case DML denial
+- invalid workflow-transition denial
+- audit attribution
+- PI/CPI hardened behavior
+- accepted G1/G2 committed concurrency
+
+Do not add unrelated scenarios.
+
+============================================================
+16. BEHAVIORAL IDENTITY
+============================================================
+
+Behavioral operations must use the correct synthetic authenticated session.
+
+Provisioning/control-plane credentials may be used only for explicit setup
+duties where the reviewed architecture permits them.
+
+They must NOT impersonate the tested behavioral user.
+
+The executor must make actor/session choice explicit per scenario.
+
+============================================================
+17. EXPECTED-DENIAL EXECUTION
+============================================================
+
+Negative scenarios must distinguish:
+
+EXPECTED_DENIAL
+
+from:
+
+UNEXPECTED_EXECUTION_ERROR
+
+and from:
+
+UNEXPECTED_SUCCESS
+
+An expected authorization failure should not automatically abort the suite.
+
+An unexpected success must cause:
+
+CRITICAL ACCEPTANCE FAILURE.
+
+============================================================
+18. DIRECT-DML NEGATIVE PATH
+============================================================
+
+Implement the future direct-DML denial check through the approved client/path.
+
+Target only an exact Task-run-owned synthetic fixture.
+
+Never target arbitrary or real rows.
+
+If direct DML unexpectedly succeeds:
+
+stop later scenarios.
+
+============================================================
+19. G1 / G2 BINDING
+============================================================
+
+If Task #18 reviewed G1/G2 components already exist:
+
+compose them.
+
+Do not rewrite the state machine.
+
+Preserve the accepted sequencing and safety assertions.
+
+Lane:
+
+2 only.
+
+No tx=rollback.
+
+============================================================
+20. CLEANUP ADAPTER — EXACT CATALOG VERIFICATION
+============================================================
+
+Implement cleanup capable of proving exact deletion/reconciliation for every
+mutable fixture.
+
+The adapter must return per-fixture evidence, not merely one aggregate
+"cleanup succeeded" boolean.
+
+Required fields per mutable fixture:
+
+OBJECT TYPE
+TABLE / RESOURCE
+EXACT ID
+RUN ID
+OWNERSHIP VERIFIED
+PRE-CLEANUP COUNT
+AFFECTED COUNT
+POST-CLEANUP COUNT
+RESULT
+
+For ordinary one-row fixtures, where applicable:
+
+1
+1
+0
+
+============================================================
+21. NO RAW / BROAD CLEANUP
+============================================================
+
+Preserve Task #18 typed cleanup rules.
+
+Prohibit:
+
+- raw SQL cleanup strings
+- wildcard DELETE
+- broad DELETE
+- TRUNCATE
+- pattern-only ownership cleanup
+- delete-all-test-records behavior
+- broad Auth deletion
+- broad Storage deletion
+
+Cleanup must remain exact and manifest-bound.
+
+============================================================
+22. AUTH CLEANUP
+============================================================
+
+Future Auth deletion may occur only by:
+
+exact created Auth user ID
+
+AND
+
+verified current-run ownership.
+
+If ownership cannot be proved:
+
+do not delete.
+
+Return:
+
+CLEANUP_INCOMPLETE
+
+============================================================
+23. IMMUTABLE AUDIT / SECURITY EVIDENCE
+============================================================
+
+The cleanup adapter must explicitly distinguish:
+
+MUTABLE FIXTURES
+
+from:
+
+IMMUTABLE AUDIT / SECURITY EVIDENCE.
+
+Do not attempt to delete immutable evidence merely because it was created by
+the synthetic acceptance run.
+
+Implement reconciliation support for:
+
+RUN ID
+ACTOR
+FIXTURE IDS
+EVENT CATEGORY
+EXPECTED BOUNDED COUNT
+OBSERVED BOUNDED COUNT
+ATTRIBUTION STATUS
+
+No sensitive payload content should be required.
+
+============================================================
+24. POST-CLEANUP FINAL-STATE RECONCILIATION
+============================================================
+
+Implement the strongest safe final-state reconciliation possible.
+
+PASS must require:
+
+- all mutable owned fixtures absent
+- synthetic Auth lifecycle closed
+- synthetic MFA lifecycle closed
+- no unexpected retained mutable fixture
+- immutable evidence matches bounded expectation
+- no unrelated mutation attributed to the run
+- no unresolved cleanup ambiguity
+
+A scenario failure does NOT remove the obligation to attempt exact safe
+final-state reconciliation for proven-owned fixtures.
+
+============================================================
+25. CLEANUP FAILURE DOMINATES RESULT
+============================================================
+
+If behavioral scenarios pass but cleanup/reconciliation fails:
+
+overall result MUST NOT be PASS.
+
+Return:
+
+CLEANUP_INCOMPLETE
+
+or the existing equivalent non-pass classification.
+
+============================================================
+26. MOCKABLE IO BOUNDARY
+============================================================
+
+All live-service operations must sit behind interfaces suitable for mocking.
+
+Local tests must be able to execute the complete runtime flow without:
+
+- network
+- Supabase
+- PostgreSQL
+- Auth service
+- MFA service
+- Storage service
+
+Do not mock by bypassing orchestration safety logic.
+
+============================================================
+27. RUNNER WIRING
+============================================================
+
+Minimally wire the Task #32 runtime into Task #31's runner architecture.
+
+The normal CLI must remain fail-closed.
+
+Without all required explicit arguments/environment:
+
+BLOCK.
+
+Do not create a convenience shortcut that weakens Task #31 gates.
+
+============================================================
+28. LIVE EXECUTION DURING TASK #32
+============================================================
+
+ZERO.
+
+Even after implementation is complete:
+
+DO NOT invoke the CLI using real credentials.
+
+DO NOT prove connectivity.
+
+DO NOT run a database SELECT.
+
+DO NOT create an Auth user.
+
+DO NOT run a smoke test.
+
+Independent actual-file review comes first.
+
+============================================================
+29. REQUIRED LOCAL TESTS
+============================================================
+
+Create dedicated Task #32 local tests.
+
+They must use mocks only.
+
+At minimum cover:
+
+1. runtime factory construction has no mutations
+
+2. invalid run authorization rejected
+
+3. authorization for different run rejected
+
+4. valid run-bound authorization accepted locally
+
+5. missing required environment rejected before factory creation
+
+6. fixture collision fails closed
+
+7. partially provisioned fixtures track exact ownership
+
+8. compensation only targets CREATED current-run fixtures
+
+9. AAL1 and AAL2 sessions are distinct
+
+10. insufficient-AAL scenario uses genuine mock AAL1 session
+
+11. behavioral executor never substitutes control-plane identity
+
+12. expected denial classified correctly
+
+13. unexpected negative-scenario success stops execution
+
+14. direct-DML unexpected success is critical failure
+
+15. cleanup manifest targets exact IDs only
+
+16. cleanup returns per-fixture counts
+
+17. cleanup cannot use broad/wildcard target
+
+18. exact Auth deletion requires owned user ID
+
+19. ambiguous Auth ownership prevents deletion
+
+20. immutable evidence is reconciled rather than deleted
+
+21. scenario failure still invokes safe cleanup
+
+22. cleanup failure prevents PASS
+
+23. final-state reconciliation failure prevents PASS
+
+24. successful mocked full Lane 2 flow passes only after exact reconciliation
+
+25. no secret values appear in serialized output/error logs
+
+============================================================
+30. PRESERVE TASK #31 TESTS
+============================================================
+
+Run:
+
+node_modules/.bin/tsx \
+scripts/phase3e2-harness/live-acceptance-runner.test.ts
+
+Require:
+
+33 / 33 PASS
+
+Do not redefine or absorb these tests into Task #32 counts.
+
+============================================================
+31. PRESERVE HISTORICAL HARNESS
+============================================================
+
+Run:
+
+node_modules/.bin/tsx \
+scripts/phase3e2-harness/dry-run.ts
+
+Require:
+
+192 / 192 PASS
+
+Historical harness count remains independently reported.
+
+============================================================
+32. TYPESCRIPT
+============================================================
+
+Run:
+
+node_modules/.bin/tsc --noEmit
+
+Require:
+
+PASS
+
+No TypeScript suppression solely to make Task #32 pass.
+
+============================================================
+33. ALLOWED SOURCE CHANGES
+============================================================
+
+Task #32 may create files under:
+
+scripts/phase3e2-harness/
+
+for:
+
+- live runtime
+- fixture provisioner
+- scenario executor
+- cleanup/final-state adapter
+- Task #32 local tests
+- supporting types/interfaces
+
+Task #32 may minimally modify:
+
+scripts/phase3e2-harness/live-acceptance.ts
+
+scripts/phase3e2-harness/live-acceptance-runner.test.ts
+
+only where required to bind the reviewed runtime interfaces.
+
+Task #32 may minimally modify:
+
+package.json
+
+only to add ONE Task #32 local test script if justified.
+
+No new dependency.
+
+Do not modify package-lock.json.
+
+============================================================
+34. PROHIBITED SOURCE CHANGES
+============================================================
+
+Do not modify:
+
+Migration 023
+
+any SQL migration
+
+database schema
+
+production RPC SQL
+
+application UI
+
+application API/business logic
+
+unrelated harness behavior
+
+Task #18 evidence
+
+Task #29-series evidence
+
+Task #30-series evidence
+
+Task #31 evidence
+
+.agents/memory
+
+.replit
+
+replit.nix
+
+============================================================
+35. STATIC SECURITY REVIEW
+============================================================
+
+Perform local actual-source review for:
+
+- no import-time side effects
+- no live mutation during runtime construction
+- exact run authorization binding
+- exact synthetic ownership
+- genuine AAL1/AAL2 separation
+- no service-role behavioral impersonation
+- exact cleanup
+- per-fixture cleanup evidence
+- immutable evidence reconciliation
+- cleanup-on-failure
+- final-state enforcement
+- secret redaction
+- Lane 2 only
+- no tx=rollback dependency
+
+============================================================
+36. REQUIRED TASK #32 ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_023_task32_runtime_architecture.txt
+
+phase3e2_023_task32_fixture_provisioning_review.txt
+
+phase3e2_023_task32_scenario_execution_review.txt
+
+phase3e2_023_task32_cleanup_reconciliation_review.txt
+
+phase3e2_023_task32_static_security_review.txt
+
+phase3e2_023_task32_local_validation.txt
+
+phase3e2_023_task32_result.txt
+
+============================================================
+37. PROMPT ATTACHMENT
+============================================================
+
+If the Task #32 prompt appears as a temporary attached file:
+
+remove only that exact prompt attachment when Task #32 completes.
+
+Do not remove unrelated files.
+
+============================================================
+38. GIT / CHECKPOINT RULE
+============================================================
+
+Task #32 must report actual local Git behavior honestly.
+
+Do not claim:
+
+NO COMMIT
+
+if Replit automatically creates a checkpoint/commit.
+
+Do not manually run:
+
+git commit
+git push
+
+If Replit creates a local checkpoint automatically:
+
+record the resulting commit SHA and provenance.
+
+Do not contact remotes.
+
+============================================================
+39. FINAL LOCAL VALIDATION
+============================================================
+
+Run:
+
+git diff --check
+
+Verify:
+
+- Migration 023 SHA unchanged
+- Migration 024 absent
+- tsx remains 4.23.12
+- package-lock unchanged
+- Task #31 original tests PASS
+- original 192/192 PASS
+- Task #32 local tests PASS
+- TypeScript PASS
+- no live/network access
+- no secrets
+- no client/business data
+- only Task #32-authorized source/artifact changes
+
+============================================================
+40. LIVE ISOLATION ACCOUNTING
+============================================================
+
+Report:
+
+SUPABASE CONNECTIONS:
+0
+
+DATABASE CONNECTIONS:
+0
+
+DATABASE QUERIES:
+0
+
+RPC EXECUTIONS:
+0
+
+AUTH OPERATIONS:
+0
+
+MFA OPERATIONS:
+0
+
+STORAGE OPERATIONS:
+0
+
+SYNTHETIC LIVE FIXTURES:
+0
+
+LIVE ACCEPTANCE RUNS:
+0
+
+MIGRATION APPLICATIONS:
+0
+
+DEPLOYMENTS:
+0
+
+============================================================
+41. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+LANE 2 LIVE RUNTIME INTEGRATION IMPLEMENTED —
+LOCAL VALIDATION PASS —
+INDEPENDENT ACTUAL-FILE REVIEW REQUIRED
+
+B.
+
+LANE 2 LIVE RUNTIME INTEGRATION PARTIAL —
+LIVE ACCEPTANCE REMAINS BLOCKED
+
+C.
+
+LANE 2 LIVE RUNTIME INTEGRATION BLOCKED
+
+============================================================
+42. FINAL REPORT
+============================================================
+
+Report:
+
+A. AUTHORIZATION BOUNDARY
+
+B. MIGRATION STATE
+
+C. TASK #31 ACCEPTED BASELINE
+
+D. SOURCE FILES CREATED
+
+E. SOURCE FILES MODIFIED
+
+F. LIVE RUNTIME FACTORY
+
+G. RUN-SPECIFIC AUTHORIZATION CONTRACT
+
+H. ENVIRONMENT CONTRACT
+
+I. SYNTHETIC FIXTURE PROVISIONER
+
+J. COLLISION / OWNERSHIP MODEL
+
+K. AUTH / MFA SESSION MODEL
+
+L. AAL1 / AAL2 DISTINCTION
+
+M. LANE 2 SCENARIO EXECUTOR
+
+N. CONTROL-PLANE VS BEHAVIORAL IDENTITY
+
+O. DIRECT-DML NEGATIVE PATH
+
+P. G1/G2 BINDING
+
+Q. CLEANUP ADAPTER
+
+R. PER-FIXTURE CLEANUP EVIDENCE
+
+S. IMMUTABLE EVIDENCE RECONCILIATION
+
+T. FINAL-STATE RECONCILIATION
+
+U. FAILURE / COMPENSATION MODEL
+
+V. SECRET HANDLING
+
+W. TASK #32 LOCAL TESTS
+- count
+- PASS
+- FAIL
+
+X. TASK #31 RUNNER TESTS
+
+Expected:
+
+33 / 33 PASS
+
+Y. ORIGINAL HARNESS
+
+Expected:
+
+192 / 192 PASS
+
+Z. TYPESCRIPT
+
+Expected:
+
+PASS
+
+AA. STATIC SECURITY REVIEW
+
+AB. LIVE ISOLATION
+
+AC. TASK #32 ARTIFACTS
+For each:
+- path
+- lines
+- bytes
+- SHA-256
+
+AD. GIT PROVENANCE
+
+AE. FILES CHANGED
+
+AF. MIGRATION STATUS
+
+023:
+APPLIED / STRUCTURAL VALIDATION PASS / ACCEPTANCE PENDING
+
+024:
+ABSENT
+
+AG. WRITE FREEZE
+
+REMAINS ACTIVE
+
+AH. LIVE EXECUTION AUTHORIZATION
+
+NOT GRANTED
+
+AI. FINAL GATE
+
+If PASS:
+
+LANE 2 LIVE RUNTIME INTEGRATION IMPLEMENTED —
+LOCAL VALIDATION PASS —
+INDEPENDENT ACTUAL-FILE REVIEW REQUIRED
+
+Otherwise:
+
+LANE 2 LIVE RUNTIME INTEGRATION NOT ACCEPTED —
+LIVE ACCEPTANCE REMAINS BLOCKED
+
+STOP.
+
+DO NOT RUN LIVE ACCEPTANCE.
+DO NOT CONNECT TO SUPABASE.
+DO NOT REAPPLY MIGRATION 023.
+DO NOT RELEASE THE WRITE FREEZE.
+DO NOT DEPLOY.
