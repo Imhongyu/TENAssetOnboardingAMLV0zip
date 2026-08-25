@@ -1,0 +1,82 @@
+PHASE 3E-2 — TASK 30
+CONTROLLED LIVE SYNTHETIC ACCEPTANCE PREFLIGHT
+
+AUTHORIZATION BOUNDARY
+Task 30 authorizes at most one bounded Lane 2 committed synthetic acceptance
+run only after all local harness gates pass. It does not authorize Migration
+023 reapplication, rollback-lane use, harness changes, ad hoc SQL, package
+changes, deployment, or write-freeze release.
+
+MIGRATION STATE AT START
+023: APPLIED / STRUCTURAL VALIDATION PASS / ACCEPTANCE PENDING
+024: ABSENT
+Historical migration ledger: INCOMPLETE / UNCHANGED / NOT REPAIRED
+Write freeze: ACTIVE
+
+CANONICAL MIGRATION
+Path:
+supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+
+SHA-256:
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+PRECHECK RESULTS
+- Canonical Migration 023 path exists: PASS.
+- Canonical Migration 023 hash matches exactly: PASS.
+- Migration 024 absent: PASS.
+- Current harness worktree diff: NONE.
+- Accepted Task 18 R3.2 review evidence is present and ties the current
+  scripts/phase3e2-harness source to the accepted Lane 2 architecture:
+  PASS.
+- No Task 30 artifact existed before this task: PASS.
+
+TASK 18 HARNESS PROVENANCE
+The accepted current source is:
+scripts/phase3e2-harness/
+
+The Task 18 R3.2 review package documents the current committed-concurrency
+Lane 2 plan, typed cleanup/final-state reconciliation, ownership-bound
+Auth/MFA lifecycle, pre-client authorization guard, redaction, and 192 local
+assertions. The harness source has no current worktree modification.
+
+ACCEPTANCE LANE
+LANE 2 — BOUNDED COMMITTED SYNTHETIC ACCEPTANCE
+
+Lane 1 and rollback-isolated acceptance are prohibited. Task 20 did not
+establish live rollback support.
+
+LOCAL HARNESS SAFETY VALIDATION
+TypeScript type check:
+  node_modules/.bin/tsc --noEmit
+  PASS
+
+Reviewed dry-run:
+  Task 18 evidence records:
+    npx tsx scripts/phase3e2-harness/dry-run.ts
+    192 / 192 local assertions passed.
+
+Task 30 prohibits npx and dependency installation. The installed workspace
+does not contain node_modules/.bin/tsx. Direct Node TypeScript execution could
+not run the unchanged harness because its native strip-only runner cannot
+execute the harness's extensionless local imports and TypeScript parameter
+properties. No source, configuration, dependency, or package workaround is
+authorized.
+
+LOCAL HARNESS SAFETY RESULT:
+NOT COMPLETED WITH THE AUTHORIZED INSTALLED RUNNER
+
+TASK 30 GATE
+The required local safety validation did not reach a fresh PASS in this
+environment. Under Task 30 section 6, no live acceptance run may begin.
+
+No write-freeze continuity confirmation was requested because no live
+acceptance operation was permitted after this local gate block.
+
+LIVE OPERATIONS AT PREFLIGHT
+Database queries: ZERO
+Database mutations: ZERO
+Auth/MFA: ZERO
+Storage: ZERO
+Function/RPC executions: ZERO
+Deployments: ZERO
+Migration ledger operations: ZERO

@@ -1,0 +1,18 @@
+PHASE 3E-2 — TASK 30
+SYNTHETIC FIXTURE MANIFEST
+
+STATUS: NOT ACTIVATED
+
+Task 30 was blocked before the required local harness safety validation
+reached PASS. Therefore:
+
+- no acceptance run identity was generated;
+- no Task 30 run marker was generated;
+- no synthetic Auth user was planned or created;
+- no synthetic profile, firm, entity, case, role assignment, PI/CPI fixture,
+  evidence fixture, or other mutable fixture was planned or created;
+- no ownership check was sent to any live service;
+- no real employee, user, client, or business record was used.
+
+FIXTURE COUNT: 0
+LIVE MUTABLE FIXTURE COUNT: 0
