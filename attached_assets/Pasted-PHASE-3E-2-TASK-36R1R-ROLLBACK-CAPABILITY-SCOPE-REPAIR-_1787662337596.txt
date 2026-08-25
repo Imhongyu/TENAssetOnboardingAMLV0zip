@@ -1,0 +1,174 @@
+PHASE 3E-2 — TASK #36R1R
+ROLLBACK CAPABILITY SCOPE REPAIR
+ACTUAL-FILE REVIEW PACKAGE
+
+PACKAGING / READ-ONLY ONLY
+
+NO SUPABASE PROJECT CREATION
+NO SUPABASE CONNECTION
+NO DATABASE
+NO ROLLBACK PROBE
+NO AUTH/MFA
+NO MIGRATION APPLICATION
+NO LIVE ACCEPTANCE
+NO SOURCE IMPLEMENTATION
+NO COMMIT
+NO PUSH
+
+PURPOSE
+
+Prepare the exact Task #36R1 rollback-capability scope-repair artifacts for
+independent external review before disposable acceptance execution begins.
+
+============================================================
+1. PACKAGE EXACT FILES
+============================================================
+
+Include:
+
+phase3e2_task36R1_capability_scope_repair.txt
+
+phase3e2_task36R1_f3_f12_per_request_contract.txt
+
+phase3e2_task36R1_g1_transport_review.txt
+
+phase3e2_task36R1_probe_owner_model.txt
+
+phase3e2_task36R1_updated_receipt_contract.txt
+
+phase3e2_task36R1_updated_sequence.txt
+
+phase3e2_task36R1_result.txt
+
+============================================================
+2. PROVENANCE
+============================================================
+
+Record:
+
+git branch --show-current
+git rev-parse HEAD
+git status --short
+
+Verify canonical Migration 023 SHA:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Verify:
+
+Migration 024 ABSENT
+
+Verify Task #33:
+
+OPEN / UNMODIFIED
+
+Do not contact remotes.
+
+============================================================
+3. SECRET / CLIENT-DATA SCAN
+============================================================
+
+Scan all seven files for:
+
+database URLs
+Supabase/service-role keys
+JWTs
+access/refresh tokens
+passwords
+TOTP secrets
+private keys
+real client/business data
+real personal data
+
+If a genuine secret/data item is found:
+
+STOP.
+
+Report only file path and category.
+
+============================================================
+4. REVIEW MANIFEST
+============================================================
+
+Create:
+
+phase3e2_task36R1R_review_manifest.txt
+
+For each artifact record:
+
+relative path
+lines
+bytes
+SHA-256
+
+Also record:
+
+branch
+HEAD
+Migration 023 SHA
+Migration 024 status
+Task #33 status
+
+============================================================
+5. REVIEW ZIP
+============================================================
+
+Create:
+
+phase3e2_task36R1_actual_file_review_bundle.zip
+
+Include only:
+
+- seven Task #36R1 artifacts
+- phase3e2_task36R1R_review_manifest.txt
+
+No source.
+No SQL.
+No migrations.
+No .env.
+No credentials.
+No database dump.
+No prompt attachment.
+
+============================================================
+6. NO EXECUTION
+============================================================
+
+DO NOT:
+
+create disposable Supabase project
+connect to Supabase
+create rollback probe
+run rollback probe
+apply migrations
+modify Task #33
+create Migration 024
+run Auth/MFA
+run live acceptance
+deploy
+commit
+push
+
+============================================================
+7. FINAL REPORT
+============================================================
+
+Report:
+
+A. BRANCH
+B. HEAD
+C. MIGRATION 023 HASH
+D. MIGRATION 024 STATUS
+E. TASK #33 STATUS
+F. FILES PACKAGED
+G. SECRET / CLIENT-DATA SCAN
+H. MANIFEST PATH / BYTES / SHA-256
+I. ZIP PATH / BYTES / SHA-256
+J. LIVE ACTION ACCOUNTING — ALL ZERO
+K. FINAL CLASSIFICATION
+
+TASK #36R1 ROLLBACK SCOPE REPAIR REVIEW PACKAGE READY
+
+STOP.
+
+DO NOT CREATE THE DISPOSABLE ACCEPTANCE PROJECT.

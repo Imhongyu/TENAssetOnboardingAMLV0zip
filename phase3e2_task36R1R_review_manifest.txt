@@ -1,0 +1,51 @@
+PHASE 3E-2 — TASK 36R1R REVIEW MANIFEST
+
+PACKAGING STATUS: READY FOR INDEPENDENT EXTERNAL REVIEW
+READ-ONLY PACKAGING ONLY: no project creation, connection, database, rollback probe, Auth/MFA, migration application, live acceptance, source implementation, commit, or push.
+
+PROVENANCE
+branch: main
+HEAD: 9ab8c13f9494b519904316e73820afb30260d312
+Migration 023 SHA-256: 810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+Migration 024 status: ABSENT
+remote contact: none
+git status --short:
+?? attached_assets/Pasted-PHASE-3E-2-TASK-36R1R-ROLLBACK-CAPABILITY-SCOPE-REPAIR-_1787662337596.txt
+
+TASK 33 STATUS
+OPEN / UNMODIFIED
+
+SECRET / CLIENT-DATA SCAN
+status: PASS
+scope: all seven packaged Task 36R1 artifacts
+findings: none
+
+PACKAGED TASK 36R1 ARTIFACTS
+relative path | lines | bytes | SHA-256
+phase3e2_task36R1_capability_scope_repair.txt | 130 | 4806 | e90dbf002a0f69b7fa430f43da67ae593105459fa0f6cd89a18f1f350e905b2b
+phase3e2_task36R1_f3_f12_per_request_contract.txt | 118 | 4479 | 6fbe5902ad20a6513c49655058da962d5b7ff33fb391cf37477e7524a549c0db
+phase3e2_task36R1_g1_transport_review.txt | 69 | 2581 | f63d744233393cc2265ce0470c9e472f10d25cd9fb528d6370937783533b5fd7
+phase3e2_task36R1_probe_owner_model.txt | 100 | 3886 | af74f9fd9008cdaf1e53dc99a17f5e0bc737a69affb60598c17e5f356f57da47
+phase3e2_task36R1_updated_receipt_contract.txt | 102 | 4220 | 9fcf19a7c7c5deda629665a059d260d28a87ef727ec1f827fd60c3292f4ae674
+phase3e2_task36R1_updated_sequence.txt | 135 | 4904 | 7998b4c9a272a772d730ddd7c3349914fb440115039c7225d567098df031a5be
+phase3e2_task36R1_result.txt | 93 | 3269 | 9016e8e94746095a5bc51cd52f30c20f6d1fb5197729817cd712711954c61e5a
+
+REVIEW ZIP CONTENT CONTRACT
+The ZIP contains exactly the seven Task 36R1 artifacts listed above and this manifest.
+Excluded: source files, SQL, migrations, node_modules, .env, credentials, database dumps, and the prompt attachment.
+
+LIVE ACTION ACCOUNTING
+Supabase project creation: 0
+Supabase connections: 0
+Database connections: 0
+Database queries: 0
+Database mutations: 0
+Rollback probes: 0
+Auth/MFA: 0
+Storage: 0
+Migration applications: 0
+Live acceptance: 0
+Deployments: 0
+
+FINAL CLASSIFICATION
+TASK #36R1 ROLLBACK SCOPE REPAIR REVIEW PACKAGE READY
