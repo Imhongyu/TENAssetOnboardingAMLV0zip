@@ -1,0 +1,899 @@
+PHASE 3E-2 — TASK #29
+MIGRATION 023 CONTROLLED LIVE APPLICATION +
+IMMEDIATE POST-APPLY STRUCTURAL VERIFICATION
+
+MIGRATION 023 APPLICATION EXPLICITLY AUTHORIZED
+MANUAL SUPABASE SQL EDITOR APPLICATION ONLY
+WRITE FREEZE MUST REMAIN ACTIVE
+
+============================================================
+0. EXPLICIT APPLY AUTHORIZATION
+============================================================
+
+The project owner has explicitly authorized:
+
+MIGRATION 023 CONTROLLED LIVE APPLICATION
+
+Authorized canonical migration:
+
+supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+
+Required SHA-256:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+This authorization applies ONLY to that exact canonical Migration 023.
+
+It does NOT authorize:
+
+- Migration 024
+- replaying Migrations 002–022
+- migration-history repair
+- schema_migrations backfill
+- running the superseded root Migration 023 draft
+- additional SQL remediation
+- synthetic acceptance mutations
+- Auth/MFA testing
+- Storage testing
+- deployment/publish
+- application feature development
+
+============================================================
+1. AUTHORITATIVE PRE-APPLY STATE
+============================================================
+
+Task #28 concluded:
+
+PRE-023 STRUCTURAL FRESHNESS CONFIRMED
+
+RECOVERY CHECKPOINT ACCEPTABLE FOR POC MIGRATION 023 SAFEGUARD
+
+MIGRATION 023 READY FOR EXPLICIT APPLY DECISION
+
+WRITE FREEZE REMAINS ACTIVE
+
+Human freeze state recorded in Task #28:
+
+Migration operator:
+Kelvin Yu
+
+Known editors/operators:
+ACKNOWLEDGED
+
+Active production deployment:
+NONE CONFIRMED
+
+External live writer:
+NONE CONFIRMED
+
+Historical migration ledger:
+
+INCOMPLETE / UNCHANGED / NOT REPAIRED
+
+External POC recovery checkpoint:
+
+PHASE3E2_PRE023_20260824T085037Z
+
+External recovery archive:
+VERIFIED
+
+============================================================
+2. FIRST HARD HUMAN GATE — FREEZE CONTINUITY
+============================================================
+
+Before doing anything related to migration application, ask the project owner
+to confirm exactly:
+
+WRITE FREEZE REMAINS ACTIVE AND HAS NOT BEEN BREACHED SINCE TASK #28.
+
+Do NOT infer this.
+
+Do NOT proceed merely from the historical Task #28 artifact.
+
+The project owner must explicitly confirm that since Task #28:
+
+- no editor/operator used live application workflows
+- no live Replit Agent task ran
+- no Supabase mutation occurred
+- no Auth/MFA action occurred
+- no Storage action occurred
+- no test/harness/smoke write occurred
+- no deployment/publish occurred
+- no external writer appeared
+
+If this cannot be confirmed:
+
+STOP.
+
+Report:
+
+WRITE FREEZE CONTINUITY NOT CONFIRMED —
+MIGRATION 023 APPLICATION BLOCKED
+
+============================================================
+3. LOCAL FINAL PRE-APPLY VERIFICATION
+============================================================
+
+After freeze continuity is explicitly confirmed:
+
+A. record current branch
+
+B. record current HEAD
+
+C. verify canonical path exists:
+
+supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+
+D. compute SHA-256
+
+Require exact:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+E. confirm Migration 024 remains absent
+
+F. confirm superseded root draft will NOT be used
+
+G. confirm the canonical SQL contains its reviewed transaction boundary
+
+Do not modify the migration.
+
+If the hash differs:
+
+STOP.
+
+Report:
+
+CANONICAL MIGRATION 023 HASH MISMATCH —
+APPLICATION BLOCKED
+
+============================================================
+4. APPLICATION METHOD — MANUAL SQL EDITOR ONLY
+============================================================
+
+The migration MUST NOT be applied automatically by this Replit Agent.
+
+DO NOT:
+
+- run canonical Migration 023 via psql
+- run Supabase CLI migration commands
+- use migration push
+- run migration repair
+- execute SQL through an API
+- invoke remote tooling to apply it
+
+The approved method is:
+
+MANUAL SUPABASE SQL EDITOR EXECUTION
+
+by the named migration operator:
+
+Kelvin Yu
+
+============================================================
+5. PREPARE THE HUMAN APPLY INSTRUCTION
+============================================================
+
+After all local prechecks PASS, instruct the migration operator to:
+
+1. Open the exact live SupraCortex Supabase project.
+
+2. Open:
+
+SQL Editor
+
+3. Create/open a blank SQL query.
+
+4. In Replit, open exactly:
+
+supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+
+5. Confirm again that the file is the canonical file, not:
+
+023_phase3e2_case_mutation_hardening.sql.txt
+
+and not any root-level superseded draft.
+
+6. Copy the ENTIRE canonical SQL file.
+
+Do not omit the transaction statements.
+
+7. Paste the entire canonical Migration 023 into the blank Supabase SQL
+Editor window.
+
+8. Do not add:
+
+migration ledger inserts
+repair statements
+extra DDL
+extra GRANT/REVOKE
+manual fixes
+comments that change execution
+any other migration
+
+9. Execute exactly ONCE.
+
+============================================================
+6. ONE-ATTEMPT RULE
+============================================================
+
+Exactly one Migration 023 execution attempt is authorized.
+
+If Supabase SQL Editor reports ANY SQL execution error:
+
+DO NOT:
+
+- rerun the migration
+- edit SQL
+- run partial sections
+- manually repair objects
+- run compensating SQL
+- change privileges
+- change policies
+- repair schema_migrations
+
+The existing Migration 023 transaction boundary should cause the failed
+transaction to roll back if failure occurs before COMMIT.
+
+But do not assume recovery beyond the evidence shown.
+
+If execution fails:
+
+record the sanitized error text
+and STOP.
+
+Final classification:
+
+MIGRATION 023 APPLICATION FAILED —
+WRITE FREEZE REMAINS ACTIVE —
+RETURN FOR GOVERNANCE REVIEW
+
+============================================================
+7. HUMAN SUCCESS CONFIRMATION
+============================================================
+
+If Supabase SQL Editor reports successful execution:
+
+the operator must explicitly tell Task #29:
+
+MIGRATION 023 SQL EDITOR EXECUTION COMPLETED SUCCESSFULLY.
+
+Do not trust absence of an error message alone.
+
+Do not perform post-apply queries until the operator provides that explicit
+confirmation.
+
+============================================================
+8. WRITE FREEZE AFTER SQL SUCCESS
+============================================================
+
+SQL execution success DOES NOT release the freeze.
+
+After successful application:
+
+WRITE FREEZE REMAINS ACTIVE.
+
+Do not:
+
+- use the application
+- deploy
+- run normal workflows
+- allow teammates to resume
+- run synthetic mutations yet
+
+Only Task #29's authorized READ-ONLY post-apply structural validation may
+proceed.
+
+============================================================
+9. POST-APPLY QUERY MANIFEST
+============================================================
+
+Before any post-apply live query, create:
+
+phase3e2_023_task29_postapply_query_manifest.txt
+
+Freeze the exact post-apply query set.
+
+Every query must record:
+
+QUERY ID
+
+PURPOSE
+
+EXACT SQL
+
+EXPECTED OUTPUT
+
+READ-ONLY JUSTIFICATION
+
+BUSINESS/CLIENT DATA:
+NONE
+
+HARD-STOP CONDITION
+
+Once live verification begins:
+
+do not add queries.
+
+If another query appears necessary:
+
+STOP and return for review.
+
+============================================================
+10. POST-APPLY CONNECTION SAFETY
+============================================================
+
+Use only existing:
+
+PHASE3E2_DATABASE_URL
+
+with already-installed:
+
+psql
+
+Do not print the connection string.
+
+Every post-apply query must run separately as:
+
+BEGIN READ ONLY;
+
+ONE SELECT ONLY;
+
+COMMIT;
+
+Execute sequentially.
+
+No batching.
+
+If any query errors:
+
+STOP.
+
+Do not correct/retry within Task #29.
+
+============================================================
+11. VERIFY CASES POLICY HARDENING
+============================================================
+
+Using catalog metadata only, verify the exact Migration 023 policy changes on:
+
+public.cases
+
+Derive expected policy definitions from canonical Migration 023.
+
+Confirm the new restrictive/AAL2 protection introduced by Migration 023 is
+present with the expected structure.
+
+Do not select case rows.
+
+Classify:
+
+MIGRATION 023 CASE POLICY STATE MATCH
+
+or
+
+POST-APPLY POLICY MISMATCH
+
+============================================================
+12. VERIFY DIRECT CASE DML PRIVILEGE HARDENING
+============================================================
+
+Using catalog privilege metadata only, verify the direct DML privilege state
+on:
+
+public.cases
+
+matches canonical Migration 023.
+
+Confirm all intended revocations/grants exactly as defined in Migration 023.
+
+Do not mutate privileges.
+
+Classify:
+
+CASE DML PRIVILEGE STATE MATCH
+
+or
+
+POST-APPLY PRIVILEGE MISMATCH
+
+============================================================
+13. VERIFY NEW CASE RPCs
+============================================================
+
+Verify exact existence/signatures for Migration 023's new case mutation RPCs,
+including:
+
+public.fn_create_case(...)
+
+public.fn_update_case_details(...)
+
+public.fn_transition_case_workflow_status(...)
+
+Derive exact signatures from canonical Migration 023.
+
+For each verify:
+
+- exact identity/signature
+- owner
+- SECURITY DEFINER/invoker setting
+- volatility where relevant
+- proconfig/search_path
+- EXECUTE ACL
+- relevant return type
+
+Do NOT execute the functions.
+
+Classify each:
+
+MATCH
+
+or
+
+MISMATCH
+
+============================================================
+14. VERIFY REPLACED FUNCTION DEFINITIONS
+============================================================
+
+For functions explicitly replaced/hardened by Migration 023, derive the exact
+list from canonical Migration 023.
+
+Expected set includes, as applicable:
+
+fn_audit_case_changes
+
+fn_set_pi_case_classification
+
+fn_record_cpi_readiness_response
+
+fn_manage_cpi_decision_maker
+
+fn_link_cpi_evidence
+
+fn_remove_cpi_evidence_link
+
+Using pg_get_functiondef or equivalent structural metadata only, compare live
+post-apply semantics to canonical Migration 023.
+
+Do not execute any function.
+
+For each classify:
+
+BODY MATCH / SEMANTIC MATCH
+
+or
+
+BODY MISMATCH
+
+============================================================
+15. VERIFY CRITICAL NON-REPLACED HELPERS REMAIN INTACT
+============================================================
+
+Verify no unexpected collateral drift to:
+
+public.fn_profile_has_effective_role(uuid,uuid,user_role)
+
+public.generate_case_number()
+
+Use the Task #25/#28 accepted fingerprints/invariants.
+
+Do not execute them.
+
+Expected:
+
+NO MATERIAL COLLATERAL DRIFT
+
+============================================================
+16. VERIFY CASE TRIGGERS
+============================================================
+
+Verify relevant non-internal triggers on:
+
+public.cases
+
+including expected:
+
+case number path
+audit path
+
+and any Migration-023-relevant trigger bindings.
+
+Confirm:
+
+expected identities
+enabled state
+function bindings
+
+Do not execute triggers.
+
+Classify:
+
+CASE TRIGGER STATE MATCH
+
+or
+
+TRIGGER MISMATCH
+
+============================================================
+17. VERIFY RLS AUTOMATION REMAINS BENIGN
+============================================================
+
+Narrowly recheck:
+
+ensure_rls
+
+public.rls_auto_enable()
+
+Confirm the Task #25/#28 state remains:
+
+event:
+ddl_command_end
+
+tags:
+CREATE TABLE
+CREATE TABLE AS
+SELECT INTO
+
+No change caused by Migration 023.
+
+Expected:
+
+RLS AUTOMATION UNCHANGED
+
+Do not execute it.
+
+============================================================
+18. VERIFY NO UNEXPECTED MIGRATION-023 OBJECT ABSENCE
+============================================================
+
+Using canonical Migration 023 as the allowlist, verify all objects Migration
+023 must create/replace/harden are present in expected post-apply state.
+
+Do not perform broad database archaeology.
+
+Do not inspect unrelated schemas.
+
+============================================================
+19. DO NOT QUERY MIGRATION LEDGER
+============================================================
+
+Do NOT query or modify:
+
+supabase_migrations.schema_migrations
+
+Preserve:
+
+HISTORICAL MIGRATION LEDGER:
+INCOMPLETE / UNCHANGED / NOT REPAIRED
+
+Manual SQL Editor execution must not be accompanied by fabricated migration
+history.
+
+============================================================
+20. BUSINESS / CLIENT DATA BOUNDARY
+============================================================
+
+Post-apply verification may read structural/catalog metadata only.
+
+Do NOT read:
+
+case rows
+profiles
+documents
+AML responses
+PI/CPI responses
+exceptions
+holds
+evidence
+audit payload rows
+security-event payload rows
+Auth users
+Storage objects
+
+Expected:
+
+BUSINESS / CLIENT DATA READ:
+NONE
+
+============================================================
+21. POST-APPLY STRUCTURAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+MIGRATION 023 APPLIED —
+POST-APPLY STRUCTURAL VALIDATION PASS
+
+B.
+
+MIGRATION 023 APPLIED —
+POST-APPLY STRUCTURAL VALIDATION PARTIAL
+
+C.
+
+MIGRATION 023 APPLIED —
+POST-APPLY STRUCTURAL VALIDATION FAIL
+
+D.
+
+MIGRATION 023 APPLICATION FAILED / NOT PROVEN
+
+PASS requires every required canonical Migration 023 structural/security
+contract to reconcile.
+
+============================================================
+22. IMPORTANT ACCEPTANCE BOUNDARY
+============================================================
+
+Even if structural validation passes:
+
+DO NOT mark Migration 023 fully ACCEPTED yet.
+
+Use status:
+
+APPLIED / STRUCTURAL VALIDATION PASS / ACCEPTANCE PENDING
+
+Reason:
+
+separate controlled synthetic behavioral acceptance remains required.
+
+Do not perform synthetic mutations under Task #29.
+
+============================================================
+23. WRITE FREEZE REMAINS ACTIVE AFTER PASS
+============================================================
+
+If Task #29 passes:
+
+WRITE FREEZE REMAINS ACTIVE.
+
+Do not tell teammates to resume.
+
+Do not use the app.
+
+Do not deploy.
+
+The next separately authorized task will perform controlled synthetic
+behavioral acceptance.
+
+============================================================
+24. TASK #29 ARTIFACTS
+============================================================
+
+Create only:
+
+phase3e2_023_task29_apply_precheck.txt
+
+phase3e2_023_task29_application_record.txt
+
+phase3e2_023_task29_postapply_query_manifest.txt
+
+phase3e2_023_task29_postapply_structural_evidence.txt
+
+phase3e2_023_task29_result.txt
+
+No ZIP.
+
+Do not include:
+
+migration SQL contents
+credentials
+client/business data
+secret values
+
+The application record may contain:
+
+- canonical path
+- canonical SHA
+- operator
+- freeze continuity confirmation
+- application timestamp
+- SQL Editor success/failure status
+- sanitized error if any
+
+============================================================
+25. REPOSITORY HYGIENE
+============================================================
+
+Do not modify:
+
+- Migration 023
+- any migration
+- source/API/UI
+- harness
+- static checker
+- prior Task artifacts
+- governance docs
+- .agents/memory
+- .replit
+- replit.nix
+- package files
+- lockfiles
+- Git history
+
+Only five Task #29 artifacts may be created.
+
+If the Task #29 prompt appears as a temporary input attachment, remove only
+that prompt attachment.
+
+Do not commit.
+
+Do not push.
+
+============================================================
+26. LOCAL VALIDATION
+============================================================
+
+After Task #29:
+
+git diff --check
+
+Confirm:
+
+- canonical Migration 023 SHA unchanged
+- exactly five Task #29 artifacts
+- source/configuration unchanged
+- prior evidence unchanged
+- no package/lockfile change
+- no secrets in Task #29 artifacts
+- no client/business content captured
+
+============================================================
+27. LIVE ACTION ACCOUNTING
+============================================================
+
+Report explicitly:
+
+MIGRATION APPLICATION ATTEMPTS:
+expected 1
+
+MIGRATION FILE APPLIED:
+canonical Migration 023 only
+
+MIGRATION LEDGER REPAIR:
+ZERO
+
+POST-APPLY DATABASE MUTATIONS:
+ZERO
+
+APPLICATION RPC EXECUTIONS:
+ZERO
+
+AUTH/MFA OPERATIONS:
+ZERO
+
+STORAGE OPERATIONS:
+ZERO
+
+DEPLOYMENTS:
+ZERO
+
+============================================================
+28. FINAL REPORT
+============================================================
+
+Report:
+
+A. EXPLICIT APPLY AUTHORIZATION
+
+B. FREEZE CONTINUITY CONFIRMATION
+
+C. MIGRATION OPERATOR
+
+D. PRE-APPLY REPOSITORY STATE
+- branch
+- HEAD
+
+E. CANONICAL MIGRATION
+- path
+- SHA-256
+- PASS/FAIL
+
+F. APPLICATION METHOD
+
+MANUAL SUPABASE SQL EDITOR
+
+G. APPLICATION ATTEMPTS
+Expected:
+1
+
+H. APPLICATION RESULT
+SUCCESS / FAILURE / NOT PROVEN
+
+I. APPLICATION TIMESTAMP
+
+J. SQL ERROR
+NONE or sanitized error
+
+K. POST-APPLY QUERY MANIFEST
+- registered
+- executed
+- sequential
+- errors
+
+L. CASE POLICY STATE
+
+M. CASE DML PRIVILEGES
+
+N. NEW CASE RPCs
+
+O. REPLACED FUNCTION BODIES
+
+P. CRITICAL HELPER COLLATERAL CHECK
+
+Q. CASE TRIGGERS
+
+R. RLS AUTOMATION
+
+S. BUSINESS / CLIENT DATA
+Expected:
+NONE READ
+
+T. HISTORICAL MIGRATION LEDGER
+
+INCOMPLETE / UNCHANGED / NOT REPAIRED
+
+U. POST-APPLY STRUCTURAL CLASSIFICATION
+
+Exactly one:
+
+MIGRATION 023 APPLIED —
+POST-APPLY STRUCTURAL VALIDATION PASS
+
+MIGRATION 023 APPLIED —
+POST-APPLY STRUCTURAL VALIDATION PARTIAL
+
+MIGRATION 023 APPLIED —
+POST-APPLY STRUCTURAL VALIDATION FAIL
+
+MIGRATION 023 APPLICATION FAILED / NOT PROVEN
+
+V. MIGRATION STATUS
+
+If PASS:
+
+023:
+APPLIED / STRUCTURAL VALIDATION PASS / ACCEPTANCE PENDING
+
+Otherwise state exact status.
+
+024:
+ABSENT
+
+W. WRITE FREEZE
+
+REMAINS ACTIVE
+
+X. TASK #29 ARTIFACTS
+- path
+- lines
+- bytes
+- SHA-256
+
+Y. FILES CHANGED
+
+Z. APPLY/POSTAPPLY SAFETY ACCOUNTING
+
+AA. FINAL GATE
+
+If structural PASS:
+
+MIGRATION 023 SUCCESSFULLY APPLIED —
+STRUCTURAL VALIDATION PASS —
+SYNTHETIC ACCEPTANCE REQUIRED —
+WRITE FREEZE REMAINS ACTIVE
+
+Otherwise:
+
+MIGRATION 023 APPLY / STRUCTURAL VALIDATION NOT ACCEPTED —
+WRITE FREEZE REMAINS ACTIVE —
+RETURN FOR GOVERNANCE REVIEW
+
+STOP.
+
+DO NOT RUN SYNTHETIC ACCEPTANCE YET.
+DO NOT RELEASE THE WRITE FREEZE.
+DO NOT DEPLOY.
