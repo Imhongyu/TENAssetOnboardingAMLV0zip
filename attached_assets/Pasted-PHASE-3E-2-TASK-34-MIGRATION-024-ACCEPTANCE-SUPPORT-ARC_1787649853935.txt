@@ -1,0 +1,485 @@
+PHASE 3E-2 — TASK #34
+MIGRATION 024 ACCEPTANCE-SUPPORT ARCHITECTURE DESIGN
+
+DESIGN / READ-ONLY REVIEW ONLY
+
+NO MIGRATION FILE CREATION
+NO DATABASE CHANGE
+NO SUPABASE MUTATION
+NO AUTH/MFA/STORAGE
+NO LIVE ACCEPTANCE
+NO DEPLOYMENT
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #33 correctly stopped because the existing post-Migration-023 schema
+does not provide sufficient database-level guarantees for a safe committed
+Lane 2 synthetic live acceptance run.
+
+The missing guarantees are:
+
+1. table/object-specific fixture ownership bound to an exact run
+2. collision-safe heterogeneous fixture creation
+3. exact ownership-proven cleanup
+4. exact cleanup of cases despite direct service-role DML being intentionally
+   revoked by Migration 023
+5. bounded immutable audit/security evidence attribution/reconciliation
+6. support for the committed G2 acceptance path using independent DB sessions
+
+Task #34 must DESIGN the smallest safe Migration 024 architecture that
+provides these capabilities without weakening Migration 023.
+
+DO NOT IMPLEMENT OR APPLY MIGRATION 024 IN THIS TASK.
+
+============================================================
+1. CURRENT STATE
+============================================================
+
+Migration 023:
+
+APPLIED / STRUCTURAL VALIDATION PASS / ACCEPTANCE PENDING
+
+Canonical Migration 023 SHA-256:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024:
+
+ABSENT
+
+Write freeze:
+
+ACTIVE
+
+Historical migration ledger:
+
+INCOMPLETE / UNCHANGED / NOT REPAIRED
+
+Accepted local safety:
+
+Historical harness:
+192 / 192 PASS
+
+Task #31 runner:
+33 / 33 PASS
+
+Task #33 local runtime/model validation:
+PASS
+
+No live acceptance has occurred.
+
+============================================================
+2. ARCHITECTURAL OBJECTIVE
+============================================================
+
+Design Migration 024 as:
+
+MINIMAL ACCEPTANCE-SUPPORT CONTROL PLANE
+
+It must support safe synthetic acceptance while preserving the production
+security semantics of Migration 023.
+
+It must NOT turn normal production tables into test-oriented tables unless
+there is no safer design.
+
+Prefer isolated/private acceptance-control metadata over adding run-marker
+columns to normal business tables.
+
+============================================================
+3. DO NOT WEAKEN MIGRATION 023
+============================================================
+
+Migration 024 must NOT:
+
+- restore direct service-role INSERT/UPDATE/DELETE on cases
+- weaken cases_aal2
+- weaken tenant/firm isolation
+- bypass effective-role checks for behavioral actors
+- allow service-role behavioral impersonation
+- broaden authenticated/anon privileges
+- disable RLS
+- disable audit/security evidence
+- create general-purpose arbitrary SQL execution functions
+
+Behavioral scenarios must continue using genuine synthetic authenticated
+sessions at the required AAL.
+
+============================================================
+4. FIXTURE OWNERSHIP REGISTRY
+============================================================
+
+Design a private/control-plane fixture ownership registry.
+
+It should bind at minimum:
+
+RUN ID
+OBJECT TYPE
+TABLE / RESOURCE
+EXACT OBJECT ID / KEY
+OWNERSHIP MARKER
+CREATION STATE
+EXPECTED CLEANUP DISPOSITION
+CREATED_AT
+
+Consider whether the registry should live in:
+
+- a private/non-exposed schema; or
+- another tightly controlled schema/object architecture.
+
+Justify the choice using actual repository/Supabase constraints.
+
+No real client/business payload should be stored in the ownership registry.
+
+============================================================
+5. COLLISION PRECHECK
+============================================================
+
+Design exact collision-precheck primitives.
+
+Before fixture creation the control plane must be able to prove:
+
+planned exact ID/key does not already exist.
+
+If it exists:
+
+FAIL CLOSED.
+
+No adoption.
+No overwrite.
+No broad search.
+
+============================================================
+6. FIXTURE CREATION
+============================================================
+
+Design typed creation primitives for the exact synthetic fixture categories
+required by the accepted Lane 2 matrix.
+
+Derive the required fixture categories from the actual Task #18, Task #31,
+Task #33 and Migration 023 contracts.
+
+Do not invent unnecessary fixture types.
+
+For each proposed primitive specify:
+
+- function identity
+- caller
+- arguments
+- validation
+- ownership registration
+- expected created rows
+- failure behavior
+- compensation implications
+
+============================================================
+7. CONTROL-PLANE VS BEHAVIORAL IDENTITY
+============================================================
+
+Clearly separate:
+
+CONTROL PLANE
+
+from:
+
+BEHAVIORAL ACTOR.
+
+Control-plane functions may provision/reconcile exact fixtures.
+
+They must not be used to simulate:
+
+- authenticated user authorization
+- AAL1
+- AAL2
+- effective-role behavior
+- tenant access behavior
+
+Behavioral tests remain genuine authenticated-session operations.
+
+============================================================
+8. CASE CLEANUP
+============================================================
+
+Migration 023 intentionally revoked direct case DML from service_role.
+
+Do NOT reverse that.
+
+Design a narrow SECURITY DEFINER cleanup primitive that can delete only a
+case that satisfies all required conditions such as:
+
+- exact run ID
+- exact registered fixture ID
+- exact expected table/object type
+- ownership registry match
+- exact current-row identity
+
+No wildcard or arbitrary case ID cleanup.
+
+Specify search_path, ownership, grants/revokes and auditing implications.
+
+============================================================
+9. OTHER MUTABLE FIXTURE CLEANUP
+============================================================
+
+Design typed cleanup primitives for other mutable fixture classes.
+
+Each cleanup result must make exact reconciliation possible:
+
+OBJECT
+EXACT ID
+OWNERSHIP VERIFIED
+PRE-COUNT
+AFFECTED COUNT
+POST-COUNT
+STATUS
+
+No raw arbitrary table name supplied by caller unless it is validated against
+a hardcoded/typed allowlist.
+
+Prefer separate typed functions or an explicit fixed allowlist.
+
+============================================================
+10. AUTH / MFA
+============================================================
+
+Do not move Auth/MFA ownership into SQL if the accepted lifecycle architecture
+already handles it safely through the reviewed Auth adapter.
+
+Migration 024 should provide only the database-side ownership/reconciliation
+support actually required.
+
+Explain the boundary.
+
+============================================================
+11. IMMUTABLE AUDIT / SECURITY EVIDENCE
+============================================================
+
+Audit/security evidence should normally remain immutable.
+
+Design a way to attribute acceptance-generated evidence to the exact synthetic
+run without broad deletion.
+
+Determine from the actual schema whether attribution can safely use existing
+fields such as:
+
+- actor ID
+- synthetic fixture ID
+- event metadata
+- another existing immutable reference
+
+or whether Migration 024 requires a narrow additional attribution primitive.
+
+Prefer reconciliation over deletion.
+
+For each evidence category specify:
+
+expected bounded count model
+attribution key
+read/reconciliation mechanism
+retention behavior
+
+============================================================
+12. G2 / TWO CONNECTIONS
+============================================================
+
+Review the accepted G2 committed-concurrency design.
+
+Determine whether schema changes are actually needed for two independent DB
+connections.
+
+If two independent connections can be created from the same accepted DB
+endpoint without schema change, say so explicitly.
+
+Do not create unnecessary database objects merely for connection plurality.
+
+Focus Migration 024 only on missing database guarantees.
+
+============================================================
+13. SECURITY DEFINER HARDENING
+============================================================
+
+For every proposed SECURITY DEFINER function specify:
+
+- owner
+- fixed/empty safe search_path
+- schema-qualified object references
+- caller grants
+- explicit revokes
+- argument validation
+- run ownership validation
+- tenant/fixture constraints
+- bounded row-count expectations
+- failure behavior
+
+No dynamic arbitrary SQL.
+
+============================================================
+14. EXPOSURE / GRANTS
+============================================================
+
+Design the narrowest privilege model.
+
+Expected direction:
+
+anon:
+NO ACCESS
+
+authenticated:
+NO CONTROL-PLANE ACCESS
+
+service_role or dedicated control-plane role:
+ONLY exact required acceptance-support primitives
+
+Evaluate whether service_role or another role is safer/available given the
+actual project architecture.
+
+Do not invent an unavailable role.
+
+============================================================
+15. PRODUCTION SAFETY
+============================================================
+
+Explain why leaving these primitives present after Phase 3 acceptance does or
+does not create production risk.
+
+Evaluate alternatives:
+
+A. leave permanently but tightly inaccessible
+
+B. later remove via a separately governed migration before client production
+
+C. use another safer architecture
+
+Recommend one.
+
+Do not create the removal migration now.
+
+============================================================
+16. REQUIRED MIGRATION 024 OBJECT ALLOWLIST
+============================================================
+
+Produce an exact proposed allowlist of every database object Migration 024
+would create/replace.
+
+For each:
+
+OBJECT TYPE
+SCHEMA
+NAME
+PURPOSE
+OWNER
+SECURITY MODE
+CALLER ACL
+DEPENDENCIES
+
+Anything not on the allowlist must be out of scope.
+
+============================================================
+17. STATIC ACCEPTANCE CONTRACT
+============================================================
+
+Design the static checks that a future Migration 024 implementation must pass.
+
+Include:
+
+- object allowlist
+- no business-table privilege widening
+- no RLS disablement
+- no raw dynamic SQL
+- search_path hardening
+- ACL correctness
+- security-definer ownership
+- exact fixture ownership logic
+- exact cleanup row bounds
+- immutable evidence behavior
+- no Migration 023 modification
+
+============================================================
+18. LIVE ACCEPTANCE CONSEQUENCE
+============================================================
+
+Describe exactly how accepted Migration 024 primitives would unblock Task #33
+and the final Migration 023 live behavioral acceptance.
+
+Do NOT run it.
+
+============================================================
+19. REQUIRED ARTIFACTS
+============================================================
+
+Create only:
+
+phase3e2_024_task34_architecture_decision.txt
+
+phase3e2_024_task34_object_allowlist.txt
+
+phase3e2_024_task34_security_model.txt
+
+phase3e2_024_task34_fixture_ownership_design.txt
+
+phase3e2_024_task34_cleanup_evidence_design.txt
+
+phase3e2_024_task34_static_acceptance_contract.txt
+
+phase3e2_024_task34_result.txt
+
+No migration SQL file.
+
+============================================================
+20. LIVE ISOLATION
+============================================================
+
+Task #34 must report:
+
+DATABASE MUTATIONS:
+0
+
+MIGRATION APPLICATIONS:
+0
+
+AUTH/MFA:
+0
+
+STORAGE:
+0
+
+LIVE ACCEPTANCE:
+0
+
+DEPLOYMENT:
+0
+
+============================================================
+21. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+MIGRATION 024 ACCEPTANCE-SUPPORT ARCHITECTURE DESIGN COMPLETE —
+READY FOR INDEPENDENT DESIGN REVIEW
+
+B.
+
+MIGRATION 024 DESIGN PARTIAL —
+IMPLEMENTATION NOT AUTHORIZED
+
+C.
+
+MIGRATION 024 ACCEPTANCE-SUPPORT DESIGN NOT SAFE
+
+============================================================
+22. FINAL GATE
+============================================================
+
+Even if design PASS:
+
+DO NOT CREATE MIGRATION 024.
+DO NOT APPLY MIGRATION 024.
+DO NOT CONNECT LIVE.
+DO NOT RUN ACCEPTANCE.
+DO NOT RELEASE WRITE FREEZE.
+
+STOP.
