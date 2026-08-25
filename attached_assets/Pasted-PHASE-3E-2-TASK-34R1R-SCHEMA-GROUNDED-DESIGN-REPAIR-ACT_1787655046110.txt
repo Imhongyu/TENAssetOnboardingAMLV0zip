@@ -1,0 +1,168 @@
+PHASE 3E-2 — TASK #34R1R
+SCHEMA-GROUNDED DESIGN-REPAIR ACTUAL-FILE REVIEW PACKAGE
+
+PACKAGING / READ-ONLY ONLY
+
+NO MIGRATION 024 SQL
+NO SOURCE IMPLEMENTATION
+NO DATABASE
+NO SUPABASE
+NO AUTH/MFA/STORAGE
+NO LIVE ACCEPTANCE
+NO COMMIT
+NO PUSH
+
+PURPOSE
+
+Prepare the exact Task #34R1 design-repair evidence for independent review
+before any Migration 024 architecture is revised or implemented.
+
+============================================================
+1. PACKAGE EXACT FILES
+============================================================
+
+Include exact current copies of:
+
+phase3e2_024_task34R1_fk_immutability_inventory.txt
+
+phase3e2_024_task34R1_trigger_side_effect_inventory.txt
+
+phase3e2_024_task34R1_behavioral_evidence_map.txt
+
+phase3e2_024_task34R1_cleanup_feasibility_matrix.txt
+
+phase3e2_024_task34R1_profile_auth_ownership_review.txt
+
+phase3e2_024_task34R1_design_repair.txt
+
+phase3e2_024_task34R1_result.txt
+
+============================================================
+2. PROVENANCE
+============================================================
+
+Record:
+
+git branch --show-current
+git rev-parse HEAD
+git status --short
+
+Verify canonical Migration 023 SHA:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Verify:
+
+no supabase/migrations/024*.sql exists
+
+Do not contact Git remotes.
+
+============================================================
+3. SECRET / CLIENT-DATA SCAN
+============================================================
+
+Scan all seven files for:
+
+database URLs
+Supabase/service-role keys
+JWTs
+access/refresh tokens
+passwords
+TOTP secrets
+private keys
+real client/business data
+real personal data
+
+If suspected secret exists:
+
+STOP.
+
+Report path/category only.
+
+Do not reproduce the value.
+
+============================================================
+4. REVIEW MANIFEST
+============================================================
+
+Create:
+
+phase3e2_024_task34R1R_review_manifest.txt
+
+For each file record:
+
+relative path
+lines
+bytes
+SHA-256
+
+Also record:
+
+branch
+HEAD
+Migration 023 SHA
+Migration 024 status
+
+============================================================
+5. REVIEW ZIP
+============================================================
+
+Create exactly:
+
+phase3e2_024_task34R1_actual_file_review_bundle.zip
+
+Include only:
+
+- seven Task #34R1 reports
+- Task #34R1R review manifest
+
+No source.
+No migration SQL.
+No node_modules.
+No prompt attachment.
+No credentials.
+No database dump.
+
+============================================================
+6. DO NOT REPAIR DESIGN
+============================================================
+
+Do NOT:
+
+- change Task #34
+- change Task #34R1
+- choose a new cleanup architecture
+- create Migration 024
+- modify Task #33
+- modify Migration 023
+- access Supabase/database
+- run Auth/MFA/Storage
+- run acceptance
+- deploy
+- commit
+- push
+
+Independent review comes first.
+
+============================================================
+7. FINAL REPORT
+============================================================
+
+Report:
+
+A. BRANCH
+B. HEAD
+C. MIGRATION 023 HASH
+D. MIGRATION 024 STATUS
+E. FILES PACKAGED
+F. SECRET / CLIENT-DATA SCAN
+G. MANIFEST PATH / BYTES / SHA-256
+H. ZIP PATH / BYTES / SHA-256
+I. LIVE ACTION ACCOUNTING — ALL ZERO
+J. FINAL CLASSIFICATION
+
+TASK #34R1 DESIGN-REPAIR REVIEW PACKAGE READY
+
+STOP.
+
+DO NOT IMPLEMENT MIGRATION 024.

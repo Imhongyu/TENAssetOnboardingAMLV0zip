@@ -1,0 +1,65 @@
+PHASE 3E-2 — TASK 34R1R
+ACTUAL-FILE REVIEW MANIFEST
+
+PACKAGE MODE
+PACKAGING / READ-ONLY ONLY
+
+PROVENANCE
+branch: main
+HEAD: a5dcf25fb645566de0b4a9f9000ce46da78e5bc7
+git status --short:
+?? attached_assets/Pasted-PHASE-3E-2-TASK-34R1R-SCHEMA-GROUNDED-DESIGN-REPAIR-ACT_1787655046110.txt
+
+MIGRATION 023
+SHA-256: 810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+MIGRATION 024
+status: ABSENT — no supabase/migrations/024*.sql exists
+
+SECRET / CLIENT-DATA SCAN
+Scope: the seven Task 34R1 reports listed below.
+Result: no suspected database URLs, Supabase/service-role keys, JWTs,
+access/refresh tokens, passwords, TOTP secrets, private keys, real
+client/business data, or real personal data found.
+
+PACKAGED REPORTS
+
+relative path: phase3e2_024_task34R1_fk_immutability_inventory.txt
+lines: 68
+bytes: 3868
+SHA-256: 8a2c14d289da6cd0618f4318544440d44bc5014c0f84ad1d95ad3a354651cabf
+
+relative path: phase3e2_024_task34R1_trigger_side_effect_inventory.txt
+lines: 102
+bytes: 5074
+SHA-256: 3cf198c4f8b077324445812ebe6ad3f806b6aa6d987b5ca12e9384bc3a56ca62
+
+relative path: phase3e2_024_task34R1_behavioral_evidence_map.txt
+lines: 59
+bytes: 4143
+SHA-256: 3d58a73b7d20e5e5e6658fddde8b8a2e5eb493f05deeddf8554a9670da46e88d
+
+relative path: phase3e2_024_task34R1_cleanup_feasibility_matrix.txt
+lines: 109
+bytes: 4498
+SHA-256: fdd57c69362e0cf1f341d7319ba807039e08737258249c349a2fb3c8d60c7ae7
+
+relative path: phase3e2_024_task34R1_profile_auth_ownership_review.txt
+lines: 54
+bytes: 2927
+SHA-256: 03cf3ca72aa3f6d215c88afe0efe44c679997d4acd3e522462f28f0395f8ea44
+
+relative path: phase3e2_024_task34R1_design_repair.txt
+lines: 63
+bytes: 3500
+SHA-256: d4d48ba82b110cf777f70191754a0d74b49cb0f2e6b1604ef903c1018db50c27
+
+relative path: phase3e2_024_task34R1_result.txt
+lines: 69
+bytes: 3281
+SHA-256: 1109c1695d3eb117f1e757e0b8831b953296c5b69ad2c7b5d3505c4f8bbbcc8f
+
+PACKAGE CONTENT RULE
+The review ZIP contains exactly the seven reports above and this manifest.
+It contains no source, migration SQL, node_modules, prompt attachment,
+credentials, or database dump.
