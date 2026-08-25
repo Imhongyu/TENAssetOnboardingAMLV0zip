@@ -1,0 +1,55 @@
+PHASE 3E-2 — TASK 30B
+RUNNER SELECTION
+
+Package:
+  tsx
+
+Registry source:
+  Official npm registry only
+  https://registry.npmjs.org
+
+Selection query:
+  npm view tsx@latest version engines dist-tags --json
+
+Selected exact version:
+  4.23.12
+
+Stable/pre-release classification:
+  STABLE
+  Normal semantic version; no alpha, beta, rc, next, or canary suffix.
+
+Official latest dist-tag:
+  4.23.12
+
+Declared Node engines:
+  >=18.0.0
+
+Actual Task 30B runtime:
+  Node v24.13.0
+  npm 11.6.2
+
+Compatibility conclusion:
+  COMPATIBLE — the declared Node engine range includes Node v24.13.0.
+
+Selected release metadata query:
+  npm view tsx@4.23.12 dependencies dist.integrity --json
+
+Direct dependencies reported by the official registry:
+  esbuild: ~0.28.0
+
+Package integrity:
+  sha512-FDf4L4sYzKtzWYhU/Xm0AQFdTjdIxNo9ElTf2mxXM6k8YMHXzYUe4yODVaXP4V9uMFbVg8c0qyBccK2OOxb45Q==
+
+Selection rule:
+  Use the official npm latest dist-tag only when it is a stable semantic
+  version, its metadata resolves cleanly, and its declared Node engine range
+  includes the actual runtime. Record one exact numeric version; do not use a
+  floating range.
+
+Frozen decision:
+  Use exactly tsx 4.23.12 for the one authorized Task 30B installation.
+  Do not change the selected version during this task.
+
+Historical distinction:
+  This is a new prospective runner selection. It does not claim that tsx
+  4.23.12 was used by historical Task 18.

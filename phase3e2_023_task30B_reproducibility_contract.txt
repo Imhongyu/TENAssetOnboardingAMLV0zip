@@ -1,0 +1,48 @@
+PHASE 3E-2 — TASK 30B
+PROSPECTIVE REPRODUCIBILITY CONTRACT
+
+STATUS:
+  ACCEPTED
+
+This is a NEW PROSPECTIVE reproducible local harness baseline. It does not
+claim that this exact tsx version was used during historical Task 18.
+
+Accepted local command:
+  node_modules/.bin/tsx scripts/phase3e2-harness/dry-run.ts
+
+Exact runner:
+  tsx 4.23.12
+
+Exact Node runtime observed:
+  v24.13.0
+
+Exact npm runtime observed:
+  11.6.2
+
+Exact package declaration:
+  package.json devDependencies.tsx = "4.23.12"
+
+Lock state:
+  package-lock.json records tsx 4.23.12 and its esbuild/fsevents dependency
+  graph; no unrelated package was removed or changed.
+
+Runner verification:
+  node_modules/.bin/tsx --version => tsx v4.23.12
+  npm ls tsx --depth=0 => tsx@4.23.12
+
+Harness source:
+  scripts/phase3e2-harness/ unchanged
+
+TypeScript validation:
+  node_modules/.bin/tsc --noEmit => PASS
+
+Expected and observed local result:
+  192 / 192 PASS
+
+Live isolation:
+  Supabase, database, Auth/MFA, Storage, live adapters, synthetic live
+  fixtures, and live mutations were not accessed or started.
+
+Future reproducibility requirement:
+  Keep the exact tsx 4.23.12 declaration and lockfile state. Do not replace
+  the command with npx or a floating package range.

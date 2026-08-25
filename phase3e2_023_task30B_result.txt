@@ -1,0 +1,257 @@
+PHASE 3E-2 — TASK 30B
+ESTABLISH REPRODUCIBLE HARNESS RUNNER BASELINE — FINAL RESULT
+
+A. AUTHORIZATION BOUNDARY
+Task 30B authorized one new prospective local runner baseline:
+  official npm metadata query for tsx;
+  one exact pinned tsx devDependency;
+  one authorized dependency installation;
+  unchanged harness TypeScript validation;
+  one local dry-run attempt.
+
+Task 30B did not authorize Supabase, database, Auth/MFA, Storage, live
+acceptance, migration activity, deployment, commit, push, or write-freeze
+release.
+
+B. MIGRATION 023 STATUS
+023:
+  APPLIED / STRUCTURAL VALIDATION PASS / ACCEPTANCE PENDING
+
+Canonical SHA-256:
+  810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+024:
+  ABSENT
+
+Historical migration ledger:
+  INCOMPLETE / UNCHANGED / NOT REPAIRED
+
+C. PRE-CHANGE REPOSITORY STATE
+Branch:
+  main
+
+HEAD:
+  8c33c91c4cde5a130884c5631c988bdd3d9738b0
+
+Before Task 30B:
+  package.json worktree diff: NONE
+  package-lock.json worktree diff: NONE
+  package.json staged diff: NONE
+  package-lock.json staged diff: NONE
+
+D. HARNESS SOURCE INTEGRITY
+Accepted source scope:
+  scripts/phase3e2-harness/ (11 files)
+
+Pre-change worktree diff:
+  NONE
+
+Pre-change staged diff:
+  NONE
+
+Task 30B source modification:
+  NONE
+
+Result:
+  ACCEPTED HARNESS SOURCE INTACT
+
+E. CURRENT RUNTIME
+Node:
+  v24.13.0
+
+npm:
+  11.6.2
+
+F. NPM REGISTRY METADATA
+Official npm used:
+  YES — https://registry.npmjs.org
+
+Selected exact tsx version:
+  4.23.12
+
+Stable release:
+  YES
+
+Declared Node engines:
+  >=18.0.0
+
+Current Node compatible:
+  YES
+
+Reported direct dependency:
+  esbuild ~0.28.0
+
+Reported package integrity:
+  sha512-FDf4L4sYzKtzWYhU/Xm0AQFdTjdIxNo9ElTf2mxXM6k8YMHXzYUe4yODVaXP4V9uMFbVg8c0qyBccK2OOxb45Q==
+
+G. RUNNER SELECTION
+Selection rule:
+  Official npm latest dist-tag, only when stable, metadata resolves cleanly,
+  and the declared engine range includes the actual Node runtime.
+
+Frozen selection:
+  tsx 4.23.12
+
+Historical claim:
+  NONE — this is a new prospective baseline, not a historical Task 18 claim.
+
+H. INSTALLATION
+Exact command:
+  npm install --save-dev --save-exact --ignore-scripts --no-audit --no-fund
+  tsx@4.23.12 --registry=https://registry.npmjs.org
+
+Install attempts:
+  1
+
+Network usage:
+  Official npm registry only
+
+Install result:
+  PASS — 3 packages added
+
+I. PACKAGE.JSON REVIEW
+Exact devDependency:
+  tsx: "4.23.12"
+
+Unrelated direct changes:
+  NO
+
+J. PACKAGE-LOCK REVIEW
+Added entries:
+  29, all attributable to tsx and its esbuild/fsevents graph
+
+Removed entries:
+  0
+
+Changed non-root package entries:
+  0
+
+Root metadata:
+  only the exact tsx devDependency was added
+
+Unrelated churn:
+  NO
+
+K. FINAL RUNNER
+Path:
+  node_modules/.bin/tsx
+
+Version:
+  tsx v4.23.12
+  node v24.13.0
+
+Exact selected version match:
+  PASS
+
+npm ls tsx --depth=0:
+  PASS — tsx@4.23.12
+
+L. TYPESCRIPT CHECK
+Command:
+  node_modules/.bin/tsc --noEmit
+
+Result:
+  PASS
+
+M. LOCAL HARNESS DRY-RUN
+Command:
+  node_modules/.bin/tsx scripts/phase3e2-harness/dry-run.ts
+
+Attempts:
+  1
+
+Assertion/check total:
+  192
+
+PASS total:
+  192
+
+FAIL total:
+  0
+
+Result:
+  192 / 192 PASS
+
+Harness output confirmed:
+  R3 local safety controls validated: 192
+  Live connectivity: not attempted
+
+N. REPRODUCIBILITY CONTRACT
+Created:
+  phase3e2_023_task30B_reproducibility_contract.txt
+
+Status:
+  ACCEPTED as a new prospective reproducible baseline
+
+O. LIVE ISOLATION
+Supabase access:
+  NONE
+
+Database access:
+  NONE
+
+Auth/MFA:
+  NONE
+
+Storage:
+  NONE
+
+Synthetic live fixtures:
+  ZERO
+
+Live acceptance runs:
+  ZERO
+
+Live mutations:
+  ZERO
+
+Migration applications:
+  ZERO
+
+Deployments:
+  ZERO
+
+P. TRACKED FILE CHANGES
+Authorized package changes:
+  package.json — exact tsx 4.23.12 devDependency
+  package-lock.json — exact tsx dependency graph
+
+Harness/application/migration/configuration changes:
+  NONE
+
+No commit or push was performed.
+
+Q. TASK 30B ARTIFACTS
+Created exactly five:
+  phase3e2_023_task30B_runner_selection.txt
+  phase3e2_023_task30B_dependency_change_review.txt
+  phase3e2_023_task30B_local_harness_validation.txt
+  phase3e2_023_task30B_reproducibility_contract.txt
+  phase3e2_023_task30B_result.txt
+
+Final line counts, byte sizes, and SHA-256 values are collected by the final
+local hygiene check and reported in the completion response.
+
+R. GIT DIFF CHECK
+  git diff --check: PASS
+
+S. WRITE FREEZE
+  REMAINS ACTIVE
+
+T. MIGRATION STATE
+023:
+  APPLIED / STRUCTURAL VALIDATION PASS / ACCEPTANCE PENDING
+
+024:
+  ABSENT
+
+U. LIVE ACCEPTANCE AUTHORIZATION
+  NOT GRANTED BY TASK 30B
+
+V. FINAL GATE
+REPRODUCIBLE HARNESS RUNNER BASELINE ESTABLISHED —
+LOCAL DRY-RUN 192/192 PASS —
+READY FOR NEW LIVE ACCEPTANCE AUTHORIZATION
+
+This result does not authorize live acceptance. Do not reapply Migration 023,
+do not release the write freeze, and do not deploy.

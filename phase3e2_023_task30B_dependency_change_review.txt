@@ -1,0 +1,94 @@
+PHASE 3E-2 — TASK 30B
+DEPENDENCY CHANGE REVIEW
+
+PRE-CHANGE GATE
+Branch: main
+HEAD: 8c33c91c4cde5a130884c5631c988bdd3d9738b0
+package.json worktree diff: NONE
+package-lock.json worktree diff: NONE
+package.json staged diff: NONE
+package-lock.json staged diff: NONE
+
+AUTHORIZED INSTALL
+Command:
+  npm install --save-dev --save-exact --ignore-scripts --no-audit --no-fund
+  tsx@4.23.12 --registry=https://registry.npmjs.org
+
+Install attempts:
+  1
+
+Network:
+  Official npm registry only
+  No unofficial source used
+
+DIRECT PACKAGE RESULT
+package.json:
+  devDependencies.tsx = "4.23.12"
+  Exact numeric pin: PASS
+  Floating range: NO
+
+No unrelated direct dependency was added, removed, or version-changed.
+
+RUNNER RESULT
+node_modules/.bin/tsx --version:
+  tsx v4.23.12
+  node v24.13.0
+
+npm ls tsx --depth=0:
+  ten-asset-workbench@0.1.0
+  └── tsx@4.23.12
+
+Direct runner version match:
+  PASS
+
+LOCKFILE REVIEW
+The lockfile contains 29 added package entries, zero removed entries, and zero
+changed non-root package entries.
+
+Added dependency graph:
+  node_modules/tsx
+  node_modules/esbuild
+  node_modules/fsevents
+  node_modules/@esbuild/aix-ppc64
+  node_modules/@esbuild/android-arm
+  node_modules/@esbuild/android-arm64
+  node_modules/@esbuild/android-x64
+  node_modules/@esbuild/darwin-arm64
+  node_modules/@esbuild/darwin-x64
+  node_modules/@esbuild/freebsd-arm64
+  node_modules/@esbuild/freebsd-x64
+  node_modules/@esbuild/linux-arm
+  node_modules/@esbuild/linux-arm64
+  node_modules/@esbuild/linux-ia32
+  node_modules/@esbuild/linux-loong64
+  node_modules/@esbuild/linux-mips64el
+  node_modules/@esbuild/linux-ppc64
+  node_modules/@esbuild/linux-riscv64
+  node_modules/@esbuild/linux-s390x
+  node_modules/@esbuild/linux-x64
+  node_modules/@esbuild/netbsd-arm64
+  node_modules/@esbuild/netbsd-x64
+  node_modules/@esbuild/openbsd-arm64
+  node_modules/@esbuild/openbsd-x64
+  node_modules/@esbuild/openharmony-arm64
+  node_modules/@esbuild/sunos-x64
+  node_modules/@esbuild/win32-arm64
+  node_modules/@esbuild/win32-ia32
+  node_modules/@esbuild/win32-x64
+
+Root lockfile metadata changed only to add:
+  devDependencies.tsx = "4.23.12"
+
+tsx lock entry:
+  version: 4.23.12
+  resolved: https://registry.npmjs.org/tsx/-/tsx-4.23.12.tgz
+  integrity: sha512-FDf4L4sYzKtzWYhU/Xm0AQFdTjdIxNo9ElTf2mxXM6k8YMHXzYUe4yODVaXP4V9uMFbVg8c0qyBccK2OOxb45Q==
+  dependency: esbuild ~0.28.0
+
+esbuild resolved to 0.28.2, satisfying tsx's ~0.28.0 dependency.
+Optional platform packages are attributable to the esbuild dependency graph.
+
+LOCKFILE SCOPE:
+PASS — additions attributable only to the selected tsx dependency graph
+
+No second install, update, audit fix, dedupe, or npx operation was used.
