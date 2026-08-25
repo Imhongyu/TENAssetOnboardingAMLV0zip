@@ -1,0 +1,115 @@
+PHASE 3E-2 — TASK 30R1
+CONTROLLED LIVE SYNTHETIC BEHAVIORAL ACCEPTANCE
+PREFLIGHT
+
+A. AUTHORIZATION
+One controlled live synthetic acceptance run was authorized by the project
+owner, Lane 2 only. The authorization excludes Migration 023 changes,
+Migration 024, harness/application changes, real or client data, deployment,
+and any second live run.
+
+B. WRITE-FREEZE CONTINUITY
+Explicit owner confirmation received before any live connection:
+  WRITE FREEZE REMAINS ACTIVE AND HAS NOT BEEN BREACHED SINCE TASK 30B.
+
+Confirmed absent since Task 30B:
+  normal live application workflow
+  unrelated live Agent task
+  Supabase mutation
+  Auth/MFA operation
+  Storage operation
+  test/harness/smoke mutation
+  deployment/publish
+  external writer
+  Migration 023 rerun
+
+C. REPOSITORY / MIGRATION STATE
+Branch:
+  main
+
+HEAD:
+  4eb0013bc67b0c3ea9251469b499e781cf8b65e0
+
+Canonical Migration 023:
+  supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+
+Canonical SHA-256:
+  810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 023 hash:
+  PASS
+
+Migration 024:
+  ABSENT
+
+D. RUNNER BASELINE
+package.json direct devDependency:
+  tsx: "4.23.12"
+
+node_modules/.bin/tsx --version:
+  tsx v4.23.12
+  node v24.13.0
+
+Task 30B runner baseline:
+  INTACT
+
+E. HARNESS SOURCE INTEGRITY
+Accepted source scope:
+  scripts/phase3e2-harness/ (11 files)
+
+Worktree harness modification:
+  NONE
+
+Staged harness modification:
+  NONE
+
+Application/API/UI source modification:
+  NONE
+
+Migration modification:
+  NONE
+
+Result:
+  ACCEPTED HARNESS SOURCE INTACT
+
+F. FRESH LOCAL SAFETY VALIDATION
+TypeScript command:
+  node_modules/.bin/tsc --noEmit
+
+TypeScript result:
+  PASS
+
+Local dry-run command:
+  node_modules/.bin/tsx scripts/phase3e2-harness/dry-run.ts
+
+Local dry-run attempts under Task 30R1:
+  1
+
+Local dry-run result:
+  192 / 192 PASS
+
+Live connectivity:
+  NOT ATTEMPTED
+
+G. LIVE ENTRYPOINT PROOF GATE
+Required proof:
+  exact executable live script/file, runtime, environment inputs, Lane 2
+  selection, preflight controls, and cleanup/reconciliation path.
+
+Reviewed evidence states:
+  only deterministic models, plan generation, redaction, validation, and
+  local tests are currently executable; no current module is a live acceptance
+  runner.
+
+Reviewed source states:
+  provisioning-design.ts contains a proposed, uninvoked live adapter factory.
+  The factory is not a live acceptance entrypoint or complete run orchestrator.
+  package.json exposes no live acceptance command.
+
+LIVE HARNESS ENTRYPOINT NOT PROVABLE —
+TASK #30R1 BLOCKED
+
+H. STOP DECISION
+No live connection was opened. No run marker was generated. No fixture
+manifest was provisioned. No live scenario was scheduled. No Supabase,
+database, Auth/MFA, Storage, or live adapter operation occurred.

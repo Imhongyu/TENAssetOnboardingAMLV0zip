@@ -1,0 +1,120 @@
+PHASE 3E-2 — TASK 30R1
+ACCEPTANCE MATRIX
+
+STATUS:
+  REVIEWED SCOPE RECORDED / LIVE EXECUTION NOT REACHED
+
+The following scenario IDs are copied from the reviewed Phase 3E-2 live test
+matrix. They were not executed because the exact live acceptance entrypoint
+could not be proven. No actor, tenant, AAL, target fixture, state change, or
+evidence was assigned or observed.
+
+COMMON UNEXECUTED VALUES
+Actor:
+  NOT ASSIGNED
+
+Tenant:
+  NOT ASSIGNED
+
+AAL:
+  NOT APPLICABLE — no live session
+
+Target:
+  NONE
+
+Expected result:
+  As defined by the reviewed matrix; not executed
+
+Expected state change:
+  None observed
+
+Expected evidence:
+  None observed
+
+Cleanup requirement:
+  None — no fixture was created
+
+REVIEWED SCENARIOS
+
+E1
+  Catalog direct cases INSERT/UPDATE/DELETE privilege denial and RLS SELECT
+  contract.
+
+E2
+  Restrictive cases_aal2 policy requiring authenticated AAL2 and same-firm RLS.
+
+E3
+  Three case mutation RPC signatures, SECURITY DEFINER, empty search_path, and
+  authenticated-only execute contract.
+
+E4
+  Case audit trigger security, attachment, and direct-execute denial contract.
+
+E5
+  Five hardened Section 6E RPC security/signature/execute contracts.
+
+E6
+  CPI evidence-link lock, firm/version/active gates, currentness, duplicate
+  prevention, soft removal, and audit-payload contract.
+
+F1
+  Direct cases DML denial for authenticated, anon, and service-role checks.
+
+F2
+  Genuine AAL1 denial, AAL2 same-firm access, and AAL2 other-firm denial.
+
+F3
+  Authorized case creation and invalid role/AAL/tenant/input rejection.
+
+F4
+  Authorized case detail updates and invalid patch/reference/protected-field
+  rejection.
+
+F5
+  Case audit attribution, mutation evidence, and note redaction behavior.
+
+F6
+  Valid workflow transitions and no-op, hold, terminal, cross-firm, AAL, and
+  unauthorized rejection behavior.
+
+F7
+  Effective additional-role acceptance and standalone/inactive/other-firm role
+  rejection for Section 6E RPCs.
+
+F8
+  CPI assessment/config firm, version, active, and supersession gates.
+
+F9
+  DOCUMENT source status, case, and firm eligibility matrix.
+
+F10
+  KYC_FACT anchor, case, document, extraction-currentness, and latest-source
+  eligibility matrix.
+
+F11
+  PI_EVIDENCE equivalent anchor, case, document, extraction-currentness, and
+  latest-source eligibility matrix.
+
+F12
+  Evidence-link duplicate, soft-removal, relink, stale, and ineligible-source
+  behavior.
+
+G1
+  Reviewed two-session Lane 1 rollback timeline. NOT AUTHORIZED for Task 30R1.
+
+G2
+  Reviewed two-session Lane 2 bounded committed-concurrency timeline. Could
+  not be executed because no live entrypoint was proven.
+
+MATRIX EXECUTION RESULT
+Scenarios attempted:
+  0
+
+Scenarios passed:
+  0
+
+Scenarios failed:
+  0
+
+No scenario was skipped and counted as passed. This artifact records reviewed
+scope only; it is not live behavioral acceptance evidence.
