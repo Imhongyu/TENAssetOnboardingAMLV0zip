@@ -1,0 +1,755 @@
+PHASE 3E-2 — TASK #29R2
+FINAL POST-APPLY STRUCTURAL VALIDATION CLOSURE
+
+MIGRATION 023 ALREADY APPLIED
+ONE LIVE READ-ONLY CATALOG QUERY AUTHORIZED
+NO DATABASE MUTATION
+NO MIGRATION APPLICATION
+WRITE FREEZE REMAINS ACTIVE
+
+============================================================
+0. EXPLICIT AUTHORIZATION
+============================================================
+
+The project owner has explicitly authorized:
+
+TASK #29R2 — FINAL STRUCTURAL VALIDATION CLOSURE
+
+Migration 023 has already been applied successfully.
+
+Task #29R2 is authorized only to:
+
+1. preserve and reuse Task #29R1's completed raw evidence;
+2. locally resolve the two remaining verifier-interpretation issues:
+   - semantically equivalent pg_policies.qual formatting
+   - empty search_path represented as search_path=""
+3. perform exactly ONE additional live read-only catalog query to verify that:
+   public.cases has RLS enabled;
+4. reconcile the full Migration 023 structural post-apply evidence;
+5. determine whether structural validation can be closed as PASS.
+
+This task does NOT authorize:
+
+- reapplying Migration 023
+- rolling back Migration 023
+- modifying Migration 023
+- Migration 024
+- DDL
+- DML
+- GRANT/REVOKE
+- RLS/policy changes
+- function/RPC execution
+- Auth/MFA
+- Storage
+- deployment
+- synthetic acceptance
+- migration ledger query/repair/backfill
+- any second live query
+
+============================================================
+1. CURRENT AUTHORITATIVE STATE
+============================================================
+
+Canonical Migration 023:
+
+supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+
+SHA-256:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Current status:
+
+023:
+APPLIED / STRUCTURAL VALIDATION PARTIAL / ACCEPTANCE BLOCKED
+
+Migration 024:
+
+ABSENT
+
+Historical migration ledger:
+
+INCOMPLETE / UNCHANGED / NOT REPAIRED
+
+Write freeze:
+
+ACTIVE
+
+Task #29R1 completed all eight frozen read-only catalog checks with:
+
+QUERY ERRORS:
+ZERO
+
+DATABASE MUTATIONS:
+ZERO
+
+RPC/FUNCTION EXECUTIONS:
+ZERO
+
+BUSINESS/CLIENT DATA READ:
+NONE
+
+Task #29R1 already established:
+
+- cases_aal2 exists
+- cases_aal2 is RESTRICTIVE
+- cases_aal2 applies FOR ALL
+- role is authenticated
+- policy logic is semantically consistent with canonical Migration 023
+- direct INSERT/UPDATE/DELETE on cases unavailable to intended roles
+- authenticated SELECT remains available
+- all three new case RPCs exist with expected metadata
+- all six replaced routine bodies/fingerprints match
+- critical helpers show no collateral drift
+- cases triggers match
+- ensure_rls / rls_auto_enable remains unchanged
+- all expected Migration 023 allowlist objects are present
+
+Remaining closure issues only:
+
+A.
+Task #29R1 policy verifier used an exact textual qual comparison even though
+PostgreSQL returned a semantically equivalent generated expression.
+
+B.
+Task #29R1 search_path assertion expected search_path= but live metadata
+correctly represented the empty path as:
+
+search_path=""
+
+C.
+Task #29R1 did not directly return the relation-level RLS-enabled flag for:
+
+public.cases
+
+============================================================
+2. GOVERNANCE BOUNDARY
+============================================================
+
+Preserve Task #29 and Task #29R1 evidence unchanged.
+
+Do NOT rewrite their result artifacts.
+
+Task #29R2 may supersede their STRUCTURAL VALIDATION CONCLUSION only if:
+
+- the two interpretation issues are resolved locally from existing evidence;
+- the one authorized live RLS check passes;
+- all previously captured R1 evidence remains consistent;
+- no new material mismatch is discovered.
+
+Do not suppress genuine mismatches.
+
+============================================================
+3. HUMAN FREEZE CONTINUITY GATE
+============================================================
+
+Before the one live query, ask the project owner to confirm:
+
+WRITE FREEZE REMAINS ACTIVE AND HAS NOT BEEN BREACHED SINCE TASK #29R1.
+
+Require explicit confirmation that since Task #29R1:
+
+- no live application workflow ran
+- no parallel live Agent task ran
+- no Supabase mutation occurred
+- no Auth/MFA action occurred
+- no Storage operation occurred
+- no test/harness/smoke mutation occurred
+- no deployment/publish occurred
+- no external writer appeared
+- Migration 023 was not rerun
+
+If not explicitly confirmed:
+
+STOP.
+
+Report:
+
+WRITE FREEZE CONTINUITY NOT CONFIRMED —
+TASK #29R2 BLOCKED
+
+============================================================
+4. LOCAL PRECHECK
+============================================================
+
+Before live access:
+
+A. verify canonical Migration 023 path
+
+B. verify SHA-256 exactly:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+C. confirm Migration 024 absent
+
+D. verify Task #29R1 evidence artifacts exist and remain unchanged
+
+E. do NOT modify Migration 023
+
+If canonical hash differs:
+
+STOP.
+
+============================================================
+5. LOCAL POLICY INTERPRETATION CLOSURE
+============================================================
+
+Using only:
+
+- canonical Migration 023 source
+- Task #29R1 raw live evidence
+- Task #29R1 artifacts
+
+reassess the cases_aal2 policy.
+
+Do NOT make a live query.
+
+Do NOT compare PostgreSQL-generated policy expressions by exact raw string
+unless canonical equivalence truly requires it.
+
+Instead compare the material semantics:
+
+- policy name
+- table
+- permissive/restrictive mode
+- command
+- roles
+- effective USING logic
+- WITH CHECK presence/absence
+- AAL2 requirement represented by the expression
+
+Account for PostgreSQL-generated:
+
+- SELECT wrappers
+- casts
+- parentheses
+- whitespace
+- deparser formatting
+
+without ignoring substantive logic differences.
+
+Return exactly one:
+
+POLICY SEMANTIC MATCH CONFIRMED
+
+or
+
+POLICY SEMANTIC MATCH NOT PROVABLE
+
+or
+
+POLICY SEMANTIC MISMATCH
+
+If NOT PROVABLE or MISMATCH:
+
+STOP before live access.
+
+============================================================
+6. LOCAL SEARCH_PATH INTERPRETATION CLOSURE
+============================================================
+
+Using Task #29R1 raw function metadata only:
+
+confirm that PostgreSQL representation:
+
+search_path=""
+
+means the intended empty function-level search_path.
+
+Do not query live.
+
+Do not change the function.
+
+Verify that this matches canonical Migration 023's intended security
+configuration.
+
+Return:
+
+EMPTY SEARCH_PATH MATCH CONFIRMED
+
+or
+
+EMPTY SEARCH_PATH MATCH NOT PROVABLE
+
+or
+
+EMPTY SEARCH_PATH MISMATCH
+
+If NOT PROVABLE or MISMATCH:
+
+STOP before live access.
+
+============================================================
+7. ONE-QUERY MANIFEST
+============================================================
+
+Create:
+
+phase3e2_023_task29R2_query_manifest.txt
+
+Register exactly ONE live query.
+
+Purpose:
+
+Confirm that public.cases has row-level security enabled post-Migration 023.
+
+The query must use pg_catalog metadata only.
+
+Preferred conceptual check:
+
+SELECT
+  c.oid::regclass::text AS relation_name,
+  c.relrowsecurity AS rls_enabled,
+  c.relforcerowsecurity AS force_rls
+FROM pg_catalog.pg_class c
+JOIN pg_catalog.pg_namespace n
+  ON n.oid = c.relnamespace
+WHERE n.nspname = 'public'
+  AND c.relname = 'cases'
+  AND c.relkind IN ('r','p');
+
+The exact query must be frozen in the manifest before execution.
+
+Expected:
+
+exactly one row
+
+relation_name:
+public.cases or semantically equivalent qualified identity
+
+rls_enabled:
+true
+
+force_rls:
+record observed value; do not invent a requirement unless canonical
+Migration 023 explicitly requires FORCE RLS.
+
+BUSINESS / CLIENT DATA EXPOSURE:
+NONE
+
+============================================================
+8. ONE LIVE QUERY MAXIMUM
+============================================================
+
+Task #29R2 authorizes:
+
+EXACTLY ONE LIVE SELECT.
+
+Use only:
+
+PHASE3E2_DATABASE_URL
+
+and already-installed:
+
+psql
+
+Do not print credentials.
+
+Run exactly:
+
+BEGIN READ ONLY;
+
+ONE SELECT;
+
+COMMIT;
+
+Do not batch anything else.
+
+Do not execute functions/RPCs.
+
+Do not perform a second live query.
+
+If the query has any syntax/type/execution error:
+
+STOP.
+
+NO RETRY.
+
+Return:
+
+TASK #29R2 LIVE VALIDATION INTERRUPTED
+
+============================================================
+9. RLS RESULT CLASSIFICATION
+============================================================
+
+If the query returns exactly one public.cases row with:
+
+relrowsecurity = true
+
+classify:
+
+PUBLIC.CASES RLS ENABLED — CONFIRMED
+
+If:
+
+relrowsecurity = false
+
+classify:
+
+PUBLIC.CASES RLS DISABLED — STRUCTURAL VALIDATION FAIL
+
+If zero or multiple unexpected rows:
+
+PUBLIC.CASES RLS STATE NOT PROVABLE
+
+Do not add another query.
+
+============================================================
+10. FULL EVIDENCE RECONCILIATION
+============================================================
+
+If:
+
+- POLICY SEMANTIC MATCH CONFIRMED
+- EMPTY SEARCH_PATH MATCH CONFIRMED
+- PUBLIC.CASES RLS ENABLED — CONFIRMED
+
+then reconcile these closure findings with the already-completed Task #29R1
+evidence.
+
+Do NOT rerun R1 queries.
+
+The final structural contract should include:
+
+1. public.cases RLS enabled
+2. cases_aal2 policy matches canonical Migration 023 semantics
+3. direct case DML privilege hardening matches
+4. three new case RPCs match
+5. six replaced/hardened routines match
+6. critical non-replaced helpers show no collateral drift
+7. cases trigger state matches
+8. ensure_rls / rls_auto_enable unchanged
+9. Migration 023 object allowlist reconciled
+10. empty function search_path security controls represented as intended
+
+============================================================
+11. FINAL STRUCTURAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+MIGRATION 023 APPLIED —
+POST-APPLY STRUCTURAL VALIDATION PASS
+
+B.
+
+MIGRATION 023 APPLIED —
+POST-APPLY STRUCTURAL VALIDATION PARTIAL
+
+C.
+
+MIGRATION 023 APPLIED —
+POST-APPLY STRUCTURAL VALIDATION FAIL
+
+D.
+
+TASK #29R2 VALIDATION INTERRUPTED
+
+PASS requires all closure conditions and inherited R1 evidence to reconcile.
+
+============================================================
+12. SUPERSESSION RULE
+============================================================
+
+If PASS:
+
+Preserve Task #29 and Task #29R1 artifacts unchanged.
+
+Record:
+
+Task #29:
+original post-apply verifier run failed due verifier type bug.
+
+Task #29R1:
+corrected verifier run completed but remained PARTIAL because of two
+interpretation issues and one missing direct RLS flag.
+
+Task #29R2:
+closes those remaining verification gaps without database remediation or
+Migration 023 reapplication.
+
+Therefore Task #29R2 supersedes the prior STRUCTURAL VALIDATION conclusion
+for current governance purposes.
+
+Do not delete or edit historical evidence.
+
+============================================================
+13. MIGRATION STATUS AFTER PASS
+============================================================
+
+If PASS:
+
+023:
+
+APPLIED / STRUCTURAL VALIDATION PASS / ACCEPTANCE PENDING
+
+Do NOT mark:
+
+ACCEPTED
+
+Controlled synthetic behavioral acceptance remains required.
+
+Migration 024:
+
+ABSENT
+
+============================================================
+14. HISTORICAL LEDGER
+============================================================
+
+Do NOT query:
+
+supabase_migrations.schema_migrations
+
+Preserve:
+
+INCOMPLETE / UNCHANGED / NOT REPAIRED
+
+============================================================
+15. BUSINESS / CLIENT DATA
+============================================================
+
+Expected:
+
+BUSINESS / CLIENT DATA READ:
+NONE
+
+The one live query is catalog metadata only.
+
+============================================================
+16. WRITE FREEZE
+============================================================
+
+WRITE FREEZE REMAINS ACTIVE.
+
+Even if Task #29R2 passes:
+
+DO NOT:
+
+- release freeze
+- use application workflows
+- deploy
+- allow teammates to resume
+- run synthetic acceptance
+
+The next task requires separate authorization.
+
+============================================================
+17. REQUIRED ARTIFACTS
+============================================================
+
+Create only:
+
+phase3e2_023_task29R2_interpretation_closure.txt
+
+phase3e2_023_task29R2_query_manifest.txt
+
+phase3e2_023_task29R2_live_rls_evidence.txt
+
+phase3e2_023_task29R2_result.txt
+
+Do not modify:
+
+Task #29 artifacts
+Task #29R1 artifacts
+
+No secrets.
+No business/client data.
+No migration SQL copy.
+
+============================================================
+18. PROMPT ATTACHMENT
+============================================================
+
+If the Task #29R2 prompt appears as a temporary attached input file:
+
+remove only that prompt attachment at task completion.
+
+Do not remove unrelated files.
+
+============================================================
+19. REPOSITORY HYGIENE
+============================================================
+
+Do not modify:
+
+- migrations
+- source
+- APIs/UI
+- harness
+- checker
+- prior evidence
+- governance docs
+- .agents/memory
+- .replit
+- replit.nix
+- package files
+- lockfiles
+- Git history
+
+Only four Task #29R2 artifacts may be created.
+
+No commit.
+
+No push.
+
+============================================================
+20. LOCAL VALIDATION
+============================================================
+
+Run:
+
+git diff --check
+
+Confirm:
+
+- Migration 023 canonical hash unchanged
+- exactly four Task #29R2 artifacts
+- Task #29/#29R1 artifacts unchanged
+- no source/migration/config changes
+- no package/lockfile changes
+- prompt attachment excluded
+- secret scan PASS
+- no client/business content
+
+============================================================
+21. LIVE SAFETY ACCOUNTING
+============================================================
+
+Report:
+
+LIVE SELECTS:
+1 maximum
+
+DATABASE MUTATIONS:
+ZERO
+
+MIGRATION APPLICATIONS:
+ZERO
+
+FUNCTION/RPC EXECUTIONS:
+ZERO
+
+AUTH/MFA:
+ZERO
+
+STORAGE:
+ZERO
+
+DEPLOYMENTS:
+ZERO
+
+MIGRATION LEDGER OPERATIONS:
+ZERO
+
+============================================================
+22. FINAL REPORT
+============================================================
+
+Report:
+
+A. AUTHORIZATION BOUNDARY
+
+B. WRITE-FREEZE CONTINUITY
+
+C. CANONICAL MIGRATION 023 HASH
+
+D. POLICY INTERPRETATION CLOSURE
+
+Expected if valid:
+
+POLICY SEMANTIC MATCH CONFIRMED
+
+E. SEARCH_PATH INTERPRETATION CLOSURE
+
+Expected if valid:
+
+EMPTY SEARCH_PATH MATCH CONFIRMED
+
+F. ONE-QUERY MANIFEST
+
+G. LIVE QUERY EXECUTION
+
+- registered: 1
+- executed: 1
+- retries: 0
+- errors: 0
+
+H. PUBLIC.CASES RLS STATE
+
+I. INHERITED TASK #29R1 EVIDENCE
+
+J. FULL STRUCTURAL RECONCILIATION
+
+K. FINAL CLASSIFICATION
+
+Exactly one:
+
+MIGRATION 023 APPLIED —
+POST-APPLY STRUCTURAL VALIDATION PASS
+
+MIGRATION 023 APPLIED —
+POST-APPLY STRUCTURAL VALIDATION PARTIAL
+
+MIGRATION 023 APPLIED —
+POST-APPLY STRUCTURAL VALIDATION FAIL
+
+TASK #29R2 VALIDATION INTERRUPTED
+
+L. SUPERSESSION CONSEQUENCE
+
+M. MIGRATION STATUS
+
+If PASS:
+
+023:
+APPLIED / STRUCTURAL VALIDATION PASS / ACCEPTANCE PENDING
+
+024:
+ABSENT
+
+N. HISTORICAL MIGRATION LEDGER
+
+INCOMPLETE / UNCHANGED / NOT REPAIRED
+
+O. BUSINESS / CLIENT DATA
+
+NONE READ
+
+P. WRITE FREEZE
+
+REMAINS ACTIVE
+
+Q. TASK #29R2 ARTIFACTS
+- path
+- lines
+- bytes
+- SHA-256
+
+R. FILES CHANGED
+
+S. LIVE SAFETY ACCOUNTING
+
+T. FINAL GATE
+
+If PASS:
+
+MIGRATION 023 STRUCTURAL VALIDATION COMPLETE —
+SYNTHETIC BEHAVIORAL ACCEPTANCE REQUIRED —
+WRITE FREEZE REMAINS ACTIVE
+
+Otherwise:
+
+MIGRATION 023 STRUCTURAL VALIDATION CLOSURE NOT ACCEPTED —
+WRITE FREEZE REMAINS ACTIVE —
+RETURN FOR GOVERNANCE REVIEW
+
+STOP.
+
+DO NOT REAPPLY MIGRATION 023.
+DO NOT RUN SYNTHETIC ACCEPTANCE.
+DO NOT RELEASE THE WRITE FREEZE.
+DO NOT DEPLOY.
