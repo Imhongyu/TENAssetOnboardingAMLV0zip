@@ -1,0 +1,84 @@
+PHASE 3E-2 — TASK #38R2
+ATOMICITY RECONCILIATION FOR MIGRATIONS 001–023
+
+STATUS
+------
+PASS — NO REMAINING CLASS C / ATOMICITY-NOT-PROVABLE MIGRATION
+
+1. EVIDENCE BASIS
+-----------------
+Historical review:
+- phase3e2_task38_atomicity_review.txt
+
+Correction:
+- phase3e2_task38R1_atomicity_correction.txt
+
+Migration 004 source:
+- SHA-256:
+  987caac0879126a84cd4ff01c0a97128f82a59f6b55615d4c3d2d4555f1b6f91
+- PostgreSQL evidence accepted by Task #38R2: PostgreSQL 17.6 /
+  server_version_num 170006, owner-supplied read-only disposable SQL Editor
+  result
+- source contains one ADD VALUE for public.case_status and no executable
+  statement afterward
+- pre-commit use of the new enum value: NO
+
+2. CORRECTED EXECUTION CLASSES
+------------------------------
+The historical A/B labels are translated to the Task #38R2 execution
+contract as follows:
+
+SEQUENCE | CORRECTED CLASS | TRANSACTION MODE
+---------|-----------------|-----------------
+001 | SAFE EXTERNAL SINGLE TRANSACTION | one external transaction
+002 | SAFE EXTERNAL SINGLE TRANSACTION | one external transaction
+003 | SAFE EXTERNAL SINGLE TRANSACTION | one external transaction
+004 | SAFE EXTERNAL SINGLE TRANSACTION | one external transaction
+005 | SAFE EXTERNAL SINGLE TRANSACTION | one external transaction
+006 | SAFE EXTERNAL SINGLE TRANSACTION | one external transaction
+007 | SAFE EXTERNAL SINGLE TRANSACTION | one external transaction
+008 | SAFE EXTERNAL SINGLE TRANSACTION | one external transaction
+009 | SAFE EXTERNAL SINGLE TRANSACTION | one external transaction
+010 | SAFE EXTERNAL SINGLE TRANSACTION | one external transaction
+011 | SAFE EXTERNAL SINGLE TRANSACTION | one external transaction
+012 | SAFE EXTERNAL SINGLE TRANSACTION | one external transaction
+013 | SAFE EXTERNAL SINGLE TRANSACTION | one external transaction
+014 | SAFE EXTERNAL SINGLE TRANSACTION | one external transaction
+015 | SAFE EXTERNAL SINGLE TRANSACTION | one external transaction
+016 | SAFE EXTERNAL SINGLE TRANSACTION | one external transaction
+017 | SAFE EXTERNAL SINGLE TRANSACTION | one external transaction
+018 | SAFE EXTERNAL SINGLE TRANSACTION | one external transaction
+019 | SAFE EXTERNAL SINGLE TRANSACTION | one external transaction
+020 | INTERNAL TRANSACTION | canonical internal BEGIN/COMMIT unchanged
+021 | INTERNAL TRANSACTION | canonical pre-transaction enum addition and
+    internal BEGIN/COMMIT unchanged
+022 | INTERNAL TRANSACTION | canonical internal BEGIN/COMMIT unchanged
+023 | INTERNAL TRANSACTION | canonical internal BEGIN/COMMIT unchanged
+
+3. RECONCILIATION DECISION
+--------------------------
+Migration 004 is corrected from historical class C to:
+
+SAFE EXTERNAL SINGLE TRANSACTION
+
+No other migration classification changed. There is no remaining class C or
+atomicity-not-provable migration. No migration was edited, split, replayed,
+selectively skipped, or manually recreated.
+
+4. APPLICATION RULES
+--------------------
+- Migrations 001–019: wrap the complete canonical file in one external
+  transaction.
+- Migration 004: same external transaction contract; do not ad-hoc
+  autocommit, split, or add an artificial boundary.
+- Migrations 020–023: execute their canonical transaction structure unchanged;
+  do not double-wrap.
+- Exact execution order: 001, 002, 003, 004, 005, 006, 007, 008, 009, 010,
+  011, 012, 013, 014, 015, 016, 017, 018, 019, 020, 021, 022, 023.
+- One attempt per migration.
+- First error is a hard stop with no retry or remediation.
+
+5. GATE RESULT
+--------------
+The atomicity gate is satisfied. Application remains conditional on the
+required disposable read-only freshness/collision precheck.

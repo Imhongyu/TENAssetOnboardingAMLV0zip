@@ -1,0 +1,34 @@
+PHASE 3E-2 — TASK #38R2
+POST-BOOTSTRAP SANITY
+
+STATUS
+------
+NOT RUN — BOOTSTRAP DID NOT START
+
+The required first disposable read-only freshness/collision precheck failed.
+Because freshness was not proven, migrations 001–023 were not applied and
+post-bootstrap checks are not authorized.
+
+Required checks not run:
+- public.cases existence
+- public.cases RLS state
+- expected post-023 case RPC identities
+- expected Migration 023 policy/object surface
+- Migration 024 object absence after bootstrap
+- interrupted-bootstrap residue after bootstrap
+
+No application rows, business/client content, Auth users, MFA state, Storage
+objects, rollback-probe objects, or behavioral RPCs were accessed or created.
+
+LIVE OBSERVATION
+----------------
+- disposable read-only precheck attempts: 1
+- successful freshness result: 0
+- sanitized error class:
+  READ_ONLY_FRESHNESS_QUERY_FAILURE
+- migration application attempts: 0
+- database mutations: 0
+- migration ledger read: 0
+
+The absence of a successful freshness result is treated as a governance
+blocker. Do not retry the precheck or apply migrations under Task #38R2.
