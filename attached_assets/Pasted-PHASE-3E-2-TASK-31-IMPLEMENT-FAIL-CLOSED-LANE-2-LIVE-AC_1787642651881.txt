@@ -1,0 +1,852 @@
+PHASE 3E-2 — TASK #31
+IMPLEMENT FAIL-CLOSED LANE 2 LIVE ACCEPTANCE ORCHESTRATOR
+
+LOCAL IMPLEMENTATION AND VALIDATION ONLY
+
+NO SUPABASE ACCESS
+NO DATABASE ACCESS
+NO LIVE ACCEPTANCE
+NO AUTH/MFA LIVE ACTION
+NO STORAGE LIVE ACTION
+NO DEPLOYMENT
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #30R1 proved that Migration 023 live synthetic acceptance cannot yet run
+because the reviewed Phase 3E-2 harness contains the underlying safety
+components but does NOT contain an executable reviewed live acceptance
+orchestrator.
+
+Task #31 must implement that missing orchestrator.
+
+This task is implementation only.
+
+It MUST NOT execute the live acceptance.
+
+============================================================
+1. CURRENT AUTHORITATIVE STATE
+============================================================
+
+Migration 023:
+
+APPLIED / STRUCTURAL VALIDATION PASS / ACCEPTANCE PENDING
+
+Canonical Migration 023:
+
+supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+
+SHA-256:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024:
+
+ABSENT
+
+Historical ledger:
+
+INCOMPLETE / UNCHANGED / NOT REPAIRED
+
+Task #30B reproducible runner baseline:
+
+tsx:
+4.23.12 exact devDependency
+
+Local accepted command:
+
+node_modules/.bin/tsx scripts/phase3e2-harness/dry-run.ts
+
+Accepted local result:
+
+192 / 192 PASS
+
+Task #30R1 finding:
+
+LIVE HARNESS ENTRYPOINT NOT PROVABLE
+
+because:
+
+- no current module is an executable live acceptance runner;
+- provisioning-design.ts exposes proposed/uninvoked live adapter factory;
+- no package script exists for live acceptance;
+- no reviewed orchestrator binds environment validation, Lane 2 selection,
+  fixtures, behavioral scenarios, cleanup and final reconciliation.
+
+============================================================
+2. HARD LIVE BOUNDARY
+============================================================
+
+Task #31 MUST NOT:
+
+- connect to Supabase
+- connect to the database
+- use PHASE3E2_DATABASE_URL
+- create Auth users
+- enroll MFA
+- access Storage
+- create synthetic live fixtures
+- invoke live RPCs
+- run a live acceptance scenario
+- apply/reapply Migration 023
+- create Migration 024
+- repair migration history
+- deploy/publish
+
+LOCAL IMPLEMENTATION ONLY.
+
+============================================================
+3. IMPLEMENTATION PRINCIPLE
+============================================================
+
+Do NOT create a second acceptance architecture.
+
+The new orchestrator must compose the existing reviewed Task #18 harness
+components.
+
+Existing reviewed safety logic remains authoritative.
+
+Prefer orchestration over duplication.
+
+Do not copy/reimplement existing:
+
+- ownership proof
+- secret redaction
+- typed cleanup generation
+- Auth ownership controls
+- MFA lifecycle controls
+- authorization guards
+- final-state reconciliation
+- G1/G2 state-machine safety
+- Lane 2 reconciliation logic
+
+Use existing exported components wherever possible.
+
+============================================================
+4. ACCEPTANCE LANE
+============================================================
+
+The executable orchestrator must support:
+
+LANE 2 —
+BOUNDED COMMITTED SYNTHETIC ACCEPTANCE
+
+only.
+
+DO NOT implement Lane 1 live execution.
+
+DO NOT depend on:
+
+Preference-Applied: tx=rollback
+
+DO NOT implement Task #20 rollback probe.
+
+DO NOT create a probe table.
+
+DO NOT create Migration 024.
+
+============================================================
+5. PROPOSED RUNNER LOCATION
+============================================================
+
+Unless existing repository conventions provide a clearly better reviewed
+location, create one executable orchestrator such as:
+
+scripts/phase3e2-harness/live-acceptance.ts
+
+Do not rename or move existing accepted harness files.
+
+If a different path is used, document why.
+
+============================================================
+6. FAIL-CLOSED STARTUP
+============================================================
+
+The runner must default to:
+
+NO LIVE EXECUTION
+
+unless every required live condition is explicitly supplied and validated.
+
+There must be no accidental live behavior merely from running:
+
+tsx scripts/phase3e2-harness/live-acceptance.ts
+
+without explicit live intent.
+
+Default invocation should fail safely.
+
+============================================================
+7. EXPLICIT LIVE INTENT
+============================================================
+
+Design one explicit live acceptance invocation contract.
+
+For example conceptually:
+
+node_modules/.bin/tsx \
+  scripts/phase3e2-harness/live-acceptance.ts \
+  --lane2 \
+  --confirm-live-acceptance
+
+Do not treat this exact syntax as mandatory if repository architecture
+supports a safer interface.
+
+Requirements:
+
+- Lane 2 explicit
+- live acceptance explicit
+- no implicit default
+- unsupported lane rejected
+- missing confirmation rejected
+- malformed arguments rejected
+- duplicate/conflicting flags rejected
+
+Do not execute the live invocation in Task #31.
+
+============================================================
+8. ENVIRONMENT CONTRACT
+============================================================
+
+The orchestrator must explicitly validate all required environment inputs
+before creating any live client.
+
+Derive required variables from existing reviewed adapters.
+
+Classify each variable:
+
+REQUIRED
+
+OPTIONAL
+
+PROHIBITED
+
+Do not invent secrets or names unnecessarily.
+
+Fail before client construction if required inputs are absent or malformed.
+
+Never print secret values.
+
+============================================================
+9. LIVE CLIENT CONSTRUCTION GATE
+============================================================
+
+Client/adaptor creation must occur only AFTER:
+
+- explicit live confirmation
+- Lane 2 confirmed
+- environment validation PASS
+- run identity frozen
+- fixture plan frozen
+- ownership guards initialized
+- secret-redaction protections initialized
+
+Do not instantiate live clients during module import.
+
+============================================================
+10. RUN ID / FIXTURE ID GENERATION
+============================================================
+
+The runner must generate/freeze exactly one live run identity.
+
+The runner must establish exact synthetic fixture identifiers before
+provisioning.
+
+Use existing reviewed Task #18 mechanisms where available.
+
+The orchestrator must not reuse:
+
+- previous fixture IDs
+- arbitrary demo fixtures
+- existing database rows
+
+No live lookup occurs under Task #31.
+
+Implement orchestration only.
+
+============================================================
+11. ACCEPTANCE MATRIX BINDING
+============================================================
+
+Bind the runner to the behavioral scenarios already represented by:
+
+- canonical Migration 023 contracts
+- accepted Task #18 harness
+- Task #30R1 acceptance matrix
+
+Do not add unrelated features.
+
+Ensure orchestration can exercise, where implemented by the harness:
+
+- authorized case create
+- authorized case update
+- authorized workflow transition
+- AAL2 rejection
+- unauthorized-role rejection
+- same-firm authorization
+- cross-firm rejection
+- direct case DML denial
+- invalid transition denial
+- audit attribution
+- PI/CPI hardening paths
+- G1/G2 committed-concurrency behavior
+
+Do not fake coverage for scenarios existing components cannot actually run.
+
+Report unsupported required scenarios explicitly.
+
+============================================================
+12. AUTH / MFA ORCHESTRATION
+============================================================
+
+Where existing reviewed adapters require a synthetic Auth/MFA lifecycle,
+orchestrate those exact existing components.
+
+Do not invent a new Auth implementation.
+
+Requirements:
+
+- exact synthetic identity ownership
+- exact user ID captured
+- session identity verification
+- genuine AAL2 where required
+- no service-role behavioral impersonation
+- ephemeral secret handling
+- exact owned-user cleanup
+
+============================================================
+13. SECRET HANDLING
+============================================================
+
+Runner output must never emit:
+
+- database URLs
+- passwords
+- TOTP secrets
+- service-role keys
+- access tokens
+- refresh tokens
+- JWTs
+- cookies
+
+Use existing structural redaction.
+
+Add orchestration-level fail-closed checks where needed.
+
+Do not weaken Task #18 redaction.
+
+============================================================
+14. SCENARIO EXECUTION MODEL
+============================================================
+
+The orchestrator must:
+
+1. preflight
+2. freeze run/fixture manifest
+3. provision exact synthetic fixtures
+4. establish required synthetic Auth/MFA/session state
+5. execute scenarios in reviewed order
+6. halt new scenarios upon a hard failure
+7. execute exact safe cleanup for proven-owned mutable fixtures
+8. reconcile retained immutable evidence
+9. reconcile final state
+10. return deterministic overall result
+
+No scenario retry loop.
+
+No automatic second suite run.
+
+============================================================
+15. HARD FAILURE BEHAVIOR
+============================================================
+
+On hard acceptance failure:
+
+- stop scheduling new scenarios;
+- retain failure evidence;
+- perform only exact already-reviewed cleanup for proven-owned mutable
+  fixtures;
+- do not repair production code/database;
+- do not rerun the failed scenario;
+- do not broaden cleanup.
+
+Final exit/result must clearly distinguish:
+
+PASS
+
+FAIL
+
+BLOCKED
+
+CLEANUP_INCOMPLETE
+
+============================================================
+16. CLEANUP BINDING
+============================================================
+
+Use existing Task #18 typed/parameterized cleanup mechanisms.
+
+No raw SQL strings.
+
+No wildcard cleanup.
+
+No table-wide DELETE.
+
+No TRUNCATE.
+
+No broad Auth deletion.
+
+The orchestrator must not generate its own unsafe cleanup language.
+
+============================================================
+17. IMMUTABLE EVIDENCE
+============================================================
+
+The orchestrator must distinguish:
+
+MUTABLE SYNTHETIC FIXTURES
+
+from:
+
+IMMUTABLE AUDIT / SECURITY EVIDENCE
+
+Do not try to delete immutable evidence solely to achieve zero traces.
+
+Bind existing reconciliation logic for:
+
+- run marker
+- fixture IDs
+- actor
+- expected evidence category
+- bounded count
+- attribution
+
+============================================================
+18. FINAL-STATE RECONCILIATION
+============================================================
+
+A successful runner exit must require exact final-state reconciliation.
+
+At minimum:
+
+- all required behavioral scenarios passed
+- mutable fixtures cleaned
+- synthetic Auth user cleaned
+- MFA lifecycle closed
+- no unexpected retained mutable fixture
+- retained immutable evidence reconciled
+- no unrelated mutation detected
+- no secret persisted
+
+Do not return PASS before reconciliation.
+
+============================================================
+19. MACHINE-READABLE RESULT
+============================================================
+
+Where consistent with existing harness style, return a deterministic
+machine-readable result object containing non-secret fields such as:
+
+run marker
+
+lane
+
+scenario counts
+
+pass/fail counts
+
+cleanup status
+
+immutable evidence reconciliation status
+
+final classification
+
+Do not put secrets or payload contents in it.
+
+============================================================
+20. PROCESS EXIT CONTRACT
+============================================================
+
+Define deterministic exit behavior.
+
+For example conceptually:
+
+0 = acceptance PASS
+
+non-zero = blocked/failure/cleanup failure
+
+Document exact proposed exit contract.
+
+Do not execute live in Task #31.
+
+============================================================
+21. NO IMPORT-TIME SIDE EFFECTS
+============================================================
+
+Importing the runner or its modules must NOT:
+
+- connect to network
+- create clients
+- create fixtures
+- read secrets unnecessarily
+- perform Auth
+- touch Storage
+- execute acceptance
+
+All live behavior must occur behind the explicit entrypoint.
+
+============================================================
+22. LOCAL TESTABILITY
+============================================================
+
+The orchestrator must support local-only validation of control flow without
+live connectivity.
+
+Add only the minimum LOCAL safety tests necessary to prove runner
+orchestration behavior.
+
+Do not change production/harness behavioral semantics.
+
+Required local runner safety cases should include:
+
+- no args => blocked
+- missing explicit live confirmation => blocked
+- unsupported lane => blocked
+- Lane 1 => blocked
+- missing required environment => blocked before client construction
+- malformed run configuration => blocked
+- conflicting flags => blocked
+- no import-time live side effects
+- hard scenario failure stops later scenario scheduling
+- cleanup invoked only for proven-owned fixtures
+- cleanup failure cannot return PASS
+- final reconciliation failure cannot return PASS
+- secrets redacted from output
+- successful mocked Lane 2 flow returns PASS only after reconciliation
+
+Use mocks/local adapters only.
+
+No network.
+
+============================================================
+23. PRESERVE EXISTING 192-CHECK BASELINE
+============================================================
+
+After implementation run:
+
+node_modules/.bin/tsc --noEmit
+
+Then run:
+
+node_modules/.bin/tsx scripts/phase3e2-harness/dry-run.ts
+
+Require:
+
+192 / 192 PASS
+
+Existing accepted safety controls must remain unchanged.
+
+If the count changes because Task #31 adds separate runner-only tests, keep
+the original 192-check result separately identifiable.
+
+Do NOT silently redefine:
+
+192 / 192
+
+to include new tests.
+
+============================================================
+24. RUNNER-ONLY LOCAL TESTS
+============================================================
+
+Create a separate local runner test command/file if needed.
+
+Example conceptually:
+
+scripts/phase3e2-harness/live-acceptance-runner.test.ts
+
+Do NOT combine it into the historical 192 assertion count unless explicitly
+designed/reviewed.
+
+Report:
+
+RUNNER LOCAL TESTS:
+X / X PASS
+
+============================================================
+25. PACKAGE SCRIPT
+============================================================
+
+Task #31 may add ONE clearly named package script for the runner only if this
+improves reproducibility.
+
+Example:
+
+"phase3e2:live-acceptance": "tsx scripts/phase3e2-harness/live-acceptance.ts"
+
+The script must NOT itself imply authorization.
+
+The runner must still require explicit live confirmation / Lane 2.
+
+Do not add generic deployment scripts.
+
+============================================================
+26. ALLOWED SOURCE CHANGES
+============================================================
+
+Task #31 may change only:
+
+- the new live acceptance orchestrator
+- runner-specific local test file(s)
+- minimal existing harness export wiring if absolutely required to expose
+  already-reviewed components
+- package.json only for one reproducible runner script if justified
+- package-lock.json only if package metadata requires it; no new dependency is
+  expected because tsx is already pinned
+
+Do NOT modify:
+
+- Migration 023
+- SQL migrations
+- application/API/UI
+- production RPCs
+- database schema
+- existing harness behavioral logic unless absolutely necessary and separately
+  identified as a blocker rather than changed silently
+
+If existing behavioral harness logic must change:
+
+STOP.
+
+Return for governance review.
+
+============================================================
+27. STATIC SECURITY REVIEW
+============================================================
+
+Perform local review for:
+
+- fail-closed defaults
+- explicit Lane 2 requirement
+- explicit live confirmation
+- no Lane 1 execution
+- no import-time connectivity
+- exact ownership binding
+- no raw cleanup SQL
+- no broad deletion
+- redaction
+- exact Auth ownership
+- cleanup/final-state enforcement
+- deterministic failure handling
+
+Any ambiguity:
+
+FAIL CLOSED.
+
+============================================================
+28. NO LIVE EXECUTION
+============================================================
+
+Task #31 MUST prove:
+
+SUPABASE ACCESS:
+NONE
+
+DATABASE ACCESS:
+NONE
+
+AUTH/MFA LIVE ACTIONS:
+NONE
+
+STORAGE:
+NONE
+
+SYNTHETIC LIVE FIXTURES:
+ZERO
+
+LIVE ACCEPTANCE RUNS:
+ZERO
+
+MIGRATION APPLICATIONS:
+ZERO
+
+DEPLOYMENTS:
+ZERO
+
+============================================================
+29. REQUIRED REVIEW ARTIFACTS
+============================================================
+
+Create:
+
+phase3e2_023_task31_runner_architecture.txt
+
+phase3e2_023_task31_environment_contract.txt
+
+phase3e2_023_task31_acceptance_orchestration_map.txt
+
+phase3e2_023_task31_static_security_review.txt
+
+phase3e2_023_task31_local_validation.txt
+
+phase3e2_023_task31_result.txt
+
+Do not overwrite Task #18 or Task #30-series evidence.
+
+============================================================
+30. REPOSITORY HYGIENE
+============================================================
+
+Preserve the Task #30B exact runner baseline:
+
+tsx:
+4.23.12
+
+Do not install/update packages.
+
+No npx.
+
+Do not modify Migration 023.
+
+Do not access Git remotes.
+
+No commit.
+
+No push.
+
+============================================================
+31. FINAL VALIDATION
+============================================================
+
+Run:
+
+git diff --check
+
+Require:
+
+- canonical Migration 023 SHA unchanged
+- Migration 024 absent
+- tsx remains exactly 4.23.12
+- original 192/192 dry-run PASS
+- runner-only local tests PASS
+- TypeScript PASS
+- no live/network access
+- no secrets in artifacts
+- no client/business data
+- only authorized Task #31 source/artifact changes
+
+============================================================
+32. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+LANE 2 LIVE ACCEPTANCE RUNNER IMPLEMENTED —
+LOCAL REVIEW PASS —
+INDEPENDENT ACTUAL-FILE REVIEW REQUIRED
+
+B.
+
+LANE 2 RUNNER IMPLEMENTATION PARTIAL —
+LIVE ACCEPTANCE REMAINS BLOCKED
+
+C.
+
+LANE 2 RUNNER IMPLEMENTATION BLOCKED
+
+============================================================
+33. FINAL REPORT
+============================================================
+
+Report:
+
+A. PURPOSE
+
+B. MIGRATION STATUS
+
+C. ORIGINAL GAP
+
+D. FILES IMPLEMENTED / MODIFIED
+
+E. RUNNER ENTRYPOINT
+
+F. EXPLICIT LIVE-INTENT CONTRACT
+
+G. LANE ENFORCEMENT
+
+H. ENVIRONMENT CONTRACT
+
+I. AUTH / MFA ORCHESTRATION
+
+J. FIXTURE / OWNERSHIP ORCHESTRATION
+
+K. SCENARIO ORCHESTRATION
+
+L. G1/G2 ORCHESTRATION
+
+M. CLEANUP MODEL
+
+N. IMMUTABLE EVIDENCE MODEL
+
+O. FINAL-STATE RECONCILIATION
+
+P. FAILURE / EXIT CONTRACT
+
+Q. IMPORT-TIME SIDE-EFFECT REVIEW
+
+R. RUNNER LOCAL TESTS
+
+S. HISTORICAL HARNESS DRY-RUN
+
+Expected:
+
+192 / 192 PASS
+
+T. TYPESCRIPT
+
+U. STATIC SECURITY REVIEW
+
+V. LIVE ISOLATION
+
+W. TASK #31 ARTIFACTS
+- path
+- lines
+- bytes
+- SHA-256
+
+X. TRACKED FILE DIFF
+
+Y. MIGRATION STATE
+
+023:
+APPLIED / STRUCTURAL VALIDATION PASS / ACCEPTANCE PENDING
+
+024:
+ABSENT
+
+Z. LIVE EXECUTION AUTHORIZATION
+
+NOT GRANTED
+
+AA. FINAL GATE
+
+If PASS:
+
+LANE 2 LIVE ACCEPTANCE RUNNER IMPLEMENTED —
+LOCAL REVIEW PASS —
+INDEPENDENT ACTUAL-FILE REVIEW REQUIRED
+
+Otherwise:
+
+LANE 2 LIVE ACCEPTANCE RUNNER NOT ACCEPTED —
+LIVE ACCEPTANCE REMAINS BLOCKED
+
+STOP.
+
+DO NOT RUN THE LIVE ACCEPTANCE.
+DO NOT RELEASE THE LIVE WRITE FREEZE.
+DO NOT REAPPLY MIGRATION 023.
+DO NOT DEPLOY.
