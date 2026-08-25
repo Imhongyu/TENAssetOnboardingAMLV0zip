@@ -1,0 +1,89 @@
+PHASE 3E-2 — TASK 27F
+TEMPORARY BACKUP GIT-TRACKING PROVENANCE CHECK
+
+INSPECTION BOUNDARY
+Local Git metadata and local filesystem inspection only.
+Supabase access: NONE.
+Database access: NONE.
+Network access: NONE.
+File restoration or recreation: NONE.
+Git history modification: NONE.
+Commit, push, reset, checkout, add, and rm operations: NONE.
+
+A. WORKING-TREE BACKUP FILES
+DO_NOT_COMMIT_PHASE3E2_PRE023_BACKUP_20260824T085037Z.tar.gz
+ARCHIVE PRESENT: NO
+
+DO_NOT_COMMIT_PHASE3E2_PRE023_BACKUP_20260824T085037Z.sha256.txt
+CHECKSUM FILE PRESENT: NO
+
+B. GIT STATUS
+Neither exact handoff filename appears in current `git status --short`.
+Classification for each current status: ABSENT FROM STATUS.
+The attached Task 27F prompt remains an untracked input attachment; it was not
+modified by this inspection.
+
+C. INDEX TRACKING
+Archive: TRACKED IN INDEX: NO.
+Checksum file: TRACKED IN INDEX: NO.
+`git ls-files --stage` returned no entry for either exact path.
+
+D. HEAD PRESENCE
+Archive: PRESENT IN HEAD: NO.
+Checksum file: PRESENT IN HEAD: NO.
+Both exact paths are absent from the current `HEAD` tree.
+
+E. LOCAL COMMIT HISTORY
+Archive: LOCAL COMMIT HISTORY FOUND: YES.
+Checksum file: LOCAL COMMIT HISTORY FOUND: YES.
+
+Both exact paths appear in these reachable local commits:
+
+80914d4 — Add phase 3 task 27E documentation and clean up backup files
+8b2f907 — Save phase3e2 task 27D validation results and backup assets.
+
+This was determined from local `git log --all --oneline -- <exact-path>`.
+No remote was contacted and no fetch, pull, or other network operation was run.
+
+F. PROVENANCE CLASSIFICATION
+BACKUP FILES EXIST IN LOCAL COMMIT HISTORY —
+HISTORY HYGIENE DECISION REQUIRED
+
+The files are not currently present in the working tree, index, or HEAD, but
+they were committed in reachable local history. The prior unstaged-deletion
+records were later captured by local commits.
+
+G. CANONICAL MIGRATION 023 HASH
+Path: supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+SHA-256: 810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+Migration 023 was not modified.
+
+H. FILES CHANGED
+One Task 27F evidence file was created:
+phase3e2_023_task27F_git_backup_provenance.txt
+No source, configuration, migration, or prior evidence file was modified.
+
+I. SUPABASE ACCESS
+NONE
+
+J. DATABASE ACCESS
+NONE
+
+K. NETWORK ACCESS
+NONE
+
+L. LIVE MUTATIONS
+ZERO
+
+M. MIGRATION STATE
+023: DRAFT / UNACCEPTED / NOT APPLIED
+024: ABSENT
+
+N. APPLY AUTHORIZATION
+NOT GRANTED
+
+O. FINAL GATE
+BACKUP GIT PROVENANCE ISSUE FOUND —
+RESOLVE BEFORE FINAL WRITE FREEZE
+
+DO NOT APPLY MIGRATION 023.

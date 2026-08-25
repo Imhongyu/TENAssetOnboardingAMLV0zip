@@ -1,0 +1,301 @@
+PHASE 3E-2 — TASK #27F
+TEMPORARY BACKUP GIT-TRACKING PROVENANCE CHECK
+
+LOCAL GIT METADATA ONLY
+NO FILE RESTORATION
+NO SUPABASE
+NO DATABASE
+NO NETWORK
+NO COMMIT / PUSH
+
+============================================================
+1. PURPOSE
+============================================================
+
+Task #27E successfully verified the external recovery copy and deleted these
+temporary Replit handoff files:
+
+DO_NOT_COMMIT_PHASE3E2_PRE023_BACKUP_20260824T085037Z.tar.gz
+
+DO_NOT_COMMIT_PHASE3E2_PRE023_BACKUP_20260824T085037Z.sha256.txt
+
+However, the Task #27E report stated that git status showed "unstaged removal
+records" for these files.
+
+Because truly untracked files normally disappear from git status after
+deletion, verify whether either handoff file was ever:
+
+- tracked in the index
+- present in HEAD
+- committed in any reachable local commit
+
+This task is investigation only.
+
+============================================================
+2. HARD PROHIBITIONS
+============================================================
+
+DO NOT:
+
+- restore either backup file
+- recreate either backup file
+- access Supabase
+- access database
+- use network
+- apply Migration 023
+- modify Git history
+- reset
+- checkout files
+- git add
+- git rm
+- commit
+- amend
+- rebase
+- filter history
+- force push
+- push
+- modify source/configuration/evidence
+
+READ-ONLY LOCAL GIT INSPECTION ONLY.
+
+============================================================
+3. CURRENT FILESYSTEM CHECK
+============================================================
+
+Confirm the two exact handoff files are absent from the working tree.
+
+Do not recreate them.
+
+Report:
+
+ARCHIVE PRESENT:
+YES / NO
+
+CHECKSUM FILE PRESENT:
+YES / NO
+
+Expected:
+NO / NO
+
+============================================================
+4. CURRENT GIT STATUS
+============================================================
+
+Run:
+
+git status --short
+
+Capture only relevant status lines.
+
+Determine whether either exact handoff filename appears.
+
+For each file classify:
+
+ABSENT FROM STATUS
+
+UNTRACKED
+
+TRACKED DELETION
+
+STAGED DELETION
+
+OTHER
+
+Do not change status.
+
+============================================================
+5. INDEX TRACKING CHECK
+============================================================
+
+Run the equivalent of:
+
+git ls-files --stage -- \
+DO_NOT_COMMIT_PHASE3E2_PRE023_BACKUP_20260824T085037Z.tar.gz \
+DO_NOT_COMMIT_PHASE3E2_PRE023_BACKUP_20260824T085037Z.sha256.txt
+
+For each file return:
+
+TRACKED IN INDEX:
+YES / NO
+
+Do not alter the index.
+
+============================================================
+6. HEAD CHECK
+============================================================
+
+Determine whether either exact path exists in HEAD.
+
+Use read-only Git inspection such as:
+
+git cat-file -e HEAD:<exact-path>
+
+or equivalent.
+
+For each:
+
+PRESENT IN HEAD:
+YES / NO
+
+Do not checkout or restore.
+
+============================================================
+7. LOCAL COMMIT HISTORY CHECK
+============================================================
+
+Using read-only local Git history only, determine whether either exact filename
+appears in any reachable commit.
+
+Use a command such as:
+
+git log --all --oneline -- <exact-path>
+
+Do not access remotes.
+
+For each file report:
+
+LOCAL COMMIT HISTORY FOUND:
+YES / NO
+
+If YES:
+- commit hash(es)
+- commit subject(s)
+
+Do not rewrite history.
+
+============================================================
+8. REMOTE / PUSH BOUNDARY
+============================================================
+
+Do NOT contact GitHub or any remote.
+
+Do not run fetch/pull/push.
+
+Task #27F is not authorized to determine remote presence through network
+access.
+
+Only report local provenance.
+
+============================================================
+9. CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+BACKUP FILES WERE NEVER GIT-TRACKED —
+REPOSITORY HYGIENE PASS
+
+B.
+
+BACKUP FILES ARE/WERE TRACKED BUT NOT FOUND IN LOCAL COMMIT HISTORY —
+CLEANUP DECISION REQUIRED
+
+C.
+
+BACKUP FILES EXIST IN LOCAL COMMIT HISTORY —
+HISTORY HYGIENE DECISION REQUIRED
+
+D.
+
+BACKUP GIT PROVENANCE AMBIGUOUS
+
+============================================================
+10. CANONICAL MIGRATION CHECK
+============================================================
+
+Verify locally:
+
+supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+
+SHA-256:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Do not modify it.
+
+============================================================
+11. TASK ARTIFACT
+============================================================
+
+Create only:
+
+phase3e2_023_task27F_git_backup_provenance.txt
+
+It may contain:
+
+- current status classification
+- index result
+- HEAD result
+- local commit-history result
+- canonical Migration 023 hash
+
+No backup contents.
+No SQL.
+No secrets.
+
+Do not commit it.
+
+============================================================
+12. FINAL REPORT
+============================================================
+
+Report:
+
+A. WORKING-TREE BACKUP FILES
+
+B. GIT STATUS
+
+C. INDEX TRACKING
+
+D. HEAD PRESENCE
+
+E. LOCAL COMMIT HISTORY
+
+F. PROVENANCE CLASSIFICATION
+
+G. CANONICAL MIGRATION 023 HASH
+
+H. FILES CHANGED
+Expected:
+one Task #27F evidence file only
+
+I. SUPABASE ACCESS
+NONE
+
+J. DATABASE ACCESS
+NONE
+
+K. NETWORK ACCESS
+NONE
+
+L. LIVE MUTATIONS
+ZERO
+
+M. MIGRATION STATE
+
+023:
+DRAFT / UNACCEPTED / NOT APPLIED
+
+024:
+ABSENT
+
+N. APPLY AUTHORIZATION
+NOT GRANTED
+
+O. FINAL GATE
+
+Exactly one:
+
+BACKUP FILES WERE NEVER GIT-TRACKED —
+READY FOR FINAL WRITE-FREEZE PREPARATION
+
+or
+
+BACKUP GIT PROVENANCE ISSUE FOUND —
+RESOLVE BEFORE FINAL WRITE FREEZE
+
+STOP.
+
+DO NOT APPLY MIGRATION 023.
