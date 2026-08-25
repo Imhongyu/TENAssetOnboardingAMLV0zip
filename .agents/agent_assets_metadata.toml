@@ -600,3 +600,31 @@ mtime_ms = 1787659594324
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:525885a0-ddfc-445e-b424-ef1a79104c70/731eb887-d9d7-46c7-8d09-1a7f68c9415c/0cd1bd10-2844-4bee-a391-ca3259a4d25d"
 storage_version_token = "1787659636426962"
 content_type = "text/plain"
+
+[[outputs]]
+id = "Gd8EgXJb5LQ_geuxfEe1L"
+uri = "file://phase3e2_task36R_review_manifest.txt"
+type = "text"
+title = "Task 36R — Review Manifest"
+description = "Provenance, artifact sizes and hashes, scan result, Task 33 status, and zero live-action accounting."
+logical_id = "c7e68902-9eb0-43a2-8eef-64e2356819da"
+content_hash = "sha256:cf4b3401a3934a90e816e0430a8d975b612725c22f99985f493fc6cf5d33c3f4"
+size = 2226
+mtime_ms = 1787659890847
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:525885a0-ddfc-445e-b424-ef1a79104c70/c7e68902-9eb0-43a2-8eef-64e2356819da/f3eb3776-818f-41b1-8f35-bbba60513ea2"
+storage_version_token = "1787659901964921"
+content_type = "text/plain"
+
+[[outputs]]
+id = "UxObbelZhhbt3kujGmHlI"
+uri = "file://phase3e2_task36_actual_file_review_bundle.zip"
+type = "unspecified"
+title = "Task 36R — Actual File Review Bundle"
+description = "ZIP containing exactly the seven Task 36 artifacts and the review manifest; no source, migration, credential, database, or prompt files."
+logical_id = "6d318c56-f11d-4101-9f40-13868b035e9f"
+content_hash = "sha256:cfaf7513e3bb8dc8211803fc1628e957ec16211b764ab47ffa3046d929c31b48"
+size = 19604
+mtime_ms = 1787659890876
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:525885a0-ddfc-445e-b424-ef1a79104c70/6d318c56-f11d-4101-9f40-13868b035e9f/59529627-b6ec-4489-b30e-68898c9daed9"
+storage_version_token = "1787659903342764"
+content_type = "application/octet-stream"

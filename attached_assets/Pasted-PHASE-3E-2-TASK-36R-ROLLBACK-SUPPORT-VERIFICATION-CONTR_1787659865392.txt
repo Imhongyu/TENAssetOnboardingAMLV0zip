@@ -1,0 +1,225 @@
+PHASE 3E-2 — TASK #36R
+ROLLBACK-SUPPORT VERIFICATION CONTRACT
+ACTUAL-FILE REVIEW PACKAGE
+
+PACKAGING / READ-ONLY ONLY
+
+NO SUPABASE PROJECT CREATION
+NO SUPABASE CONNECTION
+NO DATABASE
+NO ROLLBACK PROBE
+NO AUTH/MFA/STORAGE
+NO MIGRATION APPLICATION
+NO LIVE ACCEPTANCE
+NO SOURCE IMPLEMENTATION
+NO COMMIT
+NO PUSH
+
+PURPOSE
+
+Prepare the exact Task #36 rollback-support verification design artifacts
+for independent external review.
+
+Do NOT implement or execute the rollback probe.
+
+============================================================
+1. PACKAGE THESE EXACT FILES
+============================================================
+
+Include exact current copies of:
+
+phase3e2_task36_rollback_probe_architecture.txt
+
+phase3e2_task36_probe_target_security_model.txt
+
+phase3e2_task36_header_validation_contract.txt
+
+phase3e2_task36_zero_residue_contract.txt
+
+phase3e2_task36_f3_f12_execution_gate.txt
+
+phase3e2_task36_disposable_environment_sequence.txt
+
+phase3e2_task36_result.txt
+
+============================================================
+2. PROVENANCE
+============================================================
+
+Record:
+
+git branch --show-current
+git rev-parse HEAD
+git status --short
+
+Confirm canonical Migration 023 SHA-256:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Confirm:
+
+no supabase/migrations/024*.sql exists
+
+Confirm Task #33 remains:
+
+OPEN / UNMODIFIED
+
+Do not contact Git remotes.
+
+============================================================
+3. SECRET / CLIENT-DATA SCAN
+============================================================
+
+Scan all seven Task #36 files for:
+
+- database URLs
+- Supabase keys
+- service-role keys
+- JWTs
+- access/refresh tokens
+- passwords
+- TOTP secrets
+- private keys
+- real client/business data
+- real personal data
+
+If a genuine suspected secret or real-data item is found:
+
+STOP.
+
+Report only:
+
+FILE PATH
+CATEGORY
+
+Do not reproduce the value.
+
+============================================================
+4. REVIEW MANIFEST
+============================================================
+
+Create:
+
+phase3e2_task36R_review_manifest.txt
+
+For each Task #36 artifact record:
+
+relative path
+lines
+bytes
+SHA-256
+
+Also record:
+
+branch
+HEAD
+Migration 023 SHA
+Migration 024 status
+Task #33 status
+
+============================================================
+5. REVIEW ZIP
+============================================================
+
+Create exactly:
+
+phase3e2_task36_actual_file_review_bundle.zip
+
+The ZIP must contain only:
+
+- the seven Task #36 artifacts
+- phase3e2_task36R_review_manifest.txt
+
+No source files.
+No migration SQL.
+No node_modules.
+No .env.
+No credentials.
+No database dump.
+No prompt attachment.
+
+============================================================
+6. DO NOT IMPLEMENT OR EXECUTE
+============================================================
+
+DO NOT:
+
+- create disposable Supabase project
+- connect to Supabase
+- create rollback probe object
+- run rollback probe
+- apply migrations
+- modify Task #33
+- create Migration 024
+- modify Migration 023
+- run Auth/MFA/Storage
+- run live acceptance
+- deploy
+- commit
+- push
+
+Independent review comes first.
+
+============================================================
+7. FINAL REPORT
+============================================================
+
+Report:
+
+A. BRANCH
+
+B. HEAD
+
+C. MIGRATION 023 HASH
+
+D. MIGRATION 024 STATUS
+
+Expected:
+
+ABSENT
+
+E. TASK #33 STATUS
+
+Expected:
+
+OPEN / UNMODIFIED
+
+F. FILES PACKAGED
+
+G. SECRET / CLIENT-DATA SCAN
+
+H. MANIFEST
+- path
+- lines
+- bytes
+- SHA-256
+
+I. REVIEW ZIP
+- path
+- bytes
+- SHA-256
+
+J. LIVE ACTION ACCOUNTING
+
+Expected all zero:
+
+Supabase project creation
+Supabase connections
+Database connections
+Database queries
+Database mutations
+Rollback probes
+Auth/MFA
+Storage
+Migration applications
+Live acceptance
+Deployments
+
+K. FINAL CLASSIFICATION
+
+TASK #36 ROLLBACK-SUPPORT DESIGN REVIEW PACKAGE READY
+
+STOP.
+
+DO NOT CREATE THE DISPOSABLE ACCEPTANCE PROJECT.
+DO NOT RUN THE ROLLBACK PROBE.
