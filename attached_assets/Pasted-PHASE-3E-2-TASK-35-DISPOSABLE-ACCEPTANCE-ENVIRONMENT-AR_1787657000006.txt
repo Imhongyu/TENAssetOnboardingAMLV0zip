@@ -1,0 +1,521 @@
+PHASE 3E-2 — TASK #35
+DISPOSABLE ACCEPTANCE ENVIRONMENT ARCHITECTURE
+
+DESIGN / LOCAL REVIEW ONLY
+
+NO NEW SUPABASE PROJECT CREATION
+NO LIVE DATABASE ACCESS
+NO AUTH/MFA
+NO MIGRATION APPLICATION
+NO LIVE ACCEPTANCE
+NO DEPLOYMENT
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #34R1 established that the current main-POC zero-residue acceptance model
+is structurally incompatible with required retained public audit evidence.
+
+Confirmed facts include:
+
+- committed public.cases INSERT creates CASE_CREATED;
+- committed public.documents INSERT creates DOCUMENT_CREATED;
+- committed G2 fn_supersede_cpi_assessment creates
+  CPI_ASSESSMENT_SUPERSEDED;
+- public.audit_events has immediate ON DELETE NO ACTION foreign keys to:
+  firms
+  cases
+  profiles;
+- required G2 public audit evidence therefore retains synthetic anchors;
+- deleting/mutating that immutable audit evidence is not acceptable;
+- changing its FK semantics would weaken the accepted audit contract.
+
+Therefore Migration 024 acceptance-control SQL is NOT the preferred solution.
+
+Task #35 must design a separate disposable synthetic Supabase acceptance
+environment for final Migration 023 behavioral acceptance.
+
+DESIGN ONLY.
+
+============================================================
+1. CURRENT MAIN POC STATE
+============================================================
+
+Main POC Migration 023:
+
+APPLIED / STRUCTURAL VALIDATION PASS / ACCEPTANCE PENDING
+
+Canonical Migration 023 SHA-256:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024:
+
+ABSENT
+
+Main POC write freeze:
+
+ACTIVE
+
+Historical main-POC migration ledger:
+
+INCOMPLETE / UNCHANGED / NOT REPAIRED
+
+Do not change any of these.
+
+============================================================
+2. ACCEPTANCE ENVIRONMENT PRINCIPLE
+============================================================
+
+Design one isolated, temporary Supabase project used only for:
+
+PHASE 3E-2 SYNTHETIC ACCEPTANCE.
+
+It must contain:
+
+- no real clients
+- no real investors
+- no real business data
+- no production Auth users
+- no production Storage
+- no shared secrets with client production environments
+
+All data must be obviously synthetic.
+
+============================================================
+3. ENVIRONMENT ISOLATION
+============================================================
+
+The acceptance project must have separate:
+
+- Supabase project
+- PostgreSQL database
+- Auth namespace
+- Storage namespace
+- API keys
+- service-role credentials
+- database credentials
+
+Do not reuse the main POC database.
+
+Do not create acceptance schemas inside the main POC project as a substitute.
+
+============================================================
+4. SCHEMA BUILD SOURCE
+============================================================
+
+The disposable environment must be created from the canonical repository
+migration source.
+
+Design a controlled migration sequence:
+
+001
+through
+023
+
+exactly once in numerical order.
+
+Do not use the incomplete main-POC migration ledger as the source of truth.
+
+Do not copy the live POC database.
+
+Do not restore a business-data backup.
+
+============================================================
+5. FRESH-MIGRATION VALIDATION
+============================================================
+
+Before behavioral acceptance, require proof that migrations 001-023 apply
+successfully to an empty acceptance environment.
+
+Design checks for:
+
+- every migration applied once
+- Migration 023 canonical SHA exact
+- Migration 024 absent
+- no skipped migration
+- no duplicate application
+- no migration repair/backfill
+- final required public objects present
+
+If fresh migration sequence fails:
+
+STOP.
+
+Do not repair interactively during acceptance.
+
+============================================================
+6. MAIN-POC / ACCEPTANCE EQUIVALENCE
+============================================================
+
+Design a critical structural equivalence gate.
+
+Use accepted Task #29R2 main-POC evidence plus fresh acceptance-environment
+catalog evidence.
+
+Compare the Migration-023-critical surface at minimum:
+
+- public.cases RLS state
+- cases_aal2 policy semantics
+- direct cases DML privileges
+- three Migration 023 case RPCs
+- six hardened/replaced routine bodies or accepted fingerprints
+- critical helper invariants
+- cases triggers
+- ensure_rls / rls_auto_enable behavior
+- expected Migration 023 object allowlist
+
+Do not require unrelated historical database contents to match.
+
+Classify:
+
+CRITICAL STRUCTURAL EQUIVALENCE PASS
+
+before behavioral testing.
+
+============================================================
+7. AUTH CONFIGURATION
+============================================================
+
+Design the minimum acceptance-project Auth configuration required by the
+accepted harness:
+
+- email/password synthetic users
+- genuine sessions
+- TOTP MFA
+- AAL1 session proof
+- AAL2 session proof
+
+No social providers.
+No real email identity required unless technically unavoidable.
+
+Specify any manual Supabase dashboard configuration required.
+
+============================================================
+8. RUNNER / HARNESS
+============================================================
+
+Reuse:
+
+Task #30B:
+tsx 4.23.12
+
+Task #18:
+192 / 192 local safety baseline
+
+Task #31:
+fail-closed Lane 2 orchestration shell
+
+Task #33:
+locally/mock-validated runtime model where still applicable
+
+Do not redesign accepted behavioral contracts merely because the environment
+is disposable.
+
+============================================================
+9. ACCEPTANCE CONTRACT
+============================================================
+
+The disposable environment may retain the exact bounded synthetic graph
+required by committed acceptance evidence.
+
+This includes, where required:
+
+- synthetic Auth/profile
+- synthetic firm
+- synthetic case
+- dependent fixture anchors
+- real public immutable audit/security evidence
+
+Do NOT require zero mutable residue inside the disposable environment if doing
+so conflicts with retained immutable evidence.
+
+Instead require:
+
+EXACT BOUNDED RESIDUE RECONCILIATION.
+
+============================================================
+10. BOUNDED RESIDUE MODEL
+============================================================
+
+Design an exact retained-residue manifest.
+
+For every retained object specify:
+
+- run ID
+- object type
+- exact ID
+- reason retained
+- immutable event requiring retention
+- expected count
+
+No unrelated object may remain attributable to the run.
+
+PASS requires:
+
+EXPECTED RETAINED GRAPH = OBSERVED RETAINED GRAPH
+
+exactly.
+
+============================================================
+11. F3-F12
+============================================================
+
+Preserve rollback-isolated behavior for F3-F12 if that remains the accepted
+harness contract and the environment supports the already-reviewed rollback
+mechanism.
+
+Do NOT silently convert F3-F12 to committed operations merely because the
+project is disposable.
+
+If rollback support remains unverified:
+
+identify this explicitly as a separate execution prerequisite.
+
+Do not invent support.
+
+============================================================
+12. G1
+============================================================
+
+Preserve accepted G1 semantics:
+
+- independent sessions as required
+- lock/timeout behavior
+- rollback
+- zero G1 residue
+
+No redesign.
+
+============================================================
+13. G2
+============================================================
+
+Preserve accepted G2 semantics:
+
+- Session A committed visibility
+- Session B independent observation
+- stale/superseded operation rejected
+- genuine CPI_ASSESSMENT_SUPERSEDED public audit evidence retained
+- exact synthetic referent graph retained where NO ACTION FKs require it
+
+The public audit row remains production-path evidence.
+
+A private receipt must not replace it.
+
+============================================================
+14. TWO INDEPENDENT CONNECTIONS
+============================================================
+
+Design how G2 receives two truly independent DB sessions/connections from the
+acceptance environment.
+
+No schema change should be introduced solely to obtain two connections.
+
+Specify connection/session identity and isolation requirements.
+
+============================================================
+15. FAILURE MODEL
+============================================================
+
+Because the environment is disposable, acceptance failure must still be
+fail-closed.
+
+Do not automatically delete the environment immediately after a failure.
+
+First preserve sanitized acceptance evidence sufficient for review.
+
+Then environment disposal requires a separate explicit gate.
+
+============================================================
+16. ENVIRONMENT DISPOSAL
+============================================================
+
+Design final disposal as an ENVIRONMENT operation rather than row cleanup.
+
+After PASS and evidence capture:
+
+- acceptance project is no longer needed operationally;
+- exact bounded synthetic records may remain in that project;
+- project deletion/retirement removes the entire isolated test graph.
+
+Do not authorize project deletion in Task #35.
+
+Design the later human gate.
+
+============================================================
+17. EVIDENCE RETENTION OUTSIDE ENVIRONMENT
+============================================================
+
+Before environment disposal, retain only sanitized acceptance artifacts such
+as:
+
+- run manifest
+- scenario PASS/FAIL
+- exact synthetic IDs
+- expected/observed counts
+- audit event type and ID
+- structural fingerprints
+- cleanup/residue classification
+
+Do NOT export:
+
+- passwords
+- TOTP secrets
+- access/refresh tokens
+- service-role keys
+- database credentials
+- business-like payload contents
+
+============================================================
+18. MAIN POC PROTECTION
+============================================================
+
+The final acceptance procedure must never point the acceptance runner at the
+main POC project accidentally.
+
+Design fail-closed environment identity checks.
+
+At minimum consider:
+
+- explicit acceptance project identity
+- expected project URL/ref
+- run-specific authorization
+- forbidden main-POC project identity
+- environment marker
+
+If target identity is ambiguous:
+
+BLOCK.
+
+============================================================
+19. MIGRATION 024 CONSEQUENCE
+============================================================
+
+State whether this architecture makes Migration 024 unnecessary for Phase
+3E-2 behavioral acceptance.
+
+Expected direction if supported:
+
+MIGRATION 024 NOT REQUIRED FOR CURRENT ACCEPTANCE PATH
+
+Do not create it.
+
+============================================================
+20. TASK #33 CONSEQUENCE
+============================================================
+
+Determine what Task #33 runtime components remain valid.
+
+Identify the minimum local wiring changes required to target a disposable
+acceptance project and support bounded-residue reconciliation.
+
+Do NOT implement them in Task #35.
+
+============================================================
+21. PHASE 3 ACCEPTANCE LOGIC
+============================================================
+
+Design the governance rule combining:
+
+A. main POC:
+Migration 023 structural validation PASS
+
+with:
+
+B. structurally equivalent disposable environment:
+Migration 023 behavioral acceptance PASS
+
+Explain why together these provide sufficient Phase 3E-2 acceptance evidence.
+
+Call out any residual limitation honestly.
+
+============================================================
+22. REQUIRED ARTIFACTS
+============================================================
+
+Create only:
+
+phase3e2_task35_acceptance_environment_architecture.txt
+
+phase3e2_task35_migration_bootstrap_plan.txt
+
+phase3e2_task35_structural_equivalence_contract.txt
+
+phase3e2_task35_auth_session_plan.txt
+
+phase3e2_task35_bounded_residue_contract.txt
+
+phase3e2_task35_environment_safety_model.txt
+
+phase3e2_task35_result.txt
+
+No Migration 024 SQL.
+
+============================================================
+23. LIVE ISOLATION
+============================================================
+
+Task #35:
+
+Supabase project creation:
+0
+
+Supabase connections:
+0
+
+Database connections:
+0
+
+Database queries:
+0
+
+Auth/MFA:
+0
+
+Storage:
+0
+
+Migration applications:
+0
+
+Live acceptance:
+0
+
+Deployments:
+0
+
+============================================================
+24. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+DISPOSABLE ACCEPTANCE ENVIRONMENT DESIGN COMPLETE —
+READY FOR INDEPENDENT DESIGN REVIEW
+
+or
+
+DISPOSABLE ACCEPTANCE ENVIRONMENT DESIGN PARTIAL —
+LIVE ACCEPTANCE REMAINS BLOCKED
+
+or
+
+DISPOSABLE ACCEPTANCE ENVIRONMENT APPROACH NOT SAFE
+
+============================================================
+25. FINAL GATE
+============================================================
+
+DO NOT:
+
+create the acceptance Supabase project
+connect to Supabase
+apply migrations
+run acceptance
+create Migration 024
+release the main POC write freeze
+start Phase 4
+
+STOP.

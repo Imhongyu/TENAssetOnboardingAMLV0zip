@@ -1,6 +1,6 @@
 ---
-name: Phase 3E-2 R2 acceptance architecture
-description: Approved transaction and cleanup boundaries for future Phase 3E-2 live acceptance work.
+name: Phase 3E-2 acceptance architecture
+description: Transaction, cleanup, and disposable-environment boundaries for future Phase 3E-2 live acceptance work.
 ---
 
 Use staged operations with compensating cleanup. Database-only acceptance may
@@ -45,9 +45,12 @@ required committed public audit evidence under the real FK semantics. Replacing
 the event would lose production-audit provenance; deleting/nulling/cascading it
 would weaken immutability.
 
-**How to apply:** Do not authorize a live Migration 024 implementation until a
-separate review chooses and accepts either a retained evidence-anchor graph or
-another acceptance-environment/contract boundary. Keep control-plane access
-narrow, preserve Migration 023 case-DML revocation, and model Auth-created
-profile IDs as external ownership anchors. Two independent PostgreSQL sessions
-themselves require no schema support.
+**How to apply:** The selected path is one separate disposable synthetic
+Supabase project, freshly bootstrapped from repository migrations 001–023 and
+structurally equivalent to the accepted main-POC Migration 023 surface. Retain
+the exact declared G2 evidence-anchor graph there, then dispose of the project
+only after sanitized evidence capture and a separate human gate. Migration 024
+is not required for this acceptance path. Keep control-plane access narrow,
+preserve Migration 023 case-DML revocation, and model Auth-created profile IDs
+as external ownership anchors. Two independent PostgreSQL sessions themselves
+require no schema support.

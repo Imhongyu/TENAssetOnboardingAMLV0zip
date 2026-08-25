@@ -1,0 +1,122 @@
+PHASE 3E-2 — TASK 35
+DISPOSABLE ACCEPTANCE ENVIRONMENT ARCHITECTURE — RESULT
+
+1. SCOPE
+
+Task 35 was completed as a local design review package only. It did not create
+an acceptance Supabase project, connect to Supabase or PostgreSQL, configure
+Auth/MFA/Storage, apply migrations, run acceptance, deploy, release the main
+POC write freeze, or start Phase 4.
+
+2. ARCHITECTURE DECISION
+
+Final Migration 023 behavioral acceptance belongs in one separately provisioned
+temporary Supabase project containing only synthetic data. The environment is
+built from repository migrations 001 through 023 exactly once and in numerical
+order. It is never built from the incomplete main-POC migration ledger, a live
+database, or a business-data backup.
+
+The acceptance path is:
+
+main POC Migration 023 structural validation PASS
+plus
+fresh disposable-environment Migration 023 structural equivalence PASS
+plus
+accepted Lane 2 behavioral acceptance PASS
+
+The disposable project may retain the exact bounded synthetic graph needed by
+committed public evidence. Environment disposal, rather than public-row
+deletion, removes that graph later.
+
+3. MAIN-POC PROTECTION
+
+The main POC remains unchanged:
+
+- Migration 023 remains applied and structurally validated;
+- canonical SHA-256 remains
+  810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46;
+- Migration 024 remains absent;
+- write freeze remains active;
+- historical migration ledger remains incomplete, unchanged, and unrepaired;
+- behavioral acceptance remains pending.
+
+Task 35 does not authorize changing any of these conditions.
+
+4. REQUIRED DESIGN ARTIFACTS
+
+Created only:
+
+- phase3e2_task35_acceptance_environment_architecture.txt
+- phase3e2_task35_migration_bootstrap_plan.txt
+- phase3e2_task35_structural_equivalence_contract.txt
+- phase3e2_task35_auth_session_plan.txt
+- phase3e2_task35_bounded_residue_contract.txt
+- phase3e2_task35_environment_safety_model.txt
+- phase3e2_task35_result.txt
+
+No Migration 024 SQL or source implementation was created.
+
+5. TASK 33 CONSEQUENCE
+
+The following Task 33 boundaries remain valid:
+
+- Task 31 remains the fail-closed Lane 2 orchestration authority;
+- `tsx` 4.23.12 and the 192/192 local safety baseline remain applicable;
+- exact run IDs, markers, manifest UUIDs, persona binding, Auth compensation,
+  redaction, and typed fixture ownership remain applicable;
+- E1–E6 catalog checks and F3–F12 rollback-isolated contracts remain applicable;
+- G1 remains rollback-isolated with zero residue;
+- G2 still requires two independent sessions, committed visibility, stale
+  rejection, and real public supersession evidence.
+
+Minimum future wiring changes are design-only in this task:
+
+- supply a disposable-project adapter bundle rather than the current local/mock
+  factory;
+- add fresh-sequence and structural-equivalence preflight;
+- enforce acceptance-project identity and forbidden-main-POC checks;
+- provide two independent database connections for G2;
+- replace the current G2 placeholder evidence with the actual
+  CPI_ASSESSMENT_SUPERSEDED event and its exact referent graph;
+- reconcile bounded retained anchors rather than requiring retained evidence to
+  have no synthetic foreign-key references;
+- preserve the environment for review after failure and gate later disposal.
+
+No implementation of these wiring changes is included.
+
+6. MIGRATION 024 CONSEQUENCE
+
+The disposable acceptance environment removes the need for acceptance-control
+tables or functions in the main POC. Migration 024 is not required for the
+current Phase 3E-2 acceptance path and must not be created.
+
+7. RESIDUAL LIMITATIONS
+
+- The acceptance project has not been created.
+- Fresh migrations 001–023 have not been applied in that project.
+- Fresh catalog evidence has not been compared with Task 29R2.
+- The production adapter bundle remains unimplemented and independently
+  unreviewed.
+- Rollback support for future live F3–F12 execution remains a separate
+  prerequisite and must not be inferred.
+- No behavioral acceptance result exists yet.
+
+Therefore this package is an architecture for independent review, not an
+acceptance result or release authorization.
+
+8. LIVE ISOLATION ACCOUNTING
+
+Supabase project creation: 0
+Supabase connections: 0
+Database connections: 0
+Database queries: 0
+Auth/MFA: 0
+Storage: 0
+Migration applications: 0
+Live acceptance: 0
+Deployments: 0
+
+9. FINAL CLASSIFICATION
+
+DISPOSABLE ACCEPTANCE ENVIRONMENT DESIGN COMPLETE —
+READY FOR INDEPENDENT DESIGN REVIEW

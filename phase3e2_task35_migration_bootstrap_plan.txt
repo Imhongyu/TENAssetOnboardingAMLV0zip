@@ -1,0 +1,127 @@
+PHASE 3E-2 — TASK 35
+FRESH MIGRATION BOOTSTRAP PLAN
+
+STATUS
+Design-only plan. No project, connection, query, or migration application was
+performed.
+
+1. AUTHORITATIVE INPUT
+
+Use a clean checkout of the canonical repository migration source:
+
+supabase/migrations/001_v1_phase1.sql
+through
+supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+
+The files must be discovered from the repository and sorted by their numeric
+prefix. The accepted Migration 023 SHA-256 is:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024 must be absent. The incomplete historical main-POC ledger is
+evidence about the main POC, not a bootstrap source. No live POC database,
+business-data backup, dump, or interactive repair may be used.
+
+2. PRECONDITIONS
+
+Before a later operator may bootstrap:
+
+- the target project identity is proven to be the disposable acceptance
+  project;
+- the target URL/ref is not the recorded forbidden main-POC identity;
+- the target database is empty or newly provisioned;
+- the target has isolated keys and credentials;
+- no production Auth user or Storage namespace is selected;
+- the repository contains exactly one file for each required numeric migration
+  001 through 023;
+- no migration with numeric prefix 024 exists;
+- Migration 023 has the exact canonical SHA above;
+- a fresh run ID and redacted manifest are available.
+
+Failure of any precondition is BLOCKED before any mutation.
+
+3. CONTROLLED SEQUENCE
+
+Apply the migrations as this exact sequence:
+
+001, 002, 003, 004, 005, 006, 007, 008, 009, 010, 011, 012, 013, 014,
+015, 016, 017, 018, 019, 020, 021, 022, 023
+
+Each file is applied once in numerical order using the reviewed migration
+mechanism. The operator records, without secrets:
+
+- numeric migration;
+- repository-relative path;
+- source SHA-256;
+- start/end outcome;
+- provider migration-history identity, if available;
+- whether the database transaction completed.
+
+The application record must prove no skipped migration, duplicate application,
+backfill, repair, or out-of-order execution. A migration-level failure stops
+the sequence immediately. The operator must not edit SQL or repair the database
+inside the acceptance run.
+
+4. MIGRATION-SPECIFIC GATES
+
+Before applying 023:
+
+- 001–022 each have one successful application record;
+- the target is still the fresh acceptance database;
+- the 023 source hash matches the canonical value;
+- no 024 file exists;
+- no synthetic fixture has been provisioned;
+- the required pre-023 catalog absence checks pass for the Migration 023
+  replacement surface, including cases_aal2 and the three new case RPCs;
+- the target identity gate is still true.
+
+After applying 023:
+
+- 001–023 each have exactly one successful application record;
+- the target catalog contains the expected Migration 023 objects;
+- no unexpected 024 object or migration record exists;
+- the post-bootstrap catalog artifact is sanitized;
+- the structural equivalence gate passes before any behavioral mutation.
+
+5. REQUIRED FRESH-MIGRATION EVIDENCE
+
+The later bootstrap package must include:
+
+- ordered source manifest for 001–023;
+- one application result per migration;
+- exact 023 source hash;
+- proof of 024 absence;
+- proof that no sequence item was skipped or duplicated;
+- final critical-object catalog evidence;
+- failure classification if any gate fails.
+
+It must not include database credentials, API keys, passwords, tokens,
+business-like payloads, or a database dump.
+
+6. FAILURE RULE
+
+If a source file is missing, a hash differs, a provider records a duplicate, a
+migration is skipped, an application fails, an unexpected 024 object appears,
+or a required final object is absent:
+
+STOP.
+
+Classify the bootstrap as failed/blocked. Preserve sanitized evidence for
+review. Do not re-run a partial sequence, edit migration history, apply a
+repair migration, backfill data, or continue to Auth or behavioral testing.
+
+7. TASK 35 ACCOUNTING
+
+This design performed:
+
+Migration applications: 0
+Database connections: 0
+Database queries: 0
+Supabase connections: 0
+
+8. IMPLEMENTATION CONSEQUENCE
+
+No bootstrap implementation is authorized in Task 35. A future runner needs a
+fresh-environment bootstrap adapter that reports the evidence above to the
+existing fail-closed orchestration. It must not infer successful application
+from a single final object or from the main-POC ledger.

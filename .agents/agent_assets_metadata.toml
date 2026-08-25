@@ -376,3 +376,101 @@ mtime_ms = 1787655082582
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:525885a0-ddfc-445e-b424-ef1a79104c70/cd90af4c-8069-498f-a254-c4ba14c0a703/5493885d-75af-43b3-86d9-0c7fdb48c55e"
 storage_version_token = "1787655090386414"
 content_type = "application/octet-stream"
+
+[[outputs]]
+id = "h4t8QyibFwCVdq92bAuOQ"
+uri = "file://phase3e2_task35_acceptance_environment_architecture.txt"
+type = "text"
+title = "Task 35 — Acceptance Environment Architecture"
+description = "Isolated disposable-project design, control flow, and main-POC protection boundary."
+logical_id = "1114a83f-c350-46f3-b6c4-8330f1d52a9f"
+content_hash = "sha256:b25a3c2836fea5ddc84fa9ef04a20675b6032b278dc5df0f42a42618dd0fbee1"
+size = 5907
+mtime_ms = 1787657072440
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:525885a0-ddfc-445e-b424-ef1a79104c70/1114a83f-c350-46f3-b6c4-8330f1d52a9f/e98c62b4-25b7-4534-8014-85baa11fc44e"
+storage_version_token = "1787657193641990"
+content_type = "text/plain"
+
+[[outputs]]
+id = "Nsw9FXiD1gMvGZNLiG5Xw"
+uri = "file://phase3e2_task35_migration_bootstrap_plan.txt"
+type = "text"
+title = "Task 35 — Migration Bootstrap Plan"
+description = "Controlled fresh 001–023 sequence, evidence requirements, and stop conditions."
+logical_id = "3fdf48c8-b634-40ff-9e9b-ca09b1ccdc90"
+content_hash = "sha256:663d9e2afcdcdd9dd31a761e5bb137dd62c6ca450d091d498d64da2796b89599"
+size = 4378
+mtime_ms = 1787657080616
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:525885a0-ddfc-445e-b424-ef1a79104c70/3fdf48c8-b634-40ff-9e9b-ca09b1ccdc90/b64104ba-8889-4e89-ac7f-bd273d046e3f"
+storage_version_token = "1787657194957571"
+content_type = "text/plain"
+
+[[outputs]]
+id = "mqIspDBLvuHU-kYKE-A3N"
+uri = "file://phase3e2_task35_structural_equivalence_contract.txt"
+type = "text"
+title = "Task 35 — Structural Equivalence Contract"
+description = "Migration-023-critical comparison gate against accepted Task 29R2 evidence."
+logical_id = "4bb14f48-73a2-4fb9-8588-056569459282"
+content_hash = "sha256:0b3c3e06ecd411756acc400244c534871eeee4f91bc9f5efaef79235e4d4f95f"
+size = 4719
+mtime_ms = 1787657086488
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:525885a0-ddfc-445e-b424-ef1a79104c70/4bb14f48-73a2-4fb9-8588-056569459282/f2b11d40-ae3f-42ee-b4da-4cc87d0a2c44"
+storage_version_token = "1787657196393883"
+content_type = "text/plain"
+
+[[outputs]]
+id = "xI9JQX8E5IKnHQ6WvXdT-"
+uri = "file://phase3e2_task35_auth_session_plan.txt"
+type = "text"
+title = "Task 35 — Auth & Session Plan"
+description = "Synthetic email/password, genuine AAL1/AAL2, MFA lifecycle, and redaction requirements."
+logical_id = "81bd28f8-7134-4de1-9346-5a7bf75631fe"
+content_hash = "sha256:4f41a479c1ca4b158d447a2dbe3231254aa7ae5d8da0e8517e704d5fa22bb76c"
+size = 4834
+mtime_ms = 1787657088244
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:525885a0-ddfc-445e-b424-ef1a79104c70/81bd28f8-7134-4de1-9346-5a7bf75631fe/6d508544-eed8-4e82-8471-1b89bfb5dbf9"
+storage_version_token = "1787657198049335"
+content_type = "text/plain"
+
+[[outputs]]
+id = "8KEu3IyliLWAtNGX4B4fo"
+uri = "file://phase3e2_task35_bounded_residue_contract.txt"
+type = "text"
+title = "Task 35 — Bounded Residue Contract"
+description = "Exact retained G2 evidence-anchor graph and reconciliation requirements."
+logical_id = "5862021f-331d-4dcb-9811-1f05f80161f3"
+content_hash = "sha256:68129fbfa2fd4fcbfe2d322d364118d927e141213ef67c2e4dfe5fbdd052cbc7"
+size = 6533
+mtime_ms = 1787657106768
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:525885a0-ddfc-445e-b424-ef1a79104c70/5862021f-331d-4dcb-9811-1f05f80161f3/3371fa9a-a73a-4cff-bff8-d406e44966b9"
+storage_version_token = "1787657199400605"
+content_type = "text/plain"
+
+[[outputs]]
+id = "85IXNYa1VfB0VAClwiMDX"
+uri = "file://phase3e2_task35_environment_safety_model.txt"
+type = "text"
+title = "Task 35 — Environment Safety Model"
+description = "Fail-closed identity, two-session G2, failure handling, and disposal gate."
+logical_id = "f0433ba9-dae6-4486-845a-88ba0c69926c"
+content_hash = "sha256:e3bf12fcd3d8e3c4046a7cf2796515eee4e36762a7cb65671a26f66cf168e279"
+size = 5858
+mtime_ms = 1787657123154
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:525885a0-ddfc-445e-b424-ef1a79104c70/f0433ba9-dae6-4486-845a-88ba0c69926c/e84f4f20-adaa-4a1a-9f64-d2f62029d417"
+storage_version_token = "1787657200720747"
+content_type = "text/plain"
+
+[[outputs]]
+id = "EydpHzrhh3Q5qkbjk0Nh4"
+uri = "file://phase3e2_task35_result.txt"
+type = "text"
+title = "Task 35 — Final Result"
+description = "Architecture decision, Task 33 consequences, residual prerequisites, and final classification."
+logical_id = "b21bd9f3-47c4-4650-a191-52fd26f10aee"
+content_hash = "sha256:6f07995b3b4dba08968d99ffb7aea29d95ca4c7e9b437bb0275336c59c03d811"
+size = 4481
+mtime_ms = 1787657124820
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:525885a0-ddfc-445e-b424-ef1a79104c70/b21bd9f3-47c4-4650-a191-52fd26f10aee/c175f897-3ef8-41f3-8613-6c699b2649d0"
+storage_version_token = "1787657202083785"
+content_type = "text/plain"

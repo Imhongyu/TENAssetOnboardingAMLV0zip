@@ -1,0 +1,146 @@
+PHASE 3E-2 — TASK 35
+DISPOSABLE ACCEPTANCE ENVIRONMENT ARCHITECTURE
+
+STATUS
+Design-only. No acceptance Supabase project was created, no Supabase or
+database connection was opened, and no migration was applied by Task 35.
+
+1. PURPOSE AND DECISION
+
+The final Migration 023 behavioral acceptance must run against a separately
+created, temporary Supabase project containing only obviously synthetic data.
+The project is a disposable acceptance environment, not a second production
+environment and not an acceptance schema inside the main POC project.
+
+This boundary resolves the Task 34R1 conflict: public immutable audit evidence
+may retain synthetic firm, case, and profile foreign-key anchors inside the
+disposable project. The project itself is later retired or deleted as one
+environment operation after evidence capture and a separate human gate.
+
+Migration 024 is not part of this architecture. The current acceptance path
+does not require Migration 024.
+
+2. NON-NEGOTIABLE ISOLATION
+
+The later operational run must use a separately provisioned:
+
+- Supabase project and project reference;
+- PostgreSQL database;
+- Auth namespace;
+- Storage namespace;
+- anon and service-role API keys;
+- database connection credentials;
+- environment marker and run authorization.
+
+No main-POC database, schema, Auth namespace, Storage bucket, key, credential,
+backup, production user, production profile, or business payload may be reused.
+No real client, investor, business, or personal data may enter the project.
+Storage is not needed for the current acceptance contract; if the reviewed
+runner does not require it, no bucket is created.
+
+3. ARCHITECTURAL COMPONENTS
+
+The future controlled run consists of these independently reviewable parts:
+
+A. Environment provisioner
+   Creates one temporary acceptance project outside the main POC and records
+   its project reference, URL, database identity, and disposal owner. Project
+   creation is not authorized by Task 35.
+
+B. Fresh schema bootstrap
+   Applies repository migrations 001 through 023 exactly once and in numerical
+   order to an empty database. The canonical repository migration files, not
+   the incomplete main-POC ledger or a database backup, are authoritative.
+
+C. Structural equivalence gate
+   Compares fresh acceptance catalog evidence with the accepted Task 29R2
+   main-POC structural evidence on the Migration-023-critical surface.
+
+D. Synthetic Auth/session lifecycle
+   Creates only run-bound synthetic users, establishes genuine AAL1 sessions,
+   enrolls and verifies TOTP, and captures genuine AAL2 sessions. Passwords,
+   TOTP secrets, codes, factor IDs, challenge IDs, and session tokens remain
+   in memory only.
+
+E. Lane 2 runner
+   Reuses Task 31's fail-closed orchestration and the reviewed Task 33 adapter
+   shape. E1–E6 are catalog checks. F1–F12 remain their accepted transactional
+   contracts. G1 remains rollback-isolated. G2 is the only committed lane and
+   retains exactly its declared public immutable evidence graph.
+
+F. Evidence collector and residue reconciler
+   Captures sanitized structural, scenario, timeline, and bounded-residue
+   artifacts before any environment disposal decision. It never deletes or
+   mutates public audit_events or security_events.
+
+G. Disposal gate
+   After evidence review, a separately authorized human or environment owner
+   retires/deletes the whole temporary project. Task 35 does not perform or
+   authorize that deletion.
+
+4. CONTROL FLOW
+
+The required order is:
+
+1. Prove target identity is a disposable acceptance project and is not the
+   forbidden main-POC project.
+2. Create a fresh run ID and exact manifest.
+3. Bootstrap migrations 001–023 and stop on any sequence failure.
+4. Capture fresh post-bootstrap catalog evidence.
+5. Pass critical structural equivalence against Task 29R2 evidence.
+6. Configure/check synthetic Auth prerequisites and create run-bound users.
+7. Establish genuine AAL1/AAL2 sessions and prove session identity.
+8. Provision the exact synthetic fixture graph.
+9. Execute the accepted Lane 2 scenarios in Task 31 order.
+10. Reconcile G1 zero residue and G2 exact bounded retained residue.
+11. Capture sanitized evidence. Do not automatically delete the project.
+12. Apply the later explicit environment-disposal gate if approved.
+
+Every stage stops on failure. A failure never becomes a behavioral PASS because
+the project is disposable.
+
+5. MAIN-POC GOVERNANCE STATE
+
+The main POC remains unchanged:
+
+- Migration 023 is applied and structurally validated;
+- Migration 023 SHA-256 is
+  810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46;
+- Migration 024 is absent;
+- the main-POC write freeze remains active;
+- the historical main-POC migration ledger remains incomplete and unchanged;
+- behavioral acceptance remains pending.
+
+The disposable project provides behavioral evidence only after proving
+Migration-023-critical structural equivalence. It does not repair or supersede
+the main POC and does not authorize release of the write freeze.
+
+6. ACCEPTANCE BOUNDARY
+
+The accepted evidence is the conjunction of:
+
+- main POC: accepted Migration 023 structural validation; and
+- disposable project: fresh, structurally equivalent Migration 023 behavioral
+  acceptance under the reviewed Lane 2 contract.
+
+Unrelated historical rows, client data, migration-ledger history, and
+production configuration are intentionally excluded from equivalence.
+
+7. TASK 35 ISOLATION ACCOUNTING
+
+Supabase project creation: 0
+Supabase connections: 0
+Database connections: 0
+Database queries: 0
+Auth/MFA: 0
+Storage: 0
+Migration applications: 0
+Live acceptance: 0
+Deployments: 0
+
+8. OUT-OF-SCOPE ITEMS
+
+Task 35 does not create the project, configure live credentials, apply
+migrations, implement adapters, change Task 31 or Task 33, change Migration
+023, create Migration 024, execute Auth/MFA/Storage, run acceptance, deploy,
+or delete an environment.

@@ -1,0 +1,127 @@
+PHASE 3E-2 — TASK 35
+MIGRATION-023 STRUCTURAL EQUIVALENCE CONTRACT
+
+STATUS
+Design-only. This contract defines a read-only gate; it was not executed.
+
+1. PURPOSE
+
+Behavioral results from a disposable project are admissible only when its
+Migration-023-critical schema surface is structurally equivalent to the
+accepted main POC. The comparison is not a whole-database equality check.
+Unrelated historical contents and synthetic rows are excluded.
+
+2. MAIN-POC BASELINE
+
+Use the accepted Task 29R2 artifacts as the main-POC structural baseline:
+
+- phase3e2_023_task29R2_result.txt
+- phase3e2_023_task29R2_interpretation_closure.txt
+- phase3e2_023_task29R2_live_rls_evidence.txt
+- phase3e2_023_task29R2_query_manifest.txt
+
+The baseline records:
+
+- public.cases RLS enabled;
+- cases_aal2 semantic match: RESTRICTIVE, FOR ALL, authenticated, AAL2
+  USING predicate, with no WITH CHECK expression;
+- direct case DML hardening;
+- three case RPCs;
+- six replaced/hardened routines;
+- critical helper invariants;
+- cases trigger state;
+- ensure_rls / rls_auto_enable behavior;
+- Migration 023 object allowlist;
+- empty function-level search_path interpretation.
+
+The main-POC canonical Migration 023 source hash is:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+3. ACCEPTANCE CATALOG SURFACE
+
+The fresh acceptance catalog must independently prove the following:
+
+A. Relation and RLS
+   public.cases exists with RLS enabled. Record force_rls without imposing a
+   new FORCE RLS requirement.
+
+B. Policy semantics
+   cases_aal2 exists on public.cases as a restrictive FOR ALL policy for
+   authenticated and requires the AAL2 predicate. Compare semantics, not
+   fragile deparser whitespace or cast formatting.
+
+C. Direct privileges
+   PUBLIC, anon, authenticated, and service_role do not retain direct
+   INSERT, UPDATE, or DELETE on public.cases. Authenticated SELECT remains as
+   required by the accepted contract.
+
+D. Case RPCs
+   fn_create_case, fn_update_case_details, and
+   fn_transition_case_workflow_status have the accepted argument types,
+   returns, SECURITY DEFINER attribute, empty search_path, and exact relevant
+   execute ACLs.
+
+E. Hardened/replaced routines
+   The six accepted hardened/replaced routine bodies or their reviewed
+   fingerprints match the baseline. Fingerprinting must normalize only
+   catalog/deparser representation known to be semantically immaterial; it
+   must not discard executable logic, security attributes, or search_path.
+
+F. Helper invariants
+   Critical non-replaced helpers, including fn_profile_has_effective_role and
+   ensure_rls / rls_auto_enable behavior, show no collateral drift relative
+   to the accepted baseline.
+
+G. Trigger surface
+   The cases trigger set and fn_audit_case_changes relationship match the
+   accepted Migration 023 contract.
+
+H. Allowlist
+   Objects created, replaced, revoked, or granted by Migration 023 reconcile
+   to the accepted allowlist. Unexpected security-sensitive objects or
+   privilege changes are a failure even if behavioral checks appear to pass.
+
+4. COMPARISON METHOD
+
+The later verifier receives:
+
+- immutable local references to Task 29R2 evidence and canonical source;
+- a fresh read-only catalog artifact from the acceptance project;
+- the 023 source hash and migration application record.
+
+For each contract item it records baseline identity, acceptance identity,
+comparison method, outcome, and sanitized reason. It must distinguish:
+
+- exact equality where the catalog exposes stable identity;
+- semantic equality for policy/deparser representations;
+- accepted normalized fingerprint equality for routine bodies;
+- explicit absence/presence and ACL equality.
+
+No business rows, client payloads, Auth secrets, or Storage contents are needed
+for this gate.
+
+5. PASS CONDITION
+
+The result is a single:
+
+CRITICAL STRUCTURAL EQUIVALENCE PASS
+
+only when every item A–H passes, Migration 023 source hash is exact, the fresh
+sequence passed, Migration 024 is absent, and the target identity gate remains
+valid. Any missing, extra, ambiguous, or unclassified critical object is
+BLOCKED, not treated as equivalent.
+
+6. RELATION TO BEHAVIORAL ACCEPTANCE
+
+This gate precedes synthetic Auth creation and all fixture mutation. A
+behavioral PASS from a structurally non-equivalent environment is invalid.
+Conversely, structural equivalence alone is not Phase 3E-2 acceptance; the
+accepted E/F/G1/G2 behavioral contract must still pass.
+
+7. CURRENT BASELINE LIMITATION
+
+Task 29R2 proves the main-POC structural side. Task 35 does not claim that a
+fresh acceptance catalog has been captured. The fresh project, bootstrap, and
+catalog comparison remain future prerequisites and are blocked during this
+design-only task.

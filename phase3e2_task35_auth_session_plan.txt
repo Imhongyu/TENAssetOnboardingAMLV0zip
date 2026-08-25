@@ -1,0 +1,125 @@
+PHASE 3E-2 — TASK 35
+SYNTHETIC AUTH AND SESSION PLAN
+
+STATUS
+Design-only. No Auth user, session, MFA factor, or Supabase call was created.
+
+1. AUTH NAMESPACE
+
+Use only the Auth namespace of the separately created disposable acceptance
+project. Enable the email/password provider for synthetic accounts. No social
+provider is enabled or needed. No production Auth user, email identity, or
+profile is imported.
+
+Manual dashboard/configuration to confirm before a future run:
+
+- email/password sign-up or admin-created email/password users is enabled;
+- email confirmation is disabled for the disposable project, or the reviewed
+  service-role creation path explicitly confirms synthetic users without
+  sending email;
+- TOTP MFA is enabled for the project;
+- no social or external identity provider is configured for this run;
+- the Auth URL/project reference matches the acceptance identity gate.
+
+No real email address is required. Synthetic addresses use the repository's
+run-bound invalid.example convention.
+
+2. PERSONA SET
+
+The current reviewed manifest requires these eight personas:
+
+admin
+complianceOfficer
+relationshipManager
+viewer
+effectiveRole
+secondFirm
+concurrencyA
+concurrencyB
+
+Each user ID is the exact manifest Auth UUID. Each public profile ID must equal
+the Auth user ID, as required by the repository relationship. Each Auth user
+metadata record carries only the synthetic phase3e2 marker and persona binding
+needed for checked ownership; no business-like profile payload is used.
+
+3. USER CREATION
+
+For each persona, the future live adapter must:
+
+1. prove the acceptance project identity and run authorization;
+2. prove the exact manifest UUID, persona, and marker;
+3. create only that synthetic user;
+4. verify the returned user ID equals the manifest ID;
+5. re-read the Auth metadata and prove exact ownership;
+6. establish the user-session client;
+7. prove current session identity before MFA mutation.
+
+The email is derived from the marker and persona. The password is random and
+held in memory only. It must never be written to evidence, logs, environment
+files, manifests, or source.
+
+4. AAL1 AND AAL2 PROOF
+
+For every required persona:
+
+- sign in through a genuine user-session client;
+- read and verify exact user identity and synthetic marker;
+- capture the AAL1 session capability from pre-MFA authentication;
+- enroll one synthetic TOTP factor;
+- create a challenge and compute the verification code in memory;
+- verify the factor;
+- read the Authenticator Assurance Level;
+- capture the AAL2 session capability only after the provider reports AAL2;
+- re-check user ID, persona, marker, client kind, origin, and assurance before
+  passing the session to a scenario adapter.
+
+The scenario IO boundary receives user-session context, never a service-role
+client. Catalog checks use their separately approved read-only catalog path.
+G2 receives two separately created AAL2 session contexts for concurrencyA and
+concurrencyB.
+
+5. SECRET HANDLING
+
+The following remain in process memory only and are redacted from every
+serialized error or evidence artifact:
+
+- passwords;
+- TOTP secrets and otpauth URIs;
+- TOTP codes;
+- factor and challenge IDs;
+- access and refresh tokens;
+- service-role, anon, and database credentials.
+
+Sign-out and checked deletion are attempted independently at end of run.
+Deletion is allowed only after re-reading the exact Auth user and proving
+manifest ID, marker, and persona. A sign-out failure does not suppress checked
+deletion; a deletion failure is persistent cleanup failure.
+
+6. FAILURE COMPENSATION
+
+After user creation, failure at sign-in, persona binding, MFA enrollment,
+challenge, verification, AAL check, or acceptance setup triggers checked
+compensation against the actual returned user ID. If ownership cannot be
+proved, the user is not deleted and the run is BLOCKED/CLEANUP_INCOMPLETE for
+review. No guessed ID, broad Auth search, or unrelated-user deletion is valid.
+
+7. PROFILE CLOSURE
+
+After all ordinary synthetic fixture rows and profile-role rows are handled,
+checked Auth deletion removes each exact synthetic Auth user. The repository
+relationship causes the matching public profile to cascade. The future final
+state read must prove no synthetic Auth user or cascade-owned profile remains
+for the run, except any profile row that is an explicitly declared retained
+referent required by bounded immutable evidence. If such a profile is retained,
+the residue manifest must include it and the later environment disposal gate
+must remove it with the project.
+
+8. CURRENT TASK ACCOUNTING
+
+Auth/MFA actions: 0
+Supabase connections: 0
+Database connections: 0
+
+Task 35 does not implement the live adapter. It defines the minimum contract
+for the future reviewed adapter bundle and preserves the Task 33 local/mock
+lifecycle as a local validation model only.

@@ -1,0 +1,170 @@
+PHASE 3E-2 — TASK 35
+DISPOSABLE ENVIRONMENT SAFETY MODEL
+
+STATUS
+Design-only. No environment was created or contacted.
+
+1. IDENTITY BOUNDARY
+
+Every future run must carry an explicit acceptance-environment identity record
+with:
+
+- expected acceptance project reference;
+- expected acceptance project URL;
+- expected acceptance database identity;
+- forbidden main-POC project reference;
+- forbidden main-POC URL/database identity;
+- fixed disposable-environment marker;
+- fresh run ID and marker;
+- run-scoped acceptance authorization;
+- separate live-mutation authorization derived from a dedicated secret.
+
+The exact values are supplied through the future environment-control path and
+are never written into review artifacts. The main POC is a deny target, not a
+fallback target.
+
+2. FAIL-CLOSED IDENTITY CHECKS
+
+Before any future connection or mutation:
+
+1. require the target project reference and URL to be present;
+2. prove the URL belongs to the expected acceptance project;
+3. prove the database connection targets the expected acceptance database;
+4. reject any target matching the forbidden main-POC reference, URL, or
+   database identity;
+5. require the disposable marker to be present in the run configuration;
+6. require the run authorization to bind to the exact run ID and marker;
+7. require the separate mutation authorization for each mutation-capable
+   adapter;
+8. reject a missing, conflicting, ambiguous, or unparseable identity.
+
+If the target cannot be classified as the expected disposable project, BLOCK.
+No default project, current environment, local Supabase connection, or
+previously configured credential may be selected implicitly.
+
+3. CREDENTIAL SEPARATION
+
+The acceptance project receives its own anon key, service-role key, database
+credential, Auth namespace, and Storage namespace. They must not be copied from
+client production environments or the main POC. Credentials are loaded only
+through the approved secret/environment mechanism and are never logged,
+serialized, committed, or included in sanitized evidence.
+
+The live runner must point all Supabase and database inputs at the acceptance
+identity. It must not combine an acceptance URL with a main-POC database URL or
+mix acceptance Auth with production Storage.
+
+4. CONNECTION MODEL FOR G2
+
+G2 uses two independent database sessions against the same disposable
+acceptance database:
+
+Session A:
+
+- independently constructs a database connection;
+- begins the dedicated supersession transaction;
+- performs the reviewed write;
+- commits;
+- does not share a client, pool slot, transaction, or session state with B.
+
+Session B:
+
+- independently constructs a second database connection;
+- begins only after A commits;
+- observes the committed supersession and stale/rejected behavior;
+- performs no write;
+- rolls back its observation transaction.
+
+The future adapter records sanitized connection identity evidence sufficient to
+show distinct client/connection objects and distinct backend session identity
+when available. It does not record credentials or SQL parameters. No schema
+change is introduced solely to obtain two connections.
+
+Statement, lock, and transaction timeouts are required. A timeout or lost
+connection is a classified failure and must not be treated as a denial or
+successful observation.
+
+5. STAGE GATES
+
+The future safety sequence is:
+
+- identity and authorization;
+- empty-target and manifest collision preflight;
+- fresh migration bootstrap;
+- read-only structural equivalence;
+- synthetic Auth/session lifecycle;
+- exact fixture provisioning;
+- behavior;
+- G1/G2 concurrency;
+- bounded-residue reconciliation;
+- sanitized evidence capture;
+- separate disposal decision.
+
+Each stage stops later stages on failure. Task 35 does not authorize any stage
+that would create or contact a live acceptance environment.
+
+6. FAILURE MODEL
+
+On failure:
+
+- classify the failure as blocked, failed, or cleanup/reconciliation
+  incomplete;
+- stop scheduling later scenarios;
+- roll back all open transactions where the reviewed mechanism supports it;
+- attempt only checked cleanup of removable synthetic resources;
+- never delete or mutate public immutable audit/security evidence;
+- preserve sanitized evidence sufficient for independent review;
+- keep the acceptance project available for diagnosis;
+- do not automatically delete or retire the project.
+
+If cleanup, Auth closure, identity proof, or retained-graph reconciliation
+fails, the result cannot be PASS. Project disposal requires a separate human
+gate after evidence capture.
+
+7. EVIDENCE SAFETY
+
+Allowed external evidence:
+
+- run ID and synthetic IDs;
+- scenario IDs and PASS/FAIL/BLOCKED outcomes;
+- exact expected/observed residue sets;
+- event types and event IDs;
+- structural fingerprints;
+- sanitized timing bands and connection-distinctness labels.
+
+Forbidden external evidence:
+
+- passwords;
+- TOTP secrets, codes, factor IDs, or challenge IDs;
+- access/refresh tokens;
+- API keys or service-role keys;
+- database credentials or URLs containing credentials;
+- real or business-like payload contents;
+- database dumps or unbounded query output.
+
+8. OPERATIONAL GATE AFTER PASS
+
+The future human disposal reviewer must confirm:
+
+- structural equivalence passed;
+- all accepted scenarios passed;
+- G1 has zero residue;
+- G2 exactly matches its declared retained graph;
+- no unrelated object is attributable to the run;
+- sanitized evidence is retained outside the environment;
+- no investigation or follow-up requires the project to remain available.
+
+Only then may the reviewer choose project retirement/deletion. Task 35 records
+the gate design and does not authorize the operation.
+
+9. CURRENT ACCOUNTING
+
+Supabase project creation: 0
+Supabase connections: 0
+Database connections: 0
+Database queries: 0
+Auth/MFA: 0
+Storage: 0
+Migration applications: 0
+Live acceptance: 0
+Deployments: 0
