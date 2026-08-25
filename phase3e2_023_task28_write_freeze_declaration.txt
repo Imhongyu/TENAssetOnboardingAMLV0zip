@@ -1,0 +1,56 @@
+PHASE 3E-2 — TASK 28
+FINAL WRITE-FREEZE DECLARATION
+
+AUTHORIZATION BOUNDARY
+Task 28 authorizes preparation and recording of the human/operational write
+freeze, narrowly scoped live read-only catalog/definition verification after
+human confirmation, local canonical-migration verification, and Task 28
+evidence creation only.
+
+It does not authorize database mutation, migration application, DDL/DML, RPC
+execution, Auth/MFA activity, Storage activity, migration-ledger repair,
+deployment, publishing, backup creation, Git history rewrite, or Migration 024.
+
+WRITE FREEZE: ACTIVE
+FREEZE START: 2026-08-25T04:00:44Z
+MIGRATION OPERATOR: Kelvin Yu
+OTHER EDITORS/OPERATORS: ACKNOWLEDGED
+ACTIVE PRODUCTION DEPLOYMENT: NONE CONFIRMED
+EXTERNAL LIVE WRITER: NONE CONFIRMED
+PARALLEL LIVE AGENT TASKS: NONE
+
+FREEZE RULE
+Until an explicit Migration 023 APPLY decision or an explicit ABORT / RELEASE
+FREEZE instruction from the project owner, prohibited activity includes:
+
+- running the application against live Supabase or using local API/workflows;
+- case, hold, exception, PI/CPI, evidence, document, role, or admin changes;
+- document upload/finalization/extraction/verification;
+- Auth/MFA and Storage operations;
+- harness, smoke, test, or security-event calls;
+- manual Supabase mutation; and
+- deployment/publish or parallel live Agent tasks.
+
+The only live database activity allowed during this task is the registered
+Task 28 read-only freshness verification. Migration 023 application requires
+later separate explicit authorization.
+
+FREEZE FAILURE CONDITION
+If any live writer, editor/operator, workflow, deployment, or Agent task mutates
+the environment after this declaration, stop Task 28 immediately and classify:
+
+WRITE FREEZE BREACHED —
+MIGRATION 023 APPLY DECISION BLOCKED
+
+CURRENT LOCAL PRECHECK
+Branch: main
+HEAD: f31df8f33ed7fb92d80a5819550cccc190e1f892
+Canonical migration:
+supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+Canonical SHA-256:
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+Migration 024: ABSENT
+Canonical status: MATCH
+
+WRITE FREEZE REMAINS ACTIVE.
+DO NOT APPLY MIGRATION 023.

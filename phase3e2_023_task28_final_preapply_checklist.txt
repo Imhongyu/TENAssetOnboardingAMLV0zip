@@ -1,0 +1,69 @@
+PHASE 3E-2 — TASK 28
+FINAL HUMAN PRE-APPLY CHECKLIST
+
+[X] Canonical Migration 023 SHA exact.
+    supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+    810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+[X] Migration 023 still not applied.
+    Confirmed by the absence of all three Migration-023-introduced case RPCs and
+    the absence of the cases_aal2 policy in the frozen live catalog check.
+
+[X] Migration 024 absent.
+
+[X] Post-022 structural baseline previously MATCH.
+
+[X] Final targeted structural freshness CONFIRMED.
+
+[X] External POC recovery copy VERIFIED.
+    Checkpoint: PHASE3E2_PRE023_20260824T085037Z.
+
+[X] Recovery checkpoint ACCEPTABLE for Migration 023 POC safeguard.
+    This is a structural-safeguard conclusion, not a claim of a current
+    byte-for-byte database dump.
+
+[X] Historical ledger exception acknowledged.
+    INCOMPLETE / UNCHANGED / NOT REPAIRED.
+
+[X] No repair, backfill, or replay of 002–022 planned.
+
+[X] No active production deployment.
+    Confirmed by project owner at the human freeze gate.
+
+[X] No external live writer.
+    Confirmed by project owner at the human freeze gate.
+
+[X] All known editors/operators acknowledged the freeze.
+
+[X] One named migration operator.
+    Kelvin Yu.
+
+[X] No parallel live Agent task.
+
+[X] Procedural write freeze ACTIVE.
+    Freeze start: 2026-08-25T04:00:44Z.
+
+[X] Exact manual SQL Editor apply method ready.
+    The established controlled procedure uses only the canonical Migration 023
+    file in one reviewed SQL Editor transaction after separate authorization.
+
+[X] Superseded root Migration 023 draft excluded.
+    023_phase3e2_case_mutation_hardening.sql.txt is not an authorized candidate.
+
+[X] Post-apply validation package ready.
+
+[X] Synthetic acceptance/smoke procedure ready.
+    It remains separately authorized post-apply work and must use approved
+    synthetic fixtures only.
+
+[ ] Explicit Migration 023 APPLY authorization.
+    NOT YET SATISFIED. Task 28 does not grant apply authorization.
+
+MANDATORY STATE
+WRITE FREEZE REMAINS ACTIVE.
+MIGRATION 023: DRAFT / UNACCEPTED / NOT APPLIED.
+MIGRATION 024: ABSENT.
+HISTORICAL LEDGER: INCOMPLETE / UNCHANGED / NOT REPAIRED.
+
+DO NOT APPLY MIGRATION 023.
+DO NOT RELEASE THE WRITE FREEZE.

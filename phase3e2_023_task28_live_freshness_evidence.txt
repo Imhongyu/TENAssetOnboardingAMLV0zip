@@ -1,0 +1,117 @@
+PHASE 3E-2 — TASK 28
+LIVE PRE-MIGRATION-023 STRUCTURAL FRESHNESS EVIDENCE
+
+AUTHORIZATION AND EXECUTION BOUNDARY
+Human write freeze was confirmed active before live access. The registered
+eight-query manifest was frozen before execution. Each query ran exactly once,
+sequentially, in its own psql session as BEGIN READ ONLY; one catalog SELECT;
+COMMIT. No query was added, corrected, retried, or substituted.
+
+Connection method: existing PHASE3E2_DATABASE_URL with already-installed psql.
+The connection string was not printed or captured.
+
+LIVE QUERY EXECUTION RECORD
+Q28-01: completed; 1 metadata row; SHA-256
+d3848591519cd1e614b1971ad8524b73b1d421984bd989a30fa77e50a8561008.
+Q28-02: completed; 3 metadata rows; SHA-256
+8b783ca6a6410f0fe72c99b166b51db50814015b538b9251bf1dce3e53a11d63.
+Q28-03: completed; 3 metadata rows; SHA-256
+42dc3ef327136fbf448929b4de0994338224cd1d2b524dfa7041754fab5bb729.
+Q28-04: completed; 6 metadata rows; SHA-256
+c2861c39ca9888e0f195c084fbb324e9998fabe57a0220fb812033fb2670b56c.
+Q28-05: completed; 2 metadata rows; SHA-256
+b94bababe95be5575fae887e72b4838c027fa3b33a6ebe7d550336f64029c698.
+Q28-06: completed; 4 metadata rows; SHA-256
+236d9a915d498b1e432e3adc2f6c3555e5af79ec88b2427c082e254f9d7b1327.
+Q28-07: completed; 1 metadata row; SHA-256
+3948d23596f48a8a7ce6b6a12add964aeea41c0c726f946f07b2bc68686650c2.
+Q28-08: completed; 7 metadata rows; SHA-256
+65263cd4af75b0d0664e57f4f0cf88dceecb1a639c8dac37ddf1404ba4c52ba9.
+
+Execution errors: NONE.
+Sequential execution: CONFIRMED.
+Registered queries: 8.
+Executed queries: 8.
+
+Q28-01 — CASES RELATION FRESHNESS
+MATCH.
+public.cases exists as a persistent ordinary table owned by postgres. RLS is
+enabled and FORCE RLS is false. The captured direct ACL reflects the accepted
+pre-023 state that Migration 023 is intended to harden. The expected primary
+key and four foreign-key constraints are present and validated. The expected
+six named secondary/primary indexes are valid and ready.
+
+Q28-02 — CASE POLICY FRESHNESS
+PRE-023 POLICY STATE MATCH.
+The existing cases_insert, cases_select, and cases_update permissive public
+policies remain present with the accepted tenant predicate structure. The
+Migration-023 restrictive cases_aal2 policy is absent as expected pre-apply.
+
+Q28-03 — MIGRATION-023 NEW RPC PRESTATE
+ABSENT AS EXPECTED.
+The exact pre-apply identities for fn_create_case,
+fn_update_case_details, and fn_transition_case_workflow_status are absent.
+
+Q28-04 — REPLACED ROUTINE IDENTITY FRESHNESS
+EXPECTED PRE-023 IDENTITY PRESENT.
+The expected identities for fn_audit_case_changes and the five PI/CPI routines
+to be replaced are present with their accepted result, postgres ownership,
+SECURITY DEFINER, volatility, search-path, ACL, and plpgsql metadata.
+
+Q28-05 — CRITICAL HELPER FRESHNESS
+NO MATERIAL DRIFT SINCE TASK #25.
+fn_profile_has_effective_role and generate_case_number both matched their
+expected normalized source-body fingerprints and normalized lengths exactly.
+Their accepted owner, SECURITY DEFINER, volatility, proconfig, ACL, language,
+and return-type metadata remained structurally consistent.
+
+Q28-06 — CASE TRIGGER FRESHNESS
+MATCH.
+All expected non-internal cases triggers are enabled and retain their accepted
+bindings: set_case_number to generate_case_number, cases_updated_at to
+update_updated_at, audit_case_changes to fn_audit_case_changes, and
+trg_enforce_hold_on_case_status to fn_trg_enforce_hold_on_case_status.
+
+Q28-07 — SECURITY AUTOMATION FRESHNESS
+MATCH.
+ensure_rls remains enabled on ddl_command_end and bound to the postgres-owned
+SECURITY DEFINER public.rls_auto_enable() with search_path=pg_catalog. Its tag
+filter remains CREATE TABLE, CREATE TABLE AS, and SELECT INTO. Catalog-derived
+safety predicates confirm the event-command API, ALTER TABLE IF EXISTS, and
+ENABLE ROW LEVEL SECURITY behavior, while excluding FORCE ROW LEVEL SECURITY,
+policy DDL, GRANT, and REVOKE behavior. Migration 023 has no matching tag.
+
+RLS_AUTO_ENABLE DOES NOT FIRE DURING MIGRATION 023.
+
+Q28-08 — DIRECT PRIVILEGE PRESTATE FRESHNESS
+PRE-023 PRIVILEGE STATE MATCH.
+The public.cases direct ACL and the exact pre-023 execute ACLs for the six
+routines to be replaced remain structurally consistent with the accepted
+baseline. No privilege mutation was performed.
+
+BUSINESS / CLIENT DATA READ: NONE.
+No public.cases rows, profiles rows, document rows, AML/PI/CPI data, holds,
+exceptions, evidence, audit payloads, security-event payloads, Auth users,
+Storage objects, or migration-ledger records were read.
+
+STRUCTURAL FRESHNESS CLASSIFICATION
+PRE-023 STRUCTURAL FRESHNESS CONFIRMED
+
+RECOVERY CHECKPOINT ASSESSMENT
+Checkpoint ID: PHASE3E2_PRE023_20260824T085037Z.
+External recovery copy: VERIFIED.
+The checkpoint is ACCEPTABLE FOR POC MIGRATION 023 SAFEGUARD: no known write or
+structural activity occurred after freeze activation, and all targeted
+Migration-023-relevant structural state remains compatible with the accepted
+pre-023 baseline. This is not a claim that the checkpoint is a current
+byte-for-byte database dump.
+
+LIVE DATABASE MUTATIONS: ZERO.
+FUNCTION/RPC EXECUTIONS: ZERO.
+AUTH/MFA OPERATIONS: ZERO.
+STORAGE OPERATIONS: ZERO.
+DEPLOYMENTS: ZERO.
+MIGRATION APPLICATIONS: ZERO.
+
+WRITE FREEZE REMAINS ACTIVE.
+DO NOT APPLY MIGRATION 023.
