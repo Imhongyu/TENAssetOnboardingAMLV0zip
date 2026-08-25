@@ -1,0 +1,445 @@
+PHASE 3E-2 — TASK #37
+DISPOSABLE ACCEPTANCE ENVIRONMENT CREATION
++ IDENTITY FREEZE
+
+CONTROLLED OPERATIONAL TASK
+
+DISPOSABLE ACCEPTANCE PROJECT ONLY
+
+NO MIGRATION APPLICATION
+NO DATABASE SCHEMA CHANGE
+NO AUTH USER CREATION
+NO MFA
+NO STORAGE
+NO ROLLBACK PROBE
+NO LIVE BEHAVIORAL ACCEPTANCE
+NO MAIN-POC MUTATION
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #35 disposable acceptance environment architecture has passed
+independent review.
+
+Task #36 / #36R1 rollback capability architecture has passed independent
+review.
+
+Task #37 creates and freezes the identity of ONE isolated disposable
+Supabase project that will later be used for Phase 3E-2 synthetic acceptance.
+
+Task #37 MUST NOT apply migrations or run acceptance.
+
+============================================================
+1. MAIN POC STATE — DO NOT TOUCH
+============================================================
+
+Main POC Migration 023:
+
+APPLIED / STRUCTURAL VALIDATION PASS / ACCEPTANCE PENDING
+
+Canonical Migration 023 SHA-256:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024:
+
+ABSENT / NOT REQUIRED FOR CURRENT ACCEPTANCE PATH
+
+Main POC write freeze:
+
+ACTIVE
+
+Task #33:
+
+OPEN / UNMODIFIED
+
+Do not connect to or mutate the main POC project.
+
+============================================================
+2. OPERATIONAL OBJECTIVE
+============================================================
+
+Create exactly ONE new Supabase project dedicated to:
+
+PHASE 3E-2 DISPOSABLE SYNTHETIC ACCEPTANCE
+
+The project must contain:
+
+- no real client data
+- no real business data
+- no production Auth users
+- no copied production Storage
+- no copied POC database
+- no imported database dump
+
+It starts as a clean disposable environment.
+
+============================================================
+3. HUMAN CREATION GATE
+============================================================
+
+If Supabase project creation requires a human dashboard action:
+
+STOP and ask the project owner to create ONE new project manually.
+
+Provide only the minimum safe dashboard instructions.
+
+Do not invent or expose passwords/secrets in chat evidence.
+
+Suggested project naming convention:
+
+supra-aml-phase3e2-acceptance-<date-or-short-id>
+
+The exact name may differ.
+
+Do not reuse an existing Supabase project.
+
+============================================================
+4. PROJECT PLAN / COST
+============================================================
+
+This is a disposable synthetic POC acceptance environment.
+
+A Free-plan project is acceptable only if the required:
+
+- PostgreSQL
+- PostgREST
+- Auth
+- TOTP MFA
+- required project configuration
+
+are available for the acceptance contract.
+
+Do not upgrade or purchase a paid plan automatically.
+
+If the required acceptance capability is unavailable on the selected plan:
+
+STOP and report the exact capability blocker.
+
+============================================================
+5. SEPARATE ENVIRONMENT
+============================================================
+
+The new project must have independent:
+
+- project reference
+- API endpoint
+- PostgreSQL database
+- Auth namespace
+- Storage namespace
+- API credentials
+- service-role credential
+- database credential
+
+Do not reuse credentials from the main POC.
+
+============================================================
+6. ENVIRONMENT MARKER
+============================================================
+
+Define a non-secret acceptance-environment marker such as:
+
+PHASE3E2_DISPOSABLE_ACCEPTANCE
+
+This marker is governance metadata.
+
+Do not represent it as a password or credential.
+
+Record it in Task #37 evidence.
+
+============================================================
+7. MAIN-POC DENY LIST
+============================================================
+
+Using already-known approved configuration/evidence only, prepare a protected
+main-POC identity deny list containing the non-secret identifiers available
+for comparison, such as:
+
+- project reference
+- normalized API host
+- database host identity
+
+DO NOT print credentials.
+
+If any main-POC identifier cannot safely be represented without exposing a
+secret, omit the secret portion and retain only the non-secret identity
+component.
+
+============================================================
+8. DISPOSABLE PROJECT IDENTITY FREEZE
+============================================================
+
+After project creation, capture only NON-SECRET identity metadata:
+
+- project name
+- project reference
+- normalized Supabase API host
+- region
+- creation timestamp if available
+- acceptance environment marker
+
+Do not capture:
+
+- database password
+- service-role key
+- anon key if unnecessary
+- JWTs
+- connection strings containing credentials
+
+============================================================
+9. POSITIVE + NEGATIVE IDENTITY CHECK
+============================================================
+
+Before any future database connection is authorized, Task #37 must establish:
+
+A. POSITIVE MATCH
+
+target project identity == frozen disposable acceptance identity
+
+AND
+
+B. NEGATIVE MATCH
+
+target project identity != every known main-POC deny-list identity
+
+If either is ambiguous:
+
+BLOCK.
+
+============================================================
+10. SECRET STORAGE PLAN
+============================================================
+
+Identify how future acceptance credentials will be supplied to the runtime.
+
+Use approved Replit/Supabase secret storage only.
+
+Do not write secrets to:
+
+- source files
+- artifacts
+- Git
+- package files
+- .env committed files
+- chat output
+
+Task #37 may document secret VARIABLE NAMES.
+
+It must not print their values.
+
+============================================================
+11. PROPOSED FUTURE SECRET NAMES
+============================================================
+
+Derive exact names from existing harness/runtime contracts.
+
+Where new acceptance-specific names are needed, prefer clearly isolated names,
+for example conceptually:
+
+PHASE3E2_ACCEPTANCE_SUPABASE_URL
+PHASE3E2_ACCEPTANCE_SERVICE_ROLE_KEY
+PHASE3E2_ACCEPTANCE_DATABASE_URL
+
+Do not blindly create these if Task #33 already defines authoritative names.
+
+Document the final future mapping.
+
+No connection occurs in Task #37.
+
+============================================================
+12. NO MIGRATIONS
+============================================================
+
+Task #37 MUST NOT:
+
+- apply Migration 001
+- apply any migration
+- use Supabase migration repair
+- create Migration 024
+- create tables/functions/policies
+- execute SQL Editor statements
+- restore backups
+
+The new database must remain unbootstrapped at the end of Task #37.
+
+============================================================
+13. NO AUTH / MFA
+============================================================
+
+Do not:
+
+- create synthetic Auth users
+- sign in
+- enroll TOTP
+- modify Auth settings
+- run AAL1/AAL2 tests
+
+Auth configuration/bootstrap comes later.
+
+============================================================
+14. NO ROLLBACK PROBE
+============================================================
+
+Do not:
+
+- create __acceptance_tx_rollback_probe
+- send Prefer: tx=rollback
+- inspect Preference-Applied
+- execute probe mutations
+
+Rollback verification occurs only after:
+
+001–023 bootstrap
++
+critical structural equivalence PASS.
+
+============================================================
+15. NO TASK #33 LIVE BINDING
+============================================================
+
+Do not modify or complete Task #33.
+
+Task #33 remains:
+
+OPEN / UNMODIFIED
+
+until the disposable environment is bootstrapped and verified.
+
+============================================================
+16. REQUIRED ARTIFACTS
+============================================================
+
+Create only:
+
+phase3e2_task37_environment_identity.txt
+
+phase3e2_task37_main_poc_denylist.txt
+
+phase3e2_task37_secret_mapping_plan.txt
+
+phase3e2_task37_creation_evidence.txt
+
+phase3e2_task37_result.txt
+
+No credentials.
+
+No migration SQL.
+
+============================================================
+17. GIT RULE
+============================================================
+
+Do not manually commit or push.
+
+If Replit automatically creates a local checkpoint:
+
+record the resulting local commit SHA honestly.
+
+Do not contact remotes.
+
+============================================================
+18. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+DISPOSABLE ACCEPTANCE ENVIRONMENT CREATED —
+IDENTITY FROZEN —
+READY FOR MIGRATION BOOTSTRAP AUTHORIZATION
+
+B.
+
+DISPOSABLE ACCEPTANCE ENVIRONMENT CREATION PARTIAL —
+BOOTSTRAP NOT AUTHORIZED
+
+C.
+
+DISPOSABLE ACCEPTANCE ENVIRONMENT CREATION BLOCKED
+
+============================================================
+19. FINAL REPORT
+============================================================
+
+Report:
+
+A. AUTHORIZATION BOUNDARY
+
+B. MAIN POC STATUS
+
+C. DISPOSABLE PROJECT
+- created YES/NO
+- project name
+- project reference
+- normalized API host
+- region
+- environment marker
+
+NON-SECRET VALUES ONLY.
+
+D. MAIN-POC DENY LIST
+
+E. POSITIVE IDENTITY MATCH CONTRACT
+
+F. NEGATIVE MAIN-POC MATCH CONTRACT
+
+G. FUTURE SECRET MAPPING
+VARIABLE NAMES ONLY
+
+H. DATABASE STATE
+
+Expected:
+
+EMPTY / UNBOOTSTRAPPED
+
+I. MIGRATION APPLICATIONS
+
+Expected:
+
+0
+
+J. AUTH/MFA
+
+Expected:
+
+0
+
+K. ROLLBACK PROBES
+
+Expected:
+
+0
+
+L. LIVE ACCEPTANCE
+
+Expected:
+
+0
+
+M. TASK #33
+
+Expected:
+
+OPEN / UNMODIFIED
+
+N. TASK #37 ARTIFACTS
+
+O. GIT PROVENANCE
+
+P. FINAL GATE
+
+If successful:
+
+DISPOSABLE ACCEPTANCE ENVIRONMENT CREATED —
+IDENTITY FROZEN —
+READY FOR MIGRATION BOOTSTRAP AUTHORIZATION
+
+STOP.
+
+DO NOT APPLY MIGRATIONS.
+DO NOT RUN SQL.
+DO NOT CREATE AUTH USERS.
+DO NOT RUN ROLLBACK PROBE.
+DO NOT RUN BEHAVIORAL ACCEPTANCE.
