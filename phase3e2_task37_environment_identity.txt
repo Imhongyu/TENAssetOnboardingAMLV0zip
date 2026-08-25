@@ -1,0 +1,60 @@
+PHASE 3E-2 — TASK 37
+DISPOSABLE ACCEPTANCE ENVIRONMENT IDENTITY
+
+STATUS
+-------
+Owner-supplied non-secret identity recorded. No Supabase/API/database
+connection was opened by Task 37, so this is an identity freeze record from
+the human creation receipt, not an independent live API verification.
+
+1. DISPOSABLE PROJECT
+----------------------
+created: YES — one new project was created manually by the project owner
+project name: SupraCortex Project
+project reference: vwfrvxjiaoqhjaerbwau
+normalized API host: https://vwfrvxjiaoqhjaerbwau.supabase.co
+region: Northeast Asia
+creation timestamp: NOT PROVIDED
+environment marker: PHASE3E2_DISPOSABLE_ACCEPTANCE
+
+The project reference and API host are non-secret identity values. No
+password, API key, JWT, database credential, or credential-bearing URL is
+recorded here.
+
+2. POSITIVE IDENTITY MATCH
+--------------------------
+The owner-provided target identity is an exact match for the frozen
+disposable acceptance identity above:
+
+- project reference matches: YES
+- normalized API host matches: YES
+- environment purpose/marker matches: YES
+
+This positive result is receipt-based only. Independent endpoint/database
+verification is deferred until a later task explicitly authorizes a
+connection.
+
+3. NEGATIVE IDENTITY MATCH
+--------------------------
+BLOCKED / AMBIGUOUS pending a concrete protected main-POC deny-list identity.
+
+The repository’s approved non-secret evidence does not contain the main POC
+project reference, normalized API host, or a safe non-secret database host
+identity. The existing PHASE3E2_DATABASE_URL reference is a variable name,
+not an identity value, and its secret value was not accessed. Therefore the
+new project cannot yet be certified unequal to every known main-POC identity.
+
+4. TASK 37 BOUNDARY
+--------------------
+This record does not authorize:
+
+- a Supabase or PostgreSQL connection;
+- SQL or SQL Editor statements;
+- migration application;
+- Auth or MFA activity;
+- Storage activity;
+- rollback-probe creation or requests;
+- live behavioral acceptance;
+- Task 33 modification or completion.
+
+The main POC remains a forbidden target and the write freeze remains active.

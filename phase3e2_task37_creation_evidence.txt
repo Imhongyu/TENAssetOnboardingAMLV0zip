@@ -1,0 +1,57 @@
+PHASE 3E-2 — TASK 37
+DISPOSABLE ACCEPTANCE PROJECT CREATION EVIDENCE
+
+1. HUMAN CREATION RECEIPT
+-------------------------
+The project owner confirmed that one new blank disposable Supabase project
+was manually created and supplied this non-secret metadata:
+
+- project name: SupraCortex Project
+- project reference: vwfrvxjiaoqhjaerbwau
+- normalized API host: https://vwfrvxjiaoqhjaerbwau.supabase.co
+- region: Northeast Asia
+- creation timestamp: not provided
+- marker: PHASE3E2_DISPOSABLE_ACCEPTANCE
+
+No credential-bearing material is reproduced.
+
+2. ISOLATION CLAIM
+------------------
+The owner-described project is dedicated to Phase 3E-2 disposable synthetic
+acceptance. It is not reported as a reused project, imported database, copied
+POC, production Auth namespace, or copied Storage namespace.
+
+Because Task 37 forbids opening a connection, these claims remain creation
+receipt evidence and are not independent catalog/API findings.
+
+3. TASK 37 ACTION ACCOUNTING
+----------------------------
+Supabase project creation by Agent: 0
+Supabase/API connections: 0
+PostgreSQL connections: 0
+SQL Editor statements: 0
+Database queries: 0
+Database mutations: 0
+Migration applications: 0
+Migration repair: 0
+Auth users created: 0
+Auth sign-ins: 0
+MFA enrollments/verifications: 0
+Storage actions: 0
+Rollback probes: 0
+PostgREST mutation requests: 0
+Preference-Applied inspections: 0
+Live behavioral acceptance: 0
+Deployments: 0
+
+4. EXPECTED END STATE
+---------------------
+The new project remains empty and unbootstrapped at the end of Task 37.
+Migrations 001–023, Auth/MFA setup, Storage setup, rollback-probe setup, and
+behavioral acceptance remain future work and are not authorized here.
+
+5. IDENTITY LIMITATION
+----------------------
+The disposable identity has an owner-supplied positive match. A concrete
+main-POC deny-list identity was not available in approved non-secret evidence,
+so full positive-plus-negative identity certification is blocked.

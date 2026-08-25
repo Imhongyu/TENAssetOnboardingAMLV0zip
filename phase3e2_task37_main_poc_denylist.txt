@@ -1,0 +1,54 @@
+PHASE 3E-2 — TASK 37
+PROTECTED MAIN-POC IDENTITY DENY LIST
+
+STATUS
+-------
+Fail-closed deny-list record. No main-POC credential or secret value was
+accessed. No connection was opened.
+
+1. PROTECTED TARGET
+-------------------
+The main POC is a protected, non-fallback target. It must never be selected
+implicitly by a future acceptance run.
+
+Known approved non-secret main-POC identities available for comparison:
+
+- project reference: NOT RECORDED IN APPROVED NON-SECRET EVIDENCE
+- normalized API host: NOT RECORDED IN APPROVED NON-SECRET EVIDENCE
+- database host identity: OMITTED; only the credential-bearing
+  PHASE3E2_DATABASE_URL variable name is known, and its value was not accessed
+
+No safe concrete main-POC identity value is present in the repository
+evidence reviewed for Task 37. The Migration 023 SHA-256 is a migration
+artifact identity, not a project identity, and is not used as a deny-list
+value.
+
+2. COMPARISON RESULT
+--------------------
+Target disposable project:
+
+- project reference: vwfrvxjiaoqhjaerbwau
+- normalized API host: https://vwfrvxjiaoqhjaerbwau.supabase.co
+
+Positive comparison against the frozen disposable identity: PASS based on the
+owner-supplied receipt.
+
+Negative comparison against every known main-POC identity:
+BLOCKED / AMBIGUOUS because the known concrete deny-list set is empty.
+
+This is not a claim that the disposable reference equals the main POC. It is
+a fail-closed statement that inequality cannot be independently certified
+until the protected main-POC non-secret identity is recorded.
+
+3. FUTURE GATE
+---------------
+Before any future database, PostgREST, Auth, MFA, or Storage connection:
+
+1. require the frozen disposable project reference and API host;
+2. require a concrete protected main-POC deny list;
+3. compare the target against every deny-list identity;
+4. block on missing, conflicting, ambiguous, or unparseable identity;
+5. never use the current/default project or a previously configured secret as
+   an implicit fallback.
+
+No credentials are included in this artifact.
