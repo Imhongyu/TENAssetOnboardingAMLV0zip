@@ -1,0 +1,66 @@
+PHASE 3E-2 — TASK #40R1 RESULT
+
+FINAL CLASSIFICATION
+
+TASK #40 R2 ROLLBACK-SUPPORT PROBE FAIL —
+TX=ROLLBACK CAPABILITY NOT PROVEN
+
+SUMMARY
+
+The corrected PUBLIC ACL gate passed and the one authorized R2 PostgREST
+request was sent. The server returned HTTP 201 and the exact representation,
+but Preference-Applied contained only return=representation and omitted the
+required tx=rollback token. The independent PostgreSQL check found the row
+persisted. Rollback support is therefore not proven and is classified FAIL.
+
+The exact probe table was then dropped successfully and verified absent. This
+is not a cleanup failure.
+
+LIVE ACTION ACCOUNTING
+
+- Main POC connections: 0.
+- Old-disposable connections: 0.
+- R2 setup connections: 1.
+- R2 ACL-gate connections: 1.
+- HTTP POST attempts: 1.
+- R2 residue-check connections: 1.
+- R2 cleanup connections: 1.
+- DDL statements: 5 (CREATE TABLE, ALTER TABLE, REVOKE, GRANT, DROP).
+- Persisted inserts observed before cleanup: 1.
+- Auth operations: 0.
+- MFA operations: 0.
+- Storage operations: 0.
+- Behavioral acceptance runs: 0.
+- Task #33 live executions: 0.
+- Migration applications: 0.
+- Deployments: 0.
+- Retries: 0.
+- Query errors: 0.
+
+SAFETY BOUNDARY
+
+Only the exact R2 acceptance probe object was created and removed. No
+production/business/client data, real firm/case/profile data, Auth/MFA
+resource, Storage object, migration, policy, routine, or Task #33 adapter was
+modified.
+
+PRESERVATION
+
+Historical Task #40 artifacts remain unchanged. Task #40R1 did not modify
+Migrations 001–023, seed.sql, application source, harness source, packages,
+workflow configuration, or historical Task #29/#36/#38/#39 evidence.
+Migration 024 remains absent. Task #33 remains OPEN / UNMODIFIED.
+
+TASK #40R1 ARTIFACTS
+
+- phase3e2_task40R1_acl_repair.txt
+- phase3e2_task40R1_probe_object_evidence.txt
+- phase3e2_task40R1_http_evidence.txt
+- phase3e2_task40R1_residue_cleanup_evidence.txt
+- phase3e2_task40R1_result.txt
+
+NEXT GATE
+
+Do not bind Task #33 or infer request-scoped rollback support from this run.
+Any future corrected probe or infrastructure remediation requires separate
+explicit authorization. Behavioral acceptance remains blocked.

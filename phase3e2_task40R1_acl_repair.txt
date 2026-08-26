@@ -1,0 +1,54 @@
+PHASE 3E-2 — TASK #40R1
+CORRECTED ACL GATE AND PREFLIGHT RECORD
+
+SCOPE
+
+Task #40R1 repaired only the failed PUBLIC ACL verifier and reran the
+previously authorized R2 rollback-support probe. No main-POC or old-disposable
+access, behavioral acceptance, Auth/MFA, Storage, F3–F12, G1, G2, Migration
+024, application migration, deployment, or Task #33 execution occurred.
+
+LOCAL IDENTITY GATE
+
+- R2 project: mponcjvkshoohlilgjcz.
+- API target: https://mponcjvkshoohlilgjcz.supabase.co.
+- Database route: approved R2 Session Pooler.
+- Pooler username: postgres.mponcjvkshoohlilgjcz.
+- Database: postgres.
+- Port: 5432.
+- Deny-listed project references: absent.
+- API secret classification: CURRENT SECRET KEY.
+- Raw URI, password, API secret, and credential headers: not printed or
+  persisted.
+
+PREVIOUS VERIFIER DEFECT
+
+Task #40 used has_table_privilege(table, privilege) while labeling the result
+as PUBLIC. That overload evaluates the current database user, postgres, and
+therefore cannot establish PUBLIC privileges.
+
+CORRECTION
+
+For PUBLIC, Task #40R1 inspected:
+
+  aclexplode(COALESCE(c.relacl, acldefault('r', c.relowner)))
+
+and treated only ACL entries with grantee = 0 as PUBLIC privileges.
+
+For named roles, Task #40R1 used explicit role-aware checks:
+
+  has_table_privilege('anon', 'public.phase3e2_task40_tx_rollback_probe',
+                      'INSERT')
+
+and equivalent checks for authenticated and service_role.
+
+The corrected gate also checked RLS, policy count, total rows, and exact
+probe_id rows.
+
+PREFLIGHT RESULT
+
+All local identity gates passed. The exact probe table was absent before setup.
+After the corrected ACL gate passed, the one authorized HTTP POST was sent.
+
+This artifact records the verifier repair only. The complete live results are
+in the companion probe, HTTP, residue/cleanup, and result artifacts.

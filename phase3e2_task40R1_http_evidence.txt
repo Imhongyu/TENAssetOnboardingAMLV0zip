@@ -1,0 +1,44 @@
+PHASE 3E-2 — TASK #40R1
+POSTGREST HTTP EVIDENCE
+
+REQUEST
+
+- HTTP mutation attempts: exactly 1.
+- Method: POST.
+- Endpoint: fixed R2 probe endpoint only.
+- Payload identity: exact fixed probe_id and run_marker.
+- API secret type: CURRENT SECRET KEY.
+- Current secret was sent only through the apikey header as required for the
+  configured sb_secret key.
+- Authorization header was not used.
+- Raw credentials and headers were not printed or persisted.
+- No retry occurred.
+
+SANITIZED RESPONSE
+
+- HTTP status: 201.
+- Successful INSERT status: true.
+- Preference-Applied present: true.
+- Preference-Applied value: return=representation.
+- Explicit tx=rollback acknowledgement: false.
+- Returned representation: one row.
+- Returned probe_id: 40000000-0000-4000-8000-000000000040.
+- Returned run_marker: PHASE3E2_TASK40_TX_ROLLBACK_PROBE.
+- Exact representation match: true.
+
+ACKNOWLEDGEMENT RULE
+
+The Preference-Applied response did not contain the required token:
+
+  tx=rollback
+
+It contained only return=representation. Under the Task #40R1 contract, this
+is a rollback-capability failure even though the INSERT response was successful
+and the representation matched.
+
+No second HTTP request was issued.
+
+HTTP RESULT
+
+TASK #40 R2 ROLLBACK-SUPPORT PROBE FAIL —
+TX=ROLLBACK CAPABILITY NOT PROVEN

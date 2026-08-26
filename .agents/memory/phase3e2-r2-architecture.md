@@ -100,3 +100,19 @@ explicit Migration-023 RLS and security controls.
 **How to apply:** Do not add or recreate this automation in R2. Structural PASS
 does not authorize rollback probes, behavioral acceptance, deployment, or Lane
 2 runtime execution; those remain separate explicit gates.
+
+R2 PostgREST does not currently support the required request-scoped rollback
+capability for the acceptance runner. A current R2 secret-key POST with
+`Prefer: tx=rollback, return=representation` returned only
+`Preference-Applied: return=representation`, and the exact probe row persisted
+in an independent PostgreSQL check.
+
+**Why:** The explicit `tx=rollback` acknowledgement is mandatory; zero residue
+alone would not be enough. Here both the missing acknowledgement and persisted
+row prove the capability is unavailable, although the temporary probe table was
+cleaned up successfully.
+
+**How to apply:** Keep rollback-isolated F3–F12 and all live Lane 2 runtime
+work blocked. Do not infer a retry is safe; a different endpoint/configuration
+or remediation path requires separate explicit authorization and a new bounded
+probe.

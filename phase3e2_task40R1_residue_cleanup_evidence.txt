@@ -1,0 +1,45 @@
+PHASE 3E-2 — TASK #40R1
+INDEPENDENT RESIDUE AND CLEANUP EVIDENCE
+
+INDEPENDENT POST-REQUEST CHECK
+
+After the one POST, one independent R2 PostgreSQL read-only connection queried
+the probe table, separately from the HTTP response.
+
+Observed:
+
+- total probe rows: 1;
+- exact fixed probe_id rows: 1.
+
+The inserted row therefore persisted. This independently confirms that
+request-scoped rollback was not applied. The missing tx=rollback
+acknowledgement and persisted row agree.
+
+No second POST was issued.
+
+MANDATORY CLEANUP
+
+One R2 cleanup transaction executed exactly:
+
+  DROP TABLE public.phase3e2_task40_tx_rollback_probe
+
+No CASCADE was used. The same transaction verified:
+
+  to_regclass('public.phase3e2_task40_tx_rollback_probe') IS NULL
+
+Observed:
+
+  CLEANUP|TABLE_ABSENT
+
+Cleanup result: PASS. This is infrastructure hygiene only and does not change
+the rollback-capability result.
+
+FINAL STATE
+
+- probe table: ABSENT;
+- probe row: absent by virtue of table absence;
+- Migration 024: remains absent;
+- canonical Migrations 001–023: unchanged;
+- synthetic acceptance firm: unchanged;
+- non-probe application objects: not modified;
+- Auth/MFA/Storage objects: none created.

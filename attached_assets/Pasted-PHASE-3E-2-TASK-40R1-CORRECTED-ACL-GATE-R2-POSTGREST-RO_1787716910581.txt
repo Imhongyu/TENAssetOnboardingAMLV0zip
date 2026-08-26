@@ -1,0 +1,645 @@
+PHASE 3E-2 — TASK #40R1
+CORRECTED ACL GATE + R2 POSTGREST ROLLBACK-SUPPORT PROBE
+
+CONTROLLED LIVE CAPABILITY PROBE
+
+TARGET:
+REPLACEMENT DISPOSABLE ACCEPTANCE R2 ONLY
+
+NO MAIN-POC ACCESS
+NO OLD-DISPOSABLE ACCESS
+NO AUTH/MFA
+NO BEHAVIORAL ACCEPTANCE
+NO F3–F12
+NO G1/G2
+NO TASK #33 LIVE EXECUTION
+NO MIGRATION APPLICATION
+NO MIGRATION 024
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #40 stopped before its HTTP probe because the pre-HTTP verifier used:
+
+has_table_privilege(table, privilege)
+
+which evaluates privileges for current_user = postgres.
+
+That cannot establish PUBLIC table privileges.
+
+Task #40R1 repairs ONLY that ACL verifier and then, if the corrected gate
+passes, executes the previously authorized one-shot PostgREST:
+
+Prefer: tx=rollback
+
+capability probe.
+
+Historical Task #40 evidence remains unchanged.
+
+============================================================
+1. TARGET
+============================================================
+
+R2 project ref:
+
+mponcjvkshoohlilgjcz
+
+API host:
+
+https://mponcjvkshoohlilgjcz.supabase.co
+
+Database secret:
+
+PHASE3E2_ACCEPTANCE_R2_DATABASE_URL
+
+API secret:
+
+PHASE3E2_ACCEPTANCE_R2_SECRET_KEY
+
+============================================================
+2. DENY LIST
+============================================================
+
+MAIN POC — NEVER CONTACT:
+
+vwfrvxjiaoqhjaerbwau
+
+OLD DELETED DISPOSABLE — NEVER CONTACT:
+
+tllpcjwhqmvfkietzghq
+
+Do not use old/generic acceptance or production secrets.
+
+============================================================
+3. SECRET HANDLING
+============================================================
+
+Never print:
+
+- full database URI
+- database password
+- API secret
+- Authorization header
+- apikey value
+
+Do not use set -x.
+
+API key handling:
+
+If key format is:
+
+sb_secret_...
+
+send it only through:
+
+apikey: <secret>
+
+Do NOT send:
+
+Authorization: Bearer sb_secret_...
+
+because current Supabase secret keys are opaque API keys, not JWTs.
+
+If the configured R2 key is a legacy service_role JWT, it may use the legacy
+server-side JWT header pattern required by Supabase/PostgREST.
+
+Do not log either form.
+
+============================================================
+4. LOCAL IDENTITY GATE
+============================================================
+
+Before live action require:
+
+DB URI project identity:
+mponcjvkshoohlilgjcz
+
+pooler username:
+postgres.mponcjvkshoohlilgjcz
+
+database:
+postgres
+
+port:
+5432
+
+API target:
+https://mponcjvkshoohlilgjcz.supabase.co
+
+deny-listed refs:
+absent
+
+If identity is ambiguous:
+
+STOP BEFORE CONNECTION.
+
+============================================================
+5. PROBE TABLE PRE-STATE
+============================================================
+
+Require:
+
+to_regclass(
+ 'public.phase3e2_task40_tx_rollback_probe'
+) IS NULL
+
+If it exists:
+
+STOP.
+
+Do not reuse or overwrite it.
+
+============================================================
+6. PROBE OBJECT SETUP
+============================================================
+
+Create exactly:
+
+public.phase3e2_task40_tx_rollback_probe
+
+with:
+
+probe_id uuid PRIMARY KEY
+
+run_marker text NOT NULL
+
+created_at timestamptz NOT NULL DEFAULT now()
+
+Then:
+
+ENABLE ROW LEVEL SECURITY
+
+REVOKE ALL ON TABLE
+public.phase3e2_task40_tx_rollback_probe
+FROM PUBLIC, anon, authenticated;
+
+GRANT INSERT, SELECT ON TABLE
+public.phase3e2_task40_tx_rollback_probe
+TO service_role;
+
+Do not grant UPDATE or DELETE.
+
+No user-facing permissive RLS policy.
+
+This object is acceptance infrastructure only.
+
+============================================================
+7. CORRECT PUBLIC ACL VERIFIER
+============================================================
+
+Do NOT use the two-argument overload:
+
+has_table_privilege(table, privilege)
+
+to represent PUBLIC.
+
+For PUBLIC, inspect the table ACL itself.
+
+Use pg_class / pg_namespace and:
+
+aclexplode(
+  COALESCE(
+    c.relacl,
+    acldefault('r', c.relowner)
+  )
+)
+
+or another equivalently correct read-only ACL expansion.
+
+In PostgreSQL ACL representation:
+
+PUBLIC is the ACL grantee with OID 0.
+
+Determine PUBLIC privileges specifically from ACL entries whose:
+
+grantee = 0
+
+For the probe table require PUBLIC effective relation ACL contains NO:
+
+INSERT
+UPDATE
+DELETE
+
+Do not substitute current_user for PUBLIC.
+
+============================================================
+8. NAMED ROLE PRIVILEGE VERIFICATION
+============================================================
+
+For named roles use explicit role-aware checks such as:
+
+has_table_privilege(
+  'anon',
+  'public.phase3e2_task40_tx_rollback_probe',
+  'INSERT'
+)
+
+and equivalent checks.
+
+Verify:
+
+anon:
+INSERT = false
+UPDATE = false
+DELETE = false
+
+authenticated:
+INSERT = false
+UPDATE = false
+DELETE = false
+
+service_role:
+INSERT = true
+SELECT = true
+UPDATE = false
+DELETE = false
+
+Also record PUBLIC:
+
+INSERT = false
+UPDATE = false
+DELETE = false
+
+============================================================
+9. RLS / ROW PRECONDITION
+============================================================
+
+Require:
+
+relrowsecurity = true
+
+probe table total rows = 0
+
+exact probe_id rows = 0
+
+Probe ID:
+
+40000000-0000-4000-8000-000000000040
+
+If any ACL/RLS/pre-state requirement fails:
+
+DO NOT SEND HTTP REQUEST.
+
+Clean up the exact probe table.
+
+STOP.
+
+============================================================
+10. EXACTLY ONE POSTGREST REQUEST
+============================================================
+
+Only after corrected ACL gate PASS:
+
+Send exactly ONE POST request to:
+
+https://mponcjvkshoohlilgjcz.supabase.co/rest/v1/phase3e2_task40_tx_rollback_probe
+
+Payload exactly:
+
+{
+  "probe_id": "40000000-0000-4000-8000-000000000040",
+  "run_marker": "PHASE3E2_TASK40_TX_ROLLBACK_PROBE"
+}
+
+Headers include:
+
+Content-Type: application/json
+
+Prefer: tx=rollback, return=representation
+
+and the approved R2 server-side API key.
+
+HTTP POST attempts:
+
+EXACTLY 1
+
+No retry.
+
+============================================================
+11. HTTP PASS REQUIREMENTS
+============================================================
+
+Require ALL:
+
+A. successful PostgREST INSERT response;
+
+B. Preference-Applied response header exists;
+
+C. Preference-Applied includes token:
+
+tx=rollback
+
+comparison case-insensitive and token-aware;
+
+D. returned representation includes exactly:
+
+probe_id:
+40000000-0000-4000-8000-000000000040
+
+run_marker:
+PHASE3E2_TASK40_TX_ROLLBACK_PROBE
+
+Do not require brittle exact equality of the complete Preference-Applied
+header.
+
+============================================================
+12. EXPLICIT ACKNOWLEDGEMENT RULE
+============================================================
+
+If:
+
+Preference-Applied
+
+does not explicitly include:
+
+tx=rollback
+
+then capability result is FAIL.
+
+Zero residue alone is insufficient.
+
+Do not issue another POST.
+
+============================================================
+13. INDEPENDENT ZERO-RESIDUE CHECK
+============================================================
+
+After the HTTP request, independently query PostgreSQL.
+
+Require:
+
+SELECT count(*)
+FROM public.phase3e2_task40_tx_rollback_probe;
+
+result:
+0
+
+and:
+
+SELECT count(*)
+FROM public.phase3e2_task40_tx_rollback_probe
+WHERE probe_id =
+'40000000-0000-4000-8000-000000000040';
+
+result:
+0
+
+This database check must be independent of the HTTP response.
+
+If either count is nonzero:
+
+rollback capability FAIL.
+
+Do not retry the HTTP request.
+
+============================================================
+14. MANDATORY CLEANUP
+============================================================
+
+Regardless of PASS or FAIL:
+
+capture residue evidence first.
+
+Then DROP exactly:
+
+public.phase3e2_task40_tx_rollback_probe
+
+Do NOT use CASCADE.
+
+Afterward require:
+
+to_regclass(
+ 'public.phase3e2_task40_tx_rollback_probe'
+) IS NULL
+
+If unexpected dependencies prevent exact DROP:
+
+STOP.
+
+Do not broaden cleanup.
+
+============================================================
+15. FINAL CLEAN STATE
+============================================================
+
+Require:
+
+probe table:
+ABSENT
+
+Migration 024:
+ABSENT
+
+canonical migrations 001–023:
+UNCHANGED
+
+synthetic acceptance firm:
+UNCHANGED
+
+No other application object:
+MODIFIED
+
+============================================================
+16. NO BEHAVIORAL ACCEPTANCE
+============================================================
+
+Do NOT create:
+
+Auth users
+MFA sessions
+cases
+profiles
+funds
+documents
+
+Do NOT run:
+
+F3–F12
+G1
+G2
+
+This establishes only:
+
+POSTGREST TX=ROLLBACK CAPABILITY
+
+not behavioral authorization correctness.
+
+============================================================
+17. TASK #33
+============================================================
+
+Task #33 remains:
+
+OPEN / UNMODIFIED
+
+No live adapter binding.
+
+No Lane 2 execution.
+
+============================================================
+18. REQUIRED ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task40R1_acl_repair.txt
+
+phase3e2_task40R1_probe_object_evidence.txt
+
+phase3e2_task40R1_http_evidence.txt
+
+phase3e2_task40R1_residue_cleanup_evidence.txt
+
+phase3e2_task40R1_result.txt
+
+Do not alter Task #40 artifacts.
+
+No credentials.
+
+============================================================
+19. REPOSITORY HYGIENE
+============================================================
+
+Do not modify:
+
+supabase/migrations/001–023
+supabase/seed.sql
+application source
+harness source
+Task #33
+package.json
+package-lock.json
+.replit
+replit.nix
+historical evidence
+
+Only the five Task #40R1 evidence files may be added.
+
+No manual:
+
+git add
+git commit
+git push
+
+Do not contact Git remotes.
+
+============================================================
+20. LIVE ACTION ACCOUNTING
+============================================================
+
+Report exactly:
+
+MAIN POC CONNECTIONS
+
+OLD DISPOSABLE CONNECTIONS
+
+R2 SETUP CONNECTIONS
+
+R2 ACL-GATE CONNECTIONS
+
+HTTP POST ATTEMPTS
+
+R2 RESIDUE-CHECK CONNECTIONS
+
+R2 CLEANUP CONNECTIONS
+
+DDL STATEMENTS
+
+PERSISTED INSERTS OBSERVED
+
+AUTH OPERATIONS
+
+MFA OPERATIONS
+
+STORAGE OPERATIONS
+
+BEHAVIORAL ACCEPTANCE RUNS
+
+TASK #33 LIVE EXECUTIONS
+
+RETRIES
+
+============================================================
+21. PASS CONTRACT
+============================================================
+
+PASS requires ALL:
+
+1. target identity PASS;
+
+2. probe table absent initially;
+
+3. probe setup PASS;
+
+4. corrected PUBLIC ACL check PASS;
+
+5. anon/authenticated/service_role ACL checks PASS;
+
+6. RLS enabled;
+
+7. zero pre-request rows;
+
+8. exactly one HTTP POST;
+
+9. successful PostgREST response;
+
+10. Preference-Applied explicitly contains:
+    tx=rollback;
+
+11. returned exact ID/marker match;
+
+12. independent total-row count = 0;
+
+13. independent exact-ID count = 0;
+
+14. exact probe table DROP succeeds;
+
+15. final probe-table absence proven;
+
+16. no non-probe application mutation;
+
+17. zero behavioral/Auth/MFA acceptance.
+
+============================================================
+22. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #40 R2 ROLLBACK-SUPPORT PROBE PASS —
+POSTGREST TX=ROLLBACK EXPLICITLY ACKNOWLEDGED —
+ZERO MUTATION RESIDUE VERIFIED —
+READY FOR TASK #33 LIVE-BINDING COMPLETION
+
+B.
+
+TASK #40R1 BLOCKED BEFORE POSTGREST PROBE
+
+C.
+
+TASK #40 R2 ROLLBACK-SUPPORT PROBE FAIL —
+TX=ROLLBACK CAPABILITY NOT PROVEN
+
+D.
+
+TASK #40 R2 ROLLBACK-SUPPORT PROBE CLEANUP FAIL —
+ACCEPTANCE REMAINS BLOCKED
+
+============================================================
+23. NEXT GATE
+============================================================
+
+If PASS:
+
+Do NOT immediately run F3–F12/G1/G2.
+
+Proceed next to:
+
+TASK #33 LIVE-BINDING COMPLETION
+
+under the existing fail-closed architecture.
+
+STOP.

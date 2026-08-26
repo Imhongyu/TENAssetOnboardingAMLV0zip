@@ -1,0 +1,61 @@
+PHASE 3E-2 — TASK #40R1
+PROBE OBJECT AND CORRECTED ACL-GATE EVIDENCE
+
+EXACT OBJECT
+
+  public.phase3e2_task40_tx_rollback_probe
+
+FIXED VALUES
+
+- probe_id: 40000000-0000-4000-8000-000000000040
+- run_marker: PHASE3E2_TASK40_TX_ROLLBACK_PROBE
+- no business/client identifiers.
+
+PRE-STATE
+
+Within the one setup transaction:
+
+  to_regclass('public.phase3e2_task40_tx_rollback_probe') IS NULL
+
+was confirmed before creation.
+
+SETUP
+
+One bounded R2 setup transaction executed:
+
+- CREATE TABLE with probe_id UUID PRIMARY KEY, run_marker TEXT NOT NULL, and
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now();
+- ALTER TABLE ... ENABLE ROW LEVEL SECURITY;
+- REVOKE ALL ON TABLE from PUBLIC, anon, authenticated;
+- GRANT INSERT, SELECT ON TABLE to service_role.
+
+No UPDATE or DELETE grant and no user-facing permissive RLS policy were
+created.
+
+CORRECTED ACL GATE
+
+One read-only R2 ACL-gate connection returned:
+
+| Check | Observed |
+| --- | --- |
+| relation count | 1 |
+| RLS enabled | true |
+| PUBLIC INSERT | false |
+| PUBLIC UPDATE | false |
+| PUBLIC DELETE | false |
+| anon INSERT/UPDATE/DELETE | false / false / false |
+| authenticated INSERT/UPDATE/DELETE | false / false / false |
+| service_role INSERT | true |
+| service_role SELECT | true |
+| service_role UPDATE/DELETE | false / false |
+| policy count | 0 |
+| total rows | 0 |
+| exact probe_id rows | 0 |
+
+The PUBLIC values were derived from ACL entries whose grantee OID was 0; no
+current-user substitution was used.
+
+RESULT
+
+Corrected ACL gate: PASS. The single authorized PostgREST request was therefore
+allowed to proceed. The request and its rollback result are recorded separately.
