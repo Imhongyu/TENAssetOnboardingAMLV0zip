@@ -1,0 +1,704 @@
+PHASE 3E-2 — TASK #54
+PRODUCTION G1/G2 WIRING
++ AUXILIARY CLEANUP / RETENTION INTEGRATION
+
+LOCAL IMPLEMENTATION + LOCAL VALIDATION ONLY
+
+NO LIVE SUPABASE
+NO REAL DATABASE CONNECTION
+NO REAL HTTP
+NO LIVE AUTH/MFA
+NO LIVE F1–F12
+NO LIVE G1/G2
+NO MIGRATIONS
+NO DEPLOYMENT
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #53 independently established:
+
+TASK #53 FOCUSED INDEPENDENT RE-REVIEW FAIL —
+LIVE ACTIVATION REMAINS BLOCKED
+
+The remaining blockers are now exact:
+
+1. executeR2G1T0T8 exists and is correctly unit-tested,
+   but has no production runtime call site;
+
+2. executeR2G2T0T10 exists and is correctly unit-tested,
+   but has no production runtime call site;
+
+3. the actual Lane 2 G path still uses InMemoryScenarioIo;
+
+4. auxiliary cleanup/retention guards exist but are not invoked
+   by the real production composition path.
+
+All F1–F12 production-binding work is considered locally CLOSED by Task #53.
+
+Task #54 must repair ONLY these remaining G-path integration gaps.
+
+============================================================
+1. PRESERVE ACCEPTED WORK
+============================================================
+
+Do NOT redesign or materially alter:
+
+- Task #43 F1–F12 contract;
+- CommittedFManifest;
+- CommittedFFixtureKey;
+- Task #51 auxiliary boundary;
+- Task #52 27-key combined auxiliary contract;
+- concrete Auth/MFA/session binding;
+- concrete PostgREST/RPC implementation;
+- F1–F12 production composition;
+- G1 T0–T8 semantics;
+- G2 T0–T10 semantics;
+- Migration 023;
+- Migration 024 decision.
+
+Do not rewrite G1/G2 runners that already pass their exact-contract tests.
+
+============================================================
+2. CURRENT AUTHORITATIVE BASELINE
+============================================================
+
+Static checker:
+
+455 / 455 PASS
+
+Task #53 reconciled the prior 456 report as a session miscount.
+
+Migration 023 SHA:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024:
+
+ABSENT
+
+Current fresh suites include:
+
+committed-F:
+57 / 57
+
+Task45:
+5 / 5
+
+runner:
+38 / 38
+
+auxiliary manifest:
+80 / 80
+
+concrete adapter:
+15 / 15
+
+normal production path:
+5 / 5
+
+G1/G2 exact:
+4 / 4
+
+G ancestry support:
+6 / 6
+
+production bundle:
+6 / 6
+
+composition:
+17 / 17
+
+Task32:
+33 / 33
+
+Preserve all.
+
+============================================================
+3. PRIMARY DEFECT TO REPAIR
+============================================================
+
+Task #53 proved that:
+
+executeR2G1T0T8
+
+and:
+
+executeR2G2T0T10
+
+are only called from their unit tests.
+
+The actual Lane 2 acceptance G path uses the scenario executor / G I/O
+abstraction whose only concrete implementation is:
+
+InMemoryScenarioIo
+
+Task #54 must make the reviewed production runtime capable of invoking the
+concrete G1/G2 exact-contract runners through injected production transport
+ports.
+
+============================================================
+4. NO IN-MEMORY PRODUCTION FALLBACK
+============================================================
+
+The production runtime path must NOT use:
+
+InMemoryScenarioIo
+
+for G1 or G2.
+
+In-memory implementations may remain for local deterministic tests where
+explicitly selected.
+
+But production selection must require the concrete production G transport
+bundle.
+
+Missing production G transport:
+
+FAIL CLOSED.
+
+============================================================
+5. CONCRETE G TRANSPORT BOUNDARY
+============================================================
+
+Implement narrow injected production transport ports required by the existing:
+
+executeR2G1T0T8
+
+executeR2G2T0T10
+
+runners.
+
+Use the exact actual runner signatures and repository conventions.
+
+Do not invent a broader generic database API.
+
+The transport boundary must support only the operations required by the frozen
+G1/G2 contracts.
+
+============================================================
+6. G1 PRODUCTION WIRING
+============================================================
+
+Wire the reviewed production runtime so the G1 acceptance scenario invokes:
+
+executeR2G1T0T8
+
+with a concrete production-bound G1 transport bundle.
+
+The production transport must be injected.
+
+For Task #54 tests use fake connections only.
+
+Do not modify T0–T8 semantics.
+
+============================================================
+7. G2 PRODUCTION WIRING
+============================================================
+
+Wire the reviewed production runtime so G2 invokes:
+
+executeR2G2T0T10
+
+with the concrete production-bound G2 connection-pair transport.
+
+For Task #54 tests use fake connections only.
+
+Preserve:
+
+- two distinct connection identities;
+- exact T0–T10 timeline;
+- committed semantics;
+- explicit dedicated questionnaire-version binding;
+- exact final-state equality;
+- audit evidence;
+- retained referents.
+
+============================================================
+8. SCENARIO EXECUTOR INTEGRATION
+============================================================
+
+Inspect the actual current:
+
+runtime-factory.ts
+
+scenario-executor.ts
+
+REQUIRED_LANE2_SCENARIO_IDS
+
+G I/O interfaces
+
+and related orchestration.
+
+Implement the narrowest integration such that the reviewed production path is:
+
+runLane2Acceptance
+→ executeAcceptanceFlow
+→ reviewed production runtime factory
+→ production G scenario dispatch
+→ executeR2G1T0T8 / executeR2G2T0T10
+→ concrete injected G transports
+→ reconciliation
+
+Do not bypass executeAcceptanceFlow.
+
+============================================================
+9. INERT G BOUNDARY
+============================================================
+
+Current source contains:
+
+createInertR2GTransportBoundary
+
+or equivalent.
+
+Preserve its safety purpose for unregistered live execution.
+
+Refactor only as necessary so there are clearly separate states:
+
+A. no G transport registered
+   → BLOCKED
+
+B. fake G transport injected in Task #54 local tests
+   → executable locally
+
+C. future reviewed live G transport
+   → not activated by this task
+
+Environment variables alone must not move A → C.
+
+============================================================
+10. PRODUCTION FACTORY
+============================================================
+
+The production runtime factory must accept the G transport dependencies through
+its reviewed injection/composition seam.
+
+Construction remains inert.
+
+Constructing the runtime must perform:
+
+DB calls = 0
+HTTP = 0
+Auth = 0
+MFA = 0
+
+============================================================
+11. AUXILIARY G ANCESTRY
+============================================================
+
+Before G1/G2 execution, validate the exact frozen Task #52 ancestry through the
+combined:
+
+57 committed-F
++
+27 auxiliary
+
+manifest universe.
+
+Do not recreate manifest semantics.
+
+Use existing:
+
+assertGAncestryIntegrity
+
+or the actual equivalent.
+
+============================================================
+12. G1 CLEANUP GUARD INTEGRATION
+============================================================
+
+Task #53 found:
+
+assertAuxiliaryCleanupTargetsSafe
+
+R2_G1_CLEANUP_ORDER
+
+and related guards have no real execution-path call sites.
+
+Wire them into the production G1 closure path.
+
+Before any G1 cleanup transport action require:
+
+- manifest membership;
+- exact Class A;
+- owner/run proof;
+- expected FIRM_A ownership;
+- exact cleanup order;
+- protected bootstrap anchor rejection;
+- no G2 protected key.
+
+============================================================
+13. G2 RETENTION GUARD INTEGRATION
+============================================================
+
+Wire:
+
+R2_G2_PROTECTED_KEYS
+
+R2_G2_CLEANUP_ORDER
+
+and existing auxiliary-retention guards into the actual production G2
+reconciliation/closure path.
+
+Task #52 Class B/C rows must remain retained.
+
+Do not translate:
+
+UNAPPROVED RESIDUE = 0
+
+into:
+
+ALL G2 ROWS DELETED.
+
+============================================================
+14. FINAL RESIDUE RECONCILIATION
+============================================================
+
+After G1/G2 execution, the production path must invoke actual auxiliary residue
+validation.
+
+Require:
+
+unexpected mutable residue = 0
+
+unapproved retained referents = 0
+
+missing required retained referents = 0
+
+cross-run fixtures = 0
+
+unknown auxiliary rows = 0.
+
+The guard must have a real runtime call site.
+
+============================================================
+15. G1/G2 DO NOT USE F BEHAVIORAL FALLBACK
+============================================================
+
+G1/G2 use their frozen scoped acceptance database boundary.
+
+F1–F12 continue using genuine behavioral user-session PostgREST/RPC paths.
+
+Never route an F failure through G direct DB.
+
+Never route a G failure through F user-session transport.
+
+============================================================
+16. TEST: PRODUCTION G1 CALL GRAPH
+============================================================
+
+Add a test proving the normal mocked-production Lane 2 path reaches:
+
+production runtime factory
+→ production G1 dispatch
+→ executeR2G1T0T8
+→ injected fake G1 connection
+
+The test must fail if G1 is replaced by InMemoryScenarioIo.
+
+============================================================
+17. TEST: PRODUCTION G2 CALL GRAPH
+============================================================
+
+Add equivalent proof for:
+
+production runtime factory
+→ production G2 dispatch
+→ executeR2G2T0T10
+→ injected fake connection pair
+
+Require two distinct fake connection IDs.
+
+============================================================
+18. TEST: NO MONKEY-PATCH
+============================================================
+
+The primary production-path tests may not:
+
+- override executeCommittedF;
+- override G1/G2 methods after factory construction;
+- replace production runtime properties with local implementations;
+- monkey-patch scenario dispatch.
+
+Dependencies must enter through reviewed constructor/factory injection.
+
+============================================================
+19. TEST: IN-MEMORY REJECTION
+============================================================
+
+Add an observable test demonstrating:
+
+production runtime + missing concrete G binding
+
+does NOT silently use:
+
+InMemoryScenarioIo.
+
+Expected:
+
+BLOCKED / FAIL CLOSED.
+
+============================================================
+20. TEST: G1 CLEANUP CALL SITE
+============================================================
+
+Prove the actual production G1 path invokes the auxiliary cleanup guard.
+
+Include negative cases:
+
+- wrong cleanup order;
+- non-Class-A key;
+- wrong owner;
+- protected key;
+- unknown key.
+
+Each must fail before mutation transport.
+
+============================================================
+21. TEST: G2 RETENTION CALL SITE
+============================================================
+
+Prove actual G2 production reconciliation invokes the protected/retention
+guard.
+
+Include:
+
+- approved B/C retained graph PASS;
+- attempted protected deletion FAIL;
+- missing retained referent FAIL;
+- extra unapproved retained referent FAIL.
+
+============================================================
+22. TEST: TASK #52 QUESTIONNAIRE VERSION
+============================================================
+
+Through the REAL mocked production G2 path prove the successor remains bound to
+the dedicated Task #52 questionnaire version.
+
+If it binds:
+
+QUESTIONNAIRE_A_ACTIVE
+
+or any other shared F questionnaire version:
+
+FAIL.
+
+============================================================
+23. TEST: FULL NORMAL LANE 2 PATH
+============================================================
+
+Add one full mocked-production proof:
+
+runLane2Acceptance
+→ executeAcceptanceFlow
+→ production runtime
+→ production committed-F F1–F12
+→ production G1 exact runner
+→ production G2 exact runner
+→ auxiliary cleanup/retention reconciliation
+→ final PASS
+
+All transports fake.
+
+No real I/O.
+
+============================================================
+24. FAILURE PROPAGATION
+============================================================
+
+Test at least:
+
+G1 connection failure
+
+G1 rollback failure
+
+G1 post-rollback mismatch
+
+G2 same connection identity
+
+G2 timeline failure
+
+G2 final-state mismatch
+
+G2 retained-referent mismatch
+
+auxiliary cleanup guard failure
+
+auxiliary residue failure.
+
+Any failure must make Lane 2 fail.
+
+No fallback.
+
+============================================================
+25. LIVE ACTIVATION REMAINS DISABLED
+============================================================
+
+Do NOT supply real G database transports.
+
+Do NOT register live connection constructors.
+
+Do NOT activate R2.
+
+After Task #54 PASS, live execution must still require a separate reviewed
+activation/pre-flight gate.
+
+============================================================
+26. REGRESSION
+============================================================
+
+Re-run all existing suites fresh.
+
+At minimum preserve:
+
+57 / 57
+5 / 5
+38 / 38
+80 / 80
+15 / 15
+5 / 5
+4 / 4
+6 / 6
+6 / 6
+17 / 17
+33 / 33
+
+plus new Task #54 integration tests.
+
+============================================================
+27. STATIC VALIDATION
+============================================================
+
+Require:
+
+static-check-023:
+455 / 455 PASS
+
+TypeScript:
+PASS
+
+production build:
+PASS
+
+git diff --check:
+PASS
+
+whitespace:
+PASS
+
+secret scans:
+PASS
+
+Migration 023 SHA unchanged.
+
+Migration 024 absent.
+
+============================================================
+28. UNIFIED DIFF
+============================================================
+
+Generate a genuine Task #54 diff including:
+
+runtime wiring
+
+G transport boundary changes
+
+production factory changes
+
+cleanup/retention integration
+
+tests
+
+untracked files.
+
+Record:
+
+line count
+bytes
+SHA-256.
+
+============================================================
+29. LIVE ACTION ACCOUNTING
+============================================================
+
+Must remain:
+
+real DB connections: 0
+HTTP: 0
+Auth/MFA: 0
+live F: 0
+live G1: 0
+live G2: 0
+migrations: 0
+deployments: 0
+
+============================================================
+30. REQUIRED ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task54_g_runtime_wiring.txt
+
+phase3e2_task54_cleanup_retention_integration.txt
+
+phase3e2_task54_normal_path_evidence.txt
+
+phase3e2_task54_test_matrix.txt
+
+phase3e2_task54_validation.txt
+
+phase3e2_task54_result.txt
+
+plus genuine Task #54 unified diff.
+
+============================================================
+31. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #54 PRODUCTION G1/G2 WIRING PASS —
+G1/G2 EXACT RUNNERS WIRED THROUGH REVIEWED PRODUCTION RUNTIME —
+AUXILIARY CLEANUP/RETENTION GUARDS ACTIVE ON REAL PATH —
+NO IN-MEMORY PRODUCTION FALLBACK —
+FULL LOCAL VALIDATION PASS —
+READY FOR FINAL FOCUSED RE-REVIEW
+
+B.
+
+TASK #54 IMPLEMENTATION PARTIAL —
+LIVE ACTIVATION REMAINS BLOCKED
+
+C.
+
+TASK #54 IMPLEMENTATION FAIL —
+LIVE ACTIVATION REMAINS BLOCKED
+
+D.
+
+TASK #54 SCOPE EXPANSION REQUIRED
+
+============================================================
+32. STOP
+============================================================
+
+If PASS:
+
+STOP IMPLEMENTATION.
+
+DO NOT ACTIVATE R2.
+
+Next step is one final focused independent actual-file review of:
+
+- G1 production call path;
+- G2 production call path;
+- auxiliary cleanup/retention call sites;
+- no InMemoryScenarioIo production fallback;
+- live activation boundary.
+
+STOP.

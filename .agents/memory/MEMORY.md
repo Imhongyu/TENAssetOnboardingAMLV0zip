@@ -17,3 +17,4 @@
 - [Phase 3E-2 acceptance architecture](phase3e2-r2-architecture.md) — use a separate disposable project for behavior; preserve exact G2 evidence anchors until environment disposal.
 - [Acceptance schema authority boundary](acceptance-schema-authority.md) — never infer fixture-graph or G1/G2 contracts from partial artifacts; require a frozen authoritative mapping/timeline.
 - [fn_supersede_cpi_assessment firm-wide version lookup](cpi-supersede-rpc-scope.md) — its questionnaire_version_id re-lookup is firm-wide, not chain-scoped; raw-SQL harnesses must set it themselves for a truly dedicated chain.
+- [Phase 3E-2 Task #54 — production G1/G2 wiring](phase3e2-task54-g-production-wiring.md) — single "G2" dispatch slot carries both runners; never tighten the shared runtime-factory validator, wrap it instead.

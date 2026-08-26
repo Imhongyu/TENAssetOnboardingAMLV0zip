@@ -1,0 +1,81 @@
+PHASE 3E-2 TASK #54 — AUXILIARY CLEANUP/RETENTION INTEGRATION EVIDENCE
+========================================================================
+
+FROZEN INPUTS REUSED (never redefined)
+---------------------------------------
+- R2_G1_CLEANUP_ORDER (r2-auxiliary-fixture-manifest.ts): the exact reverse-
+  of-materialization key order for G1's Class-A rows.
+- R2_G2_CLEANUP_ORDER: exactly ["G2_SUCCESSOR_ASSESSMENT"] -- only the
+  successor is ever disposable.
+- R2_G2_PROTECTED_KEYS: the six-key G2 ancestry chain that must be retained
+  forever and must never appear in any cleanup target list.
+- assertAuxiliaryCleanupTargetsSafe (existing, unmodified): rejects any
+  R2_G2_PROTECTED_KEYS member and any non-Class-A key.
+
+NEW GUARDS, COMPOSED ON TOP OF THE ABOVE (r2-g-production-adapter.ts)
+-----------------------------------------------------------------------
+assertG1CleanupPlanSafe(manifest, auxiliary, keys) and
+assertG2RetentionPlanSafe(manifest, auxiliary, keys) both, in order:
+  1. assertExactCleanupOrder -- the supplied key list must equal
+     R2_G1_CLEANUP_ORDER / R2_G2_CLEANUP_ORDER exactly, position for position
+     (rejects reordering, truncation, or extension).
+  2. assertAuxiliaryCleanupTargetsSafe(auxiliary, keys) -- the existing,
+     unmodified Task #52 safety primitive (Class-A-only / no-protected-key).
+  3. assertAuxiliaryOwnershipProof -- new manifest-bound checks per key:
+     the key exists in R2_AUXILIARY_FIXTURE_KEYS, the record exists, the
+     record's `marker` matches the current manifest's marker (no cross-run
+     targets), the record's `firmId` equals the manifest's FIRM_A id, and the
+     record's `id` is never the reserved COMMITTED_F_BOOTSTRAP_FIRM_ID anchor.
+
+Both call sites (G1 cleanup, G2 retention cleanup) run their guard
+synchronously before performGuardedCleanup ever calls the injected
+R2GAuxiliaryCleanupTransport.cleanupAuxiliaryClassA. A guard failure never
+reaches the transport (proven directly in the test suite: the
+"auxiliary cleanup guard failure" case supplies a transport that always
+throws, and a separate assertion confirms the subsequent residue-reconciliation
+transport is never reached either -- the failure short-circuits the whole
+remaining pipeline).
+
+performGuardedCleanup additionally calls assertCleanupReceiptsExact after the
+transport responds: the receipt list must be the same length as the target
+list, in the same order, each with `deleted: true` for the corresponding key
+-- this rejects a transport that silently no-ops or answers out of order.
+
+RESIDUE RECONCILIATION (assertGAuxiliaryResidueReconciled)
+-------------------------------------------------------------
+Called once, after both cleanup stages, with the transport-reported
+observation of `{ unexpectedMutableResidue, retainedReferents }`:
+  - `unexpectedMutableResidue` must be empty, or the whole reconciliation
+    fails (G_RESIDUE_FAILURE).
+  - Every retained referent's `marker` must equal the current manifest's
+    marker (no cross-run referent) and its `id` must be a known id in either
+    the committed-F fixtureIds or the auxiliary manifest's own records (no
+    unknown row).
+  - Every Class B/C auxiliary record (i.e. everything NOT cleaned up by
+    R2_G1_CLEANUP_ORDER/R2_G2_CLEANUP_ORDER) must appear in
+    `retainedReferents` exactly once, matched by id and table.
+  - No `retainedReferents` entry may reference an id outside that exact
+    required set (rejects an "extra"/unapproved retained referent).
+
+This is the literal guard against the forbidden shorthand called out by the
+task: "unapproved residue = 0" is checked as its own independent, narrower
+condition (`unexpectedMutableResidue.length === 0`) and is never used as a
+proxy for, or conflated with, "all G2 rows were deleted" -- the function
+separately and explicitly requires every Class B/C row to still be present.
+
+TEST COVERAGE (scripts/phase3e2-harness/r2-g-production-wiring.test.ts,
+Section 20/21 blocks)
+--------------------------------------------------------------------------
+G1 cleanup call site (6 cases): valid plan passes; wrong order rejected;
+non-Class-A key rejected; wrong owner (FIRM_B) rejected; protected key
+rejected (via the shared primitive, proving it is the exact function
+composed into the G1 guard); unknown key rejected (same primitive); protected
+bootstrap-firm anchor id rejected; and a full-pipeline case proving that when
+the cleanup transport fails, the error propagates as G1_CLEANUP_GUARD_FAILURE
+and the downstream residue transport is never reached.
+
+G2 retention call site (4 required outcomes): approved Class B/C retained
+graph reconciles (PASS); an attempted protected-key deletion is rejected by
+assertG2RetentionPlanSafe (FAIL); a missing required retained referent is
+rejected by assertGAuxiliaryResidueReconciled (FAIL); an extra/unapproved
+retained referent is rejected by the same function (FAIL).

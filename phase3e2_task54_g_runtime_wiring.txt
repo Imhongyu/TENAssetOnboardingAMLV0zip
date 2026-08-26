@@ -1,0 +1,143 @@
+PHASE 3E-2 TASK #54 — PRODUCTION G1/G2 WIRING + AUXILIARY CLEANUP/RETENTION
+INTEGRATION — G RUNTIME WIRING EVIDENCE
+===========================================================================
+
+SCOPE
+-----
+Closes the exact gap Task #53's independent re-review found: executeR2G1T0T8
+and executeR2G2T0T10 (r2-concrete-production-adapter.ts) existed, were frozen,
+and were correctly unit-tested in isolation, but the real reviewed Lane 2
+acceptance G path (scenario-executor.ts dispatching the "G2" scenario id)
+only ever executed against InMemoryScenarioIo. No production call site
+existed. This task adds exactly one new production call site and wires it
+into the existing, unmodified dispatch path -- it does not redesign any
+already-accepted F1-F12/manifest/auth work, and it does not activate live
+Supabase/DB/HTTP/Auth/MFA/live-F/live-G1/live-G2, run migrations, or deploy
+anything.
+
+NEW FILE
+--------
+scripts/phase3e2-harness/r2-g-production-adapter.ts (369 lines,
+SHA-256 cb6814030e6b546f7d73effed783ff5812f9691bf162681f537dc28e05886aa9)
+
+Everything in this file is strictly additive. No existing file was modified.
+
+ARCHITECTURE DECISIONS THAT DIVERGE FROM A LITERAL FIRST READING OF THE SPEC
+-----------------------------------------------------------------------------
+
+1. Single "G2" dispatch slot carries both G1 and G2.
+
+   REQUIRED_LANE2_SCENARIO_IDS / ACCEPTANCE_PLAN / SCENARIO_CHECKS
+   (live-acceptance.ts, acceptance-design.ts, scenario-executor.ts) define no
+   "G1" LiveScenarioId -- only a manually appended "G2" id dispatched through
+   Lane2ScenarioExecutor.run() to G2Io.executeG2. Introducing a new "G1"
+   scenario id would require widening SCENARIO_CHECKS and the dispatch typing
+   well beyond the narrowest integration this task calls for, and would risk
+   the frozen regression counts (57/57, 38/38, etc.).
+
+   Resolution: createR2ProductionGIoAdapter's executeG2 runs the frozen
+   executeR2G1T0T8 proof, then (only if it passes and its Class-A auxiliary
+   cleanup is guarded and performed) the frozen executeR2G2T0T10 proof, then
+   the G2 retention guard/cleanup, then residue reconciliation -- all from the
+   single existing "G2" scenario-dispatch slot. This satisfies Task #54
+   Section 8's diagram literally: one "production G scenario dispatch" step
+   that branches internally to executeR2G1T0T8 / executeR2G2T0T10, then to
+   concrete injected G transports, then to reconciliation. scenario-executor.ts
+   and live-acceptance.ts are untouched.
+
+2. runtime-factory.ts is untouched; a new additive wrapper factory gates it.
+
+   runtime-factory.ts's assertCompleteLiveRuntimeDependencies deliberately
+   accepts any truthy g2Io, including InMemoryScenarioIo -- the existing,
+   must-preserve r2-concrete-production-normal-path.test.ts (5/5 baseline)
+   legitimately passes an InMemoryScenarioIo as g2Io into
+   createReviewedProductionLane2RuntimeFactory today. Retroactively adding a
+   stricter instanceof/brand check inside that shared validator would break
+   that preserved baseline test.
+
+   Resolution: a new, strictly additive function,
+   createR2BoundProductionLane2RuntimeFactory, wraps the existing (unmodified)
+   createReviewedProductionLane2RuntimeFactory. It runs
+   assertR2ProductionGIoBinding(dependencies.g2Io) synchronously, before any
+   dependency is otherwise touched, and only then delegates to the existing
+   factory unchanged. Task #54's own new tests use this new wrapper; the
+   preserved r2-concrete-production-normal-path.test.ts keeps using the old
+   plain factory, completely unaffected.
+
+FAIL-CLOSED G-TRANSPORT BINDING (SECTION 9 STATES)
+---------------------------------------------------
+A brand marker (a `unique symbol`, R2_PRODUCTION_G_IO_BRAND) distinguishes the
+genuine concrete adapter from any other G2Io. assertR2ProductionGIoBinding:
+  - rejects `undefined` / missing g2Io,
+  - rejects `instanceof InMemoryScenarioIo` explicitly,
+  - rejects anything unbranded,
+  - accepts only a value carrying `[R2_PRODUCTION_G_IO_BRAND] === true`.
+
+This realizes the three required states without any environment-variable
+involvement:
+  A. No G transport registered, or an in-memory one substituted -> synchronous
+     throw at createR2BoundProductionLane2RuntimeFactory construction time.
+     No I/O of any kind occurs. BLOCKED.
+  B. A fake but branded G transport (createR2ProductionGIoAdapter with fully
+     injected fake connections, as used throughout Task #54's own tests) ->
+     passes the gate and executes locally with zero real I/O.
+  C. A future genuine live transport (real Supabase connections behind the
+     R2G1ProductionTransport / R2G2ProductionTransport interfaces) -> not
+     implemented or activated by this task. Nothing in this file reads any
+     environment variable to decide the gate outcome, so no env var can move
+     state A to state C.
+
+DISPATCH SEQUENCE (executeG2)
+------------------------------
+  1. Resolve the current CommittedFManifest via the injected
+     resolveCommittedFManifest() callback and confirm request.marker matches
+     it (G_MANIFEST_UNBOUND on mismatch).
+  2. Rebuild the Task #52 auxiliary manifest with createR2AuxiliaryFixtureManifest
+     and re-run assertGAncestryIntegrity (the exact existing check) --
+     structural ancestry is never re-derived or re-implemented here.
+  3. Run executeR2G1T0T8 through the injected R2G1ProductionTransport
+     (G1_EXECUTION_FAILURE on any failure).
+  4. Guard (assertG1CleanupPlanSafe) then perform the Class-A G1 auxiliary
+     cleanup in R2_G1_CLEANUP_ORDER (G1_CLEANUP_GUARD_FAILURE).
+  5. Run executeR2G2T0T10 through the injected R2G2ProductionTransport
+     (G2_EXECUTION_FAILURE).
+  6. Guard (assertG2RetentionPlanSafe) then perform the single-key
+     G2_SUCCESSOR_ASSESSMENT retention cleanup in R2_G2_CLEANUP_ORDER
+     (G2_RETENTION_GUARD_FAILURE); every R2_G2_PROTECTED_KEYS row is never a
+     cleanup target.
+  7. Read and reconcile final auxiliary residue (assertGAuxiliaryResidueReconciled)
+     -- zero unexpected mutable residue, every Class B/C row retained exactly
+     once, nothing extra, nothing cross-run or unknown (G_RESIDUE_FAILURE).
+  8. On any stage failure, the concrete cause is preserved on the thrown
+     Error's `cause`; the finer-grained internal failure modes of the frozen
+     executeR2G1T0T8 / executeR2G2T0T10 runners (connection failure, rollback
+     failure, post-rollback mismatch, timeline step failure, final-state
+     mismatch, retained-referent mismatch, same-connection-identity) are all
+     still distinguished by those functions' own thrown messages -- this file
+     wraps each one under a single coarser errorClass
+     (G1_EXECUTION_FAILURE / G2_EXECUTION_FAILURE) because the frozen runners
+     themselves are authoritative about those finer distinctions. Every case
+     independently still causes Lane 2 failure, which is what the required
+     failure-propagation tests verify.
+
+STRUCTURAL SEPARATION FROM F1-F12 (SECTION 15)
+------------------------------------------------
+r2-g-production-adapter.ts imports nothing from production-adapters.ts (the
+F1-F12 user-session/behavioral HTTP transport) and nothing from
+committed-f-executor.ts. It only imports committed-f-contract.ts (for
+CommittedFManifest typing and the COMMITTED_F_BOOTSTRAP_FIRM_ID constant used
+in the anchor-protection check), r2-auxiliary-fixture-manifest.ts (the frozen
+Task 50/52 ancestry/cleanup-order/key constants and checks),
+r2-concrete-production-adapter.ts (the frozen exact G1/G2 runners and their
+connection/reader types), scenario-executor.ts (G2Io/G2Request/
+InMemoryScenarioIo typing), runtime-factory.ts (the production factory being
+wrapped) and live-acceptance.ts (LiveRuntimeFactory typing only). A G-path
+failure can never fall through to an F-path fallback, and vice versa: they
+share no transport, no adapter bundle, and no execution function.
+
+NO MONKEY-PATCH
+----------------
+createR2ProductionGIoAdapter returns Object.freeze(...); attempting to
+reassign `executeG2` (or the brand property) on the returned object throws
+(ES module strict mode), proven directly in
+scripts/phase3e2-harness/r2-g-production-wiring.test.ts.

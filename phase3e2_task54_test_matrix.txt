@@ -1,0 +1,93 @@
+PHASE 3E-2 TASK #54 — TEST MATRIX
+====================================
+
+NEW SUITE: scripts/phase3e2-harness/r2-g-production-wiring.test.ts
+Run via: npx tsx scripts/phase3e2-harness/r2-g-production-wiring.test.ts
+Result:  Task 54 production G1/G2 wiring tests: 42 / 42 PASS
+
+Section 16/17 -- production G1 and G2 call-graph proofs
+  - Good-path dispatch succeeds; G1 exact runner reached (lock/attempt/no-write
+    steps observed) through exactly two distinct fake connections.
+  - G2 exact runner reached (write/commit/observe/reject steps observed)
+    through exactly two distinct fake connections.
+  - A call-graph assertion that passes against the genuine trace is shown to
+    fail against an empty trace -- the trace InMemoryScenarioIo would produce,
+    since it never touches any injected transport.
+
+Section 18 -- no monkey-patch
+  - The returned adapter is Object.frozen.
+  - Reassigning `executeG2` on the returned adapter throws.
+
+Section 19 -- in-memory rejection / fail closed
+  - assertR2ProductionGIoBinding rejects an InMemoryScenarioIo instance.
+  - assertR2ProductionGIoBinding rejects `undefined`.
+  - createR2BoundProductionLane2RuntimeFactory throws synchronously (before
+    createCommittedFExecutionAdapter is ever invoked) when given an
+    InMemoryScenarioIo as g2Io.
+
+Section 20 -- G1 cleanup call site (negative-case matrix, 6 rejections + 1 pass)
+  - Valid plan passes.
+  - Wrong order rejected.
+  - Non-Class-A key rejected.
+  - Wrong owner (FIRM_B) rejected.
+  - Protected G2 key rejected by the composed shared primitive.
+  - Unknown key rejected by the composed shared primitive.
+  - Protected bootstrap-firm anchor id rejected.
+  - Full-pipeline case: cleanup transport failure propagates as
+    G1_CLEANUP_GUARD_FAILURE and the downstream residue transport is
+    confirmed unreached.
+
+Section 21 -- G2 retention call site (4 required outcomes)
+  - Approved Class B/C retained graph reconciles (PASS).
+  - Attempted protected-key deletion rejected (FAIL).
+  - Missing required retained referent rejected (FAIL).
+  - Extra/unapproved retained referent rejected (FAIL).
+
+Section 22 -- Task #52 dedicated questionnaire-version binding proof
+  - The real, unmodified auxiliary manifest's G2_SUCCESSOR_ASSESSMENT binds
+    its own dedicated G2_QUESTIONNAIRE_VERSION, distinct from every shared F
+    questionnaire version id.
+  - The real production G2 dispatch succeeds against this genuine binding.
+  - A hand-corrupted copy of the manifest (successor's version parent ref
+    swapped to point at a shared F questionnaire version) is rejected by
+    assertGAncestryIntegrity -- the exact same check the real production path
+    runs, not a reimplementation.
+
+Section 23 -- full normal Lane 2 path (see phase3e2_task54_normal_path_evidence.txt)
+  - runLane2Acceptance + createR2BoundProductionLane2RuntimeFactory +
+    createR2ProductionGIoAdapter + the preserved ConcretePorts F1-F12 fake
+    bundle all together reach PASS, with F1-F12, G1, G2, and cleanup/
+    retention all independently confirmed reached via call-trace assertions.
+
+Section 24 -- 9 named failure-propagation scenarios (all assert
+`outcome === "error"` with the exact expected errorClass)
+  1. G1 connection failure (fake `begin` throws) -> G1_EXECUTION_FAILURE
+  2. G1 rollback failure (fake `rollback` throws) -> G1_EXECUTION_FAILURE
+  3. G1 post-rollback mismatch (readT8 reports a changed row) -> G1_EXECUTION_FAILURE
+  4. G2 same-connection-identity (both connections share one id) -> G2_EXECUTION_FAILURE
+  5. G2 timeline step failure (fake `writeSupersession` throws) -> G2_EXECUTION_FAILURE
+  6. G2 final-state mismatch (readT8 reports leftover successor effects) -> G2_EXECUTION_FAILURE
+  7. G2 retained-referent mismatch (readT10 reports nonzero residue) -> G2_EXECUTION_FAILURE
+  8. Auxiliary cleanup guard/transport failure (fake cleanup transport
+     always throws) -> G1_CLEANUP_GUARD_FAILURE, with residue transport
+     confirmed unreached
+  9. Auxiliary residue failure (fake residue observation reports unexpected
+     mutable residue) -> G_RESIDUE_FAILURE
+
+PRESERVED BASELINE SUITES (re-run this turn, all unchanged)
+---------------------------------------------------------------
+  committed-f-local.test.ts                        57 / 57 PASS
+  lane2-runtime-bridge.test.ts                       5 / 5  PASS
+  live-acceptance-runner.test.ts                    38 / 38 PASS
+  r2-auxiliary-fixture-manifest.test.ts             80 / 80 PASS
+  r2-concrete-production-adapter.test.ts            15 / 15 PASS
+  r2-concrete-production-normal-path.test.ts         5 / 5  PASS
+  r2-g1-g2-exact.test.ts                             4 / 4  PASS
+  r2-g-ancestry-support.test.ts                      6 / 6  PASS
+  r2-production-adapter-bundle.test.ts               6 / 6  PASS
+  r2-production-composition.test.ts                 17 / 17 PASS
+  task32-local.test.ts                              33 / 33 PASS
+
+All exact baseline counts match the frozen expectations
+(455/455 static, 57/57, 5/5, 38/38, 80/80, 15/15, 5/5, 4/4, 6/6, 6/6, 17/17,
+33/33) with no regression, plus the new 42/42 Task #54 suite.

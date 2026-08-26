@@ -1,0 +1,55 @@
+PHASE 3E-2 TASK #54 — FULL NORMAL LANE 2 PATH EVIDENCE
+=========================================================
+
+TEST: scripts/phase3e2-harness/r2-g-production-wiring.test.ts, "Section 23:
+full normal Lane 2 path, mocked production" block.
+
+WHAT IT PROVES
+---------------
+A single, end-to-end call through the real reviewed entry point --
+runLane2Acceptance -- with every transport genuinely injected (no monkey-
+patching, no test-only branch inside the production code), covering:
+  - the full F1-F12 committed-F execution path, using the exact
+    ConcretePorts fake-transport pattern from the pre-existing, preserved
+    r2-concrete-production-normal-path.test.ts (same fake HTTP/Auth/evidence/
+    cleanup shape, same composeR2CommittedFExecutionAdapter composition
+    function, same createR2ConcreteProductionAdapterBundle bundle);
+  - the new production G1/G2 dispatch, via createR2ProductionGIoAdapter
+    (fake but branded G1/G2/cleanup/residue transports, built with the same
+    helpers used throughout the rest of the Task #54 suite);
+  - the new fail-closed factory gate, via
+    createR2BoundProductionLane2RuntimeFactory (not the older plain factory)
+    -- proving the stricter gate is exactly what is used on this path;
+  - dispatch order: runLane2Acceptance -> executeAcceptanceFlow (unmodified)
+    -> the reviewed production runtime factory -> production G scenario
+    dispatch -> executeR2G1T0T8 / executeR2G2T0T10 through the concrete
+    injected G transports -> cleanup/retention guard call sites -> residue
+    reconciliation, matching Task #54 Section 8's diagram exactly.
+    executeAcceptanceFlow itself is never bypassed or reimplemented.
+
+ASSERTIONS
+-----------
+  1. `report.classification === "PASS"` -- the whole Lane 2 acceptance run,
+     F1-F12 plus the reviewed scenario set plus the new G1/G2 dispatch plus
+     cleanup/retention, succeeds end to end against fully injected fakes.
+  2. `report.scenarioCounts.scheduled === REQUIRED_LANE2_SCENARIO_IDS.length + 12`
+     -- F1-F12 (12 scenarios) were scheduled alongside the full reviewed Lane
+     2 scenario set (unchanged from the pre-existing baseline check).
+  3. The G call trace recorded by the fake G1/G2 transports contains both a
+     ".lock" step (proving executeR2G1T0T8 was actually reached through the
+     injected connection) and a ".write" step (proving executeR2G2T0T10 was
+     actually reached) -- the dispatch did not silently skip either exact
+     runner.
+  4. The G call trace contains a "cleanup:" entry -- proving the auxiliary
+     cleanup/retention call site was actually reached and invoked with real
+     targets, not skipped.
+
+LIVE-ACTION ACCOUNTING
+------------------------
+Every transport in this test -- HTTP, Auth, evidence, cleanup, G1, G2,
+auxiliary cleanup, auxiliary residue -- is a local, synchronous-or-async
+JavaScript object literal constructed inside the test file. None of them
+perform network I/O, open a database connection, or call any Supabase SDK.
+The full normal-path run therefore contributes zero real Supabase/DB/HTTP/
+Auth/MFA actions, consistent with every other test in this suite and with
+the rest of the harness.

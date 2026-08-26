@@ -1,0 +1,93 @@
+PHASE 3E-2 TASK #54 — PRODUCTION G1/G2 WIRING + AUXILIARY CLEANUP/RETENTION
+INTEGRATION — RESULT
+===========================================================================
+
+SUMMARY
+--------
+Task #54 closes the two OPEN blockers Task #53's focused independent
+production-binding re-review found: (1) G1/G2 production semantics were
+correctly unit-tested but had zero production runtime call sites, and (2) the
+real Lane 2 G path only ever executed against InMemoryScenarioIo.
+
+A single new, strictly additive production adapter
+(scripts/phase3e2-harness/r2-g-production-adapter.ts) now wires the frozen,
+untouched executeR2G1T0T8 / executeR2G2T0T10 exact runners into the reviewed
+production Lane 2 runtime through the existing "G2" scenario-dispatch slot,
+guards and performs the Class-A G1 auxiliary cleanup and the single-key G2
+retention cleanup using the frozen R2_G1_CLEANUP_ORDER / R2_G2_CLEANUP_ORDER /
+R2_G2_PROTECTED_KEYS constants and the existing assertAuxiliaryCleanupTargetsSafe
+primitive, reconciles final auxiliary residue, and fails closed
+(BLOCKED, no I/O) if anything other than the genuinely branded concrete
+adapter is supplied as the G transport -- including an explicit rejection of
+InMemoryScenarioIo. No existing file was modified; no migration was touched;
+no live Supabase/DB/HTTP/Auth/MFA/live-F/live-G1/live-G2 call, deployment, or
+environment-variable-driven activation occurs anywhere in the new code.
+
+EVIDENCE
+---------
+  - phase3e2_task54_g_runtime_wiring.txt              — G1/G2 wiring design and dispatch sequence
+  - phase3e2_task54_cleanup_retention_integration.txt — cleanup/retention guard call-site wiring
+  - phase3e2_task54_normal_path_evidence.txt           — full mocked-production normal-path proof
+  - phase3e2_task54_test_matrix.txt                    — full new + regression test matrix
+  - phase3e2_task54_validation.txt                     — static/type/build/regression/secret validation
+
+REGRESSION COUNTS (all unchanged, no existing baseline touched)
+-------------------------------------------------------------------
+  static-check-023.ts                    455 / 455 PASS
+  committed-f-local.test.ts               57 / 57  PASS
+  lane2-runtime-bridge.test.ts             5 / 5   PASS
+  live-acceptance-runner.test.ts          38 / 38  PASS
+  r2-auxiliary-fixture-manifest.test.ts   80 / 80  PASS
+  r2-concrete-production-adapter.test.ts  15 / 15  PASS
+  r2-concrete-production-normal-path.test.ts 5 / 5 PASS
+  r2-g1-g2-exact.test.ts                   4 / 4   PASS
+  r2-g-ancestry-support.test.ts            6 / 6   PASS
+  r2-production-adapter-bundle.test.ts     6 / 6   PASS
+  r2-production-composition.test.ts       17 / 17  PASS
+  task32-local.test.ts                    33 / 33  PASS
+
+NEW TESTS
+----------
+  r2-g-production-wiring.test.ts          42 / 42  PASS
+  (production G1 call-graph proof, production G2 call-graph proof with two
+  distinct connection ids, no-monkey-patch proof, in-memory-rejection/
+  fail-closed proof at both the binding-gate and factory level, G1 cleanup
+  call-site negative matrix (order/class/owner/protected/unknown/anchor),
+  G2 retention call-site matrix (approved/protected/missing/extra), Task #52
+  dedicated questionnaire-version binding proof against the real production
+  path, full normal Lane 2 path proof through runLane2Acceptance, and all 9
+  named failure-propagation scenarios)
+
+STATIC VALIDATION
+-------------------
+  TypeScript (tsc --noEmit): clean
+  Production build (npm run build): succeeded
+  git diff --check: clean
+  Secret/credential scan: no matches
+  Migration 023 SHA-256: unchanged; Migration 024: still absent
+
+DIFF
+-----
+  2 new files, 1032 total lines added, 0 existing files modified.
+  Unified diff: 1044 lines / 52620 bytes,
+  SHA-256 9ed5f14f36952993607472e63fbf1422129aa11f4df8d64b005c8ae5e25c81a5
+
+============================================================
+FINAL CLASSIFICATION
+============================================================
+
+TASK #54 PRODUCTION G1/G2 WIRING PASS —
+G1/G2 EXACT RUNNERS WIRED THROUGH REVIEWED PRODUCTION RUNTIME —
+AUXILIARY CLEANUP/RETENTION GUARDS ACTIVE ON REAL PATH —
+NO IN-MEMORY PRODUCTION FALLBACK —
+FULL LOCAL VALIDATION PASS —
+READY FOR FINAL FOCUSED RE-REVIEW
+
+STOP
+-----
+Implementation stops here. R2 is NOT activated. The next step is a separate,
+final focused independent actual-file review of: the G1 production call
+path; the G2 production call path; the auxiliary cleanup/retention call
+sites; the absence of any InMemoryScenarioIo production fallback; and the
+live-activation boundary. That review is out of scope for this task and has
+not been performed as part of it.
