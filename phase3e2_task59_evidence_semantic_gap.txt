@@ -1,0 +1,60 @@
+PHASE 3E-2 TASK #59 — PRECISE DEFINITION OF THE "EVIDENCE SEMANTIC-LABEL GAP"
+
+Task #58 disclosed this only loosely, as "does not reconstruct scenario semantic pre/post labels."
+This file gives the precise, field-by-field definition required by the review spec, based on
+direct reading of `readObservationForEntities` (r2-live-fixture-transport.ts:368-401) and the
+`ScenarioStateObservation`/`EventLedger` shapes it must satisfy (r2-concrete-production-adapter.ts,
+R2BoundedEvidenceTransport at CA:82-85).
+
+FILE: scripts/phase3e2-harness/r2-live-fixture-transport.ts
+SYMBOL: readObservationForEntities (lines 368-401), consumed by readScenarioObservation (262-264)
+and readF7SubcheckObservation (265-267), which together implement the `readScenarioObservation`/
+`readF7SubcheckObservation` members of `R2ManifestSupportPorts` (CA:275-287).
+
+CURRENT OBSERVED LABEL: the function returns `actualAuditEvents` built purely from the raw
+database row shape it (attempts to) read — `eventType, actorUserId, firmId, caseId?, entityType,
+entityId, payload` (mapped 1:1 from SQL column aliases, once the table/column-name defects in the
+schema-reconciliation file are fixed to `event_type, user_id, firm_id, case_id, entity_type,
+entity_id, old_value/new_value`). It has no notion of which specific frozen scenario expectation
+(e.g. "F3's CASE_CREATED referent," "F7's effective-role link event," "F12's soft-remove history
+then relink event") a given row corresponds to — it just dumps every matching row for the supplied
+entity IDs into a flat list, with the raw stored `event_type` string as its only classifier.
+
+EXPECTED CANONICAL LABEL: the frozen `committed-f-contract.ts` retained-referent definitions
+(e.g. lines 518, 538, 567-568, 589, 618-619, 640, 669, 696-697) describe each expected audit
+referent with a semantic, scenario-specific LABEL — e.g. "CASE_CREATED referent" for F3,
+"CASE_UPDATED referent" for F4, "case privacy event" / "link privacy event" for F5,
+"CASE_STATUS_CHANGED referent" for F6, "effective-role link event" / "unlink history event" for
+F7, "assessment creation event" for F8, "evidence link event" for F9/F10/F11, "soft-remove
+history" / "relink event" for F12. These are not raw `event_type` string equality checks alone —
+several represent a specific SEQUENCE or COMBINATION of rows (e.g. F12 requires observing BOTH a
+soft-remove history row AND a subsequent relink event row, in that relationship, not just "two
+rows exist somewhere").
+
+SOURCE OF EXPECTATION: `committed-f-contract.ts`'s per-scenario `retainedReferents` arrays (the
+FROZEN, pre-existing contract — not something Task #58 authored or may alter) is the authoritative
+source for what each scenario's evidence must semantically mean.
+
+SCENARIOS AFFECTED: every committed-F scenario that has a non-empty `retainedReferents` array and
+therefore calls `readScenarioObservation` for its evidence check — from the citations above, this
+spans at minimum F3 through F12 (F3, F4, F5 [two referents], F6, F7 [two referents], F8, F9, F10,
+F11, F12 [two referents]). F1/F2 (pure case-creation happy-path without an evidence check) and any
+scenario with an empty retainedReferents array are not affected by this specific gap (though F1/F2
+ARE affected by the separate schema-mismatch defects in phase3e2_task59_schema_reconciliation.txt).
+
+FAILURE MODE: this is a SILENT correctness gap, distinct from the hard SQL errors in the schema-
+reconciliation file. Once the table/column names are corrected so the query executes successfully,
+`readObservationForEntities` would return real rows without erroring — but the caller (the frozen
+scenario-executor / committed-f-validator layer, not shown to be modified by Task #58) would need
+to independently determine whether the returned raw rows actually satisfy each scenario's specific
+semantic expectation (right event_type value, right sequence, right combination) using only the
+generic `actualAuditEvents`/`actualSecurityEventCount` shape this function returns. Whether that
+downstream matching logic already exists and is sufficient, or whether it also needs new work, is
+NOT PROVABLE LOCALLY from reading r2-live-fixture-transport.ts alone — it depends on code in
+`committed-f-validator.ts`/`scenario-executor.ts` that consumes `ScenarioStateObservation`, which
+was read for interface shape but not exhaustively re-audited against every one of the ~11 affected
+scenarios' exact expectations in this pass. Concretely, if that downstream matching is naive
+(e.g. "at least one row with this event_type exists"), a live run could pass evidence checks it
+should not (false positive) or reject valid evidence with a slightly different shape (false
+negative) without any exception being raised — this is why it is characterized as a semantic gap
+rather than a simple missing-feature gap.

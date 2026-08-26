@@ -1,0 +1,609 @@
+PHASE 3E-2 — TASK #59
+INDEPENDENT ACTUAL-FILE REVIEW
+OF R2 LIVE TRANSPORT IMPLEMENTATION
+
+REVIEW / DIAGNOSTIC ONLY
+
+NO SOURCE CHANGES.
+NO FIXES.
+NO NEW IMPLEMENTATION PLAN.
+NO LIVE SUPABASE.
+NO REAL HTTP.
+NO REAL DATABASE CONNECTION.
+NO AUTH/MFA.
+NO LIVE F1–F12.
+NO LIVE G1/G2.
+NO MIGRATIONS.
+NO DEPLOYMENT.
+DO NOT EXECUTE TASK #57.
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #58 returned:
+
+TASK #58 IMPLEMENTATION PARTIAL —
+LIVE ACCEPTANCE REMAINS BLOCKED
+
+Task #58 reports:
+
+- 9 new transport modules;
+- 8 new test files;
+- 185 new local checks;
+- concrete Auth/HTTP/Postgres/G1/G2/fixture/evidence/cleanup composition;
+- zero live I/O;
+- all named regressions passing.
+
+It also disclosed exactly three remaining gaps:
+
+1. fixture coverage is representative 11-of-57 rather than exhaustive;
+2. table/column names were derived partly from prior notes rather than
+   reconciled against canonical schema source;
+3. evidence transport still has a semantic-label reconciliation gap.
+
+Task #59 must independently inspect ACTUAL SOURCE + TESTS + DIFF and determine:
+
+A. whether Task #58's concrete transport layer is genuinely implemented;
+B. whether these are indeed the only remaining blockers;
+C. the exact minimum repair required.
+
+Do not rely on Task #58 summaries.
+
+============================================================
+1. REVIEW ALL NEW TASK #58 TRANSPORT MODULES
+============================================================
+
+Inspect every new Task #58 transport module.
+
+Identify the concrete symbols implementing:
+
+- R2 configuration
+- authenticated HTTP
+- unauthenticated HTTP
+- Auth admin
+- password sign-in
+- MFA/TOTP
+- Postgres connection factory
+- fixture/admin DB transport
+- evidence/catalog transport
+- cleanup transport
+- G1 transport
+- G2 transport
+- live-R2 composition entrypoint
+
+Interfaces alone do not count.
+
+For each report:
+
+FILE
+SYMBOL
+CONCRETE / PLACEHOLDER
+REAL-I/O CAPABLE
+INERT ON CONSTRUCTION
+TESTED WITH FAKE LOW-LEVEL TRANSPORT
+
+============================================================
+2. WRONG-PROJECT SAFETY
+============================================================
+
+Verify the Task #58 implementation NEVER reads or falls back to:
+
+SUPABASE_URL
+
+SUPABASE_SERVICE_ROLE_KEY
+
+generic database URLs
+
+or generic application Supabase clients.
+
+Acceptance transport configuration must be bound only to:
+
+mponcjvkshoohlilgjcz
+
+and the R2-specific configuration contract.
+
+Explicitly trace configuration reads.
+
+Verify rejection of:
+
+vwfrvxjiaoqhjaerbwau
+
+tllpcjwhqmvfkietzghq
+
+localhost
+
+unknown project
+
+host/ref mismatch.
+
+Any generic fallback:
+
+BLOCKING.
+
+============================================================
+3. AUTH / MFA TRANSPORT
+============================================================
+
+Verify concrete code exists for:
+
+- synthetic Auth admin user create/read/delete
+- password sign-in
+- MFA enrollment
+- MFA challenge
+- MFA verification
+- session/AAL refresh or retrieval required by the accepted contract
+- TOTP generation
+
+Verify:
+
+- no generic app Supabase client;
+- no wrong-project fallback;
+- returned identity is surfaced to reviewed session validators;
+- secret-bearing errors are sanitized;
+- TOTP secret is not persisted/logged.
+
+============================================================
+4. HTTP / POSTGREST / RPC
+============================================================
+
+Verify concrete fetch implementation performs exact reviewed:
+
+host
+path
+method
+body
+headers
+
+and handles:
+
+behavioral bearer token
+server API-key semantics
+one mutation attempt
+ambiguous response
+failure propagation.
+
+Verify opaque sb_secret_* values are not incorrectly treated as JWT bearer
+credentials.
+
+============================================================
+5. POSTGRES CONNECTION FACTORY
+============================================================
+
+Verify:
+
+- pg is actually introduced correctly;
+- construction performs no connection;
+- connection opens only on explicit call;
+- R2 DB config is required;
+- wrong-project/generic/localhost config is rejected;
+- errors redact connection secrets.
+
+============================================================
+6. G1 / G2 CONCRETE TRANSPORTS
+============================================================
+
+Inspect actual concrete G transport implementations.
+
+Verify:
+
+G1:
+executeR2G1T0T8 can execute against the concrete pg transport.
+
+G2:
+executeR2G2T0T10 can execute against two concrete independent pg transports.
+
+Confirm the Task #58 fix for shared G1 lock-baseline state is correct against
+the frozen G1 contract.
+
+Confirm G2 retains explicit Task #52 questionnaire-version binding.
+
+No generic raw-SQL interface may bypass the frozen G contracts.
+
+============================================================
+7. TASK #58 BUG FIX #1
+============================================================
+
+Task #58 reports a real G1 bug:
+
+lock-baseline state was initially tracked per connection, but the frozen
+executor requires state shared across two specific connections.
+
+Independently verify:
+
+- original mismatch is genuinely closed;
+- the current state scope matches the frozen G1 execution contract;
+- no cross-run/global leakage was introduced;
+- tests would fail if state were again incorrectly per-connection.
+
+============================================================
+8. TASK #58 BUG FIX #2
+============================================================
+
+Task #58 reports:
+
+auxiliary cleanup/residue table allowlist was missing four tables.
+
+Verify:
+
+- exact four tables;
+- canonical reason each is required;
+- current allowlist contains them;
+- no broader-than-required allowlist was introduced;
+- negative tests still reject unrelated tables.
+
+============================================================
+9. BLOCKER #1 — FIXTURE COVERAGE
+============================================================
+
+Task #58 says concrete fixture coverage is only:
+
+11 / 57 committed-F keys
+
+and fails closed for the remaining keys.
+
+Independently determine:
+
+A. Which exact 11 keys are implemented?
+
+B. Which exact 46 committed-F keys are not implemented?
+
+C. Are the 27 auxiliary keys implemented separately and completely?
+
+D. For each missing committed-F key, identify:
+   - table
+   - operation family
+   - required insert/update behavior
+   - FK dependencies
+   - whether an existing typed family implementation can cover it safely
+
+E. Determine whether the missing 46 require:
+   - 46 bespoke code paths;
+   - a smaller number of typed fixture-family handlers;
+   - or data-driven allowlisted descriptors.
+
+Do not implement.
+
+The eventual repair must achieve:
+
+57 / 57 committed-F fixture keys
+
+plus:
+
+27 / 27 auxiliary fixture keys
+
+with fail-closed unknown-key behavior.
+
+============================================================
+10. BLOCKER #2 — TABLE / COLUMN SOURCE RECONCILIATION
+============================================================
+
+Do NOT contact live R2.
+
+Use local authoritative source in this order:
+
+1. canonical migrations 001–023;
+2. frozen Task #43/#49/#51/#52 contracts;
+3. current accepted adapter contracts.
+
+For every table/column name used by Task #58 transport SQL, classify:
+
+SOURCE-CONFIRMED
+
+or
+
+MISMATCH
+
+or
+
+NOT PROVABLE LOCALLY.
+
+Verify:
+
+table existence
+primary key
+FK column
+firm/owner column
+status/active fields
+run-attribution mechanism
+audit/security fields
+CPI assessment fields
+classification/config/version/scope fields.
+
+Do not trust prior notes where canonical migration source is available.
+
+List every mismatch exactly.
+
+If all names are confirmable from canonical migration source, state:
+
+LIVE DDL QUERY NOT REQUIRED FOR THIS GAP.
+
+============================================================
+11. BLOCKER #3 — EVIDENCE SEMANTIC-LABEL GAP
+============================================================
+
+Identify exactly what "semantic label reconciliation gap" means in current
+source.
+
+Report:
+
+FILE
+SYMBOL
+CURRENT OBSERVED LABEL
+EXPECTED CANONICAL LABEL
+SOURCE OF EXPECTATION
+SCENARIOS AFFECTED
+FAILURE MODE
+
+Determine whether the issue concerns:
+
+- event type;
+- fixture/scenario label;
+- actor/persona;
+- evidence source type;
+- retention classification;
+- response field mapping;
+- another semantic identity.
+
+Do not leave this blocker described only as "semantic label gap."
+
+Define exact repair.
+
+============================================================
+12. EVIDENCE TRANSPORT SUBSTANCE
+============================================================
+
+Verify concrete evidence transport supports all reads required for:
+
+F1–F12
+G1
+G2
+audit
+security
+ownership
+retained referents
+residue
+final-state reconciliation.
+
+Check that queries are bounded.
+
+No table-wide generic dump should become the acceptance primitive.
+
+============================================================
+13. CLEANUP TRANSPORT SUBSTANCE
+============================================================
+
+Verify concrete cleanup transport is actually restricted to:
+
+approved Class A
+known table
+known exact ID
+prevalidated namespace
+
+and rejects:
+
+Class B
+Class C
+Class D
+bootstrap anchor
+unknown table
+unknown ID
+raw arbitrary SQL
+CASCADE.
+
+============================================================
+14. LIVE COMPOSITION
+============================================================
+
+Inspect the explicit new live-R2 composition entrypoint.
+
+Prove it composes:
+
+R2 config
+→ real Auth transport
+→ real HTTP transport
+→ real PG transport
+→ reviewed F adapter
+→ reviewed G adapter
+→ production runtime.
+
+Import/construction must remain inert.
+
+No default CLI auto-live behavior.
+
+============================================================
+15. TEST SUBSTANCE
+============================================================
+
+Task #58 reports:
+
+185 new checks
+
+849 total checks
+
+all passing.
+
+Re-run all Task #58 local suites and accepted regressions.
+
+Do not just report counts.
+
+Inspect whether tests actually invoke the concrete clients with fake:
+
+fetch
+Auth endpoint
+pg client
+
+rather than replacing the concrete client itself with a mock.
+
+============================================================
+16. UNIFIED DIFF
+============================================================
+
+Review the genuine Task #58 patch.
+
+Verify it contains:
+
+all 9 new modules
+all 8 test files
+package changes
+composition wiring
+bug fixes
+artifacts if required.
+
+Check for unrelated product/backend/migration changes.
+
+============================================================
+17. MIGRATION GOVERNANCE
+============================================================
+
+static-check-023:
+
+455 / 455 PASS
+
+Migration 023 SHA:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024:
+
+ABSENT.
+
+No migration modification.
+
+============================================================
+18. REQUIRED BLOCKER SUMMARY
+============================================================
+
+Return a table for the three disclosed gaps:
+
+1. fixture 57/57 coverage
+2. schema table/column reconciliation
+3. evidence semantic labels
+
+For each return:
+
+STATUS:
+OPEN / CLOSED
+
+EXACT FILES
+
+EXACT MISSING BEHAVIOR
+
+MINIMUM REPAIR
+
+WHETHER LIVE R2 QUERY IS REQUIRED
+
+============================================================
+19. SEARCH FOR UNDISCLOSED BLOCKERS
+============================================================
+
+Independently inspect for any additional blocker such as:
+
+wrong-project fallback
+secret leak
+unbounded SQL
+unbounded HTTP
+service-role behavioral fallback
+connection reuse in G2
+auto-live import side effect
+unsafe cleanup
+Auth ownership weakness
+TOTP persistence
+ambiguous mutation retry.
+
+If found, report separately.
+
+Do not repair.
+
+============================================================
+20. LIVE ACTION ACCOUNTING
+============================================================
+
+Must remain:
+
+REAL DB CONNECTIONS:
+0
+
+REAL HTTP:
+0
+
+AUTH:
+0
+
+MFA:
+0
+
+LIVE F:
+0
+
+LIVE G1:
+0
+
+LIVE G2:
+0
+
+MAIN POC CONTACT:
+0
+
+OLD DISPOSABLE CONTACT:
+0
+
+MIGRATIONS:
+0
+
+DEPLOYMENTS:
+0.
+
+============================================================
+21. REQUIRED ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task59_transport_actual_file_review.txt
+
+phase3e2_task59_fixture_coverage_gap.txt
+
+phase3e2_task59_schema_reconciliation.txt
+
+phase3e2_task59_evidence_semantic_gap.txt
+
+phase3e2_task59_blocker_summary.txt
+
+phase3e2_task59_result.txt
+
+Review only.
+
+============================================================
+22. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #59 LIVE-TRANSPORT REVIEW PASS —
+CONCRETE TRANSPORT LAYER ACCEPTED —
+NO UNDISCLOSED BLOCKERS —
+THREE DISCLOSED GAPS PRECISELY CLOSED OR REPAIR-SPECIFIED —
+READY FOR NARROW TASK #58R1 REPAIR
+
+B.
+
+TASK #59 LIVE-TRANSPORT REVIEW FAIL —
+ADDITIONAL CONCRETE TRANSPORT REPAIR REQUIRED
+
+C.
+
+TASK #59 REVIEW NOT PROVABLE —
+LIVE ACCEPTANCE REMAINS BLOCKED
+
+============================================================
+23. STOP
+============================================================
+
+DO NOT BUILD TASK #57.
+
+DO NOT CONNECT TO R2.
+
+STOP AFTER REVIEW.

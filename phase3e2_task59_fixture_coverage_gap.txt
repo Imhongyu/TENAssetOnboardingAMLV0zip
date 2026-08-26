@@ -1,0 +1,117 @@
+PHASE 3E-2 TASK #59 — FIXTURE COVERAGE GAP BREAKDOWN
+
+======================================================================
+FULL 57-KEY MANIFEST (committed-f-contract.ts:23-40, COMMITTED_F_FIXTURE_KEYS)
+======================================================================
+F1_CASE, F2_CASE, F4_CASE, F5_CASE, F6_CASE, FIRM_A, FIRM_B, F6_INVALID_CASE, F7_CASE, F8_CASE,
+F9_CASE, F10_CASE, F11_CASE, F12_CASE, F9_OTHER_CASE, F10_OTHER_CASE, F11_OTHER_CASE,
+F8_PI_CLASSIFICATION, F8_ACTIVE_CONFIG, F8_INACTIVE_CONFIG, F8_OTHER_FIRM_CONFIG, F5_ASSESSMENT,
+F7_ASSESSMENT, F8_ASSESSMENT, F9_ASSESSMENT, F10_ASSESSMENT, F11_ASSESSMENT, F12_ASSESSMENT,
+F5_ITEM, F7_ITEM, F9_ITEM, F10_ITEM, F11_ITEM, F12_ITEM, F5_DOCUMENT, F7_DOCUMENT_EFFECTIVE,
+F7_DOCUMENT_SECOND, F9_DOCUMENT_ELIGIBLE, F9_DOCUMENT_REJECTED, F9_DOCUMENT_OTHER_CASE,
+F10_KYC_CURRENT, F10_KYC_STALE, F10_KYC_OTHER_CASE, F11_PI_CURRENT, F11_PI_STALE,
+F11_PI_OTHER_CASE, F5_LINK, F7_EFFECTIVE_LINK, F7_REMOVABLE_LINK, F9_LINK, F10_LINK, F11_LINK,
+F12_ACTIVE_LINK, F12_REMOVABLE_LINK, F3_CREATED_CASE, F8_CREATED_ASSESSMENT, F12_RELINK.
+(57 total, independently counted and re-verified against the source array.)
+
+Of these, 8 are marked in `COMMITTED_F_GENERATED_BINDINGS` (committed-f-contract.ts:43-52) as
+request-generated — produced by executing a real API/RPC action during scenario execution, not
+by a static bootstrap INSERT: F3_CREATED_CASE, F5_LINK, F7_EFFECTIVE_LINK, F8_CREATED_ASSESSMENT,
+F9_LINK, F10_LINK, F11_LINK, F12_RELINK.
+
+======================================================================
+11 KEYS WITH A CONCRETE R2_FIXTURE_INSERT_PLANS ENTRY
+======================================================================
+FIRM_A, FIRM_B, F1_CASE, F8_ACTIVE_CONFIG, F8_PI_CLASSIFICATION, F5_ASSESSMENT, F5_ITEM,
+F5_DOCUMENT, F10_KYC_CURRENT, F11_PI_CURRENT, F5_LINK.
+
+NOTE: F5_LINK appears in BOTH this list and the request-generated-only list above. This is an
+internal inconsistency in Task #58's design worth flagging for the repair phase: the frozen
+contract treats F5_LINK as something produced by executing a real "create link" action during the
+scenario, yet the fixture transport also has a static bootstrap INSERT plan for it. Which of the
+two is actually meant to run in the F5 scenario (a pre-seeded row, a bootstrap placeholder later
+overwritten by the real action, or a duplicate/conflicting path) is NOT PROVABLE LOCALLY from the
+code alone and needs clarification before repair — it is not simply "1 of 46 missing keys done."
+
+IMPORTANT CAVEAT (see phase3e2_task59_schema_reconciliation.txt item 4 for full detail): all 11 of
+these insert plans, as currently written, would fail against the real migrated schema — wrong
+column names (`item_key` vs `item_code`, `classification` vs `classification_code`, `fact_type`
+vs `canonical_key`, `evidence_type` vs `metric_type`, `assessment_id` vs `cpi_assessment_id`,
+`evidence_table`/`evidence_id` vs typed source-FK columns, a `status` column on `cpi_assessments`
+that does not exist at all), missing NOT NULL columns with no default (`firms.short_name`,
+`pi_classification_config`'s classification_code/label/pi_tier, `documents`' ~7 required columns,
+`kyc_evidence_facts`' ~9 required columns, `pi_financial_evidence`'s ~8 required columns,
+`cpi_evidence_links`' firm_id/config_item_id/source_type/linked_by), and an invalid enum literal
+(`"OPEN"` is not a member of `case_status`). So "11 covered" should be read as "11 keys with SQL
+that references real-ish table names," not "11 keys that would actually insert successfully."
+
+======================================================================
+46 MISSING KEYS, GROUPED BY TARGET TABLE FAMILY, WITH REPAIR-DIFFICULTY NOTES
+======================================================================
+Group A — `cases` table (reuse F1_CASE's template once it is itself fixed; low structural
+complexity, but blocked on the case_number/case_status defects noted in the schema file):
+F2_CASE, F4_CASE, F5_CASE, F6_CASE, F6_INVALID_CASE, F7_CASE, F8_CASE, F9_CASE, F10_CASE,
+F11_CASE, F12_CASE, F9_OTHER_CASE, F10_OTHER_CASE, F11_OTHER_CASE (14 keys). F3_CREATED_CASE is
+request-generated, not a bootstrap case row, so it is not counted here even though it is
+case-shaped.
+
+Group B — `pi_classification_config` (reuse F8_ACTIVE_CONFIG's template once fixed to include
+classification_code/label/pi_tier): F8_INACTIVE_CONFIG, F8_OTHER_FIRM_CONFIG (2 keys).
+
+Group C — `cpi_assessments` (blocked on the pervasive missing-"status"-column defect — see schema
+file item 3; this is a design-level fix, not a template extension): F7_ASSESSMENT, F8_ASSESSMENT,
+F9_ASSESSMENT, F10_ASSESSMENT, F11_ASSESSMENT, F12_ASSESSMENT (6 keys).
+
+Group D — `cpi_readiness_item_config` (F5_ITEM's family; blocked on item_code/questionnaire_
+version_id/area/label/response_type completeness): F7_ITEM, F9_ITEM, F10_ITEM, F11_ITEM, F12_ITEM
+(5 keys).
+
+Group E — `documents` (F5_DOCUMENT's family; blocked on the ~7 missing required columns):
+F7_DOCUMENT_EFFECTIVE, F7_DOCUMENT_SECOND, F9_DOCUMENT_ELIGIBLE, F9_DOCUMENT_REJECTED,
+F9_DOCUMENT_OTHER_CASE (5 keys).
+
+Group F — `kyc_evidence_facts` (F10_KYC_CURRENT's family; the existing template does not
+resemble the real table at all — effectively a full rewrite, not an extension): F10_KYC_STALE,
+F10_KYC_OTHER_CASE (2 keys).
+
+Group G — `pi_financial_evidence` (F11_PI_CURRENT's family; blocked on metric_type rename plus 8
+missing required columns): F11_PI_STALE, F11_PI_OTHER_CASE (2 keys).
+
+Group H — `cpi_evidence_links` (F5_LINK's family; blocked on the typed-FK modeling mismatch, not
+just column renames): F7_EFFECTIVE_LINK (also request-generated), F7_REMOVABLE_LINK, F9_LINK
+(also request-generated), F10_LINK (also request-generated), F11_LINK (also request-generated),
+F12_ACTIVE_LINK, F12_REMOVABLE_LINK (7 keys).
+
+Group I — request-generated-only, not bootstrap-insertable at all (need a real authenticated
+API/RPC call path through the composed executor, not a fixture-transport insert plan):
+F3_CREATED_CASE, F8_CREATED_ASSESSMENT, F12_RELINK (3 keys not already counted in groups A/H
+above — F7_EFFECTIVE_LINK/F9_LINK/F10_LINK/F11_LINK are counted once in Group H).
+
+Sum check: Group A (14) + B (2) + C (6) + D (5) + E (5) + F (2) + G (2) + H (7) + I (3) = 46,
+matching 57 total − 11 covered = 46. (Group H's 4 request-generated members and Group I's 3
+request-generated members together account for all 8 generated-binding keys except F5_LINK, which
+is in the "11 covered" list per the caveat above.)
+
+======================================================================
+27 AUXILIARY FIXTURE KEYS — SEPARATE MANIFEST, COMPLETENESS CHECK
+======================================================================
+The 27 auxiliary keys (FUND_A, FUND_B, PROFILE_ADMIN, PROFILE_COMPLIANCE_OFFICER,
+PROFILE_RELATIONSHIP_MANAGER, PROFILE_VIEWER, PROFILE_EFFECTIVE_ROLE, PROFILE_SECOND_FIRM,
+QUESTIONNAIRE_A_ACTIVE, QUESTIONNAIRE_A_INACTIVE, QUESTIONNAIRE_B_ACTIVE,
+DOCUMENT_EXTRACTION_CURRENT, DOCUMENT_EXTRACTION_STALE, EFFECTIVE_ROLE_GRANT,
+G1_LOCKED_ASSESSMENT, G2_PRIOR_ASSESSMENT, G2_SUCCESSOR_ASSESSMENT, G1_CASE,
+G1_PI_CLASSIFICATION_CONFIG, G1_PI_CASE_CLASSIFICATION, G1_CPI_SCOPE_CONFIG,
+G1_QUESTIONNAIRE_VERSION, G2_CASE, G2_PI_CLASSIFICATION_CONFIG, G2_PI_CASE_CLASSIFICATION,
+G2_CPI_SCOPE_CONFIG, G2_QUESTIONNAIRE_VERSION) are ENTIRELY SEPARATE from the 57 committed-F
+keys and are defined and mapped (table + cleanup class) by the FROZEN, pre-existing
+`r2-auxiliary-fixture-manifest.ts`, not by Task #58's new fixture transport. This manifest was
+NOT modified by Task #58 (confirmed absent from the unified diff's 17-file list) and its own
+regression suite (Task 50/52, 80/80 checks) was re-run fresh this session and still passes.
+`tableFor()`/`classFor()` are fully defined for every one of the 27 keys — no gap in mapping
+completeness. However, mapping completeness is a different claim from live-insert correctness:
+this review did NOT re-verify each auxiliary key's actual INSERT column list against migrations
+(that would require reading the auxiliary manifest's insert-plan bodies in the same depth as
+section 4 of the schema-reconciliation file, which was out of scope for this pass given the size
+of the defect surface already found in the 11 committed-F plans). This is flagged as an
+open sub-item for a future, dedicated pass — NOT PROVABLE LOCALLY within this review's scope,
+and should not be assumed clean by extension of the mapping-completeness finding above.

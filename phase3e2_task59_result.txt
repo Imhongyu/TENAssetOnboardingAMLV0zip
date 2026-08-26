@@ -1,0 +1,63 @@
+PHASE 3E-2 TASK #59 — FINAL RESULT
+
+REVIEW SCOPE PERFORMED: independent, actual-file re-verification of Task #58's R2 live transport
+implementation. Read all 9 non-test modules and all 8 test files in full directly (not from
+memory or Task #58's own summary). Cross-checked every table/column/function name against the
+literal text of migrations 001-023. Re-ran all 8 Task #58 local suites, the Task 44 committed-F
+suite, the Task 50/52 auxiliary-manifest suite, the Task 54 G1/G2 wiring suite, and
+scripts/static-check-023.ts fresh this session (all pass, matching previously reported counts).
+Inspected the unified diff (17 files, no unrelated changes). Confirmed migration 024 is absent.
+
+CLASSIFICATION: B — FAIL / MORE REPAIR NEEDED (more repair than Task #58 disclosed).
+
+RATIONALE: Task #58's own self-assessment (B — PARTIAL/blocked) disclosed three residual gaps:
+(1) fixture coverage 11/57, (2) unverified schema assumptions, (3) an evidence semantic-label
+reconciliation gap. This review independently confirms all three are real, but finds that gap (2)
+was materially understated. Specifically, this review found — by grepping the SAME migrations
+already present in this repository, without any live R2 access — that:
+
+- `case_audit_log` does not exist anywhere in migrations 001-023; the real table is `audit_events`,
+  already used correctly by the frozen, pre-existing `committed-f-contract.ts` in the same repo.
+- `security_events`'s JSONB column is `metadata`, not `payload`.
+- `cpi_assessments` has NO `status` column at all — the entire G1 locking narrative and G2
+  supersession-state narrative are built on a column that does not exist.
+- Every one of the 11 "covered" fixture insert plans has wrong column names and/or is missing
+  required NOT NULL columns, and one uses an invalid enum literal (`"OPEN"` is not a member of
+  `case_status`). None of the 11 would succeed as a live INSERT against the real schema as
+  currently written.
+- `profiles` has no `primary_role`/`additional_roles` columns; the real model differs structurally
+  (a row-per-grant table), not just by column name.
+
+These are concrete, locally provable defects (full detail and file:line citations in
+phase3e2_task59_schema_reconciliation.txt and phase3e2_task59_blocker_summary.txt), not merely
+"unverified assumptions requiring live access to resolve" as Task #58's disclosure implied. Fixing
+them does not require connecting to R2 — the correct names and shapes are already derivable from
+this repository's own migrations and from code Task #58 did not touch. This changes the required
+next step from "run Task #57-style live verification against the disclosed gaps" to "first repair
+these concrete, offline-provable schema-correctness defects, THEN re-run the local test suites
+(which will need new fake-connection assertions that would have caught these column/table typos
+had the fakes validated against a real-ish schema shape), and only then consider live verification."
+
+WHAT IS NOT A BLOCKER (re-confirmed, not just trusted): the TOTP/HOTP implementation, the HTTP/
+PostgREST dispatch and response-mapping layer, the Postgres connection factory's begin/commit/
+rollback state machine, the config allowlist and wrong-project safety gate, the dormant zero-I/O
+composition wiring, and both of Task #58's own disclosed bug fixes (G1's shared baseline-status
+variable; the 10-table cleanup allowlist matching `tableFor()`) are all independently confirmed
+correct and are not part of this classification's basis.
+
+LIVE-ACTION ACCOUNTING: all counters zero (full detail in phase3e2_task59_blocker_summary.txt).
+No live Supabase/HTTP/DB/Auth/MFA call was made. No migration was run. No deployment occurred.
+
+TASK #57 STATUS: NOT EXECUTED, per this task's explicit constraint. R2 project NOT connected to.
+
+ARTIFACT SET (6 files, this review):
+- phase3e2_task59_transport_actual_file_review.txt
+- phase3e2_task59_fixture_coverage_gap.txt
+- phase3e2_task59_schema_reconciliation.txt
+- phase3e2_task59_evidence_semantic_gap.txt
+- phase3e2_task59_blocker_summary.txt
+- phase3e2_task59_result.txt (this file)
+
+STOP. Per this task's protocol: no Task #57 execution, no R2 connection, no source-code repair
+attempted in this review. Repair of B1-B5 in phase3e2_task59_blocker_summary.txt is recommended
+as the next task, scoped separately.

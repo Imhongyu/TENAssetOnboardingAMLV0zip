@@ -1,0 +1,181 @@
+PHASE 3E-2 TASK #59 — SCHEMA RECONCILIATION AGAINST CANONICAL MIGRATIONS 001-023
+Method: every table/column name used by Task #58's new code was checked against the actual
+CREATE TABLE / ALTER TABLE / CREATE TYPE statements in supabase/migrations/001_v1_phase1.sql
+through 023_phase3e2_case_mutation_hardening.sql (NOT against live DDL — no R2 connection was
+made). Classification per item: SOURCE-CONFIRMED (matches), MISMATCH (verifiably wrong), or
+NOT PROVABLE LOCALLY.
+
+This reconciliation goes materially further than Task #58's own disclosure. Task #58 flagged its
+table/column choices as "unverified against live DDL." That framing is misleading: nearly all of
+the mismatches below were verifiable from the very same repository Task #58 was built in — the
+migrations were already present locally and the correct names were already used elsewhere in the
+same codebase (memory, committed-f-contract.ts, security logger). Live R2 access was NOT required
+to catch these.
+
+======================================================================
+1) AUDIT TABLE — MISMATCH (confirmed wrong, locally provable)
+======================================================================
+Used by: r2-live-g-transport.ts (G1 readT0/readT8, G2 readT9) and r2-live-fixture-transport.ts
+(readObservationForEntities, wired into readScenarioObservation/readF7SubcheckObservation).
+Query: `SELECT ... FROM case_audit_log WHERE entity_id = $1` and, in the fixture transport,
+`SELECT event_type, actor_user_id, firm_id, case_id, entity_type, entity_id, payload
+FROM case_audit_log WHERE entity_id = $1`.
+Real table: `audit_events` (001_v1_phase1.sql:149-166). There is no `case_audit_log` table or
+view anywhere in migrations 001-023.
+Real columns (audit_events): id, firm_id, case_id, user_id, event_type, entity_type, entity_id,
+description, old_value, new_value, created_at. There is no `actor_user_id` column (real name:
+`user_id`) and no `payload` column (the JSONB detail is split across `old_value`/`new_value`, not
+a single payload blob).
+Impact: any live call to G1 readT0/readT8, G2 readT9, or the generic scenario-observation reader
+would fail immediately with `relation "case_audit_log" does not exist`. This is a hard failure on
+first use, not a silent miscount, but it is broad — the same reader function backs essentially
+every committed-F scenario's evidence check via readScenarioObservation.
+Same real name (`audit_events`) is already used correctly by the FROZEN, pre-existing
+committed-f-contract.ts (e.g. lines 518, 538, 567-568, 589, 618-619, 640, 669, 696-697) and is
+documented in this project's own memory (.agents/memory/audit-trigger-arch.md). The correct name
+was one grep away.
+
+======================================================================
+2) SECURITY_EVENTS COLUMN — MISMATCH (confirmed wrong, locally provable)
+======================================================================
+Used by: same three reader sites as above.
+Query: `SELECT count(*)::text AS count FROM security_events WHERE (payload->>'entity_id') = $1`.
+Real table `security_events` (001_v1_phase1.sql:170-181) exists (table name is correct), but its
+JSONB column is named `metadata`, not `payload`. There is also no generic `entity_id` concept in
+this table's event model — its structured events (PRIMARY_AUTH_SUCCESS, LOGIN_SUCCESS,
+MFA_ENROLLED, MFA_VERIFIED, MFA_FAILURE, LOGOUT, CASE_VIEWED, PERMISSION_DENIED, SESSION_EXPIRED —
+see 003_security_event_logging.sql) are per-session/auth events, not per-business-entity-mutation
+events, so even after renaming `payload`→`metadata`, matching by an arbitrary `entity_id` key
+inside metadata is not a validated assumption; it may or may not carry that key depending on the
+event type. The column-name fix is necessary but not sufficient to make this check meaningful.
+Impact: same class of hard failure as item 1 (`column "payload" does not exist`).
+
+======================================================================
+3) CPI_ASSESSMENTS "status" COLUMN — MISMATCH (confirmed wrong, locally provable, PERVASIVE)
+======================================================================
+Used by: G1 transport's lockLockedAssessment/assertLockedRowUnchanged
+(`SELECT status FROM cpi_assessments WHERE id = $1`), G2 transport's readT8/readT0
+(`SELECT status FROM cpi_assessments ...`, comparing to the literal `"SUPERSEDED"`), and the
+fixture transport's F5_ASSESSMENT insert plan (`columns: ["id","case_id","status"], values:
+[id, resolvedId("F1_CASE"), "ACTIVE"]`).
+Real table `cpi_assessments` (014_cpi_assessment_readiness.sql:245-268) has NO `status` column at
+all. Its actual columns are: id, firm_id, case_id, pi_case_classification_id,
+classification_code_snapshot, cpi_scope_config_id, scope_code_snapshot, scope_label_snapshot,
+product_scope_description_snapshot, market_scope_description_snapshot, questionnaire_version_id,
+assessment_key, effective_date, review_date, created_by, created_at, superseded_at, superseded_by.
+Current-vs-superseded state is represented by `superseded_at IS NULL` / `superseded_by IS NULL`
+(an append-only pattern — a new row is inserted by fn_supersede_cpi_assessment and the OLD row is
+UPDATEd to set superseded_at/superseded_by), not by a mutable status enum with values like
+"ACTIVE"/"LOCKED"/"SUPERSEDED".
+Impact: this is the single most consequential defect found in this review. G1's entire "locking"
+narrative (SELECT status ... for lock baseline, compare status unchanged after a blocked writer)
+and G2's "prior row now SUPERSEDED / successor absent" checks are both built on a column that does
+not exist. Every live G1/G2 database call in the current code would fail immediately with
+`column "status" does not exist`, before any locking/supersession semantics could even be tested.
+This is NOT one of Task #58's disclosed residual gaps — Task #58 characterized this only generically
+as "cpi_assessments has id and status columns" being an "unverified assumption," but the migration
+that defines this table (014) was present in the same repository and does not contain a status
+column at all.
+
+======================================================================
+4) FIXTURE INSERT-PLAN COLUMN/COMPLETENESS AUDIT (11 covered keys) — ALL MISMATCH OR INCOMPLETE
+======================================================================
+Every one of Task #58's 11 concrete `R2_FIXTURE_INSERT_PLANS` entries was checked column-by-column
+against the real table DDL, including NOT NULL columns without a default (which a partial INSERT
+statement would violate). Result: every single one has at least one defect that would cause the
+INSERT to fail against the real schema.
+
+- FIRM_A / FIRM_B → firms: plan supplies only `id, name`. Real `firms.short_name` is
+  `TEXT NOT NULL` with no default and is also part of a UNIQUE index — MISSING, insert fails.
+- F1_CASE → cases: plan supplies `id, firm_id, status, client_name` with status value `"OPEN"`.
+  Real `case_status` enum values are exactly `Draft, In Progress, Compliance Review, Approved,
+  Rejected, On Hold` (001_v1_phase1.sql:20-27) — `"OPEN"` is not a member, insert fails on enum
+  cast. `case_number TEXT NOT NULL` is also not supplied (a BEFORE INSERT trigger may supply it in
+  the real app flow, but that trigger's existence/behavior for a hand-built INSERT statement,
+  rather than a `fn_create_case` call, is NOT PROVABLE LOCALLY without reading trigger source —
+  flagged, not asserted, as an additional risk).
+- F8_ACTIVE_CONFIG → pi_classification_config: plan supplies only `id, firm_id, is_active`. Real
+  `classification_code TEXT NOT NULL`, `label TEXT NOT NULL`, `pi_tier TEXT NOT NULL CHECK(...)`
+  have no defaults — all three MISSING, insert fails.
+- F8_PI_CLASSIFICATION → pi_case_classifications: plan supplies `id, case_id, classification`.
+  Real table has no `classification` column (real name: `classification_code`), and requires
+  `firm_id NOT NULL`, `classification_config_id NOT NULL` (FK), `selected_by NOT NULL` (FK) — all
+  MISSING/MISMATCH, insert fails.
+- F5_ASSESSMENT → cpi_assessments: `status` column does not exist at all (see item 3); plan also
+  omits required NOT NULL columns (`firm_id`, `pi_case_classification_id`,
+  `classification_code_snapshot`, `cpi_scope_config_id`, `scope_code_snapshot`,
+  `scope_label_snapshot`, `questionnaire_version_id`, `effective_date`, `created_by`) — insert
+  fails on both the unknown column and missing NOT NULLs.
+- F5_ITEM → cpi_readiness_item_config: plan supplies `id, firm_id, item_key`. Real column name is
+  `item_code`, not `item_key` (MISMATCH), and `questionnaire_version_id UUID NOT NULL` (FK),
+  `area TEXT NOT NULL CHECK(...)`, `label TEXT NOT NULL`, `response_type TEXT NOT NULL CHECK(...)`
+  are all MISSING — insert fails.
+- F5_DOCUMENT → documents: plan supplies `id, case_id, status, document_type`. Real table also
+  requires `firm_id NOT NULL`, `uploaded_by NOT NULL` (FK), `original_filename NOT NULL`,
+  `storage_bucket` (has a default), `storage_path NOT NULL UNIQUE`, `mime_type NOT NULL`,
+  `file_size_bytes NOT NULL`, `sha256 NOT NULL` — all MISSING (only 2 of ~9 required fields
+  supplied), insert fails. `document_type`/`status` values were not cross-checked against the
+  exact allowed-value CHECK constraints (005:330-335/355-356) — flagged as an additional,
+  unverified risk on top of the missing-column failure.
+- F10_KYC_CURRENT → kyc_evidence_facts: plan supplies `id, case_id, fact_type, effective_date`.
+  Real table has NEITHER a `fact_type` NOR an `effective_date` column (real concept is
+  `canonical_key`/`value_type`/`value_text`/`value_date`/etc., not `fact_type`), and requires
+  `firm_id`, `source_document_id`, `source_extraction_id`, `source_extracted_field_id`,
+  `source_document_type`, `source_extraction_version`, `source_verification_status`,
+  `verified_by`, `verified_at` — all NOT NULL, all MISSING. This plan does not resemble the real
+  table at all; insert fails immediately on unknown-column error.
+- F11_PI_CURRENT → pi_financial_evidence: plan supplies `id, case_id, evidence_type`. Real column
+  name is `metric_type`, not `evidence_type` (MISMATCH), and `firm_id`, `original_amount`,
+  `original_currency`, `as_of_date`, `source_document_id`, `source_extraction_id`,
+  `source_amount_field_id`, `source_currency_field_id`, `source_date_field_id` are all NOT NULL
+  and MISSING — insert fails.
+- F5_LINK → cpi_evidence_links: plan supplies `id, assessment_id, evidence_table, evidence_id`.
+  Real table uses a typed-FK pattern (`source_document_id` / `source_kyc_evidence_fact_id` /
+  `source_pi_financial_evidence_id`, exactly one populated, enforced by a CHECK constraint), not a
+  generic `evidence_table`/`evidence_id` polymorphic pair — MISMATCH in modeling approach, not
+  just naming. Real column is also `cpi_assessment_id`, not `assessment_id` (MISMATCH). Required
+  `firm_id`, `config_item_id` (FK), `source_type`, `linked_by` (FK) are all MISSING. Insert fails.
+
+Net result: 0 of the 11 "covered" fixture keys would succeed as a live INSERT against the real
+schema in their current form. This significantly changes the severity of the fixture-coverage gap
+from Task #58's own framing (11/57 implemented, 46/57 missing) — the 11 that exist are not simply
+incomplete in count; they are individually non-functional against the real schema and would need
+to be rewritten, not merely extended to cover more keys.
+
+======================================================================
+5) PROFILES / AUTH-TRANSPORT COLUMN — MISMATCH (confirmed wrong, locally provable)
+======================================================================
+Used by: r2-live-auth-transport.ts's `readSyntheticUserBinding`
+(`select=id,firm_id,primary_role,additional_roles` against PostgREST `profiles`).
+Real `profiles` table (001_v1_phase1.sql:47-58) has a single `role user_role NOT NULL` column —
+there is no `primary_role` column. There is also no `additional_roles` array/JSON column on
+`profiles`; additional roles are modeled as separate ROWS in a distinct table
+`profile_additional_roles` (022_phase3e_exceptions_holds_multi_role_foundation.sql:96-110), each
+with its own `role`, `granted_by`/`granted_at`, `revoked_by`/`revoked_at`.
+Impact: this PostgREST select would fail with an "unknown column" error for both requested
+columns before any binding-verification logic runs. Fixing it requires two live queries (one to
+`profiles.role`, one to `profile_additional_roles` filtered by `revoked_at IS NULL`), not a
+column rename alone, because the data model itself differs (scalar vs. row-per-grant).
+
+======================================================================
+6) OTHER TABLES/FUNCTIONS — SOURCE-CONFIRMED
+======================================================================
+- firms, cases (table-existence only — see item 4 for column-completeness defects),
+  cpi_scope_config, cpi_questionnaire_versions, cpi_readiness_item_config (table-existence only —
+  see item 4), pi_classification_config (table-existence only — see item 4),
+  pi_case_classifications (table-existence only — see item 4), documents (table-existence only —
+  see item 4), kyc_evidence_facts (table-existence only — see item 4), pi_financial_evidence
+  (table-existence only — see item 4), cpi_evidence_links (table-existence only — see item 4),
+  funds, profile_additional_roles, document_extractions — all exist with the names used by
+  r2-auxiliary-fixture-manifest.ts's `tableFor()` (the frozen, pre-existing auxiliary manifest is
+  entirely SOURCE-CONFIRMED; the NEW Task #58 code's use of some of these table names for column
+  lists is where the defects above live).
+- `fn_create_case` (023_phase3e2_case_mutation_hardening.sql:84-194) — SOURCE-CONFIRMED to exist
+  with the signature the fixture transport's preflight check probes for
+  (`SELECT proname FROM pg_proc WHERE proname = $1`, ["fn_create_case"]).
+- `fn_supersede_cpi_assessment` (015_fix_cpi_audit_event_actor_column.sql:205-323) —
+  SOURCE-CONFIRMED to exist; its internal `questionnaire_version_id` re-lookup is confirmed
+  firm-wide (`WHERE firm_id = v_profile.firm_id AND is_active = true AND effective_to IS NULL
+  ORDER BY effective_from DESC LIMIT 1`), matching the pre-existing memory note
+  (cpi-supersede-rpc-scope.md) and Task #58's own disclosure — this one item was already
+  correctly understood.

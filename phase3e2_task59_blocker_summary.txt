@@ -1,0 +1,113 @@
+PHASE 3E-2 TASK #59 — BLOCKER SUMMARY TABLE, UNDISCLOSED-BLOCKER SEARCH, LIVE-ACTION ACCOUNTING
+
+======================================================================
+BLOCKER SUMMARY TABLE
+======================================================================
+ID  SEVERITY  DISCLOSED BY TASK #58?  DESCRIPTION                                    REPAIR SHAPE
+B1  CRITICAL  Partially (as generic   `case_audit_log` table does not exist          Rename to
+              "unverified schema"     (real: `audit_events`); columns also wrong     `audit_events`;
+              disclosure, not this    (`actor_user_id`/`payload` vs real             fix column
+              specific defect)        `user_id`/`old_value`+`new_value`).            list. Locally
+                                       Affects G1 readT0/readT8, G2 readT9,           provable now,
+                                       readScenarioObservation (broad blast radius).  no live access
+                                                                                      needed.
+B2  CRITICAL  Partially (same         `security_events.payload` column does not      Rename to
+              generic disclosure)     exist (real: `metadata`); no validated         `metadata`;
+                                       `entity_id` key convention for these          re-derive the
+                                       per-session/auth event types.                 match key.
+B3  CRITICAL  NO — not disclosed      `cpi_assessments` has NO `status` column at    Redesign G1/G2
+              at all                  all; G1 lock-baseline and G2 supersession      state checks
+                                       checks are built entirely on this             around
+                                       nonexistent column.                          `superseded_at`/
+                                                                                      `superseded_by`
+                                                                                      instead.
+B4  CRITICAL  NO — not disclosed      All 11 "covered" fixture insert plans have     Rewrite each
+              at all                  wrong column names and/or missing NOT NULL    plan against the
+                                       columns; none would succeed as a live         real DDL
+                                       INSERT against the real schema.               (per-table, see
+                                                                                      schema file
+                                                                                      item 4).
+B5  HIGH      NO — not disclosed      `profiles` has no `primary_role`/              Query `role` +
+              at all                  `additional_roles` columns; real model is      a separate
+                                       `role` (scalar) + a separate                  `profile_addit
+                                       `profile_additional_roles` row-per-grant      ional_roles`
+                                       table.                                        lookup.
+B6  MEDIUM    Yes — disclosed         Only 11 of 57 committed-F fixture keys have    See fixture-
+              generically as "11/57  any insert plan; 46 missing, grouped by table  coverage-gap
+              covered"                family in the companion file. (Severity is    file for
+                                       compounded by B4 — the 11 that exist are      per-key repair
+                                       also broken.)                                 notes.
+B7  MEDIUM    Yes — disclosed as      Evidence reader returns raw rows without       See evidence-
+              "does not reconstruct  reconstructing each scenario's specific         semantic-gap
+              semantic pre/post      semantic label/sequence expectation from the    file.
+              labels"                 frozen contract.
+B8  LOW       N/A — design            F5_LINK appears both as a bootstrap insert     Clarify intended
+              inconsistency found     plan AND a request-generated binding in the    behavior before
+              during this review      frozen contract; unclear which is             building the
+                                       authoritative for the F5 scenario.            remaining 46.
+B9  LOW       N/A — scope note        Auxiliary-manifest (27-key) insert-plan        Dedicated
+              found during this       bodies were not re-verified against real       follow-up pass
+              review                  DDL to the same depth as the 11 committed-F   (not attempted
+                                       plans in this review pass — status unknown,   in this review).
+                                       not assumed clean.
+
+Note: fn_supersede_cpi_assessment's firm-wide (not chain-scoped) `questionnaire_version_id`
+re-lookup, previously documented in memory (cpi-supersede-rpc-scope.md), was re-confirmed and is
+NOT a new blocker — it was already correctly disclosed and understood before this task.
+
+======================================================================
+UNDISCLOSED-BLOCKER SEARCH (spec section 19 checklist)
+======================================================================
+- Wrong-project fallback: NONE FOUND. `readR2LiveConfig` hard-rejects every non-R2 ref and
+  localhost/127.0.0.1; no fallback path bypasses it (re-verified by direct source read and by the
+  dedicated negative test cases, re-run fresh this session).
+- Secret leak: NONE FOUND. `totpCode`/`passwordFor` are explicitly kept out of receipts per the
+  frozen `R2AuthTransportPorts` doc comment; the composition test explicitly asserts no raw
+  secret/publishable value appears in result JSON or the serialized bundle shape (re-verified by
+  reading that test's exact assertions, not merely trusting Task #58's summary).
+- Unbounded SQL/HTTP: NONE FOUND. All SQL strings are parameterized (`$1`/`$2` placeholders, no
+  string concatenation of untrusted input observed in any of the 9 modules); all HTTP requests
+  route through the fixed `R2_FIXTURE_TABLE_ALLOWLIST` / cleanup allowlists.
+- Service-role fallback: NONE FOUND as an unconditional fallback; the admin transport's
+  service-role secret is used only for the explicitly admin-scoped operations (`createSyntheticUser`
+  /`readSyntheticUserBinding`/`deleteOwnedSyntheticUser`), matching the frozen
+  `R2AdminAuthTransport` shape — no code path was found that silently substitutes the service-role
+  secret in place of a user session for ordinary dispatch.
+- Connection reuse in G2: CHECKED, NO DEFECT. G2's `readT8`/`readT9`/`readT10` each call a
+  `conn0(configuration)` helper that opens a fresh connection per call. This is compliant with the
+  frozen `R2G2ExactReaders` interface (CA:238-247), which does not pass a connection object to
+  readers and does not constrain them to reuse `a`/`b` — this is a legitimate design choice, not an
+  undisclosed defect.
+- Auto-live import side effects: NONE FOUND. `r2-live-composition.ts` was independently confirmed
+  (via its own test's "construction performs zero fetch/client I/O" assertions, re-read directly)
+  to perform no I/O at module-load or factory-construction time.
+- Unsafe cleanup: NOT INDEPENDENTLY RE-VERIFIED beyond re-confirming the allowlist/`tableFor()`
+  match (see G1 bug-fix re-verification in the main review file) — a full trace of every cleanup
+  code path's delete-target scoping was out of scope for this pass given the size of the B1-B5
+  findings; flagged as NOT PROVABLE LOCALLY within this review's time budget, not asserted clean.
+- Auth ownership weakness: NOT FOUND beyond the B5 schema defect (which is a functional break, not
+  an ownership-bypass weakness — the marker-based ownership check itself, once the query is fixed
+  to hit real columns, still requires an exact marker match per the test's "wrong-marker delete
+  refusal" case, independently re-read).
+- TOTP persistence: NONE FOUND. No TOTP secret or code is written to disk, logged, or cached
+  outside the in-memory closure that `enrollTotp`/`verifyTotp` operate within.
+- Ambiguous mutation retry: NONE FOUND. No retry loop exists anywhere in the 9 new modules; the
+  HTTP transport's test explicitly asserts "no retry" on the authenticated-dispatch success path.
+
+======================================================================
+LIVE-ACTION ACCOUNTING (spec section 20) — ALL COUNTERS MUST BE ZERO
+======================================================================
+- Live Supabase/PostgREST HTTP requests made during this review: 0
+- Live Postgres connections opened against R2 (or any project) during this review: 0
+- Live Auth/MFA operations performed during this review: 0
+- Live SQL statements executed against any database during this review: 0 (all `npm run
+  phase3e2:task58-*-local` / `phase3e2:task44-local` / auxiliary-manifest / g-production-wiring
+  suites run this session use only in-process fake connections/fetch, confirmed by direct reading
+  of every test file per section 6 of the main review file)
+- Migrations run during this review: 0
+- Files modified during this review: 0 (only 6 new artifact `.txt` files were WRITTEN by this
+  Task #59 review itself, as required by the task spec; no existing source file was edited)
+- Task #57 executed: NO (explicitly not run, per this task's own constraint)
+- R2 project connected to: NO
+
+All live-action counters are confirmed zero.

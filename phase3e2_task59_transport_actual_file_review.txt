@@ -1,0 +1,188 @@
+PHASE 3E-2 TASK #59 — INDEPENDENT ACTUAL-FILE REVIEW OF R2 LIVE TRANSPORT IMPLEMENTATION
+Scope: read-only/diagnostic review of Task #58's deliverable. No live Supabase/HTTP/DB/Auth/MFA
+calls were made. No migrations were run. No deployment. Task #57 was NOT executed. This document
+covers spec sections 1-8, 14-18 (per-module classification, wrong-project safety, Auth/MFA, HTTP/
+PostgREST, PG factory, G1/G2 re-verification, test-substance summary, diff review, migration
+governance). Sections 9-13, 19-22 are in the companion files listed at the end.
+
+======================================================================
+1) PER-MODULE CLASSIFICATION (concrete / placeholder / inert / tested)
+======================================================================
+All 9 non-test modules were read in full directly (not from memory or Task #58's own summary).
+
+- r2-live-totp.ts                — CONCRETE. Real RFC 4226/6238 HOTP/TOTP + base32 codec.
+  Exercised directly by its own test file against all 6 RFC 6238 Appendix B vectors (no fakes
+  possible or needed at this layer — pure math). Zero I/O by construction. TESTED: 15/15 checks,
+  re-run fresh this session, still pass.
+
+- r2-live-config.ts              — CONCRETE. Real env reader with hard allowlist of the R2 project
+  ref, rejection of generic SUPABASE_* keys, forbidden refs, localhost. Exercised through its own
+  factory (readR2LiveConfig) with synthetic env objects, not a stub. TESTED: 20/20, re-run fresh.
+
+- r2-live-http-transport.ts      — CONCRETE. Real createR2LiveHttpTransport, response mapper,
+  request-order cursor. Tests inject only a fake `fetchImpl` (a bare function), never replace the
+  transport object itself. TESTED: 26/26, re-run fresh.
+
+- r2-live-pg.ts                  — CONCRETE. Real createR2PgConnectionFactory with lazy-connect
+  and begin/commit/rollback state machine. Tests inject only a fake pg-shaped `ClientConstructor`.
+  TESTED: 22/22, re-run fresh.
+
+- r2-live-auth-transport.ts      — CONCRETE. Real admin/user-session GoTrue transports, TOTP
+  enroll/challenge/verify wiring, AAL decode, deterministic synthetic password derivation. Tests
+  inject only fake GoTrue-shaped HTTP handler functions. TESTED: 30/30, re-run fresh. NOTE: still
+  reads a `profiles` table with `firm_id`/`primary_role`/`additional_roles` — see schema
+  reconciliation file; `primary_role` does NOT match the migrated schema (real column is `role`
+  on `profiles`; there is no `primary_role`). This is a NEW finding beyond Task #58's disclosure —
+  see file phase3e2_task59_schema_reconciliation.txt, item 4.
+
+- r2-live-g-transport.ts         — CONCRETE for the G1/G2 lock/write/commit/rollback machinery
+  itself, but its audit/security-event READERS are BROKEN against the real schema (see below,
+  and the schema-reconciliation file). Tests inject only a fake `R2PgConnection`. TESTED: 27/27
+  against fakes, re-run fresh — but fakes do not validate table/column existence, so this pass
+  count does not prove live correctness (this is expected and matches Task #58's own disclaimer,
+  except the specific defect found here is concrete and locally provable without live access —
+  see below).
+
+- r2-live-fixture-transport.ts   — CONCRETE for the 11 implemented insert plans, preflight, and
+  cleanup; the generic `readObservationForEntities` evidence reader shares the same broken table/
+  column names as r2-live-g-transport.ts (see below). TESTED: 27/27 against fakes, re-run fresh.
+
+- r2-live-composition.ts         — CONCRETE, dormant, zero-I/O on construction; wires all of the
+  above into the frozen executor path. TESTED: 18/18, re-run fresh.
+
+- committed-f-contract.ts, r2-concrete-production-adapter.ts, r2-g-production-adapter.ts,
+  r2-auxiliary-fixture-manifest.ts, production-adapters.ts, scenario-executor.ts,
+  committed-f-validator.ts, r2-production-adapter-bundle.ts — FROZEN/PRE-EXISTING, read for
+  interface shape only, NOT modified by Task #58 (confirmed by the unified diff file list below).
+
+No module is a placeholder stub; every module performs real logic. No module is "tested" only via
+a test that fakes out the whole business layer (see full breakdown, file:line citations, in the
+delegated test-substance report reproduced in section 6 below) — this claim is independently
+re-verified, not taken from Task #58's own summary.
+
+======================================================================
+2) WRONG-PROJECT SAFETY TRACING
+======================================================================
+r2-live-config.ts's `readR2LiveConfig` independently re-verified (source read, not summary trust):
+it accepts only the R2 project ref, rejects every other literal ref string, rejects `localhost`/
+`127.0.0.1`, rejects generic `SUPABASE_*` env keys, and validates the DB URL, secret-key shape, and
+publishable-key prefix. This gate sits upstream of every transport factory in r2-live-composition.ts
+— no transport can be constructed with an out-of-allowlist project. Confirmed by the config test
+file's dedicated negative cases (every forbidden ref, localhost, 127.0.0.1, generic-env-only
+rejection) — re-read directly, not summarized from Task #58.
+
+======================================================================
+3) AUTH / MFA VERIFICATION
+======================================================================
+`r2-live-auth-transport.ts` implements `R2AdminAuthTransport` and `R2UserAuthTransport` exactly as
+frozen in `r2-concrete-production-adapter.ts` (CA:35-64, quoted verbatim in this review's working
+notes). Admin transport: createSyntheticUser / readSyntheticUserBinding / deleteOwnedSyntheticUser,
+every admin call carries the service-role secret as `apikey` (verified in test at the exact
+assertion line). User transport: signInWithPassword / currentIdentity / enrollTotp / challengeTotp /
+verifyTotp / currentAal, backed by real GoTrue REST shapes. TOTP verify is exercised end-to-end
+against the real RFC 6238 implementation (r2-live-totp.ts), not a stubbed pass — the test computes
+a real code from the enrolled secret and confirms both correct-code (AAL2 upgrade) and wrong-code
+(rejection) paths.
+
+DEFECT (new finding, not in Task #58's disclosure): `readSyntheticUserBinding`'s query against
+`profiles` uses a `primary_role` column that does not exist in the migrated schema — see schema
+reconciliation file item 4. This means live binding reads would fail with `column "primary_role"
+does not exist` before any MFA-flow logic ever runs. This is a concrete, locally-provable defect
+(the real column is `role`), not merely an "unverified assumption."
+
+======================================================================
+4) HTTP / POSTGREST VERIFICATION
+======================================================================
+`r2-live-http-transport.ts`'s `createR2LiveHttpTransport` dispatches authenticated and
+unauthenticated requests, injects the correct `apikey`/bearer headers per the frozen
+`R2AuthenticatedHttpTransport`/`R2UnauthenticatedHttpTransport` shapes, and maps PostgREST-style
+2xx/4xx/5xx/non-JSON/multi-row responses through `mapR2ResponseToOperationResult`. The precomputed
+`COMMITTED_F_REQUEST_ORDER` cursor (`createR2RequestSequenceCursor`) is real and exercised for
+initial position, advance, and exhaustion. All of this is exercised against a fake `fetchImpl`
+only — no PostgREST business rule is faked. No defect found in this module.
+
+======================================================================
+5) PG CONNECTION FACTORY VERIFICATION
+======================================================================
+`r2-live-pg.ts`'s `createR2PgConnectionFactory` is a real lazy-connect factory with a real
+begin/commit/rollback state machine (nested-begin rejection, double-commit rejection, rollback-
+without-transaction no-op, connect-once-then-reuse). Exercised against a fake `ClientConstructor`
+only. No defect found in this module.
+
+======================================================================
+6) TEST SUBSTANCE (independently re-verified, not trusted from Task #58's summary)
+======================================================================
+All 8 new test files were read in full. Every one imports and calls the REAL production factory/
+function from its corresponding module (import + call-site line numbers independently located and
+quoted), and every one injects only a low-level primitive (`fetchImpl`, `ClientConstructor`,
+`R2PgConnection`, or a fake GoTrue HTTP handler) — never a whole-transport or whole-business-layer
+replacement. Where a test inspects captured call state (`calls`, `adminCalls`, `bootstrapLog`,
+etc.), this is instrumentation used to prove the real production code behaved correctly, not a
+substitute for it. No file was found to fake out the interface it claims to test. This conclusion
+matches Task #58's own characterization, but is now independently confirmed by direct reading
+rather than accepted on trust.
+
+======================================================================
+7-8) G1/G2 RE-VERIFICATION, INCLUDING BOTH TASK #58 BUG FIXES
+======================================================================
+Frozen `executeR2G1T0T8` (r2-concrete-production-adapter.ts:216-237) and `executeR2G2T0T10`
+(:249-261) were read directly, not from Task #58's comments, to trace the exact connection-call
+sequence:
+
+- G1: `lockLockedAssessment()` and `assertLockedRowUnchanged()` run on connection `a`;
+  `attemptConflictingUpdate()` and `assertNoWrite()` run on connection `b`; `a` and `b` are two
+  distinct `open()` calls. Task #58's fix — a single `baselineStatus` shared across all connections
+  produced by one `createR2LiveG1Transport` instance — is CORRECT and CONFIRMED: `a.begin()` sets
+  the baseline via `lockLockedAssessment`, and `b`'s `assertNoWrite` and `a`'s
+  `assertLockedRowUnchanged` both read the same shared closure variable, which is what the frozen
+  caller's cross-connection sequence requires.
+
+- G2: `writeSupersession()` and `cleanupRemovableSuccessorEffects()` run on connection `a`;
+  `observeCommittedSupersession()` and `rejectStaleAction()` run on connection `b`. Confirmed
+  no shared-state defect analogous to G1's original bug exists here (G2's transport does not use a
+  cross-connection baseline pattern).
+
+- Second Task #58 fix (`G_CLEANUP_TABLE_ALLOWLIST` matching `tableFor()`'s 10-table output) is
+  CONFIRMED CORRECT: `tableFor()` in r2-auxiliary-fixture-manifest.ts (lines 89-97, expanded
+  mapping captured in the companion fixture-coverage file) produces exactly the table set
+  `cases, pi_classification_config, pi_case_classifications, cpi_assessments, cpi_scope_config,
+  cpi_questionnaire_versions, funds, profiles, document_extractions, profile_additional_roles` —
+  matching the allowlist in the transport verbatim.
+
+NEW DEFECT FOUND DURING THIS RE-VERIFICATION (not one of Task #58's 2 disclosed fixes, not one of
+its 3 disclosed residual gaps): G1's `readT0`/`readT8` and G2's `readT9` readers, and the generic
+`readObservationForEntities` used by `readScenarioObservation`/`readF7SubcheckObservation` in
+r2-live-fixture-transport.ts, query a table named `case_audit_log` and a `security_events.payload`
+column. Neither exists in the migrated schema (migrations 001-023): the real audit table is
+`audit_events` (created 001_v1_phase1.sql:149, already used correctly elsewhere in the SAME
+codebase by the frozen `committed-f-contract.ts`), and `security_events`'s JSONB column is named
+`metadata`, not `payload` (001_v1_phase1.sql:170-181). See phase3e2_task59_schema_reconciliation.txt
+for full detail. This affects every scenario that calls `readScenarioObservation` — i.e. broad
+blast radius, not confined to G1/G2 — and would produce a hard SQL error (`relation "case_audit_log"
+does not exist` / `column "payload" does not exist`) on first live use, not a silent miscount. The
+local fake-connection tests cannot catch this because fakes do not validate table/column existence.
+
+======================================================================
+16) UNIFIED DIFF REVIEW
+======================================================================
+`phase3e2_task58_unified_diff.patch` re-inspected: exactly 17 files changed — the 8 new modules,
+their 8 test files, and `package.json` (new npm scripts only). No unrelated file is touched. This
+matches Task #58's own account and is independently confirmed.
+
+======================================================================
+17) MIGRATION GOVERNANCE RE-CONFIRMATION
+======================================================================
+- `supabase/migrations/` contains exactly 001 through 023; no 024 exists (`ls` re-run this
+  session, confirmed absent).
+- `scripts/static-check-023.ts` re-run fresh this session: 455/455 checks pass (455 distinct `✓`
+  check lines plus one summary "All checks passed" line — the raw grep count of 456 includes that
+  summary line).
+- Regression baselines re-run fresh this session, not trusted from memory: Task 44 committed-F
+  local 57/57 PASS; Task 50/52 auxiliary fixture manifest 80/80 PASS; Task 54 G1/G2 production
+  wiring 42/42 PASS. All 8 Task #58 suites re-run fresh: totp 15/15, config 20/20, http-transport
+  26/26, pg 22/22, auth-transport 30/30, g-transport 27/27, fixture-transport 27/27,
+  composition 18/18 — all identical to Task #58's reported counts.
+
+See phase3e2_task59_fixture_coverage_gap.txt, phase3e2_task59_schema_reconciliation.txt,
+phase3e2_task59_evidence_semantic_gap.txt, phase3e2_task59_blocker_summary.txt, and
+phase3e2_task59_result.txt for the remaining required sections and the final classification.
