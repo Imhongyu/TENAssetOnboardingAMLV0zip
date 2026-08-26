@@ -1,0 +1,143 @@
+PHASE 3E-2 — TASK 60 TYPED FIXTURE FAMILY CONTRACT
+====================================================
+Scope: Task 60 Section 7. Designs a small closed set of typed fixture
+families that cover all 57 committed-F keys and all 27 auxiliary keys
+without 57+ ad-hoc per-key SQL branches, using only the canonical table
+shapes frozen in phase3e2_task60_canonical_schema_contract.txt and the
+per-key assignments frozen in phase3e2_task60_fixture_57_key_matrix.txt.
+GOVERNANCE ONLY — this is a design contract for the future Task 58R1
+repair, not an implementation.
+
+DESIGN PRINCIPLE
+Every fixture key already reduces to one of a small number of table
+shapes. A family = one typed insert-plan shape (fixed column list, typed
+parent references, typed identity rule) parameterized by per-key literals
+(marker suffix, FK values, a handful of scalar overrides). One executor
+function per family replaces one ad-hoc branch per key.
+
+FAMILY 1 — CASE
+  Table: cases. Parents: firm_id, fund_id, assigned_to, created_by (all FK
+  refs to other already-materialized fixtures/auxiliary keys, never raw
+  literals). Fixed columns: client_name (marker-suffixed), client_type,
+  status (defaults 'Draft' unless the key's row explicitly overrides it,
+  e.g. F6_CASE/F6_INVALID_CASE), subscription_amount/currency (nullable).
+  Identity: deterministic ID for 15 of 16 case keys; F3_CREATED_CASE is the
+  sole RPC-CAPTURED exception and is NOT materialized by this family — it
+  is captured post-request via captureCommittedFGeneratedFixtureId.
+  Post-insert caveat: case_number is trigger-generated (set_case_number);
+  the family's insert plan must never assert a literal case_number.
+  Covers: all 15 deterministic case keys in Group 1 of the 57-key matrix,
+  plus G1_CASE/G2_CASE from the auxiliary manifest (same shape, FIRM_A/
+  FUND_A/PROFILE_ADMIN roots, per Task 52).
+
+FAMILY 2 — PI/CPI CONFIG CHAIN
+  Covers three tables that always appear together in a fixed dependency
+  order: pi_classification_config (root) -> pi_case_classifications (needs
+  a case + the config) -> cpi_scope_config (independent of the
+  classification, needs only firm_id) and cpi_questionnaire_versions
+  (independent, needs only firm_id). One family function materializes a
+  "config quartet" (classification_config, case_classification, scope_
+  config, questionnaire_version) given: target firm, target case,
+  dedicated classification_code/scope_code/version_code, and is_active/
+  cpi_status overrides.
+  Covers: F8_PI_CLASSIFICATION + F8_ACTIVE_CONFIG/F8_INACTIVE_CONFIG/
+  F8_OTHER_FIRM_CONFIG + the auxiliary QUESTIONNAIRE_A_ACTIVE/
+  QUESTIONNAIRE_A_INACTIVE/QUESTIONNAIRE_B_ACTIVE, and — reused verbatim,
+  not reinvented — the G1/G2 dedicated quartets frozen by Task 52
+  (G1_PI_CLASSIFICATION_CONFIG/G1_PI_CASE_CLASSIFICATION/
+  G1_CPI_SCOPE_CONFIG/G1_QUESTIONNAIRE_VERSION and the G2 equivalents).
+  Because a config quartet is already the atomic unit Task 52 uses, this
+  family is a direct generalization, not a new invention.
+
+FAMILY 3 — ASSESSMENT
+  Table: cpi_assessments. Typed inputs: firm, case, pi_case_classification
+  (from a Family 2 quartet), cpi_scope_config (from the same or a different
+  quartet), questionnaire_version (from the same quartet unless the row is
+  RPC-CAPTURED, in which case the RPC re-derives it), created_by, and an
+  explicit currency-of-state flag: CURRENT (superseded_at/by both NULL) or
+  the two-row SUPERSEDED_PAIR variant (prior gets superseded_at=now(),
+  superseded_by=successor.id; successor gets both NULL) used only by
+  G2_PRIOR_ASSESSMENT/G2_SUCCESSOR_ASSESSMENT. This family never writes a
+  status column because none exists (canonical schema Section 3).
+  Covers: all 7 deterministic assessment keys (F5/F7/F9/F10/F11/F12_
+  ASSESSMENT + the unused-but-valid F8_ASSESSMENT) as CURRENT rows;
+  F8_CREATED_ASSESSMENT is RPC-CAPTURED, not family-materialized;
+  G1_LOCKED_ASSESSMENT as a CURRENT row; G2_PRIOR_ASSESSMENT/
+  G2_SUCCESSOR_ASSESSMENT as the one SUPERSEDED_PAIR variant.
+
+FAMILY 4 — READINESS ITEM
+  Table: cpi_readiness_item_config. Typed inputs: questionnaire_version
+  (from a Family 2 quartet), item_code (dedicated), area (A-D), response_
+  type. Trivial single-row family, no children.
+  Covers: F5/F7/F9/F10/F11/F12_ITEM (6 keys) — a single generic function
+  parameterized by which questionnaire version and area/response_type it
+  needs, replacing 6 near-identical branches with one.
+
+FAMILY 5 — DOCUMENT + EXTRACTION
+  Two-table family: documents (root: firm, case, uploader, document_type)
+  optionally paired with a document_extractions row via the auxiliary
+  DOCUMENT_EXTRACTION_CURRENT/STALE keys (parent: matching document;
+  version ordering encodes current-vs-stale, not a status flag).
+  Covers: F5_DOCUMENT, F7_DOCUMENT_EFFECTIVE, F7_DOCUMENT_SECOND,
+  F9_DOCUMENT_ELIGIBLE/_REJECTED/_OTHER_CASE (6 keys) plus the 2 auxiliary
+  DOCUMENT_EXTRACTION_* keys — one family with a "with-extraction: true/
+  false/version-marker" parameter instead of 8 branches.
+
+FAMILY 6 — SOURCE EVIDENCE FACT (KYC / PI)
+  Two near-identical tables: kyc_evidence_facts and pi_financial_evidence,
+  both shaped as (case, source_document/extraction reference, a type-
+  specific payload column — fact fields for KYC, metric_type + amount for
+  PI). One parameterized family with a `factTable: "kyc" | "pi"`
+  discriminator replaces 6 near-duplicate branches.
+  Covers: F10_KYC_CURRENT/_STALE/_OTHER_CASE, F11_PI_CURRENT/_STALE/
+  _OTHER_CASE (6 keys).
+
+FAMILY 7 — EVIDENCE LINK
+  Table: cpi_evidence_links. Typed inputs: assessment (Family 3 output),
+  readiness item (Family 4 output), a discriminated source reference
+  {type: "DOCUMENT", documentId} | {type: "KYC_FACT", kycFactId} |
+  {type: "PI_EVIDENCE", piEvidenceId} (mirrors the real exactly-one-source
+  CHECK constraint instead of a generic evidence_table/evidence_id pair),
+  linked_by, optional link_note, and a lifecycle flag ACTIVE | SOFT_REMOVED
+  (removed_at/removed_by populated). RPC-CAPTURED rows (F5_LINK,
+  F7_EFFECTIVE_LINK, F9/F10/F11_LINK, F12_RELINK) are captured post-request
+  and never pre-materialized by this family; pre-seeded rows
+  (F7_REMOVABLE_LINK, F12_ACTIVE_LINK, F12_REMOVABLE_LINK) are.
+  Covers: 9 committed-F link keys with one family instead of 9 branches.
+
+FAMILY 8 — ROLE GRANT
+  Table: profile_additional_roles. Typed inputs: profile (an auxiliary
+  PROFILE_* key), firm, granted_role, granted_by, revoked (boolean; when
+  true, sets revoked_at/revoked_by, otherwise both NULL). Trivial single-
+  row family.
+  Covers: the sole auxiliary EFFECTIVE_ROLE_GRANT key.
+
+FAMILY 9 — FIRM / FUND / PROFILE ROOTS
+  Not a "fixture" family in the mutable sense — these are the shared roots
+  every other family's FK parameters point at. FIRM_A/FIRM_B (table firms,
+  no parent); FUND_A/FUND_B (table funds, parent firm); PROFILE_* (table
+  profiles, id = captured Auth user ID, parent firm) plus the six
+  COMMITTED_F_PERSONAS auth bindings that supply those captured IDs. This
+  family is materialized first, before every other family, because every
+  other family's typed inputs reference it.
+
+COVERAGE PROOF
+57 committed-F keys map onto Families 1/2/3/4/5/6/7 (with 2 keys —
+F3_CREATED_CASE and F8_CREATED_ASSESSMENT plus the 6 RPC-captured link keys
+— excluded from pre-materialization by design, matching
+COMMITTED_F_GENERATED_BINDINGS exactly). 27 auxiliary keys map onto
+Families 9 (FUND_A/B, 6×PROFILE_*: 8 keys), 2 (3×QUESTIONNAIRE_*, plus the
+10 Task 52 G1/G2 config-quartet keys: 13 keys), 5
+(2×DOCUMENT_EXTRACTION_*: 2 keys), 8 (EFFECTIVE_ROLE_GRANT: 1 key), and 3
+(G1_LOCKED_ASSESSMENT, G2_PRIOR_ASSESSMENT, G2_SUCCESSOR_ASSESSMENT: 3
+keys). 8+13+2+1+3 = 27, matching the frozen Task 51/52 auxiliary total
+exactly. No key requires a tenth family or an ad-hoc branch outside these
+nine.
+
+[N] This 9-family design is this task's own closure decision (no prior
+Task 43/49/51/52 artifact proposes a family taxonomy); it must be validated
+against the literal Task 58 fixture-transport code at repair time, but
+every family's column list and FK shape is already schema-verified in
+phase3e2_task60_canonical_schema_contract.txt and cross-checked against the
+exact per-key assignments in phase3e2_task60_fixture_57_key_matrix.txt, so
+no further schema discovery should be needed to implement it.

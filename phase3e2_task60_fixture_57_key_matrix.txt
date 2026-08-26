@@ -1,0 +1,267 @@
+PHASE 3E-2 — TASK 60 FIXTURE 57-KEY MATRIX
+============================================
+Scope: Task 60 Section 6. Covers every one of the 57 CommittedFFixtureKey
+values from scripts/phase3e2-harness/committed-f-contract.ts. Authority
+order followed: (1) committed-f-contract.ts itself [S-CODE: literal scenario
+bodies, read in full this session], (2) the already-frozen Task 49
+executable fixture manifest / FK-consumer-cleanup matrix [S-T49], (3) the
+canonical schema captured in phase3e2_task60_canonical_schema_contract.txt
+[S-SCHEMA]. N = TASK60-NORMATIVE where none of the above pins a detail.
+All IDs are deterministicUuid(runId, "fixture:<KEY>") unless marked
+RPC-CAPTURED (8 keys; see COMMITTED_F_GENERATED_BINDINGS).
+
+Column legend: Key | Table | PK/ID rule | Required cols (beyond PK/FK) |
+FKs -> parent | Firm owner | Consumers | Cleanup class | Materialization
+order group.
+
+------------------------------------------------------------
+GROUP 0 — ROOT (2 keys)
+------------------------------------------------------------
+FIRM_A | firms | deterministic | marker-bearing synthetic name | none |
+  self (Firm A) | all F1-F12 | B (retained tenant anchor) | order 0
+FIRM_B | firms | deterministic | marker-bearing synthetic name | none |
+  self (Firm B) | F2/F3/F4/F6/F7/F8 cross-tenant denial legs | A | order 0
+
+------------------------------------------------------------
+GROUP 1 — CASES (16 keys; table cases; trigger note: set_case_number
+overwrites any supplied case_number — see canonical schema Section 5)
+------------------------------------------------------------
+F1_CASE  | cases | deterministic | client_name w/ marker | firm_id->FIRM_A,
+  fund_id->FUND_A[aux], assigned_to/created_by->viewer persona profile |
+  FIRM_A | F1 (direct-UPDATE denial) | A | order 1
+F2_CASE  | cases | deterministic | client_name w/ marker | same shape as
+  F1_CASE | FIRM_A | F2 (4-state read matrix) | A | order 1
+F4_CASE  | cases | deterministic | client_name = marker_F4_PRE | same shape,
+  assigned_to->relationshipManager | FIRM_A | F4 | B (CASE_UPDATED referent)
+  | order 1
+F5_CASE  | cases | deterministic | client_name pre-state | same shape,
+  assigned_to->complianceOfficer | FIRM_A | F5 | B (CASE_UPDATED referent) |
+  order 1
+F6_CASE  | cases | deterministic | status='Draft' | same shape,
+  assigned_to->complianceOfficer | FIRM_A | F6 | B (CASE_STATUS_CHANGED
+  referent) | order 1
+F6_INVALID_CASE | cases | deterministic | status='Draft' (already-Draft,
+  used for a no-op transition denial) | same shape | FIRM_A | F6 | A |
+  order 1
+F7_CASE  | cases | deterministic | client_name w/ marker | same shape | FIRM_A
+  | F7 (parent of F7_ASSESSMENT) | A | order 1
+F8_CASE  | cases | deterministic | client_name w/ marker | same shape | FIRM_A
+  | F8 (parent of F8_ASSESSMENT/F8_CREATED_ASSESSMENT) | A | order 1
+F9_CASE  | cases | deterministic | client_name w/ marker | same shape | FIRM_A
+  | F9 (parent of F9_ASSESSMENT) | A | order 1
+F10_CASE | cases | deterministic | client_name w/ marker | same shape | FIRM_A
+  | F10 (parent of F10_ASSESSMENT) | A | order 1
+F11_CASE | cases | deterministic | client_name w/ marker | same shape | FIRM_A
+  | F11 (parent of F11_ASSESSMENT) | A | order 1
+F12_CASE | cases | deterministic | client_name w/ marker | same shape | FIRM_A
+  | F12 (parent of F12_ASSESSMENT) | A | order 1
+F9_OTHER_CASE  | cases | deterministic | distinct Firm A case, denial-only |
+  same shape | FIRM_A | F9 cross-case denial leg (source belongs to a
+  different case) | A | order 1
+F10_OTHER_CASE | cases | deterministic | distinct Firm A case, denial-only |
+  same shape | FIRM_A | F10 cross-case denial leg | A | order 1
+F11_OTHER_CASE | cases | deterministic | distinct Firm A case, denial-only |
+  same shape | FIRM_A | F11 cross-case denial leg | A | order 1
+F3_CREATED_CASE | cases | RPC-CAPTURED (fn_create_case result via
+  "F3-admin-create") | client_name=`${marker}_F3` | firm_id->FIRM_A (implicit
+  via caller's session), fund_id NULL, assigned_to NULL, created_by->admin
+  persona | FIRM_A | F3 | B (CASE_CREATED referent) | order 1 (post-request,
+  not pre-seeded)
+
+[N] All 16 case rows share firm_id -> FIRM_A; fund_id -> FUND_A (an
+auxiliary key, not a committed-F key) except F3_CREATED_CASE whose fund_id
+is NULL per its literal fn_create_case payload (p_fund_id: null).
+assigned_to/created_by is the scenario's own caller persona's captured Auth
+user ID, resolved at bind time via bindCommittedFAuthUser — not a separate
+committed-F fixture key.
+
+------------------------------------------------------------
+GROUP 2 — PI/CPI CONFIGURATION (4 keys)
+------------------------------------------------------------
+F8_PI_CLASSIFICATION | pi_case_classifications | deterministic | parents
+  case_id->F8_CASE, classification_config_id-> an active PI classification
+  config (auxiliary/seeded, not itself a committed-F key),
+  selected_by->complianceOfficer | FIRM_A | F8 (fn_create_cpi_assessment
+  p_pi_case_classification_id) | B (retained as parent of retained
+  F8_CREATED_ASSESSMENT) | order 2 (after F8_CASE)
+F8_ACTIVE_CONFIG | cpi_scope_config | deterministic | firm_id->FIRM_A,
+  questionnaire_version_id-> an active Firm A questionnaire version
+  (auxiliary), is_active=true | FIRM_A | F8-active-create,
+  F8-cross-firm-config-denial (as the "wrong config" contrast) | B | order 2
+F8_INACTIVE_CONFIG | cpi_scope_config | deterministic | firm_id->FIRM_A,
+  is_active=false | FIRM_A | F8-inactive-config-denial | C | order 2
+F8_OTHER_FIRM_CONFIG | cpi_scope_config | deterministic | firm_id->FIRM_B,
+  is_active=true | FIRM_B | F8-cross-firm-config-denial | C | order 2
+
+------------------------------------------------------------
+GROUP 3 — ASSESSMENTS (8 keys; table cpi_assessments; state model per
+canonical schema Section 3 — superseded_at/superseded_by, NOT status)
+------------------------------------------------------------
+F5_ASSESSMENT  | cpi_assessments | deterministic | superseded_at/by both
+  NULL | firm_id->FIRM_A, case_id->F5_CASE, pi_case_classification_id/
+  cpi_scope_config_id/questionnaire_version_id -> scenario-matched auxiliary
+  parents, created_by->complianceOfficer | FIRM_A | F5-link-note-create
+  (p_cpi_assessment_id) | A | order 3
+F7_ASSESSMENT  | cpi_assessments | deterministic | same shape | FIRM_A | F7
+  (5 subchecks) | A | order 3
+F8_ASSESSMENT  | cpi_assessments | deterministic | same shape, but note F8's
+  scenario also produces F8_CREATED_ASSESSMENT — F8_ASSESSMENT is a
+  pre-existing sibling used only if a request needs an already-existing
+  assessment distinct from the newly created one; committed-f-contract.ts's
+  F8 scenario body only references F8_CASE/F8_PI_CLASSIFICATION/
+  F8_ACTIVE_CONFIG/F8_CREATED_ASSESSMENT directly — F8_ASSESSMENT is
+  reserved/unused by the current F8 scenario body [N: flag as a fixture key
+  with no literal consumer in the current scenario text; retain it in the
+  manifest as schema-valid but do not treat its absence from F8's requests
+  as a defect] | FIRM_A | none in current F8 body | A | order 3
+F9_ASSESSMENT  | cpi_assessments | deterministic | same shape | FIRM_A | F9 |
+  A | order 3
+F10_ASSESSMENT | cpi_assessments | deterministic | same shape | FIRM_A | F10
+  | A | order 3
+F11_ASSESSMENT | cpi_assessments | deterministic | same shape | FIRM_A | F11
+  | A | order 3
+F12_ASSESSMENT | cpi_assessments | deterministic | same shape | FIRM_A | F12
+  | A | order 3
+F8_CREATED_ASSESSMENT | cpi_assessments | RPC-CAPTURED (fn_create_cpi_
+  assessment result via "F8-active-create") | superseded_at/by both NULL |
+  firm_id->FIRM_A (implicit), case_id->F8_CASE,
+  pi_case_classification_id->F8_PI_CLASSIFICATION,
+  cpi_scope_config_id->F8_ACTIVE_CONFIG, questionnaire_version_id (re-
+  derived by the RPC itself, firm-wide active lookup — see canonical
+  schema Section 3 item 3), created_by->complianceOfficer | FIRM_A | F8 | B
+  (CPI_ASSESSMENT_CREATED referent) | order 3 (post-request)
+
+------------------------------------------------------------
+GROUP 4 — READINESS ITEM CONFIG (6 keys; table
+cpi_readiness_item_config; column is item_code, not item_key)
+------------------------------------------------------------
+F5_ITEM | cpi_readiness_item_config | deterministic | questionnaire_
+  version_id -> the same auxiliary version F5_ASSESSMENT uses, item_code
+  (dedicated), area in {A,B,C,D}, response_type in {YES_NO,TEXT,
+  EVIDENCE_REFERENCE} | FIRM_A (via its version's firm) | F5-link-note-
+  create (p_config_item_id) | C | order 2 (parallel to Group 2/3, needed
+  before its assessment's link request)
+F7_ITEM | cpi_readiness_item_config | deterministic | same shape, version
+  matches F7_ASSESSMENT's | FIRM_A | F7 (three RPC calls reference
+  p_config_item_id) | C | order 2
+F9_ITEM | cpi_readiness_item_config | deterministic | same shape | FIRM_A |
+  F9 (all three requests) | C | order 2
+F10_ITEM | cpi_readiness_item_config | deterministic | same shape | FIRM_A |
+  F10 (all three requests) | C | order 2
+F11_ITEM | cpi_readiness_item_config | deterministic | same shape | FIRM_A |
+  F11 (all three requests) | C | order 2
+F12_ITEM | cpi_readiness_item_config | deterministic | same shape | FIRM_A |
+  F12 (all three requests) | C | order 2
+
+------------------------------------------------------------
+GROUP 5 — DOCUMENTS / EVIDENCE SOURCES (6 keys; table documents)
+------------------------------------------------------------
+F5_DOCUMENT | documents | deterministic | firm_id->FIRM_A, case_id->F5_CASE,
+  uploader profile->complianceOfficer, a document_type value valid per the
+  documents CHECK constraint | FIRM_A | F5-link-note-create
+  (p_source_id, source_type='DOCUMENT') | C | order 2
+F7_DOCUMENT_EFFECTIVE | documents | deterministic | case_id->F7_CASE | FIRM_A
+  | F7-effective-role-success (p_source_id) | C | order 2
+F7_DOCUMENT_SECOND | documents | deterministic | case_id->F7_CASE | FIRM_A |
+  F7-second-firm-denial (p_source_id; the request itself is called under the
+  secondFirm persona/cross-tenant, but the source row is Firm A owned — this
+  is what proves the cross-tenant denial) | C | order 2
+F9_DOCUMENT_ELIGIBLE | documents | deterministic | case_id->F9_CASE,
+  linked to a DOCUMENT_EXTRACTION_CURRENT[aux] as its max-version source |
+  FIRM_A | F9-current-success | C | order 2
+F9_DOCUMENT_REJECTED | documents | deterministic | case_id->F9_CASE, linked
+  to a stale/superseded extraction | FIRM_A | F9-stale-denial | C | order 2
+F9_DOCUMENT_OTHER_CASE | documents | deterministic | case_id->F9_OTHER_CASE
+  | FIRM_A | F9-other-case-denial | C | order 2
+
+------------------------------------------------------------
+GROUP 6 — KYC / PI EVIDENCE FACTS (6 keys)
+------------------------------------------------------------
+F10_KYC_CURRENT | kyc_evidence_facts | deterministic | case_id->F10_CASE,
+  source_document_id-> matching document, extraction relationship = current
+  (max version) | FIRM_A | F10-current-success, F12-duplicate-denial,
+  F12-relink (both F12 requests reuse F10_KYC_CURRENT as the KYC_FACT
+  source) | B (linked/audited; also referenced across F10 and F12) | order 2
+F10_KYC_STALE | kyc_evidence_facts | deterministic | superseded/stale
+  extraction relationship | FIRM_A | F10-stale-denial | C | order 2
+F10_KYC_OTHER_CASE | kyc_evidence_facts | deterministic | case_id->
+  F10_OTHER_CASE | FIRM_A | F10-other-case-denial | C | order 2
+F11_PI_CURRENT | pi_financial_evidence | deterministic | case_id->F11_CASE,
+  metric_type populated (column name is metric_type, not evidence_type),
+  current extraction relationship | FIRM_A | F11-current-success | B | order 2
+F11_PI_STALE | pi_financial_evidence | deterministic | stale extraction
+  relationship | FIRM_A | F11-stale-denial | C | order 2
+F11_PI_OTHER_CASE | pi_financial_evidence | deterministic | case_id->
+  F11_OTHER_CASE | FIRM_A | F11-other-case-denial | C | order 2
+
+------------------------------------------------------------
+GROUP 7 — EVIDENCE LINKS (9 keys; table cpi_evidence_links; typed-source
+FK pattern — source_type + exactly-one-populated source FK, enforced by
+cpi_evidence_links_exactly_one_source CHECK)
+------------------------------------------------------------
+F5_LINK | cpi_evidence_links | RPC-CAPTURED (fn_link_cpi_evidence via
+  "F5-link-note-create") | cpi_assessment_id->F5_ASSESSMENT,
+  config_item_id->F5_ITEM, source_type='DOCUMENT', source_document_id->
+  F5_DOCUMENT, link_note=`${marker}_F5_LINK_NOTE` (must never leak into
+  audit evidence), linked_by->complianceOfficer | FIRM_A | F5 | C | order 3
+  (post-request)
+F7_EFFECTIVE_LINK | cpi_evidence_links | RPC-CAPTURED (via
+  "F7-effective-role-success") | cpi_assessment_id->F7_ASSESSMENT,
+  config_item_id->F7_ITEM, source_type='DOCUMENT', source_document_id->
+  F7_DOCUMENT_EFFECTIVE, linked_by-> effectiveRole persona | FIRM_A | F7 | C
+  | order 3
+F7_REMOVABLE_LINK | cpi_evidence_links | deterministic (pre-seeded active) |
+  same parent shape as F7_EFFECTIVE_LINK, distinct source | FIRM_A |
+  F7-admin-remove-success (p_cpi_evidence_link_id) | C | order 2 (must exist
+  before F7's requests run, unlike F7_EFFECTIVE_LINK which is created by a
+  request)
+F9_LINK | cpi_evidence_links | RPC-CAPTURED (via "F9-current-success") |
+  source_type='DOCUMENT', source_document_id->F9_DOCUMENT_ELIGIBLE | FIRM_A |
+  F9 | C | order 3
+F10_LINK | cpi_evidence_links | RPC-CAPTURED (via "F10-current-success") |
+  source_type='KYC_FACT', source_kyc_fact_id->F10_KYC_CURRENT | FIRM_A | F10
+  | C | order 3
+F11_LINK | cpi_evidence_links | RPC-CAPTURED (via "F11-current-success") |
+  source_type='PI_EVIDENCE', source_pi_evidence_id->F11_PI_CURRENT | FIRM_A |
+  F11 | C | order 3
+F12_ACTIVE_LINK | cpi_evidence_links | deterministic (pre-seeded active) |
+  source_type='KYC_FACT', source_kyc_fact_id->F10_KYC_CURRENT (cross-
+  scenario reuse of F10_KYC_CURRENT is explicit and intentional per F12's
+  "duplicate denial" purpose), cpi_assessment_id->F12_ASSESSMENT,
+  config_item_id->F12_ITEM | FIRM_A | F12-duplicate-denial (the existing
+  active-equivalent link that makes the new link attempt a duplicate) | C |
+  order 2
+F12_REMOVABLE_LINK | cpi_evidence_links | deterministic (pre-seeded active,
+  eligible) | same parent shape, distinct source | FIRM_A | F12-remove
+  (p_cpi_evidence_link_id) | C | order 2
+F12_RELINK | cpi_evidence_links | RPC-CAPTURED (via "F12-relink") |
+  source_type='KYC_FACT', source_kyc_fact_id->F10_KYC_CURRENT (same source
+  as F12_ACTIVE_LINK, now permitted because F12_REMOVABLE_LINK was soft-
+  removed, not because F12_ACTIVE_LINK was touched) | FIRM_A | F12 | C |
+  order 3 (post-request)
+
+[N] cpi_evidence_links source-FK column is one of source_document_id /
+source_kyc_fact_id / source_pi_evidence_id depending on source_type — there
+is no generic evidence_table/evidence_id pair (already flagged in prior-
+session memory; restated here as part of the frozen 57-key matrix because
+every link-family key above depends on picking the correct one of the
+three FK columns, not a generic pair).
+
+------------------------------------------------------------
+VALIDATION TOTALS
+------------------------------------------------------------
+Group 0: 2, Group 1: 16, Group 2: 4, Group 3: 8, Group 4: 6, Group 5: 6,
+Group 6: 6, Group 7: 9. Total = 2+16+4+8+6+6+6+9 = 57. Matches
+COMMITTED_F_FIXTURE_KEYS.length exactly. RPC-CAPTURED subset (8): matches
+COMMITTED_F_GENERATED_BINDINGS exactly (F3_CREATED_CASE, F5_LINK,
+F7_EFFECTIVE_LINK, F8_CREATED_ASSESSMENT, F9_LINK, F10_LINK, F11_LINK,
+F12_RELINK).
+
+[N] One open item carried forward, not resolved by this task: F8_ASSESSMENT
+is a declared committed-F fixture key with no literal consumer found in the
+current committed-f-contract.ts F8 scenario body (F8 only touches F8_CASE,
+F8_PI_CLASSIFICATION, F8_ACTIVE_CONFIG/F8_INACTIVE_CONFIG/
+F8_OTHER_FIRM_CONFIG, and F8_CREATED_ASSESSMENT). This is a fact about the
+frozen F1-F12 contract itself, not a Task 58 transport defect — flagged for
+governance awareness, not for repair scope, since Task 60 must not alter
+F1-F12 semantics.

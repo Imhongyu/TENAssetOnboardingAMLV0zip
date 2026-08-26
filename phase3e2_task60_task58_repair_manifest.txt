@@ -1,0 +1,139 @@
+PHASE 3E-2 — TASK 60 TASK 58 REPAIR MANIFEST
+==============================================
+Scope: Task 60 Sections 13-14. Exhaustive classification of every Task 58
+SQL statement inventoried this session (source: /tmp/task60_notes/sql.txt,
+cross-checked directly against the live files this session) and every
+transport module. VALID_AS_WRITTEN / REQUIRES_REPAIR / REMOVE per
+statement; KEEP / REPAIR_INTERNALLY / REPLACE per module. GOVERNANCE ONLY —
+no statement below is edited by this task.
+
+============================================================
+13. SQL STATEMENT CLASSIFICATION
+============================================================
+r2-live-fixture-transport.ts:
+- R2_FIXTURE_INSERT_PLANS (11 literal INSERT plans, lines 75-143: FIRM_A/B,
+  F1_CASE, F8_ACTIVE_CONFIG, F8_PI_CLASSIFICATION, F5_ASSESSMENT, F5_ITEM,
+  F5_DOCUMENT, F10_KYC_CURRENT, F11_PI_CURRENT, F5_LINK):
+  VALID_AS_WRITTEN for FIRM_A/FIRM_B (firms has no lifecycle-state column
+  to get wrong). REQUIRES_REPAIR for every cpi_assessments-adjacent plan if
+  it references a status-like column (must be re-verified per literal plan
+  against Family 3's superseded_at/by-only shape; no plan in the 11
+  literally names `status` per this session's re-read, so these are
+  REQUIRES_REPAIR only insofar as they are incomplete — they cover 11 of 57
+  keys, not a schema-correctness defect on their own). F1_CASE's plan
+  asserting a literal case_number is REQUIRES_REPAIR (set_case_number
+  trigger overwrites it; the plan must read back the trigger-generated
+  value instead of asserting its own).
+- Preflight/cleanup/residue/retained-referent/observation-for-entities
+  queries: VALID_AS_WRITTEN where they query real tables by real ID
+  (previously confirmed in Task 59); REQUIRES_REPAIR wherever they read
+  case_audit_log or a generic payload column (see Section 10 mapping items
+  4-5) instead of audit_events.old_value/new_value or security_events.
+  metadata.
+
+r2-live-g-transport.ts (every statement REQUIRES_REPAIR unless noted):
+- lockLockedAssessment (`SELECT status FROM cpi_assessments ... FOR
+  UPDATE`, lines 96-98): REQUIRES_REPAIR — replace `status` with `id,
+  review_date` per the G1 mapping.
+- attemptConflictingUpdate (`UPDATE cpi_assessments SET status = status
+  WHERE id = $1`, line 106): REQUIRES_REPAIR — replace with `UPDATE
+  cpi_assessments SET review_date = review_date WHERE id = $1`.
+- assertNoWrite / assertLockedRowUnchanged (lines 116, 122, re-selecting
+  status): REQUIRES_REPAIR — re-select review_date (and superseded_at/
+  superseded_by for completeness) instead.
+- G1 readT0/readT8 (lines 135-141, 149-155, querying case_audit_log and
+  security_events.payload): REQUIRES_REPAIR — case_audit_log has no
+  replacement table reference in this context (G1 expects zero events, so
+  the query becomes a bounded audit_events/security_events count by
+  entity_id/resource_id, not a case_audit_log select); security_events.
+  payload -> security_events.metadata (or simply not selected if only a
+  count is needed).
+- G2 observeCommittedSupersession (lines 194-196): REQUIRES_REPAIR if it
+  reads a status column to detect "prior is now superseded"; replace with
+  `superseded_at IS NOT NULL AND superseded_by = <successor id>`.
+- G2 rejectStaleAction (lines 205-207, literally `UPDATE cpi_assessments
+  SET status = 'ACTIVE' WHERE id = $1 AND status = 'SUPERSEDED'`):
+  REQUIRES_REPAIR — this statement is unconditionally broken (both column
+  references are to a nonexistent column) and additionally appears to
+  invert the real invariant (attempting to "reactivate" a superseded row is
+  not what G2's frozen contract asks for — G2-T5 must OBSERVE the committed
+  state and have its OWN stale write attempt REJECTED, not attempt to flip
+  the prior row back to active). REQUIRES_REPAIR with a semantic
+  correction, not just a column rename: the real T5 stale action should
+  attempt something that a genuinely current-vs-superseded check would
+  reject under B's session — e.g. B attempting its own supersession call
+  against the now-already-superseded prior row, which real fn_supersede_
+  cpi_assessment-equivalent logic would reject because prior.superseded_at
+  is already NOT NULL, OR a direct guarded UPDATE `... WHERE id = $1 AND
+  superseded_at IS NULL` that legitimately affects 0 rows against the
+  already-superseded prior. Either form preserves G2-T5's "rejected with no
+  B mutation" intent using only real columns.
+- Successor-delete guarded by `status = 'ACTIVE'` (line 215):
+  REQUIRES_REPAIR — replace guard with `superseded_at IS NULL`.
+- G2 readT0/readT8/readT9/readT10 (lines 228-260, depending on status
+  and/or case_audit_log/payload): REQUIRES_REPAIR per the same mappings
+  above (superseded_at/by for state, audit_events.old_value/new_value for
+  event content, no case_audit_log).
+- G1 has only readT0/readT8 (no readT1-T7); G2 has readT0/readT8/readT9/
+  readT10 (no readT1-T7): VALID_AS_WRITTEN structurally (the frozen
+  timelines only require verifier reads at the boundary points; T1-T7 are
+  live transaction actions, not reader calls) — no repair needed to the
+  read-point selection itself, only to the SQL text at each existing read
+  point.
+
+r2-live-auth-transport.ts:
+- profiles select listing primary_role/additional_roles: REQUIRES_REPAIR
+  — replace with role (scalar) plus a join/second query against
+  profile_additional_roles WHERE revoked_at IS NULL for the effective-role
+  grant set, per canonical schema Section 4.
+- Admin user CRUD, sign-in, TOTP enroll/challenge/verify statements:
+  VALID_AS_WRITTEN (Auth-layer calls, not raw business-table SQL; no
+  status/payload/case_audit_log dependency found in this session's or
+  prior sessions' review).
+
+r2-live-composition.ts (line 155-158, fn_supersede_cpi_assessment RPC call
+  site): VALID_AS_WRITTEN as an RPC invocation shape, but REQUIRES_REPAIR
+  in context — per the G2 mapping, G1/G2's own dedicated-chain writes must
+  NOT call this RPC (it requires a real AAL2 JWT context a raw acceptance-
+  role connection cannot supply); if r2-live-composition.ts's call site is
+  used only by the F-suite's authenticated browser-session flows (not by
+  G1/G2), it is VALID_AS_WRITTEN and out of repair scope; if any G-context
+  code path reaches it, that reachability itself is REQUIRES_REPAIR (must
+  not call it from G1/G2).
+
+r2-live-pg.ts: VALID_AS_WRITTEN (transaction control only — BEGIN/COMMIT/
+  ROLLBACK — no business-table SQL, no repair surface).
+
+r2-concrete-production-adapter.ts (lines 594-614, cases PATCH/GET plus 8
+  RPC endpoints): VALID_AS_WRITTEN — none of these are raw-SQL/PostgREST-
+  table paths onto the defective columns; they call functions (fn_create_
+  case, fn_update_case_details, fn_transition_case_workflow_status, fn_set_
+  pi_case_classification, fn_record_cpi_readiness_response, fn_manage_cpi_
+  decision_maker, fn_create_cpi_assessment, fn_link_cpi_evidence, fn_
+  remove_cpi_evidence_link) whose own internal column usage is the RPC
+  body's responsibility, already verified schema-correct in migrations
+  014/015/023.
+
+r2-live-http-transport.ts, r2-live-totp.ts, r2-live-config.ts, r2-g-
+  production-adapter.ts: VALID_AS_WRITTEN (confirmed no SQL/PostgREST
+  business-table calls in prior-session review; unchanged this session).
+
+============================================================
+14. TRANSPORT MODULE CLASSIFICATION
+============================================================
+| Module | Classification | Reason |
+| --- | --- | --- |
+| r2-live-fixture-transport.ts | REPAIR_INTERNALLY | 11 of 57 keys covered, correct enough to extend rather than replace; case_number/audit-read defects are internal fixes, not a structural rewrite |
+| r2-live-g-transport.ts | REPAIR_INTERNALLY | every status/case_audit_log/payload reference maps cleanly onto real columns (Sections 11-12); no G1/G2 timeline restructuring needed, so the module's shape is kept and its SQL text is corrected |
+| r2-live-auth-transport.ts | REPAIR_INTERNALLY | one defective select-list, otherwise valid Auth/PostgREST calls |
+| r2-live-composition.ts | REPAIR_INTERNALLY | valid as an RPC composition shell; only the reachability of the fn_supersede_cpi_assessment call site from any G-context path needs correcting |
+| r2-live-pg.ts | KEEP | no defect found |
+| r2-concrete-production-adapter.ts | KEEP | no defect found; all business mutation goes through already-verified RPCs |
+| r2-live-http-transport.ts | KEEP | no defect found |
+| r2-live-totp.ts | KEEP | no defect found |
+| r2-live-config.ts | KEEP | no defect found |
+| r2-g-production-adapter.ts | KEEP | no defect found |
+No module is classified REPLACE: every defect found across two independent
+reviews (Task 59 and this session) is a column/table-name-level SQL defect
+with a clean real-schema replacement, not a structural/architectural defect
+requiring a rewritten module.

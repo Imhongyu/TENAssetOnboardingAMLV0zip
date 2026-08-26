@@ -1,0 +1,96 @@
+PHASE 3E-2 — TASK 60 RESULT
+=============================
+CANONICAL SCHEMA -> LIVE TRANSPORT CONTRACT CLOSURE — FINAL STATEMENT
+
+============================================================
+15. LIVE DDL QUERY REQUIRED
+============================================================
+NO. Every fact used across all six Task 60 artifacts this session was drawn
+from local migration files (001, 004, 010, 012, 014, 015, 017, 022, 023)
+and the already-frozen Task 43/49/51/52 governance artifacts already
+present in the workspace root, cross-checked against the literal source of
+scripts/phase3e2-harness/committed-f-contract.ts and the Task 58 transport
+files. No live R2 connection, no DB query against mponcjvkshoohlilgjcz, and
+no new migration were needed or performed.
+
+============================================================
+16. GOVERNANCE RE-VERIFICATION (fresh this session)
+============================================================
+- Migration 023 SHA-256 re-computed this session:
+  810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46 — matches
+  MIGRATION_023_SHA256 in scripts/phase3e2-harness/types.ts exactly.
+- Migration 024 confirmed absent from supabase/migrations/ this session.
+- `npx tsx scripts/static-check-023.ts` re-run this session: all checks
+  pass ("✓ All checks passed.").
+No schema, migration, or source file was modified by this task.
+
+============================================================
+17. DELIVERABLE INDEX
+============================================================
+1. phase3e2_task60_canonical_schema_contract.txt — audit_events/security_
+   events frozen schema, cpi_assessments state model (superseded_at/
+   superseded_by replacing the nonexistent status column), profiles/
+   profile_additional_roles role model, case_status enum.
+2. phase3e2_task60_fixture_57_key_matrix.txt — all 57 CommittedFFixtureKey
+   values, table/FK/consumer/cleanup-class/materialization-order, cross-
+   checked against Task 49's already-frozen manifest and the literal
+   scenario bodies in committed-f-contract.ts.
+3. phase3e2_task60_fixture_family_contract.txt — 9 typed fixture families
+   covering all 57 committed-F keys and all 27 auxiliary keys with no
+   ad-hoc per-key branch.
+4. phase3e2_task60_g1_g2_schema_mapping.txt — G1's lock-probe column
+   (review_date) and G2's already-schema-correct supersession contract,
+   both mapped onto real fields with a full audit_events/security_events
+   column translation.
+5. phase3e2_task60_evidence_semantic_mapping.txt — every abstract label
+   (actor_user_id, payload, case_audit_log, security_events.payload,
+   status) mapped DIRECT or EXPLICIT onto its real column.
+6. phase3e2_task60_task58_repair_manifest.txt — every inventoried Task 58
+   SQL statement classified VALID_AS_WRITTEN / REQUIRES_REPAIR, and every
+   transport module classified KEEP / REPAIR_INTERNALLY (no module
+   required REPLACE).
+7. phase3e2_task60_result.txt — this file.
+
+============================================================
+18. KEY FINDING BEYOND THIS SESSION'S OWN SCOPE
+============================================================
+Task 49's original G1/G2 exact contract (frozen before Task 58 was ever
+implemented) already specified G2 entirely in terms of superseded_at/
+superseded_by — it never mentions a status column. Task 58's G1/G2
+transport code introduced the nonexistent `status` column itself; it did
+not inherit that defect from an ambiguous or incorrect upstream contract.
+This means the repair required is a faithful implementation of an
+already-correct frozen contract, not a contract renegotiation — which is
+the basis for classification A below.
+
+============================================================
+19. FINAL CLASSIFICATION
+============================================================
+A — PASS, REPAIR-READY.
+
+Justification:
+- Every schema fact needed for the Task 58R1 repair was locatable in local
+  migrations without any live DDL query (Section 15/16).
+- Migration governance is unchanged and independently re-verified this
+  session (Section 16).
+- The cpi_assessments state-model translation (status -> superseded_at/
+  superseded_by/assessment_key) is complete and unambiguous
+  (canonical schema Section 3).
+- All 57 committed-F fixture keys and all 27 auxiliary keys have a frozen
+  table/FK/consumer/cleanup mapping, reducible to 9 typed families with no
+  residual ad-hoc branch.
+- G1 and G2 both re-express fully onto real schema fields with NO
+  "G1/G2 NORMATIVE CONTRACT AMENDMENT REQUIRED" needed — G1 via the
+  review_date lock-probe closure this task makes, G2 via its already-
+  correct frozen Task 49 contract.
+- Every evidence-semantic label Task 58 or the abstract contract uses has a
+  frozen DIRECT/EXPLICIT real-column mapping.
+- Every one of Task 58's inventoried SQL statements and transport modules
+  has an exact classification; no module requires a structural REPLACE,
+  only internal SQL-text repair.
+
+This closes the contract Task 58R1 needs to safely implement its repair.
+Per Task 60's explicit scope boundary, this task does NOT implement
+Task 58R1, does NOT run Task #57, and performed no live R2 access, no DB
+connection, no HTTP call, no Auth/MFA action, and no F1-F12/G1/G2
+execution. Work stops here.

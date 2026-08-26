@@ -1,0 +1,609 @@
+PHASE 3E-2 — TASK #60
+CANONICAL SCHEMA → LIVE TRANSPORT CONTRACT CLOSURE
+
+GOVERNANCE / SOURCE RECONCILIATION ONLY
+
+NO SOURCE IMPLEMENTATION CHANGES
+NO LIVE R2
+NO DATABASE CONNECTION
+NO HTTP
+NO AUTH/MFA
+NO F1–F12
+NO G1/G2
+NO MIGRATIONS
+NO DEPLOYMENT
+DO NOT RUN TASK #57
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #59 independently reviewed Task #58 and returned:
+
+TASK #59 LIVE-TRANSPORT REVIEW FAIL —
+ADDITIONAL CONCRETE TRANSPORT REPAIR REQUIRED
+
+The review found locally provable canonical-schema mismatches, including:
+
+1. `case_audit_log` does not exist;
+   canonical table = `audit_events`.
+
+2. `security_events.payload` does not exist;
+   canonical column = `metadata`.
+
+3. `cpi_assessments.status` does not exist.
+
+4. All 11 currently implemented committed-F fixture INSERT plans contain
+   incorrect and/or incomplete column definitions.
+
+5. `profiles.primary_role` and `profiles.additional_roles` do not exist;
+   canonical role model uses scalar `profiles.role` plus a separate
+   additional-role/grant table.
+
+6. committed-F fixture coverage remains only 11 / 57.
+
+7. evidence semantic-label reconciliation remains incomplete.
+
+Task #60 must freeze the exact canonical schema contract required to repair
+Task #58 safely.
+
+Do NOT implement the repair in this task.
+
+============================================================
+1. AUTHORITY
+============================================================
+
+Use this authority order:
+
+1. canonical migrations 001–023;
+2. current canonical SQL functions/triggers;
+3. Task #43 normative F1–F12 contract;
+4. Task #49/#51/#52 fixture/G contracts;
+5. Task #59 actual-file review artifacts;
+6. current TypeScript adapter interfaces.
+
+Do NOT use prior prose notes where canonical SQL exists.
+
+No live R2 DDL query is permitted.
+
+============================================================
+2. AUDIT TABLE RECONCILIATION
+============================================================
+
+Freeze the exact production evidence contract for `audit_events`.
+
+Record:
+
+table name
+
+primary key
+
+actor field
+
+firm field
+
+event type field
+
+entity/case/assessment/evidence reference fields
+
+metadata/payload field
+
+created timestamp
+
+all columns required by F1–F12
+
+all columns required by G1/G2.
+
+Explicitly retire all acceptance references to:
+
+case_audit_log
+
+unless canonical source independently proves a compatibility object exists.
+
+============================================================
+3. SECURITY EVENT RECONCILIATION
+============================================================
+
+Freeze exact canonical `security_events` schema.
+
+Confirm:
+
+metadata
+
+is the canonical structured evidence column.
+
+Identify every Task #58 query currently using:
+
+payload
+
+and specify exact canonical replacement.
+
+============================================================
+4. CPI ASSESSMENT STATE MODEL
+============================================================
+
+This is CRITICAL.
+
+Canonical source proves `cpi_assessments.status` does not exist.
+
+Determine exactly how the real schema represents the state semantics needed by
+G1 and G2.
+
+Inspect:
+
+cpi_assessments columns
+
+active/current flags
+
+supersession fields
+
+prior/successor links
+
+timestamps
+
+config/version relationships
+
+constraints
+
+RPC implementation
+
+trigger logic.
+
+For every existing G1/G2 assertion currently expressed as:
+
+status = ...
+
+freeze the REAL canonical equivalent.
+
+Do NOT invent a replacement field merely because one looks similar.
+
+If the frozen G1/G2 normative contract cannot be expressed using existing
+schema fields:
+
+return:
+
+G1/G2 NORMATIVE CONTRACT AMENDMENT REQUIRED
+
+and specify exactly which assertion must change.
+
+============================================================
+5. ROLE MODEL
+============================================================
+
+Freeze the actual authorization fixture model.
+
+Confirm exact canonical structure for:
+
+profiles.role
+
+additional-role/grant table
+
+profile FK
+
+firm FK
+
+role value
+
+active/revoked fields if applicable.
+
+Map every persona required by F1–F12 to:
+
+primary role
+
+additional grants
+
+or both.
+
+Retire:
+
+profiles.primary_role
+
+profiles.additional_roles
+
+from transport assumptions.
+
+============================================================
+6. FULL 57-KEY COMMITTED-F FIXTURE CONTRACT
+============================================================
+
+Take every one of the 57 CommittedFFixtureKey values.
+
+For EACH freeze:
+
+fixture key
+
+table
+
+PK column
+
+deterministic ID
+
+required INSERT columns
+
+nullable columns
+
+columns with defaults
+
+columns that must NOT be supplied
+
+FK columns
+
+parent fixture keys
+
+firm ownership column
+
+profile/user ownership column if any
+
+run attribution mechanism
+
+required initial values
+
+consumer scenarios
+
+cleanup class
+
+materialization order.
+
+No key may remain unsupported.
+
+============================================================
+7. TYPED FIXTURE FAMILIES
+============================================================
+
+Determine whether the 57 keys can be implemented through a smaller set of
+canonical typed fixture families.
+
+For example only if supported by source:
+
+CASE
+
+PROFILE
+
+ROLE_GRANT
+
+DOCUMENT
+
+KYC_FACT
+
+PI/CPI CONFIG
+
+CLASSIFICATION
+
+QUESTIONNAIRE VERSION
+
+SCOPE CONFIG
+
+ASSESSMENT
+
+EVIDENCE LINK
+
+or other actual canonical families.
+
+For each family freeze:
+
+exact table
+
+exact allowed columns
+
+exact required columns
+
+parameterized operation shape
+
+fixture keys using that family.
+
+Goal:
+
+57 / 57 coverage
+
+without 57 ad-hoc SQL branches.
+
+Do not implement.
+
+============================================================
+8. 27 AUXILIARY FIXTURES
+============================================================
+
+Reconcile all 27 auxiliary fixtures against canonical schema as well.
+
+Task #51:
+17
+
+Task #52:
+10
+
+For each confirm:
+
+table
+
+columns
+
+FKs
+
+ownership
+
+cleanup/retention behavior.
+
+Do not assume Task #52 prose names equal canonical SQL columns.
+
+============================================================
+9. FIXTURE INSERT POSTCONDITIONS
+============================================================
+
+For every fixture family freeze the exact returned/post-read fields required to
+prove insertion succeeded correctly.
+
+Examples:
+
+ID
+
+firm
+
+parent FK
+
+profile/user owner
+
+active/current state
+
+run attribution.
+
+Transport success alone must not count as fixture success.
+
+============================================================
+10. EVIDENCE SEMANTIC-LABEL GAP
+============================================================
+
+Resolve Task #59's evidence semantic-label issue completely.
+
+For every semantic label currently reconstructed in Task #58 record:
+
+CURRENT LABEL
+
+CANONICAL SOURCE FIELD
+
+CANONICAL VALUE
+
+ACCEPTANCE MEANING
+
+F/G SCENARIOS USING IT
+
+whether translation is:
+
+DIRECT
+
+or
+
+EXPLICIT MAPPING.
+
+No heuristic label reconstruction may remain.
+
+============================================================
+11. G1 SCHEMA CONTRACT
+============================================================
+
+Translate frozen G1 T0–T8 semantics into exact canonical SQL data semantics.
+
+For every G1 operation/assertion freeze:
+
+table
+
+columns
+
+expected pre-value
+
+operation
+
+expected in-transaction value
+
+locking mechanism
+
+post-rollback value.
+
+Specifically eliminate any nonexistent `status` dependency.
+
+Do not change T0–T8 unless canonical schema makes an existing assertion
+impossible.
+
+============================================================
+12. G2 SCHEMA CONTRACT
+============================================================
+
+Translate frozen G2 T0–T10 semantics into exact canonical schema fields.
+
+Freeze:
+
+prior assessment fields
+
+successor assessment fields
+
+active/current/superseded relationship
+
+dedicated questionnaire version FK
+
+classification FK
+
+scope/config FK
+
+final-state equality
+
+audit evidence fields
+
+retained referent fields.
+
+No nonexistent `status` column may remain.
+
+============================================================
+13. CURRENT TASK #58 SQL AUDIT
+============================================================
+
+Inspect every SQL statement/query descriptor introduced by Task #58.
+
+For each classify:
+
+VALID AS WRITTEN
+
+REQUIRES REPAIR
+
+REMOVE.
+
+For every REQUIRES REPAIR provide:
+
+file
+
+symbol
+
+current table/column
+
+canonical replacement
+
+reason.
+
+This must be exhaustive.
+
+============================================================
+14. CURRENT TASK #58 TRANSPORT SURFACES
+============================================================
+
+Determine which concrete Task #58 transport modules remain architecturally
+sound despite schema mistakes.
+
+Expected categories:
+
+Auth/MFA
+
+HTTP/PostgREST
+
+PG factory
+
+fixture
+
+evidence
+
+cleanup
+
+G1
+
+G2
+
+composition.
+
+Classify each:
+
+KEEP
+
+REPAIR INTERNALLY
+
+REPLACE
+
+with reason.
+
+Do not rewrite working clients unnecessarily.
+
+============================================================
+15. NO LIVE DDL REQUIRED
+============================================================
+
+At completion state whether all required schema mappings were provable from
+canonical repository SQL.
+
+Prefer final:
+
+LIVE DDL QUERY REQUIRED = NO
+
+If something genuinely cannot be proven locally, identify the exact missing
+fact.
+
+Do not use live R2 merely for reassurance.
+
+============================================================
+16. MIGRATION GOVERNANCE
+============================================================
+
+Migration 023 SHA must remain:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+static-check-023:
+
+455 / 455
+
+Migration 024:
+
+ABSENT.
+
+No migration change.
+
+============================================================
+17. REQUIRED ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task60_canonical_schema_contract.txt
+
+phase3e2_task60_fixture_57_key_matrix.txt
+
+phase3e2_task60_fixture_family_contract.txt
+
+phase3e2_task60_g1_g2_schema_mapping.txt
+
+phase3e2_task60_evidence_semantic_mapping.txt
+
+phase3e2_task60_task58_repair_manifest.txt
+
+phase3e2_task60_result.txt
+
+No implementation source changes.
+
+============================================================
+18. PASS REQUIREMENTS
+============================================================
+
+PASS requires:
+
+- audit_events schema fully frozen;
+- security_events schema fully frozen;
+- no nonexistent payload/status/role fields remain;
+- all 57 committed-F fixtures mapped;
+- all 27 auxiliary fixtures reconciled;
+- every required INSERT has canonical required/default/FK columns;
+- fixture families fully defined;
+- G1 exact schema semantics frozen;
+- G2 exact schema semantics frozen;
+- evidence label mapping fully explicit;
+- every Task #58 SQL statement classified;
+- no unresolved schema placeholder.
+
+============================================================
+19. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #60 CANONICAL SCHEMA CONTRACT PASS —
+ALL LIVE-TRANSPORT SCHEMA GAPS CLOSED NORMATIVELY —
+57/57 COMMITTED-F FIXTURE CONTRACT FROZEN —
+27/27 AUXILIARY CONTRACT RECONCILED —
+G1/G2 CANONICAL STATE MODEL FROZEN —
+TASK #58R1 IMPLEMENTATION REPAIR READY
+
+B.
+
+TASK #60 G1/G2 NORMATIVE CONTRACT AMENDMENT REQUIRED —
+IMPLEMENTATION REMAINS BLOCKED
+
+C.
+
+TASK #60 CANONICAL SCHEMA CONTRACT NOT PROVABLE —
+LIVE ACCEPTANCE REMAINS BLOCKED
+
+============================================================
+20. STOP
+============================================================
+
+DO NOT IMPLEMENT TASK #58R1.
+
+DO NOT RUN TASK #57.
+
+STOP.

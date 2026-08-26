@@ -1,0 +1,137 @@
+PHASE 3E-2 — TASK 60 G1/G2 SCHEMA MAPPING
+===========================================
+Scope: Task 60 Sections 11-12. Translates the frozen G1/G2 exact timelines
+(phase3e2_task49_g1_exact_contract.txt, phase3e2_task49_g2_exact_contract.
+txt, unchanged by this task) onto real schema fields, per the Section 4
+rule: preserve assertion intent; only propose a "NORMATIVE CONTRACT
+AMENDMENT REQUIRED" if a real field genuinely cannot express it. Notation:
+S/N as in prior artifacts this session; T49/T52 = already-frozen Task 49/52
+text, reproduced here only where necessary for the mapping.
+
+============================================================
+11. G1 — LOCK/ROLLBACK ISOLATION, MAPPED TO REAL FIELDS
+============================================================
+[S-T49] G1's frozen text never names a concrete column for the "conflicting
+update" at G1-T4, nor for the "expected mutable fields" re-read at G1-T0/
+T6/T8 — it deliberately stays abstract. Task 58's actual implementation
+filled this gap with `SELECT status ... FOR UPDATE` (G1-T3) and
+`UPDATE cpi_assessments SET status = status WHERE id = $1` (G1-T4), both
+targeting a column that does not exist (canonical schema Section 3).
+
+[N] CLOSURE — concrete column choice: review_date (cpi_assessments.
+review_date, DATE, nullable, no CHECK constraint anywhere in migration 014,
+not read by fn_supersede_cpi_assessment, fn_create_cpi_assessment, or any
+other RPC body captured this session). This is the correct choice because:
+  - It is a genuinely real, mutable column (satisfies "expected mutable
+    fields" literally, unlike a fictitious status).
+  - A self-assignment UPDATE ... SET review_date = review_date WHERE id =
+    $1 acquires the same row-level lock a genuine business update would,
+    without depending on any CHECK constraint remaining satisfied (there is
+    none to violate) and without silently succeeding a duplicate-value
+    branch the way `SET status = status` was clearly designed to be a
+    guaranteed-no-op probe.
+  - No RPC or trigger reads review_date, so G1's dedicated chain touching
+    it can never collide with, or be masked by, real business logic firing
+    on commit — moot here since G1 never commits, but relevant to keeping
+    the probe inert if the isolation model is ever revisited.
+  - It requires zero G1 timeline restructuring: T3 becomes `SELECT id,
+    review_date FROM cpi_assessments WHERE id = $1 FOR UPDATE`; T4 becomes
+    `UPDATE cpi_assessments SET review_date = review_date WHERE id = $1`;
+    T0/T6/T8's "expected mutable fields equality" is now a literal
+    `review_date` (and, for completeness, `superseded_at`/`superseded_by`,
+    which must independently remain NULL/NULL throughout since G1 never
+    calls fn_supersede_cpi_assessment).
+
+[N] G1-T0/T8 event/security/residue reads: T49's frozen text says "no
+attributable audit/security event" (T0) and "audit count 0, security count
+0" (T8). Real expression: `SELECT count(*) FROM audit_events WHERE
+entity_id = $1::text` (entity_id is TEXT per canonical schema, so the UUID
+must be cast) and `SELECT count(*) FROM security_events WHERE resource_id =
+$1::text` — there is no case_audit_log table (canonical schema Section 2)
+and no generic payload column to scan; entity_id/resource_id are the real
+scoping columns. Both counts are expected to be 0 throughout because G1
+never commits any RPC call that would write either table.
+
+CLASSIFICATION: G1 requires NO normative contract amendment. Every G1
+assertion re-expresses cleanly onto review_date (lock target) plus
+superseded_at/superseded_by (already-real invariant fields) plus
+audit_events.entity_id / security_events.resource_id (already-real scoping
+columns). This is a REPAIR, not a contract change: Task 58's `status`
+usage is simply wrong and must be replaced with the mapping above.
+
+============================================================
+12. G2 — COMMITTED SUPERSESSION, MAPPED TO REAL FIELDS
+============================================================
+[S-T49, reproduced] G2's frozen text already uses superseded_at/superseded_
+by natively — it never mentions a status column. This means G2's *frozen
+contract* was already schema-correct before Task 58 was ever implemented;
+the defect is entirely confined to Task 58's SQL, which substituted its own
+incorrect `status` column against a contract that never asked for one.
+
+[S] G2-T4 committed delta, mapped 1:1 onto real columns (already stated by
+T49, restated here as the frozen mapping table this task is required to
+produce):
+  | T49 assertion (abstract)              | Real column expression |
+  | prior.id = G2_PRIOR_ASSESSMENT        | cpi_assessments.id = <prior id> |
+  | prior superseded                      | superseded_at IS NOT NULL |
+  | prior.superseded_by = successor       | superseded_by = <successor id> |
+  | successor same firm/case/scope/       | successor.firm_id/case_id/     |
+  |   assessment_key                      | cpi_scope_config_id/           |
+  |                                        | assessment_key all equal the   |
+  |                                        | prior row's values (copied,    |
+  |                                        | per Section 1 of the Task 52   |
+  |                                        | parent-chain manifest, from    |
+  |                                        | the SAME dedicated chain, not  |
+  |                                        | re-derived firm-wide)          |
+  | successor current                     | successor.superseded_at IS NULL |
+
+[N] G2's raw-SQL WRITE step (T3) must NOT call fn_supersede_cpi_assessment
+literally — reconfirmed this session: that RPC is SECURITY DEFINER and
+requires an authenticated AAL2 auth.uid() JWT context; a raw acceptance-
+role Postgres connection (T49/T52's own required transport shape for G1/G2)
+has no such context and the RPC would reject it outright. G2's raw WRITE
+must instead mirror the RPC's committed effect directly: one INSERT into
+cpi_assessments (copying pi_case_classification_id, cpi_scope_config_id,
+AND questionnaire_version_id from G2_PRIOR_ASSESSMENT — the Task 52-frozen
+deviation from the RPC's own firm-wide re-lookup, adopted here unchanged),
+one UPDATE of the prior row's superseded_at/superseded_by, and one INSERT
+into audit_events with event_type = 'CPI_ASSESSMENT_SUPERSEDED'. This was
+already fully specified by Task 52's parent-chain manifest Section 1; this
+task cross-confirms it against fn_supersede_cpi_assessment's verbatim body
+captured in phase3e2_task60_canonical_schema_contract.txt Section 3 and
+finds no discrepancy.
+
+[N] G2-T9 audit assertion, mapped onto real audit_events columns: exact
+count 1 WHERE event_type = 'CPI_ASSESSMENT_SUPERSEDED' AND entity_id =
+<successor id>::text; user_id = A's profile; firm_id = FIRM_A; old_value/
+new_value (not a generic "metadata" or "payload") must together identify
+prior id, successor id, case id, and scope id — old_value carrying the
+prior row's identifying snapshot and new_value the successor's, consistent
+with how audit_events is used everywhere else in this schema (old_value/
+new_value pair, not a single blob).
+
+[N] G2-T10 retained-referent/residue mapping: the six-row retained graph
+Task 52's G-fixture-consumer-cleanup-matrix Section 3 already enumerates
+(cases/G2_CASE, pi_classification_config/G2_PI_CLASSIFICATION_CONFIG,
+pi_case_classifications/G2_PI_CASE_CLASSIFICATION, cpi_scope_config/
+G2_CPI_SCOPE_CONFIG, cpi_questionnaire_versions/G2_QUESTIONNAIRE_VERSION,
+cpi_assessments/G2_PRIOR_ASSESSMENT) is adopted unchanged as the literal
+G2-T10 real-schema expression — every row in it is real-table/real-ID, no
+translation needed beyond what Task 52 already froze.
+
+CLASSIFICATION: G2 requires NO normative contract amendment. G2's frozen
+Task 49 text was already schema-correct (superseded_at/superseded_by
+native); Task 58's `status`-based G2 SQL is simply a wrong implementation
+of an already-correct contract, not evidence the contract itself needs
+changing.
+
+============================================================
+OVERALL SECTION 4 DETERMINATION
+============================================================
+[N] Neither G1 nor G2 requires "G1/G2 NORMATIVE CONTRACT AMENDMENT
+REQUIRED." Every assertion in both frozen timelines re-expresses onto real
+columns already present in the canonical schema (review_date for G1's lock
+probe; superseded_at/superseded_by/assessment_key/audit_events.entity_id
+etc. for both). This is the single most important judgment call this task
+makes, and it resolves toward classification A (repair-ready), not B —
+see phase3e2_task60_result.txt for the full classification statement.

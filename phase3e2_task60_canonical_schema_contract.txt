@@ -1,0 +1,204 @@
+PHASE 3E-2 — TASK 60 CANONICAL SCHEMA CONTRACT
+================================================
+Scope: Task 60 Sections 2-5. GOVERNANCE ONLY — no source change, no live R2, no
+migration, no DB connection. Notation: S = SOURCE-PROVEN (verified this session
+directly against migration files); N = TASK60-NORMATIVE (this task's closure
+decision where the source is silent).
+
+============================================================
+0. GOVERNANCE RE-VERIFICATION (fresh this session)
+============================================================
+- [S] supabase/migrations/023_phase3e2_case_mutation_hardening.sql SHA-256 =
+  810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46 — matches
+  MIGRATION_023_SHA256 in scripts/phase3e2-harness/types.ts verbatim.
+- [S] No migration 024 file exists in supabase/migrations/.
+- [S] `npx tsx scripts/static-check-023.ts` re-run this session: all checks
+  pass (final line "All checks passed.").
+- [S] LIVE DDL QUERY REQUIRED = NO for everything in this contract: every
+  fact below is drawn from local migration files 001, 004, 010, 012, 014,
+  015, 017, 022, 023, cross-checked against the already-frozen Task 43/49/
+  51/52 governance artifacts in the workspace root.
+
+============================================================
+2. audit_events / security_events — FROZEN SCHEMA (migration 001, lines
+   149-185; unchanged by any later migration)
+============================================================
+audit_events (immutable business audit trail; no UPDATE/DELETE policies):
+  id           UUID PK default gen_random_uuid()
+  firm_id      UUID NOT NULL REFERENCES firms(id)
+  case_id      UUID REFERENCES cases(id)              -- NULLABLE
+  user_id      UUID REFERENCES profiles(id)           -- NOT "actor_user_id"
+  event_type   TEXT NOT NULL                          -- e.g. CASE_CREATED
+  entity_type  TEXT                                   -- e.g. 'case', 'profile'
+  entity_id    TEXT
+  description  TEXT NOT NULL
+  old_value    JSONB                                  -- NOT a generic "payload"
+  new_value    JSONB                                  -- NOT a generic "payload"
+  created_at   TIMESTAMPTZ NOT NULL default now()
+Indexes: (case_id, created_at DESC), (user_id, created_at DESC),
+(firm_id, created_at DESC). No column named payload, actor_user_id, or
+metadata exists on this table.
+
+security_events (immutable access/security log; migration 001 lines
+170-185, unchanged since):
+  id             UUID PK default gen_random_uuid()
+  firm_id        UUID REFERENCES firms(id)            -- NULLABLE
+  user_id        UUID REFERENCES profiles(id)         -- NULLABLE
+  case_id        UUID REFERENCES cases(id)            -- NULLABLE
+  event_type     TEXT NOT NULL                        -- LOGIN_SUCCESS, etc.
+  resource_type  TEXT
+  resource_id    TEXT
+  success        BOOLEAN NOT NULL default TRUE
+  metadata       JSONB                                -- NOT "payload"
+  created_at     TIMESTAMPTZ NOT NULL default now()
+No column named payload, entity_type, or entity_id exists on this table
+(resource_type/resource_id are the security_events equivalents).
+
+[N] FREEZE: any harness code that reads/writes "payload" against either
+table is schema-incompatible by construction. audit_events uses
+old_value/new_value (JSONB, update-diff shaped); security_events uses a
+single metadata JSONB column (event-shaped, no before/after split). A
+generic cross-table "payload" reader cannot exist without branching per
+table on the real column names above.
+
+[N] FREEZE: case_audit_log is not a table in this schema. There is no
+migration that creates it. Every harness reference to case_audit_log must
+resolve to audit_events (case-scoped rows are simply audit_events WHERE
+case_id = <case>; there is no separate table).
+
+============================================================
+3. cpi_assessments STATE MODEL — replaces the nonexistent `status` column
+============================================================
+[S] cpi_assessments (migration 014, lines 245-268) has no status column of
+any kind — no TEXT, no enum. The only lifecycle-relevant columns are:
+  superseded_at   TIMESTAMPTZ    -- NULL = current; NOT NULL = superseded
+  superseded_by   UUID REFERENCES cpi_assessments(id)  -- successor's ID
+  assessment_key  UUID NOT NULL default gen_random_uuid()  -- stable identity
+                                    shared across a supersession chain
+  review_date     DATE           -- nullable, unconstrained, genuinely
+                                    mutable business field (see Section 11)
+
+[S] uq_cpi_assessment_active_scope (migration 014, lines 269-273) is a
+PARTIAL UNIQUE INDEX on (firm_id, case_id, cpi_scope_config_id) WHERE
+superseded_at IS NULL — this is the sole DB-enforced "only one current
+assessment per scope" rule. It is a constraint, not a queryable status
+value.
+
+[S] Canonical translation table (freezes every Task 58/59 "status" usage):
+  | Old (nonexistent) concept   | Canonical real expression                |
+  | ACTIVE / current            | superseded_at IS NULL                    |
+  | SUPERSEDED                  | superseded_at IS NOT NULL                |
+  | "the successor of X"        | X.superseded_by = <successor id>         |
+  | "chain identity of X"       | X.assessment_key                         |
+  | conditional UPDATE guard    | ... WHERE superseded_at IS NULL           |
+    ("status = 'ACTIVE'")         (replaces any WHERE status = 'ACTIVE')
+  | self-referential no-op lock | UPDATE ... SET review_date = review_date  |
+    probe ("status = status")      WHERE id = $1 (see Section 11 for why
+                                    review_date, not superseded_at, is the
+                                    correct probe column)
+
+[S] Supersession is exclusively performed by fn_supersede_cpi_assessment
+(migration 015, lines 205-323), a SECURITY DEFINER RPC requiring
+authenticated AAL2 session + ADMIN/COMPLIANCE_OFFICER role. Its final body:
+  1. Authenticates caller, requires AAL2, requires ADMIN or
+     COMPLIANCE_OFFICER role (raises otherwise).
+  2. Takes an advisory xact lock keyed on (firm, case, scope).
+  3. Re-selects the firm's currently active questionnaire version via
+     `WHERE firm_id = ... AND is_active = true AND effective_to IS NULL
+     ORDER BY effective_from DESC LIMIT 1` — this lookup is FIRM-WIDE, not
+     scoped to the prior assessment's own chain (confirmed unchanged from
+     prior-session finding; still true this session).
+  4. INSERTs a new cpi_assessments row copying snapshot fields
+     (classification_code_snapshot, scope_code_snapshot,
+     scope_label_snapshot, product/market_scope_description_snapshot,
+     pi_case_classification_id, cpi_scope_config_id, assessment_key) from
+     the prior row, with the freshly re-derived questionnaire_version_id.
+  5. UPDATEs the prior row's superseded_at = now(), superseded_by =
+     <new row id>.
+  6. INSERTs one audit_events row: event_type = 'CPI_ASSESSMENT_SUPERSEDED',
+     user_id = caller, firm_id = firm, entity_type/entity_id identify the
+     new (successor) assessment; old_value/new_value carry prior/successor
+     identifying fields.
+A separate standalone creator fn_create_cpi_assessment (migration 015,
+lines 35-194, INSERT at 148-169) creates a first (non-supersession) row
+with superseded_at/superseded_by both NULL.
+
+[N] FREEZE (repair implication): any raw-SQL G1/G2 harness code that wants
+truly dedicated-chain behavior identical to fn_supersede_cpi_assessment's
+committed effect, without depending on the RPC's firm-wide questionnaire
+re-lookup, must copy questionnaire_version_id directly from the prior row
+in its own dedicated chain rather than re-deriving "the firm's active
+version" — this is exactly the resolution Task 52's G-parent-chain manifest
+already froze (see phase3e2_task52_g_parent_chain_manifest.txt Section 1)
+and this task adopts it unchanged, now cross-confirmed against the RPC's
+verbatim final body captured above.
+
+============================================================
+4. PROFILES / ROLE MODEL — FROZEN (migrations 001, 022)
+============================================================
+[S] profiles (migration 001, lines 47-58):
+  id             UUID PK REFERENCES auth.users(id) ON DELETE CASCADE
+  firm_id        UUID NOT NULL REFERENCES firms(id)
+  email          TEXT NOT NULL
+  full_name      TEXT NOT NULL
+  role           user_role NOT NULL default 'VIEWER'   -- SCALAR, single role
+  job_title      TEXT
+  is_active      BOOLEAN NOT NULL default TRUE
+  last_login_at  TIMESTAMPTZ
+  created_at / updated_at TIMESTAMPTZ
+There is no primary_role column and no additional_roles column/array on
+profiles. `role` is the one and only base role, always exactly one
+user_role enum value.
+
+[S] user_role enum values (migration 001): ADMIN, COMPLIANCE_OFFICER,
+RELATIONSHIP_MANAGER, VIEWER (four values; confirmed unchanged by any
+later migration touching this enum).
+
+[S] profile_additional_roles (migration 022, lines 96-121) is the ONLY
+mechanism for a profile to hold more than its base `role`:
+  id            UUID PK
+  profile_id    UUID NOT NULL REFERENCES profiles(id)
+  firm_id       UUID NOT NULL REFERENCES firms(id)
+  granted_role  user_role NOT NULL
+  granted_by    UUID REFERENCES profiles(id)
+  granted_at    TIMESTAMPTZ NOT NULL default now()
+  revoked_at    TIMESTAMPTZ
+  revoked_by    UUID REFERENCES profiles(id)
+  CHECK: (revoked_at IS NULL) = (revoked_by IS NULL)   -- consistency pair
+Partial UNIQUE index enforces at most one ACTIVE (revoked_at IS NULL) grant
+per (profile_id, granted_role). "Effective role" = base `role` UNION the
+set of granted_role values from profile_additional_roles WHERE revoked_at
+IS NULL, evaluated by fn_profile_has_effective_role (migration 022, lines
+933-969).
+
+[N] FREEZE: any harness code reading/writing profiles.primary_role or
+profiles.additional_roles targets nonexistent columns. The canonical
+one-row-per-grant model above (profiles.role scalar + profile_additional_
+roles grant rows) is the only correct representation, and is already what
+Task 49's PROFILE_EFFECTIVE_ROLE / EFFECTIVE_ROLE_GRANT fixture pair and
+Task 51/52's auxiliary manifest already model correctly — the defect is
+confined to r2-live-auth-transport.ts's PostgREST select-list, not to the
+frozen fixture manifests.
+
+============================================================
+5. case_status ENUM — FROZEN (migration 001 + migration 004)
+============================================================
+[S] case_status values, in enum declaration order: 'Draft', 'In Progress',
+'Compliance Review', 'Ready for Approval' (added by migration 004, inserted
+BEFORE VALUE 'Approved'), 'Approved', 'Rejected', 'Closed' — 7 values total.
+[S] set_case_number BEFORE INSERT trigger (migration 001, lines 116-145)
+unconditionally overwrites any client-supplied case_number/derives it from
+firms.short_name + year + a per-firm counter; a fixture INSERT that
+supplies its own case_number value has that value silently discarded and
+replaced — this is a trigger side effect, not a bug, and any fixture-
+insert plan asserting a literal case_number must instead read back the
+trigger-generated value.
+
+This file, together with phase3e2_task60_fixture_57_key_matrix.txt,
+phase3e2_task60_fixture_family_contract.txt,
+phase3e2_task60_g1_g2_schema_mapping.txt, and
+phase3e2_task60_evidence_semantic_mapping.txt, is the frozen canonical
+schema contract Task 60 Section 1 requires as the sole authority for the
+later Task 58R1 repair. No field in this file may be silently reinterpreted
+by that future repair; a genuine conflict must return to governance, not be
+resolved ad hoc during implementation.

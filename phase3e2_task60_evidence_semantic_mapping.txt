@@ -1,0 +1,156 @@
+PHASE 3E-2 — TASK 60 EVIDENCE SEMANTIC MAPPING
+================================================
+Scope: Task 60 Section 10. For every semantic label the abstract F1-F12
+contract (committed-f-contract.ts) or Task 58's transport reconstructs,
+freeze: CURRENT LABEL / CANONICAL SOURCE FIELD / CANONICAL VALUE /
+ACCEPTANCE MEANING / SCENARIOS / DIRECT-vs-EXPLICIT mapping. Builds on
+Task 59's evidence-semantic-gap file; supersedes it with exact column
+citations gathered this session.
+
+Legend: DIRECT = the abstract field name equals the real column name
+verbatim. EXPLICIT = the abstract field name must be translated to a
+different real column/expression; a direct pass-through is wrong.
+
+------------------------------------------------------------
+1. "actor_user_id" (ExpectedAuditEvent.actorUserId /
+   requiredPayloadPaths includes "actor_user_id")
+------------------------------------------------------------
+CANONICAL SOURCE FIELD: audit_events.user_id
+CANONICAL VALUE: the captured Auth user ID of the scenario's calling
+  persona (e.g. manifest.auth.admin.actualUserId for F3).
+ACCEPTANCE MEANING: "the audit row's user_id column equals the caller's
+  real profile/Auth ID" — never a column literally named actor_user_id.
+SCENARIOS: every F with expectedAuditEvents (F3,F4,F5,F6,F7,F8,F9,F10,F11,
+  F12) plus G2 (audit user_id = G2 Session A's PROFILE_ADMIN id).
+MAPPING TYPE: EXPLICIT (audit_events has no actor_user_id column at all).
+
+------------------------------------------------------------
+2. "firm_id" (ExpectedAuditEvent.firmId)
+------------------------------------------------------------
+CANONICAL SOURCE FIELD: audit_events.firm_id
+CANONICAL VALUE: FIRM_A's ID for every committed-F scenario and for G2.
+ACCEPTANCE MEANING: unchanged — this is the one abstract field name that
+  already equals its real column verbatim.
+MAPPING TYPE: DIRECT.
+
+------------------------------------------------------------
+3. "entity_type" / "entity_id" (ExpectedAuditEvent.entityType/entityId)
+------------------------------------------------------------
+CANONICAL SOURCE FIELD: audit_events.entity_type (TEXT, free-form, e.g.
+  'case', 'cpi_assessment', 'cpi_evidence_link' per the literal scenario
+  bodies) and audit_events.entity_id (TEXT — note the column type is TEXT,
+  not UUID; any comparison against a fixture's UUID id must cast/stringify
+  it, e.g. `entity_id = $1::text`).
+CANONICAL VALUE: entity_id is always the mutated/created row's own ID
+  (e.g. F4's CASE_UPDATED entity_id = F4_CASE's id; F8's
+  CPI_ASSESSMENT_CREATED entity_id = F8_CREATED_ASSESSMENT's id; G2's
+  CPI_ASSESSMENT_SUPERSEDED entity_id = the successor's id, per Task 52's
+  retained-referents table).
+ACCEPTANCE MEANING: entity_type/entity_id together scope which row an
+  audit_events row is "about"; they are not a generic polymorphic FK pair
+  with a matching lookup table — just two free TEXT columns.
+SCENARIOS: same set as item 1.
+MAPPING TYPE: DIRECT column names, EXPLICIT type handling (TEXT vs UUID
+  cast) and EXPLICIT value derivation (which fixture ID populates it,
+  per-scenario, as enumerated in the audit() call sites in committed-f-
+  contract.ts).
+
+------------------------------------------------------------
+4. "payload" (ObservedAuditEvent.payload; requiredPayloadPaths checked
+   against it; forbiddenValueTokens — the F5 privacy sentinels — checked
+   against it)
+------------------------------------------------------------
+CANONICAL SOURCE FIELD: there is no single payload column on audit_events.
+  The real columns are old_value (JSONB) and new_value (JSONB) — an
+  update-diff shape, not one blob.
+CANONICAL VALUE: for a privacy-leak scan (F5's forbiddenValueTokens check
+  that neither `${marker}_F5_CASE_NOTE` nor `${marker}_F5_LINK_NOTE`
+  appears anywhere in the retained audit evidence), the scan must cover
+  BOTH old_value::text and new_value::text (and description, entity_type,
+  entity_id for completeness) — scanning only one JSONB column risks a
+  false PASS if the leaked value happens to land in the other one.
+ACCEPTANCE MEANING: "the audit evidence contains neither privacy sentinel"
+  means neither old_value nor new_value (nor description) contains the
+  literal marker strings, for both the F5-case-note-update row (F5_CASE)
+  and the F5-link-note-create row (F5_LINK).
+SCENARIOS: F5 specifically (the only scenario with non-empty
+  forbiddenValueTokens); the same old_value/new_value pair is also what
+  every other scenario's requiredPayloadPaths check ultimately reads from
+  once "actor_user_id"/"firm_id"/"entity_id" are redirected per items 1-3
+  above (those three are core audit_events columns, not JSONB payload
+  paths, so in practice requiredPayloadPaths for those three degenerates to
+  "check the named top-level column," while any scenario needing a nested
+  business fact — e.g. "identifies prior and successor IDs" for G2 — must
+  read it out of old_value/new_value).
+MAPPING TYPE: EXPLICIT (no direct payload column exists; every consumer
+  must be rewritten to the old_value/new_value pair with per-scenario
+  awareness of which one holds pre-state vs post-state).
+
+------------------------------------------------------------
+5. "case_audit_log" (as a distinct table Task 58's SQL selected from)
+------------------------------------------------------------
+CANONICAL SOURCE FIELD: does not exist as a table. Its role is filled
+  entirely by audit_events WHERE case_id = <case id> (or WHERE entity_type
+  = 'case' AND entity_id = <case id>::text for case-entity rows
+  specifically, as distinct from other-entity rows that merely carry a
+  case_id FK, e.g. CPI_ASSESSMENT_CREATED rows which have case_id set via
+  the audit() helper's optional caseId parameter alongside entity_type=
+  'cpi_assessment').
+ACCEPTANCE MEANING: any "read the case's audit trail" operation is a
+  filtered SELECT on the one shared audit_events table, not a join to or
+  select from a separate log table.
+SCENARIOS: F3/F4/F5/F6 (case-entity audit events) and F8/F9/F10/F11/F12
+  (case-scoped but non-case-entity audit events, via the caseId column).
+MAPPING TYPE: EXPLICIT (whole-table substitution, not a column rename).
+
+------------------------------------------------------------
+6. "security_events.payload" (Task 58's G1/G2 SQL selecting a payload
+   column from security_events)
+------------------------------------------------------------
+CANONICAL SOURCE FIELD: security_events.metadata (JSONB).
+ACCEPTANCE MEANING: identical semantic role (a bag of non-secret event
+  metadata) under a different, real column name.
+SCENARIOS: G1-T0/T5/T8 and G2-T0/T9 security-event-count assertions
+  (all expect count 0 for the dedicated G1/G2 chains, so the column
+  rename matters only if a future scenario needs to inspect security_
+  events content, not merely count rows — flagged for completeness).
+MAPPING TYPE: EXPLICIT (rename payload -> metadata).
+
+------------------------------------------------------------
+7. "status" as an evidence/observation field (Task 58's G1/G2 SELECT
+   status / cpi_assessments.status reads used for pre/post-state proof)
+------------------------------------------------------------
+CANONICAL SOURCE FIELD: no such column; replaced by superseded_at IS NULL
+  / IS NOT NULL and superseded_by, per canonical schema Section 3 and the
+  full G1/G2 mapping in phase3e2_task60_g1_g2_schema_mapping.txt.
+MAPPING TYPE: EXPLICIT — already fully resolved in the G1/G2 mapping file;
+  restated here only for completeness of the evidence-semantic index.
+
+------------------------------------------------------------
+8. "link_note" / "internal_note" privacy sentinels (source values, not
+   audit fields)
+------------------------------------------------------------
+CANONICAL SOURCE FIELD: cases.internal_note and cpi_evidence_links.
+  link_note themselves (the literal business columns the sentinel values
+  are written into) — these are NOT audit_events columns; they are the
+  source-of-truth business columns whose values must never leak sideways
+  into audit_events.old_value/new_value/description (item 4's concern).
+ACCEPTANCE MEANING: two distinct checks must not be conflated: (a) the
+  business row itself legitimately stores the sentinel value in its own
+  internal_note/link_note column — that is expected and correct; (b) the
+  audit trail row for the same mutation must NOT also contain that value.
+  Only (b) is a forbiddenValueTokens failure.
+SCENARIOS: F5 exclusively.
+MAPPING TYPE: DIRECT for the source columns themselves; the constraint is
+  about where the value must NOT appear (audit_events), covered by item 4.
+
+------------------------------------------------------------
+SUMMARY TABLE (DIRECT vs EXPLICIT)
+------------------------------------------------------------
+DIRECT: firm_id, entity_type/entity_id (column names only), cases.
+  internal_note / cpi_evidence_links.link_note (as source columns).
+EXPLICIT (require real translation, not pass-through): actor_user_id ->
+  user_id; payload -> old_value/new_value pair; case_audit_log -> filtered
+  audit_events; security_events.payload -> security_events.metadata;
+  status -> superseded_at/superseded_by; entity_id TEXT-vs-UUID cast
+  handling.
