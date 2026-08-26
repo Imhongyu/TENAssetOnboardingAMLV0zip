@@ -1,0 +1,1199 @@
+PHASE 3E-2 — TASK #44
+TASK #33 COMMITTED ACCEPTANCE IMPLEMENTATION REPAIR
+
+LOCAL IMPLEMENTATION + LOCAL VALIDATION ONLY
+
+NO DATABASE CONNECTION
+NO SUPABASE API REQUEST
+NO AUTH/MFA LIVE ACTION
+NO LIVE ACCEPTANCE
+NO MIGRATION APPLICATION
+NO DEPLOYMENT
+NO MAIN-POC ACCESS
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #43 concluded:
+
+TASK #43 NORMATIVE F1–F12 ACCEPTANCE SPEC PASS —
+NO CRITICAL CONTRACT GAPS REMAIN —
+TASK #33 IMPLEMENTATION READY
+
+Task #44 now implements the accepted committed-disposable F1–F12 architecture
+inside the Phase-3E-2 harness / Task #33 runtime.
+
+This task is LOCAL ONLY.
+
+The output of Task #44 is:
+
+IMPLEMENTED SOURCE
++
+LOCAL TESTS
++
+STATIC VALIDATION
+
+It is NOT yet authorization for live R2 acceptance.
+
+============================================================
+1. GOVERNANCE STATE
+============================================================
+
+R2:
+
+mponcjvkshoohlilgjcz
+
+Main POC:
+
+vwfrvxjiaoqhjaerbwau
+FORBIDDEN
+
+Old deleted disposable:
+
+tllpcjwhqmvfkietzghq
+FORBIDDEN
+
+Task #39:
+
+CRITICAL STRUCTURAL EQUIVALENCE PASS
+
+Task #40R1:
+
+HOSTED R2 POSTGREST tx=rollback:
+NOT SUPPORTED / NOT PROVEN
+
+Task #43:
+
+NORMATIVE F1–F12 SPEC:
+PASS / FROZEN
+
+Migration 023 SHA:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024:
+
+ABSENT / NOT REQUIRED
+
+Task #33 current status:
+
+OPEN / IMPLEMENTATION READY
+
+============================================================
+2. AUTHORITATIVE CONTRACT
+============================================================
+
+Read and treat as authoritative:
+
+phase3e2_task43_normative_f_contract.txt
+
+phase3e2_task43_normative_payload_response_matrix.txt
+
+phase3e2_task43_normative_event_delta_contract.txt
+
+phase3e2_task43_normative_fixture_cleanup_manifest.txt
+
+phase3e2_task43_task33_adapter_contract.txt
+
+phase3e2_task43_result.txt
+
+Also read:
+
+phase3e2_task42_adapter_specification.txt
+
+phase3e2_task42_task33_implementation_delta.txt
+
+phase3e2_task41_task33_runner_delta.txt
+
+Use Task #43 to supersede any unresolved/abstract Task #41/#42 F-contract fields.
+
+Do not invent new F-check semantics.
+
+============================================================
+3. HISTORICAL SAFETY BASELINE
+============================================================
+
+Preserve all accepted Task #18 / R3.2 / R3.2.1 principles:
+
+- fail closed;
+- exact synthetic ownership;
+- structural secret redaction;
+- no service-role behavioral impersonation;
+- genuine Auth session proof;
+- genuine MFA/AAL2 proof;
+- typed/allowlisted cleanup only;
+- no raw SQL cleanup;
+- per-mutation identity checks;
+- compensation only for owned Auth users;
+- exact final-state reconciliation;
+- main-POC isolation;
+- no persisted secrets.
+
+Preserve G1 and G2 contracts.
+
+============================================================
+4. ROLLBACK REQUIREMENT SUPERSESSION
+============================================================
+
+For F3–F12 only:
+
+REMOVE the requirement that behavioral requests must receive:
+
+Preference-Applied: tx=rollback
+
+Do NOT remove historical Task #40 evidence.
+
+Do NOT claim tx=rollback support.
+
+F3–F12 now use:
+
+BOUNDED COMMITTED SYNTHETIC EXECUTION
+IN DISPOSABLE R2
+
+according to Task #43.
+
+G1 remains an explicit database transaction rollback test.
+
+G2 remains its own committed concurrency test.
+
+============================================================
+5. IMPLEMENTATION SCOPE
+============================================================
+
+Implement exactly the source delta required by Task #43.
+
+At minimum the implementation must contain source-level support for:
+
+A. committed F-plan types;
+
+B. committed F-result types;
+
+C. normative F1–F12 scenario definitions;
+
+D. deterministic non-Auth fixture manifest;
+
+E. runtime-bound Auth user IDs;
+
+F. run-owned two-firm graph;
+
+G. caller/persona/AAL proof;
+
+H. genuine Auth/MFA lifecycle interfaces;
+
+I. behavioral PostgREST/RPC request interfaces;
+
+J. pre-state snapshots;
+
+K. expected business delta reconciliation;
+
+L. expected audit reconciliation;
+
+M. expected security-event reconciliation;
+
+N. retained-referent tracking;
+
+O. typed cleanup planning;
+
+P. final-state reconciliation;
+
+Q. unexpected-residue detection;
+
+R. R2 allow-list + main/old-project deny-list;
+
+S. secret-safe diagnostics.
+
+Do not implement unrelated Phase 4 functionality.
+
+============================================================
+6. F1–F12 NORMATIVE DEFINITIONS
+============================================================
+
+Implement the frozen Task #43 definitions exactly.
+
+The suite includes:
+
+F1:
+direct cases UPDATE denial via table REST interface
+
+F2:
+privacy-safe cases read projection and unauth/AAL1/same-firm AAL2/cross-firm
+AAL2 matrix
+
+F3/F4/F6:
+exact normative case create/details/workflow RPCs
+
+F5:
+two-action privacy scenario proving internal_note/link_note absence from audit
+payloads
+
+F7:
+five concrete normative PI/CPI authorization subchecks
+
+F8:
+assessment creation path, not supersession
+
+F9:
+DOCUMENT link rule
+
+F10:
+KYC_FACT link rule
+
+F11:
+PI_EVIDENCE link rule
+
+F12:
+duplicate denial + soft removal + relink behavior
+
+Do NOT reinterpret these operations.
+
+Use exact payload/response definitions from Task #43 artifacts.
+
+============================================================
+7. F1 / F2 EXECUTION MODEL
+============================================================
+
+Preserve F1/F2 mechanics according to Task #43.
+
+Do not force them into a mutating committed-scenario abstraction where that
+would alter their semantics.
+
+Shared typed adapters are permitted.
+
+Their PASS contracts remain independent.
+
+============================================================
+8. COMMITTED F TYPES
+============================================================
+
+Implement dedicated types equivalent to the frozen Task #43 concepts:
+
+CommittedFPlan
+
+CommittedFScenario
+
+CommittedFResult
+
+ExpectedMutation
+
+ExpectedAuditEvent
+
+ExpectedSecurityEvent
+
+RetainedReferent
+
+CleanupInstruction
+
+FinalStateAssertion
+
+Use exact Task #43 required fields.
+
+Do NOT reuse G2 plan/result types as substitutes.
+
+Shared lower-level primitives are permitted.
+
+============================================================
+9. PLAN VALIDATION
+============================================================
+
+Before any future live action, the plan validator must reject:
+
+- unknown scenario IDs;
+- duplicate fixture IDs;
+- missing caller persona;
+- missing AAL requirement;
+- fixture ownership ambiguity;
+- duplicate run-owned identifiers;
+- unresolved expected mutations;
+- unresolved event contracts;
+- unknown cleanup class;
+- unapproved retained referent;
+- malformed cross-tenant graph;
+- bootstrap firm used as mutable run fixture;
+- missing final-state assertion.
+
+============================================================
+10. TWO-FIRM FIXTURE GRAPH
+============================================================
+
+Implement the deterministic run-owned two-firm graph frozen in Task #43.
+
+Requirements:
+
+- Firm A = run-owned tenant A;
+- Firm B = run-owned tenant B;
+- deterministic IDs;
+- synthetic labels;
+- exact owner/persona mapping;
+- no real client data;
+- no collision with bootstrap firm;
+- no collision with Task #40 probe identity.
+
+Bootstrap firm:
+
+f1000000-0000-0000-0000-000000000001
+
+must remain classified:
+
+PRE-EXISTING ACCEPTANCE BOOTSTRAP ANCHOR /
+NOT MUTABLE CURRENT-RUN FIXTURE
+
+============================================================
+11. AUTH USER MODEL
+============================================================
+
+Do NOT hardcode Auth user UUIDs.
+
+Implement manifest placeholders for runtime-returned IDs.
+
+Freeze deterministic:
+
+email
+persona
+run marker
+
+At runtime, the adapter must capture the exact user ID returned by Supabase and
+bind it into the acceptance manifest.
+
+Any identity mismatch must fail closed.
+
+============================================================
+12. AUTH / MFA ADAPTERS
+============================================================
+
+Implement the production adapter interfaces specified by Task #43.
+
+They must support future live operations for:
+
+- exact synthetic user creation;
+- password sign-in;
+- session proof;
+- MFA enrollment;
+- TOTP challenge/verification;
+- AAL2 session proof;
+- owned Auth user cleanup.
+
+Do NOT call Supabase in Task #44.
+
+No real credentials are required for local tests.
+
+Use mocks/fakes only.
+
+============================================================
+13. NO SERVICE-ROLE BEHAVIORAL IMPERSONATION
+============================================================
+
+Enforce at type/runtime-validation level where feasible:
+
+behavioral F-scenario actions must use the genuine synthetic caller session
+specified by the plan.
+
+Elevated/service credentials may be represented only for future administrative
+operations such as:
+
+fixture administration
+evidence reads
+bounded cleanup
+Auth administration
+
+Never substitute elevated credentials because a behavioral session failed.
+
+============================================================
+14. POSTGREST / RPC ADAPTERS
+============================================================
+
+Implement typed methods required by Task #43 rather than one uncontrolled
+generic mutation helper where a narrower interface is possible.
+
+Future adapter behavior must:
+
+- bind only the frozen R2 API identity;
+- reject main POC ref;
+- reject old disposable ref;
+- use exact user token supplied for behavioral requests;
+- use exact normative payload;
+- capture sanitized result;
+- permit only one mutating attempt by default;
+- never silently retry;
+- never fall back to service_role.
+
+No actual HTTP in Task #44.
+
+============================================================
+15. F5 PRIVACY VALIDATION
+============================================================
+
+Implement explicit validation for the normative F5 two-action contract.
+
+The validator must prove:
+
+internal_note
+
+and:
+
+link_note
+
+do NOT appear in the relevant audit payloads where Task #43 forbids them.
+
+Do not perform loose substring-only validation if structural JSON inspection is
+available.
+
+============================================================
+16. F7 SUBCHECKS
+============================================================
+
+Implement all five F7 subchecks individually.
+
+Each must have:
+
+- unique subcheck identity;
+- concrete normative operation;
+- exact caller;
+- exact firm relationship;
+- exact AAL;
+- exact expected response;
+- exact mutation/event contract.
+
+A single aggregate "F7 passed" result without five subresults is insufficient.
+
+============================================================
+17. F8
+============================================================
+
+Implement F8 using:
+
+ASSESSMENT CREATION
+
+not supersession.
+
+Do not alter G2 supersession/concurrency semantics.
+
+============================================================
+18. MUTATION RECONCILIATION
+============================================================
+
+Implement machine-checkable:
+
+PRE-STATE
+EXPECTED DELTA
+POST-STATE
+
+For rejected actions require:
+
+EXPECTED BUSINESS DELTA = EMPTY
+
+For successful actions require exact source/normative row/field deltas.
+
+Unexpected mutation:
+
+FAIL.
+
+Missing expected mutation:
+
+FAIL.
+
+============================================================
+19. AUDIT RECONCILIATION
+============================================================
+
+Implement exact Task #43 audit contracts.
+
+Support:
+
+- exact event type;
+- exact expected count;
+- actor identity;
+- firm identity;
+- case/assessment/evidence identity;
+- required metadata assertions;
+- forbidden metadata assertions;
+- retention classification.
+
+Do not weaken exact counts to ">=1".
+
+============================================================
+20. SECURITY EVENTS
+============================================================
+
+Implement Task #43 security event expectations.
+
+Where expected:
+
+0
+
+the validator must fail if attributable unexpected security events are observed.
+
+Where exact source-proven events are expected:
+
+validate exactly.
+
+============================================================
+21. RETAINED REFERENTS
+============================================================
+
+Implement explicit retained-referent manifest validation.
+
+Each retained row must match:
+
+table
+exact ID
+scenario
+reason
+immutable evidence relationship
+run marker
+retention class
+
+Unknown retained row:
+
+FAIL.
+
+============================================================
+22. CLEANUP
+============================================================
+
+Implement only typed/allowlisted cleanup plans.
+
+No arbitrary/raw SQL.
+
+No broad:
+
+DELETE WHERE run_marker LIKE ...
+
+unless Task #43 explicitly allows it and exact ownership is still proven.
+
+Prefer exact IDs.
+
+No CASCADE.
+
+No deletion of immutable audit/security evidence.
+
+============================================================
+23. CLEANUP OWNERSHIP RECHECK
+============================================================
+
+Immediately before each future cleanup mutation require revalidation of:
+
+run marker
+
+exact fixture ID
+
+expected table
+
+expected owner firm/user
+
+retention class
+
+current run ownership
+
+If any check differs:
+
+do not mutate.
+
+============================================================
+24. FINAL STATE
+============================================================
+
+Implement final-state reconciliation for:
+
+- Auth users;
+- MFA lifecycle;
+- firms;
+- profiles;
+- funds;
+- cases;
+- PI/CPI/AML fixture rows;
+- evidence links;
+- holds/exceptions if used;
+- audit events;
+- security events;
+- cleaned mutable rows;
+- retained referents;
+- G1 residue;
+- G2 residue.
+
+Expected:
+
+UNEXPECTED RESIDUE = 0
+
+============================================================
+25. G1 PRESERVATION
+============================================================
+
+G1 must remain semantically unchanged.
+
+Preserve:
+
+explicit DB transaction
+BEGIN
+...
+ROLLBACK
+
+Do not route G1 through the committed-F execution abstraction.
+
+Local regression tests must prove G1 contract remains intact.
+
+============================================================
+26. G2 PRESERVATION
+============================================================
+
+G2 remains its existing committed concurrency contract.
+
+Preserve:
+
+- independent connections;
+- expected committed mutations;
+- public audit evidence;
+- retained referent graph;
+- final-state equality/reconciliation.
+
+Do not weaken it to share committed-F assumptions.
+
+Shared typed utilities are allowed only where they do not alter behavior.
+
+============================================================
+27. LIVE-ACCEPTANCE RUNNER
+============================================================
+
+Update:
+
+scripts/phase3e2-harness/live-acceptance.ts
+
+only according to the Task #43 implementation delta.
+
+The runner must support a LOCAL DRY/MOCK MODE for Task #44 validation.
+
+In live mode, which is NOT executed in this task, it must fail unless all future
+runtime adapters are explicitly registered and environment identity passes.
+
+No default live credentials.
+
+============================================================
+28. REMOVE OBSOLETE F-ROLLBACK GATE
+============================================================
+
+Remove or supersede only the F3–F12 assumption requiring:
+
+Preference-Applied: tx=rollback
+
+Do not remove:
+
+Task #40 evidence
+
+rollback-related code still required by G1
+
+other generic safety primitives where still useful.
+
+No code should falsely report:
+
+tx=rollback PASS
+
+for R2.
+
+============================================================
+29. ENVIRONMENT GUARD
+============================================================
+
+Future live runtime must positively allow only:
+
+mponcjvkshoohlilgjcz
+
+and deny:
+
+vwfrvxjiaoqhjaerbwau
+
+tllpcjwhqmvfkietzghq
+
+Also reject:
+
+missing project identity
+
+ambiguous identity
+
+unrecognized project identity
+
+generic fallback URL
+
+============================================================
+30. SECRET REDACTION
+============================================================
+
+Preserve/extend structural redaction for:
+
+password
+
+TOTP secret
+
+access token
+
+refresh token
+
+Authorization header
+
+apikey
+
+database URI
+
+service secret
+
+JWT
+
+Never rely only on regular-expression replacement of known example values.
+
+============================================================
+31. LOCAL MOCKS
+============================================================
+
+Create/update local mocks sufficient to exercise every F1–F12 path without
+network access.
+
+Mocks must cover:
+
+success
+
+expected denial
+
+wrong persona
+
+wrong AAL
+
+cross-tenant denial
+
+unexpected mutation
+
+missing mutation
+
+unexpected audit event
+
+missing audit event
+
+privacy-field leakage
+
+unexpected security event
+
+cleanup ownership mismatch
+
+retained-referent mismatch
+
+unexpected residue
+
+============================================================
+32. REQUIRED NEW LOCAL TESTS
+============================================================
+
+Add explicit tests for at least:
+
+1. normative F1 definition;
+
+2. F2 complete access matrix;
+
+3. F3 exact create contract;
+
+4. F4 exact update contract;
+
+5. F5 both privacy actions;
+
+6. all five F7 subchecks;
+
+7. F8 creation/config gates;
+
+8. F9 DOCUMENT link;
+
+9. F10 KYC_FACT link;
+
+10. F11 PI_EVIDENCE link;
+
+11. F12 duplicate/remove/relink;
+
+12. wrong persona fail;
+
+13. wrong AAL fail;
+
+14. wrong tenant fail;
+
+15. unexpected business mutation fail;
+
+16. missing expected mutation fail;
+
+17. wrong audit count fail;
+
+18. audit privacy leakage fail;
+
+19. unexpected security event fail;
+
+20. unknown retained referent fail;
+
+21. cleanup ownership fail;
+
+22. unexpected residue fail;
+
+23. main-POC deny-list;
+
+24. old-disposable deny-list;
+
+25. secret redaction;
+
+26. bootstrap firm protected;
+
+27. G1 regression unchanged;
+
+28. G2 regression unchanged.
+
+Add more as implementation requires.
+
+============================================================
+33. EXISTING LOCAL REGRESSIONS
+============================================================
+
+Run all existing Phase-3E-2 local harness tests.
+
+Historical accepted baseline included:
+
+original local harness:
+192 / 192 PASS
+
+Task #31 runner-local tests:
+33 / 33 PASS
+
+Do not require these exact counts if the test suite has legitimately expanded.
+
+Instead report:
+
+PRE-EXISTING TESTS:
+PASS / FAIL
+
+NEW TASK44 TESTS:
+exact count / exact PASS count
+
+TOTAL:
+exact count / exact PASS count
+
+No previously passing test may regress without explicit source-proven reason.
+
+============================================================
+34. TYPESCRIPT / BUILD
+============================================================
+
+Run:
+
+TypeScript no-emit validation
+
+project build
+
+applicable harness/local test commands
+
+Migration 023 static checker if available locally
+
+Expected historical Migration-023 static baseline:
+
+455 / 455 PASS
+
+If tooling has legitimately evolved, report actual count and explain.
+
+Also run:
+
+git diff --check
+
+secret scans
+
+whitespace validation
+
+============================================================
+35. NO LIVE EXECUTION
+============================================================
+
+Do NOT read or use live secrets.
+
+Do NOT connect to:
+
+Supabase DB
+Supabase Auth
+Supabase REST
+main POC
+R2
+
+Do NOT run a live mode of:
+
+live-acceptance.ts
+
+Even if environment secrets happen to be available.
+
+If a command could initiate live access:
+
+do not execute it.
+
+============================================================
+36. FILE-SCOPE CONTROL
+============================================================
+
+Before modifying anything, read:
+
+phase3e2_task43_task33_adapter_contract.txt
+
+and:
+
+phase3e2_task42_task33_implementation_delta.txt
+
+Create a planned file list.
+
+Only modify/add files needed for the approved Task #33 implementation.
+
+If implementation requires an unexpected file outside the approved design:
+
+STOP and classify scope expansion.
+
+Do not casually edit application UI/backend product code unrelated to the
+acceptance harness.
+
+============================================================
+37. MIGRATIONS
+============================================================
+
+Do not modify:
+
+001–023
+
+Verify Migration 023 SHA remains:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024:
+
+must remain absent.
+
+============================================================
+38. TASK #33 STATUS AFTER IMPLEMENTATION
+============================================================
+
+If implementation/local validation succeeds, Task #33 becomes:
+
+IMPLEMENTED LOCALLY /
+LIVE BINDING REVIEW PENDING
+
+Do NOT call Task #33 complete.
+
+No live runtime is authorized yet.
+
+============================================================
+39. REQUIRED TASK #44 ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task44_implementation_scope.txt
+
+phase3e2_task44_source_change_manifest.txt
+
+phase3e2_task44_local_test_matrix.txt
+
+phase3e2_task44_static_validation.txt
+
+phase3e2_task44_task33_status.txt
+
+phase3e2_task44_result.txt
+
+Also produce a genuine unified diff of the implementation changes if the
+existing project governance expects one, but do not treat generated diff
+contents as source.
+
+No secrets.
+
+============================================================
+40. GIT GOVERNANCE
+============================================================
+
+Do not manually:
+
+git add
+git commit
+git push
+
+Do not contact Git remotes.
+
+If Replit automatically creates a local checkpoint/commit:
+
+record:
+
+commit hash
+subject
+changed paths
+
+honestly.
+
+Do not rewrite history.
+
+============================================================
+41. PASS CONTRACT
+============================================================
+
+Task #44 PASS requires:
+
+1. Task #43 contract implemented exactly;
+
+2. no unresolved F1–F12 contract field;
+
+3. committed-F dedicated types implemented;
+
+4. all normative scenarios represented;
+
+5. production adapter interfaces implemented;
+
+6. no service-role behavioral impersonation path;
+
+7. genuine session/AAL proof required by design;
+
+8. two-firm graph enforced;
+
+9. mutation reconciliation implemented;
+
+10. audit reconciliation implemented;
+
+11. security-event reconciliation implemented;
+
+12. typed cleanup enforced;
+
+13. retained-referent validation implemented;
+
+14. unexpected-residue fail-closed behavior implemented;
+
+15. G1 unchanged;
+
+16. G2 unchanged;
+
+17. main POC deny-list enforced;
+
+18. old disposable deny-list enforced;
+
+19. secret redaction PASS;
+
+20. all local tests PASS;
+
+21. TypeScript PASS;
+
+22. build PASS;
+
+23. static validation PASS;
+
+24. Migration 023 unchanged;
+
+25. Migration 024 absent;
+
+26. live connections/actions = 0.
+
+============================================================
+42. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #44 TASK33 COMMITTED ACCEPTANCE IMPLEMENTATION PASS —
+LOCAL VALIDATION PASS —
+READY FOR ACTUAL-FILE REVIEW
+
+B.
+
+TASK #44 IMPLEMENTATION PARTIAL —
+TASK #33 LIVE BINDING REMAINS BLOCKED
+
+C.
+
+TASK #44 IMPLEMENTATION FAIL —
+TASK #33 REMAINS BLOCKED
+
+D.
+
+TASK #44 SCOPE EXPANSION REQUIRED —
+IMPLEMENTATION STOPPED FOR REVIEW
+
+============================================================
+43. FINAL REPORT
+============================================================
+
+Report:
+
+A. IMPLEMENTATION AUTHORITY
+
+B. TASK #43 CONTRACT VERSION USED
+
+C. FILES MODIFIED
+
+D. FILES ADDED
+
+E. COMMITTED-F TYPES
+
+F. F1–F12 IMPLEMENTATION MATRIX
+
+G. TWO-FIRM GRAPH IMPLEMENTATION
+
+H. AUTH/MFA ADAPTERS
+
+I. SESSION/AAL PROOF
+
+J. POSTGREST/RPC ADAPTERS
+
+K. MUTATION RECONCILIATION
+
+L. AUDIT RECONCILIATION
+
+M. SECURITY-EVENT RECONCILIATION
+
+N. CLEANUP / RETAINED REFERENTS
+
+O. FINAL-STATE RECONCILIATION
+
+P. G1 REGRESSION
+
+Q. G2 REGRESSION
+
+R. ENVIRONMENT DENY-LISTS
+
+S. SECRET REDACTION
+
+T. LOCAL TEST RESULTS
+
+U. TYPESCRIPT RESULT
+
+V. BUILD RESULT
+
+W. MIGRATION 023 STATIC RESULT
+
+X. MIGRATION 023 SHA
+
+Y. MIGRATION 024
+
+Expected:
+ABSENT
+
+Z. LIVE ACTION ACCOUNTING
+
+Expected:
+ALL ZERO
+
+AA. TASK #33 STATUS
+
+Expected if PASS:
+
+IMPLEMENTED LOCALLY /
+LIVE BINDING REVIEW PENDING
+
+AB. TASK #44 ARTIFACTS
+
+path
+lines
+bytes
+SHA-256
+
+AC. GIT PROVENANCE
+
+AD. FINAL CLASSIFICATION
+
+If PASS:
+
+TASK #44 TASK33 COMMITTED ACCEPTANCE IMPLEMENTATION PASS —
+LOCAL VALIDATION PASS —
+READY FOR ACTUAL-FILE REVIEW
+
+STOP.
+
+DO NOT RUN LIVE ACCEPTANCE.
