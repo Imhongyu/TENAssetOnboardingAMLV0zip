@@ -65,6 +65,7 @@ import type {
   CommittedFScenario,
   CommittedFRequest,
   CleanupInstruction,
+  ExpectedMutation,
 } from "./committed-f-contract";
 import { COMMITTED_F_FIXTURE_KEYS, createCommittedFPlanFromManifest } from "./committed-f-contract";
 import type { ObservedAuditEvent } from "./committed-f-contract";
@@ -986,10 +987,13 @@ export function createR2LiveFixtureTransport(
     },
 
     async readScenarioObservation(scenario: CommittedFScenario): Promise<ScenarioStateObservation> {
-      return readObservationForEntities(configuration, scenario.expectedAuditEvents.map((event) => event.entityId));
+      return readObservationForEntities(configuration, scenario);
     },
-    async readF7SubcheckObservation(request: CommittedFRequest): Promise<ScenarioStateObservation> {
-      return readObservationForEntities(configuration, [request.requestId]);
+    async readF7SubcheckObservation(
+      _request: CommittedFRequest,
+      subScenario: CommittedFScenario,
+    ): Promise<ScenarioStateObservation> {
+      return readObservationForEntities(configuration, subScenario);
     },
 
     async revalidateFixtureOwnership({ instruction }: { readonly manifest: CommittedFManifest; readonly instruction: CleanupInstruction }) {
@@ -1097,22 +1101,152 @@ export function createR2LiveFixtureTransport(
 }
 
 /**
+ * Task #63 — canonical column names a literal-value mutation is allowed to
+ * read directly off `cases` and compare against `ExpectedMutation.post`.
+ * Deliberately narrow (no generic table dumps): both are frozen, static
+ * column names from the committed-F contract, never attacker- or
+ * data-controlled, but are still allowlisted defensively before
+ * interpolation into SQL text.
+ */
+const R2_LITERAL_MUTATION_COLUMNS = new Set(["client_name", "status"]);
+
+/**
+ * Looks up the real actor/firm identity a frozen `audit()` entry recorded
+ * for `entityId`. Mutations and their sibling audit event are always
+ * authored together in committed-f-contract.ts against the SAME resolved
+ * manifest, so this is not a re-derivation of business logic -- it is
+ * reading the one real identity the frozen contract already bound for this
+ * exact row, the same way `readObservationForEntities` already treats
+ * `expectedAuditEvents` as ground truth for entity IDs to query.
+ */
+function r2ActorAndFirmForEntity(
+  scenario: CommittedFScenario,
+  entityId: string,
+): { readonly actorUserId?: string; readonly firmId?: string } {
+  const event = scenario.expectedAuditEvents.find((candidate) => candidate.entityId === entityId);
+  return { actorUserId: event?.actorUserId, firmId: event?.firmId };
+}
+
+/**
+ * Task #63 canonical mutation-observation repair. Independently verifies,
+ * via a single bounded-by-exact-rowId read, whether the REAL business
+ * predicate a frozen `ExpectedMutation` describes now holds. Never
+ * constructs or infers a synthetic pre/post pair -- it only ever echoes
+ * back the exact frozen `ExpectedMutation` object once its underlying real
+ * condition has been independently confirmed against the database, which is
+ * what lets `sameMutation`'s strict field-equality (committed-f-validator.ts)
+ * pass without weakening it. Ambiguous or unrecognized shapes fail closed
+ * (return false), never a synthesized match.
+ */
+async function r2VerifyExpectedMutation(
+  conn: R2PgConnection,
+  scenario: CommittedFScenario,
+  mutation: ExpectedMutation,
+): Promise<boolean> {
+  assertAllowlistedTable(mutation.table);
+
+  if (mutation.column === "row") {
+    if (mutation.table === "cases") {
+      // post label shape: "<firm label>/<status>/<persona>" (e.g. "Firm A/Draft/admin").
+      const parts = mutation.post.split("/");
+      if (parts.length !== 3) return false;
+      const expectedStatus = parts[1];
+      const { actorUserId, firmId } = r2ActorAndFirmForEntity(scenario, mutation.rowId);
+      if (!actorUserId || !firmId) return false;
+      const result = await conn.query<{ firm_id: string; status: string; created_by: string | null }>(
+        "SELECT firm_id, status, created_by FROM cases WHERE id = $1",
+        [mutation.rowId],
+      );
+      const row = result.rows[0];
+      return !!row && row.firm_id === firmId && row.status === expectedStatus && row.created_by === actorUserId;
+    }
+    if (mutation.table === "cpi_evidence_links") {
+      // "row"/"absent"->"active link" (or "new active equivalent link"): the
+      // link now exists and has never been removed.
+      const result = await conn.query<{ removed_at: string | null }>(
+        "SELECT removed_at FROM cpi_evidence_links WHERE id = $1",
+        [mutation.rowId],
+      );
+      const row = result.rows[0];
+      return !!row && row.removed_at === null;
+    }
+    if (mutation.table === "cpi_assessments") {
+      // "row"/"absent"->"active assessment": created and not yet superseded.
+      const result = await conn.query<{ superseded_at: string | null }>(
+        "SELECT superseded_at FROM cpi_assessments WHERE id = $1",
+        [mutation.rowId],
+      );
+      const row = result.rows[0];
+      return !!row && row.superseded_at === null;
+    }
+    return false;
+  }
+
+  if (mutation.column === "removed_at/removed_by") {
+    if (mutation.table !== "cpi_evidence_links") return false;
+    // post label shape: "timestamp/<persona>" (e.g. "timestamp/admin").
+    const parts = mutation.post.split("/");
+    if (parts.length !== 2 || parts[0] !== "timestamp") return false;
+    const { actorUserId } = r2ActorAndFirmForEntity(scenario, mutation.rowId);
+    if (!actorUserId) return false;
+    const result = await conn.query<{ removed_at: string | null; removed_by: string | null }>(
+      "SELECT removed_at, removed_by FROM cpi_evidence_links WHERE id = $1",
+      [mutation.rowId],
+    );
+    const row = result.rows[0];
+    return !!row && row.removed_at !== null && row.removed_by === actorUserId;
+  }
+
+  if (mutation.table === "cases" && R2_LITERAL_MUTATION_COLUMNS.has(mutation.column)) {
+    const result = await conn.query<Record<string, unknown>>(
+      `SELECT ${mutation.column} FROM cases WHERE id = $1`,
+      [mutation.rowId],
+    );
+    const row = result.rows[0];
+    return !!row && row[mutation.column] === mutation.post;
+  }
+
+  return false;
+}
+
+/**
+ * Task #63: derives the real subset of `scenario.expectedMutations` that
+ * independently verify as true against the database right now. Bounded to
+ * exactly the frozen mutations a scenario declares -- never a generic scan
+ * for "any" mutation -- so a scenario with zero `expectedMutations` (a pure
+ * denial/read-only scenario) always yields zero `actualMutations`, and a
+ * scenario whose real predicate does not hold yields fewer entries than
+ * expected (a genuine missing-mutation failure), never a synthesized one.
+ */
+async function r2DeriveActualMutations(
+  conn: R2PgConnection,
+  scenario: CommittedFScenario,
+): Promise<readonly ExpectedMutation[]> {
+  const actual: ExpectedMutation[] = [];
+  for (const mutation of scenario.expectedMutations) {
+    if (await r2VerifyExpectedMutation(conn, scenario, mutation)) actual.push(mutation);
+  }
+  return actual;
+}
+
+/**
  * Real-SQL evidence read against `audit_events` (canonical replacement for
- * the nonexistent `case_audit_log`) and a global `security_events` count.
- * `payload` (the frozen `ObservedAuditEvent` field name) is populated from
- * the `old_value`/`new_value` JSONB pair per the Task #60 evidence-semantic
- * mapping -- `audit_events` has no single generic payload column. Does not
- * attempt to reconstruct each frozen scenario's exact semantic pre/post
- * labels; see the module doc comment.
+ * the nonexistent `case_audit_log`), a global `security_events` count, and
+ * (Task #63) a canonical, independently-verified business-mutation read --
+ * see `r2DeriveActualMutations`/`r2VerifyExpectedMutation`. `payload` (the
+ * frozen `ObservedAuditEvent` field name) is populated from the
+ * `old_value`/`new_value` JSONB pair per the Task #60 evidence-semantic
+ * mapping -- `audit_events` has no single generic payload column.
  */
 async function readObservationForEntities(
   configuration: R2LiveFixtureTransportConfiguration,
-  entityIds: readonly string[],
+  scenario: CommittedFScenario,
 ): Promise<ScenarioStateObservation> {
   const conn = configuration.openConnection();
   try {
     const security = await conn.query<{ count: string }>("SELECT count(*)::text AS count FROM security_events");
     const actualAuditEvents: ObservedAuditEvent[] = [];
+    const entityIds = scenario.expectedAuditEvents.map((event) => event.entityId);
     for (const entityId of entityIds) {
       const result = await conn.query<{
         event_type: string;
@@ -1135,11 +1269,31 @@ async function readObservationForEntities(
           ...(row.case_id ? { caseId: row.case_id } : {}),
           entityType: row.entity_type ?? "",
           entityId: row.entity_id ?? "",
-          payload: { oldValue: row.old_value, newValue: row.new_value },
+          // Task #63: fixed a latent defect this scenario-shaped read now
+          // surfaces for the first time -- `assertCommittedFResult`'s
+          // required-payload-path check (committed-f-contract.ts) and F5's
+          // privacy-sentinel scan (committed-f-validator.ts) both inspect
+          // `payload` directly, so it must carry the snake_case identity
+          // projection every other adapter in this harness already uses
+          // (see lane2-local-runtime-bundle.ts), not just the raw
+          // old_value/new_value pair -- which is still included so the
+          // privacy scan can still catch a real internal_note/link_note leak.
+          payload: {
+            actor_user_id: row.user_id ?? "",
+            firm_id: row.firm_id,
+            entity_id: row.entity_id ?? "",
+            old_value: row.old_value,
+            new_value: row.new_value,
+          },
         });
       }
     }
-    return { actualMutations: [], actualAuditEvents, actualSecurityEventCount: Number(security.rows[0]?.count ?? "0") };
+    const actualMutations = await r2DeriveActualMutations(conn, scenario);
+    return {
+      actualMutations,
+      actualAuditEvents,
+      actualSecurityEventCount: Number(security.rows[0]?.count ?? "0"),
+    };
   } finally {
     await conn.close();
   }

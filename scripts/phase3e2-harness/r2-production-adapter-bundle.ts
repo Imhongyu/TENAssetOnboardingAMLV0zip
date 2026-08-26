@@ -64,7 +64,7 @@ export interface R2ProductionExecutionSupport {
     readonly migration024Absent: boolean;
   }>;
   readScenarioObservation(scenario: CommittedFScenario): Promise<ScenarioStateObservation>;
-  readF7SubcheckObservation(request: CommittedFRequest): Promise<ScenarioStateObservation>;
+  readF7SubcheckObservation(request: CommittedFRequest, subScenario: CommittedFScenario): Promise<ScenarioStateObservation>;
   isOwnedFixtureCreated(request: {
     readonly instruction: CommittedFScenario["cleanupInstructions"][number];
     readonly manifest: CommittedFManifest;
@@ -418,7 +418,7 @@ export function composeR2CommittedFExecutionAdapter(
       return operationReceipt(result);
     },
     readScenarioObservation: (scenario) => support.readScenarioObservation(scenario),
-    readF7SubcheckObservation: (request) => support.readF7SubcheckObservation(request),
+    readF7SubcheckObservation: (request, subScenario) => support.readF7SubcheckObservation(request, subScenario),
     isOwnedFixtureCreated: (request) => support.isOwnedFixtureCreated(request),
     async cleanupInstruction(request) {
       if (request.instruction.class === "A") {

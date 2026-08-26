@@ -1,0 +1,59 @@
+PHASE 3E-2 — TASK #63
+FULL UN-TRUNCATED r2-live-full-composition.test.ts RE-RUN (2026-08-26)
+=====================================================================
+
+Command: npx tsx scripts/phase3e2-harness/r2-live-full-composition.test.ts
+Result:  r2-live-full-composition.test.ts: 23 checks passed
+         (previously 25 checks, all asserting a documented gap; now 23
+          checks asserting a genuine full pass — see note below)
+
+WHAT CHANGED IN THIS TEST
+---------------------------------------------------------------------
+Before Task #63, this test's final assertions explicitly expected the
+executor to STOP at business-delta reconciliation because
+readObservationForEntities always returned an empty actualMutations list
+— i.e. it was proving the documented gap, not proving a real pass.
+
+For Task #63, the test was rewritten so the fake HTTP layer (`fetchImpl`)
+mirrors each successful F1-F12 RPC's real business-column mutation into
+the SAME fake-pg row store (`rowsByTableId` / `liveRows`) that the
+repaired `readObservationForEntities` independently re-reads and
+verifies — via two new helpers, `upsertRow(table, id, patch)` and
+`applyBehavioralMutation(requestId, generatedId)`, invoked at the exact
+moment each F-scenario's mutating request would fake a 2xx/success HTTP
+response. This is a simulation of "the real database was actually
+mutated by the real RPC," not a shortcut around the reader: the reader
+still runs its full independent predicate against this row store exactly
+as it would against real R2 rows.
+
+The requestId -> mutation mapping covers every mutating request across
+the full plan: F3-admin-create, F4-rm-update, F5-case-note-update,
+F5-link-note-create, F6-co-transition, F7-effective-role-success,
+F7-admin-remove-success, F8-active-create, F9-current-success,
+F10-current-success, F11-current-success, F12-remove, F12-relink.
+
+A generic `SELECT <cols> FROM <table> WHERE id = $1` handler was added to
+FullFakeClient.query() (placed after the pre-existing exact `SELECT id
+FROM ...` handler so it never shadows it) to serve the new bounded reads
+the repaired observation layer issues.
+
+FINAL RESULT
+---------------------------------------------------------------------
+The rewritten final assertion is `executorError === undefined` — the full
+plan (F1-F12, cleanup, G1, G2) now runs completely with the executor
+reporting NO error, i.e. every scenario (including F3-F12's business-delta
+reconciliation) genuinely reconciled against the fake-pg state, not
+merely "failed at the expected point." The check count dropped from 25 to
+23 because 3 old checks that asserted the specific shape of the expected
+gap were replaced by fewer, more direct pass assertions.
+
+FOUND-AND-FIXED DEFECT SURFACED BY THIS TEST
+---------------------------------------------------------------------
+Reaching a genuine full pass (rather than continuing to stop at the old
+gap) surfaced the latent ObservedAuditEvent.payload shape defect described
+in phase3e2_task63_mutation_observation_scope.txt item 4. Without that
+fix, F3-F12's audit-side reconciliation (required-payload-path checks /
+F5 privacy-sentinel scan) would still fail even with actualMutations now
+populated correctly — both fixes were necessary together to reach this
+result, and both are treated as in-scope (same function, both required
+for genuine reconciliation), not scope creep.

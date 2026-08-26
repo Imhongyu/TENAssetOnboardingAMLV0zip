@@ -1,0 +1,59 @@
+PHASE 3E-2 — TASK #63
+FULL REGRESSION TEST MATRIX (26/26 files, run individually from repo root, 2026-08-26)
+=====================================================================
+
+File                                              | Result
+--------------------------------------------------|---------------------------
+committed-f-local.test.ts                         | 57 / 57 PASS
+lane2-runtime-bridge.test.ts                      | 5 / 5 PASS
+live-acceptance-runner.test.ts                    | 38 / 38 PASS
+r2-auxiliary-fixture-manifest.test.ts              | 80/80 PASS + 105 checks passed (two suites in one file)
+r2-concrete-production-adapter.test.ts            | 15 / 15 PASS
+r2-concrete-production-normal-path.test.ts        | 5 / 5 PASS
+r2-evidence-label.test.ts                         | 67 checks passed
+r2-fixture-family.test.ts                         | 245 checks passed
+r2-g1-g2-exact.test.ts                            | 4 / 4 PASS
+r2-g-ancestry-support.test.ts                     | 6 / 6 PASS
+r2-g-production-wiring.test.ts                    | 42 / 42 PASS
+r2-live-auth-transport.test.ts                    | 32 checks passed
+r2-live-composition.test.ts                       | 18 checks passed
+r2-live-config.test.ts                            | 20 checks passed
+r2-live-fixture-transport.test.ts   *** CHANGED ***| 91 checks passed (was 30 pre-Task#63)
+r2-live-full-composition.test.ts    *** CHANGED ***| 23 checks passed (was 25 pre-Task#63; now a genuine full pass, not a documented-gap assertion)
+r2-live-g-transport.test.ts                       | 20 checks passed
+r2-live-http-transport.test.ts                    | 26 checks passed
+r2-live-pg.test.ts                                | 22 checks passed
+r2-live-totp.test.ts                              | 15 checks passed
+r2-manifest-continuity-repair.test.ts             | 45 checks passed
+r2-production-adapter-bundle.test.ts              | 6 / 6 PASS
+r2-production-composition.test.ts                 | 17 / 17 PASS
+r2-role-model.test.ts                             | 14 checks passed
+r2-schema-defect-regression.test.ts               | 36 checks passed
+task32-local.test.ts                              | 33 / 33 PASS
+
+TOTALS
+---------------------------------------------------------------------
+26 / 26 files PASS, zero failures, zero throws.
+Sum of all reported check counts across all 26 files: 1087.
+(Two files report a combined count across sub-suites within the same
+file, as shown above; the 1087 total sums every individually-reported
+count line.)
+
+NEW TESTS ADDED THIS TASK (all inside r2-live-fixture-transport.test.ts)
+---------------------------------------------------------------------
+- 1 F3 mutation-observation regression test (echo-not-reconstruct proof).
+- 9 per-scenario positive reconciliation tests: F4, F5, F6, F7 (both
+  mutating subchecks via readF7SubcheckObservation), F8, F9, F10, F11,
+  F12.
+- 10 negative-observation (fail-closed) tests: missing row, wrong firm,
+  wrong status, wrong owner, wrong literal field, missing created row,
+  wrong soft-delete state, wrong soft-delete owner, wrong link state,
+  cross-run row.
+- 1 direct reconcileCommittedFScenario "unexpected extra mutation"
+  composition test.
+Net new checks in this file: 61 (30 -> 91).
+
+r2-live-full-composition.test.ts was rewritten (not just extended): net
+change of -2 checks (25 -> 23) because the old "expect documented gap"
+assertions were replaced with a smaller set of genuine full-pass
+assertions, as detailed in phase3e2_task63_full_composition_evidence.txt.

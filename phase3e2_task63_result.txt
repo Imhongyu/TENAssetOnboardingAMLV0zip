@@ -1,0 +1,69 @@
+PHASE 3E-2 — TASK #63
+CANONICAL MUTATION OBSERVATION REPAIR FOR F3–F12 LIVE RECONCILIATION
+FINAL RESULT
+=====================================================================
+
+CLASSIFICATION: A — REPAIRED, VERIFIED, COMPLETE.
+
+JUSTIFICATION
+---------------------------------------------------------------------
+1. The unconditional `actualMutations: []` default identified as the
+   Task #62 blocker has been removed. `readObservationForEntities` now
+   independently re-verifies every scenario's frozen expectedMutations
+   against bounded, exact-rowId SQL predicates and echoes back the exact
+   frozen object only once verified — never fabricates a match, never
+   reconstructs a value, fails closed on any unrecognized table/column.
+2. All 12 F-scenarios (F7 counted as 5 subchecks) are classified A in the
+   observation matrix: either genuinely reconciling for real for the
+   first time (F3-F12's mutating subchecks) or continuing to pass
+   unaffected (F1, F2, F7's 3 denial-only subchecks).
+3. A second, previously-latent real defect (ObservedAuditEvent.payload
+   missing the snake_case identity projection required by
+   assertCommittedFResult's payload-path checks and F5's privacy scan)
+   was found and fixed in the same function — necessary for a genuine
+   full pass, explicitly called out as an in-scope found-and-fixed defect
+   rather than undisclosed scope creep.
+4. r2-live-full-composition.test.ts now proves a genuine, un-truncated,
+   full end-to-end pass (F1-F12, cleanup, G1, G2, zero executorError)
+   against a fake-pg model extended only at the low level (row store +
+   generic SELECT handler) — the high-level observation function itself
+   was never mocked or bypassed, satisfying the "extend only the fake pg
+   model" constraint.
+5. Full required test suite delivered: F3 regression, 9 further
+   per-scenario positive tests, 10 negative-observation (fail-closed)
+   tests, and 1 direct strict-gate composition test — all in
+   r2-live-fixture-transport.test.ts (30 -> 91 checks).
+6. Full regression: 26 / 26 harness test files pass, 1087 total reported
+   checks, zero failures.
+7. Static validation: tsc clean, `npm run build` succeeds, git diff
+   --check clean, no trailing whitespace introduced, no secrets in the
+   diff, static-check-023.ts 455 / 455 (unchanged), Migration 023 SHA-256
+   unchanged (810901d4...baebf46), no migration 024 file.
+8. Scope discipline held: F1-F12 contracts, Auth/MFA, connection factory,
+   fixture materialization, G1/G2 core logic, manifest continuity,
+   cleanup ownership, and Migration 023 were all read-only / untouched.
+   The `finalAssertions`/`snapshotManifestState` stub is documented as an
+   accepted, unrelated scope boundary, not a defect of this task.
+   `createLiveAuthLifecycleAdapters` dead-code advisory re-confirmed
+   still unreachable (r3-local-tests.ts -> dry-run.ts, neither wired to
+   any script), noted as pre-existing tech debt, not touched.
+
+ARTIFACTS PRODUCED (7, plus the unified diff)
+---------------------------------------------------------------------
+- phase3e2_task63_mutation_observation_scope.txt
+- phase3e2_task63_f_scenario_observation_matrix.txt
+- phase3e2_task63_f3_f12_reconciliation_evidence.txt
+- phase3e2_task63_full_composition_evidence.txt
+- phase3e2_task63_test_matrix.txt
+- phase3e2_task63_validation.txt
+- phase3e2_task63_result.txt (this file)
+- phase3e2_task63_unified_diff.patch (719 lines, 42436 bytes,
+  SHA-256 5d16dafcdf4fb9da514d4159332c3c358f0d6307f9cb1ebe3b120b43c0b29369)
+
+NEXT STEPS
+---------------------------------------------------------------------
+Per Task #63's own governing instruction: classification A means STOP
+CLEANLY. No contact with the live R2 project. No advancement to Task #57
+(Live R2 Synthetic Acceptance). This is a local-only repair and
+verification task; it does not itself authorize or perform any live
+acceptance run.

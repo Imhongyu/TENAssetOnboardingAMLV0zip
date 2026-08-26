@@ -1,0 +1,61 @@
+PHASE 3E-2 — TASK #63
+STATIC VALIDATION (run 2026-08-26)
+=====================================================================
+
+1. TypeScript project-wide typecheck
+   Command: npx tsc --noEmit -p .
+   Result:  clean, no output, exit 0.
+
+2. Next.js production build
+   Command: npm run build
+   Result:  succeeded. TypeScript check finished, static pages generated
+            (17/17), all routes compiled (dynamic + static), no errors.
+
+3. git diff --check (whitespace-error scan on the diff itself)
+   Command: git diff --check
+   Result:  exit 0, zero output (no trailing whitespace / conflict markers
+            introduced).
+
+4. Trailing-whitespace scan on touched files
+   Command: git diff --name-only | xargs grep -n ' $'
+   Result:  zero matches.
+
+5. Secret scan (heuristic) on the diff
+   Command: git diff | grep -iE "api[_-]?key|secret|password|token"
+   Result:  zero matches (excluding pre-existing symbol names already in
+            the codebase, none of which were touched).
+
+6. static-check-023.ts (Migration 023 structural/privilege checks)
+   Command: npx tsx scripts/static-check-023.ts
+   Result:  455 / 455 checks passed (identical count to the pre-Task-#63
+            baseline recorded in memory — confirms this task did not
+            touch Migration 023 or any of its structural invariants).
+
+7. Migration 023 SHA-256 (unchanged confirmation)
+   Command: sha256sum supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+   Result:  810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+   Matches the SHA recorded in memory (phase3e2-mutation-hardening.md) —
+   confirmed byte-for-byte unchanged.
+
+8. No migration 024 file
+   Command: ls supabase/migrations/ | grep -E "^024"
+   Result:  zero matches. Also independently confirmed by
+            static-check-023.ts's own R10-7 check
+            ("No file starting with 024 exists in supabase/migrations/,
+            checked 23 files").
+
+9. Full harness regression
+   See phase3e2_task63_test_matrix.txt: 26 / 26 files pass, 1087 total
+   reported checks, zero failures.
+
+10. Unified diff integrity
+   File:    phase3e2_task63_unified_diff.patch (git diff -- scripts/phase3e2-harness/)
+   Lines:   719
+   Bytes:   42436
+   SHA-256: 5d16dafcdf4fb9da514d4159332c3c358f0d6307f9cb1ebe3b120b43c0b29369
+   Files changed: 6 (committed-f-executor.ts, r2-concrete-production-adapter.ts,
+   r2-live-fixture-transport.test.ts, r2-live-fixture-transport.ts,
+   r2-live-full-composition.test.ts, r2-production-adapter-bundle.ts)
+   Stat: 528 insertions(+), 40 deletions(-)
+
+ALL STATIC VALIDATION GATES: PASS.

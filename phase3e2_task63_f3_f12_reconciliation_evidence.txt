@@ -1,0 +1,73 @@
+PHASE 3E-2 — TASK #63
+F3–F12 RECONCILIATION EVIDENCE (from r2-live-fixture-transport.test.ts, run 2026-08-26)
+=====================================================================
+
+Command: npx tsx scripts/phase3e2-harness/r2-live-fixture-transport.test.ts
+Result:  r2-live-fixture-transport.test.ts: 91 checks passed  (was 30 before Task #63)
+
+POSITIVE RECONCILIATION (all pass against an independently-constructed
+satisfying fake-pg row/audit-row state; verified via
+createCommittedFPlanFromManifest against a fresh manifest, not hand-typed
+scenario objects, so the mutation/audit shapes are the real production
+contract)
+---------------------------------------------------------------------
+- F3 regression: readScenarioObservation reports exactly 1 mutation,
+  field-identical AND reference-identical (===) to the frozen expected
+  mutation.
+- F4: readScenarioObservation reports the frozen client_name mutation.
+- F5: readScenarioObservation reports both frozen mutations (status +
+  evidence-link row).
+- F6: readScenarioObservation reports the frozen status-transition
+  mutation.
+- F7 subcheck 0 (effective-role link) via readF7SubcheckObservation(request,
+  subScenario): reports the frozen link-row mutation.
+- F7 subcheck 4 (admin remove) via readF7SubcheckObservation: reports the
+  frozen removed_at/removed_by mutation, actor-verified.
+- F8: readScenarioObservation reports the frozen new-assessment row
+  mutation.
+- F9: readScenarioObservation reports the frozen current-link row
+  mutation.
+- F10: readScenarioObservation reports the frozen current-assessment row
+  mutation.
+- F11: readScenarioObservation reports its frozen row mutation.
+- F12: readScenarioObservation reports both frozen mutations (remove +
+  relink).
+
+Every one of the above additionally asserts
+`observation.actualMutations.length === scenario.expectedMutations.length`
+and that every expected mutation object is present by reference (===) in
+actualMutations — i.e. no under-reporting and no fabricated extras.
+
+NEGATIVE OBSERVATION (fail-closed) EVIDENCE
+---------------------------------------------------------------------
+Each of the following independently confirms the reader reports ZERO
+actual mutations (never a partial or synthesized match) when the real
+database state does not actually satisfy the scenario's expectation:
+1. Missing row entirely (F3-shaped): no row for the created case ->
+   actualMutations.length === 0.
+2. Wrong firm_id on an otherwise-correct row (F3-shaped) -> 0.
+3. Wrong status on an otherwise-correct row (F3-shaped) -> 0.
+4. Wrong created_by/owner on an otherwise-correct row (F3-shaped) -> 0.
+5. Wrong literal field value (F4 client_name mismatch) -> 0.
+6. Missing created row entirely (F8-shaped, cpi_assessments) -> 0.
+7. Wrong soft-delete state: removed_at still NULL when a removal was
+   expected (F7 subcheck 4-shaped) -> 0.
+8. Wrong soft-delete owner: removed_at set but removed_by does not match
+   the real actor UUID (F7 subcheck 4-shaped) -> 0.
+9. Wrong link state: the row exists but is already (soft-)removed when an
+   active-link mutation was expected (F9-shaped) -> 0.
+10. Cross-run row: a row with the fully correct shape/values exists, but
+    keyed under a different (foreign) row ID than the mutation actually
+    being checked -> 0 (the exact-rowId keyed lookup never matches a
+    lookalike row belonging to a different entity).
+
+STRICT-GATE COMPOSITION EVIDENCE (untouched validator code)
+---------------------------------------------------------------------
+A direct call to reconcileCommittedFScenario (committed-f-validator.ts,
+not modified by this task) with a fabricated ScenarioStateObservation
+containing one mutation NOT present in the scenario's expectedMutations
+(against F1, a denial-only scenario) returns `passed: false` and
+`unexpectedBusinessDeltaCount: 1` — confirming the repaired reader's
+bounded, expected-only design still composes correctly with the
+pre-existing strict reconciliation gate, and that gate independently
+still catches an over-report even though this task never modified it.

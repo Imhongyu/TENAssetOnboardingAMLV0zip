@@ -1,0 +1,98 @@
+PHASE 3E-2 — TASK #63
+CANONICAL MUTATION OBSERVATION REPAIR FOR F3–F12 LIVE RECONCILIATION
+SCOPE STATEMENT
+=====================================================================
+
+PRIOR STATE (Task #62 finding, C — FAIL, BLOCKED)
+---------------------------------------------------------------------
+`readObservationForEntities` in r2-live-fixture-transport.ts hardcoded
+`actualMutations: []` on every call. This made business-delta
+reconciliation for every scenario with a real database mutation
+(F3, F4, F5, F6, F7 (2 of 5 subchecks), F8, F9, F10, F11, F12)
+structurally impossible to pass against the real production transport,
+regardless of what the real database actually contained.
+
+IN SCOPE (this task)
+---------------------------------------------------------------------
+1. `readObservationForEntities` (r2-live-fixture-transport.ts): rewritten
+   to independently verify each of a scenario's frozen `expectedMutations`
+   against real, bounded, exact-rowId SQL reads, and to echo back the
+   EXACT frozen `ExpectedMutation` object (never a reconstruction) once
+   its real predicate is confirmed. See the companion matrix artifact
+   (phase3e2_task63_f_scenario_observation_matrix.txt) for the per-table/
+   column predicate design.
+2. `readScenarioObservation` / `readF7SubcheckObservation` (same file):
+   updated to pass the full `CommittedFScenario` (or F7 subScenario) into
+   the reader instead of a bare entity-ID list / bare request. This also
+   fixes a latent, unrelated bug where `readF7SubcheckObservation` was
+   passing `[request.requestId]` (a REQUEST id, not an ENTITY id) as its
+   entity-ID list — a bug that is moot once the caller passes the
+   subScenario directly.
+3. Port-signature propagation: `readF7SubcheckObservation` gained a second
+   parameter (`scenario: CommittedFScenario`), propagated through
+   `CommittedFExecutionAdapter` (committed-f-executor.ts),
+   `R2ManifestSupportPorts` (r2-concrete-production-adapter.ts), and
+   `R2ProductionExecutionSupport` (r2-production-adapter-bundle.ts). This
+   is a fully backward-compatible extension: TypeScript allows a function
+   with fewer declared parameters to satisfy an interface requiring more
+   (JS callbacks may always ignore extra arguments), confirmed by a clean
+   `tsc --noEmit` across the whole harness — so no test-double file
+   implementing this method needed to change.
+4. Latent audit-payload defect (found while making this repair, in the
+   SAME function): `readObservationForEntities`'s `ObservedAuditEvent.
+   payload` was built as `{ oldValue, newValue }`, but
+   `assertCommittedFResult`'s required-payload-path check and F5's
+   privacy-sentinel scan (committed-f-validator.ts) both read
+   `actor_user_id` / `firm_id` / `entity_id` directly off `payload`. This
+   was never previously observable because every scenario with real audit
+   events (F3-F12) already failed earlier on the empty-mutations gap. Fixed
+   to the snake_case identity projection already used by every other
+   adapter in this harness (see lane2-local-runtime-bundle.ts), while
+   retaining old_value/new_value so the privacy scan can still catch a
+   real internal_note/link_note leak.
+5. Full regression test suite extension: new F3 regression, per-scenario
+   positive tests (F3, F4, F5, F6, F7 x2 subchecks, F8, F9, F10, F11, F12),
+   and 10 negative-observation tests (missing row, wrong firm, wrong
+   status, wrong owner, wrong literal field, missing created row, wrong
+   soft-delete state, wrong soft-delete owner, wrong link state, cross-run
+   row, plus one direct reconcileCommittedFScenario "unexpected extra
+   mutation" test) in r2-live-fixture-transport.test.ts.
+6. r2-live-full-composition.test.ts rewritten to drive the fake HTTP layer
+   (fetchImpl) into mirroring each successful RPC's real business-column
+   mutation into the same pg-side row store (`rowsByTableId`/`liveRows`)
+   the repaired reader independently re-verifies against, and to assert a
+   genuine full PASS (no executorError) through F1-F12, cleanup, and
+   G1/G2 — replacing the previous assertion that the executor must stop at
+   the documented "did not reconcile" gap.
+
+EXPLICITLY OUT OF SCOPE (confirmed untouched)
+---------------------------------------------------------------------
+- F1-F12 request/scenario contracts (committed-f-contract.ts) — read only,
+  never modified.
+- Auth/MFA flows, the pg connection factory, fixture materialization
+  (bootstrapFixtureGraph / R2_FIXTURE_INSERT_PLANS), G1/G2 execution
+  logic, manifest continuity (assertCommittedFManifestContinuity),
+  cleanup ownership (revalidateFixtureOwnership / cleanupClassA/B/C).
+- Migration 023 (SHA-256 reconfirmed unchanged below) and no migration 024
+  file introduced.
+- `sameMutation` / `sameAudit` / `countUnmatched` / `reconcileCommittedFScenario`
+  (committed-f-validator.ts) — the strict exact-field-equality gate is
+  untouched; the repair makes real data satisfy it, it does not weaken it.
+
+ACCEPTED SCOPE BOUNDARY (documented, not a gap)
+---------------------------------------------------------------------
+`snapshotManifestState` / `FinalStateAssertion`-style pre/post row
+snapshots remain a stub (`rows: []`) and are NOT part of this repair.
+`ExpectedMutation`/`ScenarioStateObservation` reconciliation (the
+mechanism `assertCommittedFResult` actually gates on) never depended on
+that stub, so no new snapshot infrastructure was built. This boundary is
+unchanged from before Task #63 and is not a defect introduced or left by
+this task.
+
+DEAD-CODE RE-CONFIRMATION (Task #62 advisory, spec section 25)
+---------------------------------------------------------------------
+`createLiveAuthLifecycleAdapters` (provisioning-design.ts) is reachable
+only via `r3-local-tests.ts` -> `dry-run.ts`. Neither file is referenced
+by any package.json script or by any *.test.ts file actually exercised in
+this run. Re-confirmed still unreachable dead code / pre-existing tech
+debt, unchanged by this task, no action taken (out of scope).

@@ -63,7 +63,10 @@ export interface CommittedFExecutionAdapter {
   readScenarioObservation(
     scenario: CommittedFScenario,
   ): Promise<ScenarioStateObservation>;
-  readF7SubcheckObservation(request: CommittedFScenario["requests"][number]): Promise<ScenarioStateObservation>;
+  readF7SubcheckObservation(
+    request: CommittedFScenario["requests"][number],
+    subScenario: CommittedFScenario,
+  ): Promise<ScenarioStateObservation>;
   isOwnedFixtureCreated(request: {
     readonly instruction: CommittedFScenario["cleanupInstructions"][number];
     readonly manifest: CommittedFPlan["manifest"];
@@ -206,7 +209,7 @@ export async function executeCommittedFPlan(
           const subResult = reconcileCommittedFScenario(
             subScenario,
             [scenarioReceipts[index]],
-            await adapter.readF7SubcheckObservation(request),
+            await adapter.readF7SubcheckObservation(request, subScenario),
           );
           f7Subchecks.push(Object.freeze({
             requestId: request.requestId,

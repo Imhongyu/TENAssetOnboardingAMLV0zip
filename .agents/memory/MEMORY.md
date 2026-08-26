@@ -26,3 +26,4 @@
 - [Manifest continuity vs reference equality](manifest-continuity-vs-reference-equality.md) — ownership/cleanup gates on evolving immutable state must prove semantic continuity, not compare object references against a bootstrap snapshot.
 - [Phase 3E-2 Task 62 — real mutation-observation gap](phase3e2-task62-mutation-observation-gap.md) — "fake pg transport limitation" was a mis-attribution; the real prod transport hardcodes empty actualMutations, blocking 10/12 F-scenarios against real R2 too.
 - [Phase 3E-2 harness test cwd requirement](phase3e2-harness-test-cwd.md) — run scripts/phase3e2-harness/*.test.ts from repo root; one file's import probe uses a repo-root-relative path and spuriously fails otherwise.
+- [Phase 3E-2 Task 63 — mutation observation repair pattern](phase3e2-task63-mutation-observation-repair.md) — echo frozen mutation object after independent bounded-SQL verification; fewer-params port extension trick; payload snake_case identity gotcha.

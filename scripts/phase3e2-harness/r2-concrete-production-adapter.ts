@@ -281,7 +281,7 @@ export interface R2ManifestSupportPorts {
   }>;
   preflightCommittedF(): ReturnType<R2ProductionExecutionSupport["preflightCommittedF"]>;
   readScenarioObservation(scenario: CommittedFScenario): Promise<ScenarioStateObservation>;
-  readF7SubcheckObservation(request: CommittedFRequest): Promise<ScenarioStateObservation>;
+  readF7SubcheckObservation(request: CommittedFRequest, subScenario: CommittedFScenario): Promise<ScenarioStateObservation>;
   revalidateFixtureOwnership(request: { readonly manifest: CommittedFManifest; readonly instruction: CleanupInstruction }): Promise<boolean>;
   readUnexpectedResidue(request: { readonly manifest: CommittedFManifest }): Promise<readonly { readonly table: string; readonly id: string }[]>;
   readRetainedReferents(request: { readonly manifest: CommittedFManifest }): Promise<readonly { readonly table: string; readonly id: string; readonly marker: string }[]>;
@@ -383,9 +383,9 @@ export function createR2ManifestBoundExecutionSupport(
     async readScenarioObservation(scenario: CommittedFScenario) {
       const value = await ports.readScenarioObservation(scenario); assertObservation(scenario, value); return value;
     },
-    async readF7SubcheckObservation(request: CommittedFRequest) {
-      const value = await ports.readF7SubcheckObservation(request);
-      if (value.actualSecurityEventCount !== 0) throw new Error("R2 F7 evidence observed a security event.");
+    async readF7SubcheckObservation(request: CommittedFRequest, subScenario: CommittedFScenario) {
+      const value = await ports.readF7SubcheckObservation(request, subScenario);
+      assertObservation(subScenario, value);
       return value;
     },
     async isOwnedFixtureCreated(request: { readonly instruction: CleanupInstruction; readonly manifest: CommittedFManifest }) {

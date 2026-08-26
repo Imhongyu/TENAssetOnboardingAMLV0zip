@@ -1,0 +1,635 @@
+PHASE 3E-2 — TASK #63
+CANONICAL MUTATION OBSERVATION REPAIR
+FOR F3–F12 LIVE RECONCILIATION
+
+LOCAL IMPLEMENTATION + LOCAL VALIDATION ONLY
+
+NO LIVE SUPABASE
+NO REAL HTTP
+NO REAL DATABASE CONNECTION
+NO AUTH/MFA LIVE ACTION
+NO LIVE F1–F12
+NO LIVE G1/G2
+NO MIGRATIONS
+NO DEPLOYMENT
+DO NOT RUN TASK #57
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #62 independent actual-file review returned:
+
+TASK #62 COMBINED REVIEW FAIL —
+LIVE ACCEPTANCE REMAINS BLOCKED
+
+The review proved that:
+
+readObservationForEntities
+
+in:
+
+scripts/phase3e2-harness/r2-live-fixture-transport.ts
+
+hardcodes EMPTY mutation observation for every scenario.
+
+This is not a fake-only limitation.
+
+It affects the real R2 transport path and structurally prevents the mandatory
+Task #43 business-delta reconciliation for most mutating F scenarios.
+
+Task #63 must repair ONLY the mutation-observation/readback layer.
+
+Do not redesign F1–F12.
+
+============================================================
+1. AUTHORITATIVE CONTRACT
+============================================================
+
+Use:
+
+Task #43 normative F1–F12 contract
+
+Task #60 canonical schema mapping
+
+Task #62 corrected F1–F12 readiness analysis
+
+current committed-f executor/reconciliation contracts
+
+as authority.
+
+Do not infer new business semantics.
+
+============================================================
+2. PRESERVE ACCEPTED TRANSPORT WORK
+============================================================
+
+Do NOT redesign or materially alter:
+
+- Auth/MFA
+- HTTP/PostgREST/RPC
+- PostgreSQL connection factory
+- fixture materialization
+- 57/57 committed-F support
+- 27/27 auxiliary support
+- G1/G2
+- runtime manifest continuity
+- cleanup ownership
+- wrong-project safety
+- live composition
+- Migration 023
+
+Only change code necessary for canonical post-mutation observation.
+
+============================================================
+3. REMOVE EMPTY MUTATION OBSERVATION DEFAULT
+============================================================
+
+The production reader must no longer return an unconditional empty mutation
+observation.
+
+For every scenario that requires business-delta reconciliation, return a
+real canonical observation derived from bounded database reads.
+
+No scenario may PASS merely because:
+
+actualMutations = []
+
+or equivalent placeholder state.
+
+============================================================
+4. SCENARIO-BY-SCENARIO OBSERVATION MATRIX
+============================================================
+
+Derive the exact required observation for:
+
+F1
+F2
+F3
+F4
+F5
+F6
+F7-1
+F7-2
+F7-3
+F7-4
+F7-5
+F8
+F9
+F10
+F11
+F12
+
+Classify each as:
+
+A. NO BUSINESS MUTATION EXPECTED
+
+B. BUSINESS MUTATION EXPECTED
+
+C. MUTATION DENIAL EXPECTED
+
+For every B scenario freeze:
+
+table(s)
+row ID(s)
+canonical fields
+pre-state
+expected post-state
+actor/owner context
+audit relationship.
+
+Do not over-read unrelated tables.
+
+============================================================
+5. F3
+============================================================
+
+Implement the exact canonical post-state reader for F3.
+
+Use Task #43 + Task #60 authority.
+
+The reader must prove the required business delta after the F3 operation.
+
+It must not infer success from:
+
+HTTP 2xx
+RPC return payload
+audit event alone.
+
+Business state must be independently observed.
+
+============================================================
+6. F4–F6
+============================================================
+
+Implement canonical bounded observations for F4/F5/F6 as required.
+
+F5 privacy remains a separate audit-content assertion and must not be confused
+with business-state mutation evidence.
+
+============================================================
+7. F7 SUBCHECKS
+============================================================
+
+Preserve all five independent F7 results.
+
+Task #62 reports that 2 of 5 subchecks require mutation observation.
+
+Identify exactly which two from the frozen contract and implement only their
+required canonical state reads.
+
+The remaining F7 subchecks must retain their correct non-mutating/denial
+semantics.
+
+============================================================
+8. F8
+============================================================
+
+F8 remains:
+
+ASSESSMENT CREATION
+
+not supersession.
+
+Observe the created assessment through canonical cpi_assessments fields from
+Task #60.
+
+Do not use nonexistent status.
+
+============================================================
+9. F9–F12
+============================================================
+
+Implement exact bounded mutation observations for:
+
+F9 DOCUMENT evidence rule
+
+F10 KYC_FACT rule
+
+F11 PI_EVIDENCE rule
+
+F12 duplicate denial / soft removal / relink
+
+Use canonical tables/columns.
+
+For F12 independently observe each required phase rather than collapsing the
+whole scenario into one final boolean.
+
+============================================================
+10. BOUNDED READS ONLY
+============================================================
+
+Every observation query must be constrained by the narrowest available:
+
+exact row ID
+case/assessment ID
+evidence-link ID
+run marker
+firm
+scenario relationship.
+
+No generic table dumps.
+
+============================================================
+11. MUTATION OBSERVATION MODEL
+============================================================
+
+Use the existing committed-F mutation observation type if sufficient.
+
+If it is insufficient to express Task #43's exact canonical delta:
+
+extend only the narrow observation structure needed by the executor.
+
+Do NOT weaken the executor's required business-delta equality.
+
+Do NOT create a second parallel reconciliation system.
+
+============================================================
+12. PRE / POST STATE
+============================================================
+
+Where Task #43 requires state transition validation:
+
+capture/consume the canonical pre-state and post-state.
+
+The production observation must permit machine-verifiable comparison of:
+
+expected delta
+vs
+observed delta.
+
+============================================================
+13. NO AUDIT-AS-BUSINESS-STATE SUBSTITUTE
+============================================================
+
+Audit evidence is necessary where contracted, but an audit row does NOT replace
+the required business-state observation.
+
+Keep separate:
+
+business mutation observation
+
+audit observation
+
+security observation.
+
+============================================================
+14. DENIAL SCENARIOS
+============================================================
+
+For scenarios expected to deny mutation:
+
+prove business state remains unchanged.
+
+Do not represent denial merely as:
+
+request returned error.
+
+Where the contract requires it, bounded post-read must prove no business
+mutation occurred.
+
+============================================================
+15. UNKNOWN / AMBIGUOUS RESULT
+============================================================
+
+If transport outcome is ambiguous:
+
+perform the approved bounded read.
+
+If final business state cannot be proven exactly:
+
+FAIL CLOSED.
+
+Never synthesize an expected mutation to make reconciliation pass.
+
+============================================================
+16. FAKE PG MODEL
+============================================================
+
+Extend the fake low-level pg implementation only as necessary to model the same
+canonical mutations and reads that real R2 would produce.
+
+Do NOT mock the high-level mutation observation.
+
+The full concrete-composition test must exercise:
+
+real production observation code
++
+fake low-level DB state.
+
+============================================================
+17. F3 DEFECT REGRESSION
+============================================================
+
+Add a focused regression proving:
+
+pre-Task-63 empty observation
+→ F3 reconciliation fails
+
+and:
+
+canonical bounded observation
+→ F3 reconciliation passes.
+
+============================================================
+18. ALL AFFECTED F SCENARIOS
+============================================================
+
+Add explicit tests for every F scenario/subcheck Task #62 identified as
+requiring business-delta observation.
+
+No affected scenario may rely on a shared empty/default observation.
+
+============================================================
+19. NEGATIVE OBSERVATION TESTS
+============================================================
+
+For each representative mutation family verify reconciliation fails on:
+
+missing row
+
+wrong row ID
+
+wrong firm
+
+wrong owner
+
+wrong field value
+
+missing created row
+
+unexpected extra mutation
+
+wrong soft-delete state
+
+wrong link state
+
+cross-run row.
+
+============================================================
+20. FULL CONCRETE COMPOSITION
+============================================================
+
+Re-run:
+
+r2-live-full-composition.test.ts
+
+through the REAL concrete high-level live transport composition over fake
+low-level I/O.
+
+Task #63 PASS requires the full path to progress through:
+
+bootstrap
+Auth/session modeling
+F1–F12
+audit reconciliation
+mutation reconciliation
+G1
+G2
+cleanup
+retained evidence
+final residue.
+
+No artificial test stop at F3.
+
+============================================================
+21. ALL F RESULTS MUST RECONCILE
+============================================================
+
+Require independently:
+
+F1 PASS
+F2 PASS
+F3 PASS
+F4 PASS
+F5 PASS
+F6 PASS
+
+F7-1 PASS
+F7-2 PASS
+F7-3 PASS
+F7-4 PASS
+F7-5 PASS
+
+F8 PASS
+F9 PASS
+F10 PASS
+F11 PASS
+F12 PASS.
+
+No aggregate result may conceal a mutation-observation failure.
+
+============================================================
+22. CLEANUP / RESIDUE REGRESSION
+============================================================
+
+Preserve Task #61 PASS.
+
+After successful F mutation observation:
+
+Class A cleanup must still execute
+
+Class B/C retention must remain
+
+unapproved residue must equal 0.
+
+============================================================
+23. G1/G2 REGRESSION
+============================================================
+
+Do not change G1/G2 semantics.
+
+Require exact existing G suites continue PASS.
+
+============================================================
+24. WRONG-PROJECT SAFETY
+============================================================
+
+Preserve R2-only configuration and hard-deny:
+
+vwfrvxjiaoqhjaerbwau
+
+tllpcjwhqmvfkietzghq
+
+No generic SUPABASE_* fallback.
+
+============================================================
+25. LEGACY ORPHANED FUNCTION
+============================================================
+
+Task #62 noted an orphaned/unreachable legacy function lacking the forbidden-ref
+guard.
+
+Determine whether it is:
+
+A. genuinely unreachable dead code
+
+or
+
+B. reachable from any current/live composition.
+
+If genuinely unreachable and removal is outside Task #63 scope:
+
+document it as technical debt.
+
+Do not let Task #63 live composition reference it.
+
+If it is reachable:
+
+BLOCKING and repair the exact safety boundary before PASS.
+
+============================================================
+26. NO LIVE I/O
+============================================================
+
+All validation remains fake-backed.
+
+Require:
+
+REAL HTTP = 0
+REAL DB = 0
+AUTH LIVE = 0
+MFA LIVE = 0
+LIVE F = 0
+LIVE G1 = 0
+LIVE G2 = 0.
+
+============================================================
+27. REGRESSION
+============================================================
+
+Task #62 reports:
+
+26 / 26 harness test files
+948 checks
+
+Task #63 PASS requires all existing suites plus new tests PASS.
+
+Report:
+
+test files passed / total
+assertions passed / total.
+
+============================================================
+28. STATIC VALIDATION
+============================================================
+
+Require:
+
+TypeScript PASS
+
+production build PASS
+
+git diff --check PASS
+
+whitespace PASS
+
+secret scan PASS
+
+static-check-023:
+455 / 455 PASS.
+
+Migration 023 SHA:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024:
+
+ABSENT.
+
+============================================================
+29. UNIFIED DIFF
+============================================================
+
+Generate a genuine Task #63 unified diff covering:
+
+mutation observation reader repair
+
+scenario mappings
+
+fake pg mutation/read support
+
+tests
+
+any narrow observation-type changes.
+
+Record:
+
+lines
+bytes
+SHA-256.
+
+============================================================
+30. REQUIRED ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task63_mutation_observation_scope.txt
+
+phase3e2_task63_f_scenario_observation_matrix.txt
+
+phase3e2_task63_f3_f12_reconciliation_evidence.txt
+
+phase3e2_task63_full_composition_evidence.txt
+
+phase3e2_task63_test_matrix.txt
+
+phase3e2_task63_validation.txt
+
+phase3e2_task63_result.txt
+
+plus genuine unified diff.
+
+No credentials.
+
+============================================================
+31. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #63 CANONICAL MUTATION OBSERVATION REPAIR PASS —
+F3–F12 BUSINESS-DELTAS OBSERVED FROM CANONICAL STATE —
+ALL F1–F12 RECONCILIATION PASS —
+FULL CONCRETE COMPOSITION PASS THROUGH CLEANUP/RESIDUE —
+TASK #61 REGRESSION PASS —
+ZERO LIVE I/O —
+READY FOR FINAL INDEPENDENT LIVE-TRANSPORT REVIEW
+
+B.
+
+TASK #63 REPAIR PARTIAL —
+LIVE ACCEPTANCE REMAINS BLOCKED
+
+C.
+
+TASK #63 REPAIR FAIL —
+LIVE ACCEPTANCE REMAINS BLOCKED
+
+D.
+
+TASK #63 SCOPE EXPANSION REQUIRED
+
+============================================================
+32. STOP
+============================================================
+
+If PASS:
+
+STOP.
+
+DO NOT CONTACT R2.
+
+DO NOT RUN TASK #57.
+
+Next gate:
+
+FINAL INDEPENDENT ACTUAL-FILE REVIEW OF THE COMPLETE LIVE TRANSPORT +
+OBSERVATION LAYER.
+
+Only after that passes may the tiny real R2 transport smoke test occur.
+
+STOP.

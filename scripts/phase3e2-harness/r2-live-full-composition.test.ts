@@ -255,6 +255,14 @@ async function main(): Promise<void> {
           liveManifest = captureCommittedFGeneratedFixtureId(liveManifest, generatedKey, id);
           refreshAuditIndex();
         }
+        // Task #63: a real R2 RPC physically mutates business rows in the
+        // SAME database `readObservationForEntities` later reads via pg.
+        // This fake keeps HTTP (fetchImpl, here) and pg (FullFakeClient,
+        // below) as two independently-modeled stores, so the successful
+        // outcome must be mirrored into the pg-side row state for the real
+        // production observation code (r2-live-fixture-transport.ts) to see
+        // anything other than the pre-mutation fixture state.
+        applyBehavioralMutation(requestId, id);
         return jsonResponse(200, [{ id }]);
       }
       if (outcome === "empty-result") return jsonResponse(200, []);
@@ -325,6 +333,22 @@ async function main(): Promise<void> {
         const found = liveRows.has(`${table}:${id}`);
         return { rows: (found ? [{ id }] : []) as unknown as readonly T[], rowCount: found ? 1 : 0 };
       }
+      // Task #63: generic bounded-column reader backing the real production
+      // mutation-observation predicates in r2-live-fixture-transport.ts
+      // (`r2VerifyExpectedMutation`), which all share this exact shape --
+      // `SELECT <cols> FROM <table> WHERE id = $1` -- against whatever this
+      // fake's pg-side row store (`rowsByTableId`) currently holds, kept in
+      // lockstep with fake HTTP successes by `applyBehavioralMutation`.
+      const selectColumnsMatch = text.match(/^SELECT ([a-z_, ]+) FROM (\S+) WHERE id = \$1$/);
+      if (selectColumnsMatch) {
+        const columns = selectColumnsMatch[1].split(",").map((c) => c.trim());
+        const table = selectColumnsMatch[2];
+        const row = rowsByTableId.get(`${table}:${String(params[0])}`);
+        if (!row) return { rows: [], rowCount: 0 };
+        const projected: Record<string, unknown> = {};
+        for (const c of columns) projected[c] = row[c] ?? null;
+        return { rows: [projected] as unknown as readonly T[], rowCount: 1 };
+      }
       if (text === "SELECT source_document_id, case_id FROM kyc_evidence_facts WHERE id = $1") {
         const row = rowsByTableId.get(`kyc_evidence_facts:${String(params[0])}`);
         if (!row) return { rows: [], rowCount: 0 };
@@ -376,6 +400,61 @@ async function main(): Promise<void> {
       // reaches the real transports, not exhaustive G1/G2 business-logic
       // fidelity (that is r2-live-g-transport.test.ts's job).
       return { rows: [], rowCount: 0 };
+    }
+  }
+
+  /**
+   * Task #63: mirrors the ONE real business-column mutation a successful
+   * frozen F1-F12 request causes into this fake's pg-side row store, at the
+   * exact moment fetchImpl fakes the RPC's HTTP success -- the same
+   * "lockstep with reality at the moment of fake success" pattern this file
+   * already uses for `auditEventsByEntityId`. Bounded to exactly the frozen
+   * `expectedMutations` contract (committed-f-contract.ts): never a generic
+   * table write, one small hardcoded case per mutating requestId.
+   */
+  function upsertRow(table: string, id: string, patch: Record<string, unknown>): void {
+    const key = `${table}:${id}`;
+    liveRows.add(key);
+    rowsByTableId.set(key, { ...(rowsByTableId.get(key) ?? {}), ...patch });
+  }
+  function applyBehavioralMutation(requestId: string, generatedId: string): void {
+    const marker = liveManifest.marker;
+    const fx = (key: string) => liveManifest.fixtureIds[key as keyof typeof liveManifest.fixtureIds];
+    const actor = (persona: string) => liveManifest.auth[persona as keyof typeof liveManifest.auth].actualUserId as string;
+    switch (requestId) {
+      case "F3-admin-create":
+        upsertRow("cases", generatedId, { firm_id: fx("FIRM_A"), status: "Draft", created_by: actor("admin") });
+        return;
+      case "F4-rm-update":
+        upsertRow("cases", fx("F4_CASE"), { client_name: `${marker}_F4` });
+        return;
+      case "F5-case-note-update":
+        upsertRow("cases", fx("F5_CASE"), { client_name: `${marker}_F5` });
+        return;
+      case "F5-link-note-create":
+      case "F7-effective-role-success":
+      case "F9-current-success":
+      case "F10-current-success":
+      case "F11-current-success":
+      case "F12-relink":
+        upsertRow("cpi_evidence_links", generatedId, { removed_at: null });
+        return;
+      case "F6-co-transition":
+        upsertRow("cases", fx("F6_CASE"), { status: "In Progress" });
+        return;
+      case "F7-admin-remove-success":
+        upsertRow("cpi_evidence_links", fx("F7_REMOVABLE_LINK"), { removed_at: new Date().toISOString(), removed_by: actor("admin") });
+        return;
+      case "F8-active-create":
+        upsertRow("cpi_assessments", generatedId, { superseded_at: null });
+        return;
+      case "F12-remove":
+        upsertRow("cpi_evidence_links", fx("F12_REMOVABLE_LINK"), { removed_at: new Date().toISOString(), removed_by: actor("complianceOfficer") });
+        return;
+      default:
+        // All other successful requests (reads, F1/F2) have no
+        // `expectedMutations` entry -- nothing to mirror.
+        return;
     }
   }
 
@@ -464,25 +543,19 @@ async function main(): Promise<void> {
   const residueAfterRun = await adapters.executionAdapter.readUnexpectedResidue({ manifest: liveManifest });
   expect(residueAfterRun.length === 0, `residue reconciliation must independently prove zero unexpected residue using the real production adapters (saw ${residueAfterRun.length})`);
 
-  // === The executor must stop exactly at the documented gap, not an unrelated defect ===
-  expect(executorError !== undefined, "executeCommittedFPlan must not report a silent PASS: the empty-actualMutations gap makes full reconciliation impossible against this real transport");
-  const message = executorError?.message ?? "";
-  const isDocumentedGap = message.includes("did not reconcile")
-    || message.includes("does not include one typed cleanup receipt per instruction")
-    || message.includes("result is not an exact zero-residue committed-F result")
-    || message.includes("cleanup did not prove its postcondition");
-  expect(isDocumentedGap, `the executor's throw must be the documented reconciliation/cleanup-ownership gap, not an unrelated wiring defect; got: ${message}`);
-  // Task #61 tightening: now that manifest continuity is repaired, the
-  // remaining documented gap must be the pre-existing, out-of-scope
-  // mutation-observation limitation (F3-F12 "did not reconcile"), never a
-  // cleanup-ownership or residue failure -- those are exactly what this
-  // repair fixes, and the two positive checks above already prove they hold.
-  expect(
-    !message.includes("does not include one typed cleanup receipt per instruction")
-    && !message.includes("result is not an exact zero-residue committed-F result")
-    && !message.includes("cleanup did not prove its postcondition"),
-    `after the Task #61 manifest-continuity repair, the executor must never fail on cleanup-ownership or residue grounds; got: ${message}`,
-  );
+  // === Task #63: the executor must now report a full, genuine PASS =======
+  // Before this repair, `readObservationForEntities` hardcoded
+  // `actualMutations: []`, so F3-F12's business-delta reconciliation could
+  // never succeed and the executor was expected to throw the documented
+  // "did not reconcile" gap. With the canonical mutation-observation reader
+  // wired in (and this fake's fetchImpl now mirroring every successful
+  // RPC's real business-column mutation into the same pg-side row store the
+  // reader independently re-verifies against), the full plan must run
+  // end-to-end through F1-F12, cleanup, and G1/G2 with zero executor error.
+  if (executorError) {
+    throw new Error(`executeCommittedFPlan must fully PASS after the Task #63 mutation-observation repair; got: ${executorError.message}\n${executorError.stack}`);
+  }
+  expect(executorError === undefined, "executeCommittedFPlan must resolve with a full PASS, not throw, once mutation observation is real");
 
   // === G1/G2 + 27/27 auxiliary wiring proof (same style as r2-live-composition.test.ts) ===
   // Uses `liveManifest` (Auth-bound + generated-ID-captured), not the original

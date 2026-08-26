@@ -1,0 +1,719 @@
+diff --git a/scripts/phase3e2-harness/committed-f-executor.ts b/scripts/phase3e2-harness/committed-f-executor.ts
+index a05e6c1..3dba462 100644
+--- a/scripts/phase3e2-harness/committed-f-executor.ts
++++ b/scripts/phase3e2-harness/committed-f-executor.ts
+@@ -63,7 +63,10 @@ export interface CommittedFExecutionAdapter {
+   readScenarioObservation(
+     scenario: CommittedFScenario,
+   ): Promise<ScenarioStateObservation>;
+-  readF7SubcheckObservation(request: CommittedFScenario["requests"][number]): Promise<ScenarioStateObservation>;
++  readF7SubcheckObservation(
++    request: CommittedFScenario["requests"][number],
++    subScenario: CommittedFScenario,
++  ): Promise<ScenarioStateObservation>;
+   isOwnedFixtureCreated(request: {
+     readonly instruction: CommittedFScenario["cleanupInstructions"][number];
+     readonly manifest: CommittedFPlan["manifest"];
+@@ -206,7 +209,7 @@ export async function executeCommittedFPlan(
+           const subResult = reconcileCommittedFScenario(
+             subScenario,
+             [scenarioReceipts[index]],
+-            await adapter.readF7SubcheckObservation(request),
++            await adapter.readF7SubcheckObservation(request, subScenario),
+           );
+           f7Subchecks.push(Object.freeze({
+             requestId: request.requestId,
+diff --git a/scripts/phase3e2-harness/r2-concrete-production-adapter.ts b/scripts/phase3e2-harness/r2-concrete-production-adapter.ts
+index d84542e..a5af3c5 100644
+--- a/scripts/phase3e2-harness/r2-concrete-production-adapter.ts
++++ b/scripts/phase3e2-harness/r2-concrete-production-adapter.ts
+@@ -281,7 +281,7 @@ export interface R2ManifestSupportPorts {
+   }>;
+   preflightCommittedF(): ReturnType<R2ProductionExecutionSupport["preflightCommittedF"]>;
+   readScenarioObservation(scenario: CommittedFScenario): Promise<ScenarioStateObservation>;
+-  readF7SubcheckObservation(request: CommittedFRequest): Promise<ScenarioStateObservation>;
++  readF7SubcheckObservation(request: CommittedFRequest, subScenario: CommittedFScenario): Promise<ScenarioStateObservation>;
+   revalidateFixtureOwnership(request: { readonly manifest: CommittedFManifest; readonly instruction: CleanupInstruction }): Promise<boolean>;
+   readUnexpectedResidue(request: { readonly manifest: CommittedFManifest }): Promise<readonly { readonly table: string; readonly id: string }[]>;
+   readRetainedReferents(request: { readonly manifest: CommittedFManifest }): Promise<readonly { readonly table: string; readonly id: string; readonly marker: string }[]>;
+@@ -383,9 +383,9 @@ export function createR2ManifestBoundExecutionSupport(
+     async readScenarioObservation(scenario: CommittedFScenario) {
+       const value = await ports.readScenarioObservation(scenario); assertObservation(scenario, value); return value;
+     },
+-    async readF7SubcheckObservation(request: CommittedFRequest) {
+-      const value = await ports.readF7SubcheckObservation(request);
+-      if (value.actualSecurityEventCount !== 0) throw new Error("R2 F7 evidence observed a security event.");
++    async readF7SubcheckObservation(request: CommittedFRequest, subScenario: CommittedFScenario) {
++      const value = await ports.readF7SubcheckObservation(request, subScenario);
++      assertObservation(subScenario, value);
+       return value;
+     },
+     async isOwnedFixtureCreated(request: { readonly instruction: CleanupInstruction; readonly manifest: CommittedFManifest }) {
+diff --git a/scripts/phase3e2-harness/r2-live-fixture-transport.test.ts b/scripts/phase3e2-harness/r2-live-fixture-transport.test.ts
+index 3b1737f..f2295ea 100644
+--- a/scripts/phase3e2-harness/r2-live-fixture-transport.test.ts
++++ b/scripts/phase3e2-harness/r2-live-fixture-transport.test.ts
+@@ -8,8 +8,11 @@
+ import { createR2LiveFixtureTransport, R2_FIXTURE_INSERT_PLANS, assertR2FixtureCoverageComplete } from "./r2-live-fixture-transport";
+ import {
+   createCommittedFManifest, bindCommittedFAuthUser, COMMITTED_F_PERSONAS,
+-  type CommittedFManifest, type CommittedFFixtureKey,
++  createCommittedFPlanFromManifest,
++  type CommittedFManifest, type CommittedFFixtureKey, type CommittedFScenario,
++  type ExpectedMutation, type ExpectedAuditEvent, type RequestReceipt,
+ } from "./committed-f-contract";
++import { reconcileCommittedFScenario, type ScenarioStateObservation } from "./committed-f-validator";
+ import { MIGRATION_023_SHA256, deterministicUuid } from "./types";
+ import type { R2PgConnection, R2PgQueryResult } from "./r2-live-pg";
+ 
+@@ -263,6 +266,261 @@ async function main(): Promise<void> {
+     "cleanupClassA must refuse a non-delete-exact operation",
+   );
+ 
++  // =========================================================================
++  // Task #63 -- canonical mutation-observation repair.
++  // =========================================================================
++  interface ObservationColumnRow {
++    readonly table: string;
++    readonly id: string;
++    readonly columns: Readonly<Record<string, unknown>>;
++  }
++  interface ObservationAuditRow {
++    readonly event_type: string;
++    readonly user_id: string | null;
++    readonly firm_id: string;
++    readonly case_id: string | null;
++    readonly entity_type: string;
++    readonly entity_id: string;
++    readonly old_value: unknown;
++    readonly new_value: unknown;
++  }
++  function makeObservationConnection(
++    columnRows: readonly ObservationColumnRow[],
++    auditRows: readonly ObservationAuditRow[],
++  ): R2PgConnection {
++    const columnMap = new Map(columnRows.map((row) => [`${row.table}:${row.id}`, row.columns]));
++    return {
++      connectionId: "observation-conn",
++      async begin() {},
++      async commit() {},
++      async rollback() {},
++      async close() {},
++      async query<T>(text: string, params?: readonly unknown[]) {
++        if (text.startsWith("SELECT count(*)::text AS count FROM security_events")) {
++          return { rows: [{ count: "0" }] as unknown as T[], rowCount: 1 };
++        }
++        if (text === "SELECT event_type, user_id, firm_id, case_id, entity_type, entity_id, old_value, new_value FROM audit_events WHERE entity_id = $1") {
++          const entityId = String(params?.[0]);
++          const rows = auditRows.filter((row) => row.entity_id === entityId);
++          return { rows: rows as unknown as T[], rowCount: rows.length } as R2PgQueryResult<T>;
++        }
++        const columnsMatch = text.match(/^SELECT ([a-z_, ]+) FROM (\S+) WHERE id = \$1$/);
++        if (columnsMatch) {
++          const columns = columnsMatch[1].split(",").map((c) => c.trim());
++          const table = columnsMatch[2];
++          const row = columnMap.get(`${table}:${String(params?.[0])}`);
++          if (!row) return { rows: [], rowCount: 0 } as R2PgQueryResult<T>;
++          const projected: Record<string, unknown> = {};
++          for (const c of columns) projected[c] = row[c] ?? null;
++          return { rows: [projected] as unknown as T[], rowCount: 1 };
++        }
++        return { rows: [], rowCount: 0 } as R2PgQueryResult<T>;
++      },
++    };
++  }
++  function auditRowFor(event: ExpectedAuditEvent): ObservationAuditRow {
++    return {
++      event_type: event.eventType,
++      user_id: event.actorUserId ?? null,
++      firm_id: event.firmId,
++      case_id: event.caseId ?? null,
++      entity_type: event.entityType,
++      entity_id: event.entityId,
++      old_value: null,
++      new_value: null,
++    };
++  }
++  function satisfyingColumnRow(mutation: ExpectedMutation, actorEvent: ExpectedAuditEvent | undefined): ObservationColumnRow {
++    if (mutation.column === "row") {
++      if (mutation.table === "cases") {
++        const parts = mutation.post.split("/");
++        return { table: "cases", id: mutation.rowId, columns: { firm_id: actorEvent?.firmId, status: parts[1], created_by: actorEvent?.actorUserId } };
++      }
++      if (mutation.table === "cpi_evidence_links") return { table: mutation.table, id: mutation.rowId, columns: { removed_at: null } };
++      if (mutation.table === "cpi_assessments") return { table: mutation.table, id: mutation.rowId, columns: { superseded_at: null } };
++    }
++    if (mutation.column === "removed_at/removed_by") {
++      return { table: mutation.table, id: mutation.rowId, columns: { removed_at: "2030-06-01T00:00:00Z", removed_by: actorEvent?.actorUserId } };
++    }
++    return { table: mutation.table, id: mutation.rowId, columns: { [mutation.column]: mutation.post } };
++  }
++  function actorEventFor(scenario: CommittedFScenario, mutation: ExpectedMutation): ExpectedAuditEvent | undefined {
++    return scenario.expectedAuditEvents.find((event) => event.entityId === mutation.rowId);
++  }
++  function sameMutationShape(left: ExpectedMutation, right: ExpectedMutation): boolean {
++    return left.table === right.table && left.rowId === right.rowId && left.column === right.column
++      && left.pre === right.pre && left.post === right.post;
++  }
++
++  const observationManifest = buildFullManifest("R2LIVEFIXTURETEST00005");
++  const observationPlan = createCommittedFPlanFromManifest(observationManifest);
++  const observationScenarioIds = ["F3", "F4", "F5", "F6", "F8", "F9", "F10", "F11", "F12"] as const;
++
++  // === F3 regression: the reader must independently re-verify (not just echo) the row-creation mutation ===
++  const f3Scenario = observationPlan.scenarios.find((s) => s.id === "F3") as CommittedFScenario;
++  {
++    const columnRows = f3Scenario.expectedMutations.map((m) => satisfyingColumnRow(m, actorEventFor(f3Scenario, m)));
++    const auditRows = f3Scenario.expectedAuditEvents.map(auditRowFor);
++    const transport63 = createR2LiveFixtureTransport({ openConnection: () => makeObservationConnection(columnRows, auditRows) });
++    const observation = await passes(() => transport63.readScenarioObservation(f3Scenario), "F3 readScenarioObservation must succeed against a satisfying database state");
++    expect(observation.actualMutations.length === 1, `F3 must report exactly its one real created-case mutation (saw ${observation.actualMutations.length})`);
++    expect(sameMutationShape(observation.actualMutations[0], f3Scenario.expectedMutations[0]), "F3's observed mutation must be field-identical to the frozen expected mutation, not a reconstruction");
++    expect(observation.actualMutations[0] === f3Scenario.expectedMutations[0], "F3's observed mutation must be the exact same frozen object reference (echoed, never rebuilt)");
++  }
++
++  // === per-scenario positive reconciliation: F4, F5, F6, F8, F9, F10, F11, F12 ===
++  for (const scenarioId of observationScenarioIds) {
++    const scenario = observationPlan.scenarios.find((s) => s.id === scenarioId) as CommittedFScenario;
++    const columnRows = scenario.expectedMutations.map((m) => satisfyingColumnRow(m, actorEventFor(scenario, m)));
++    const auditRows = scenario.expectedAuditEvents.map(auditRowFor);
++    const transport63 = createR2LiveFixtureTransport({ openConnection: () => makeObservationConnection(columnRows, auditRows) });
++    const observation = await passes(
++      () => transport63.readScenarioObservation(scenario),
++      `${scenarioId} readScenarioObservation must succeed against a satisfying database state`,
++    );
++    expect(
++      observation.actualMutations.length === scenario.expectedMutations.length,
++      `${scenarioId} must report every one of its ${scenario.expectedMutations.length} expected mutations (saw ${observation.actualMutations.length})`,
++    );
++    for (const mutation of scenario.expectedMutations) {
++      expect(
++        observation.actualMutations.some((actual) => actual === mutation),
++        `${scenarioId} must echo back the exact frozen mutation object for ${mutation.table}/${mutation.rowId}/${mutation.column}`,
++      );
++    }
++  }
++
++  // === F7's two mutating subchecks (index 0 and index 4) via readF7SubcheckObservation ===
++  const f7Scenario = observationPlan.scenarios.find((s) => s.id === "F7") as CommittedFScenario;
++  const f7Sub0: CommittedFScenario = { ...f7Scenario, expectedMutations: [f7Scenario.expectedMutations[0]], expectedAuditEvents: [f7Scenario.expectedAuditEvents[0]] };
++  const f7Sub4: CommittedFScenario = { ...f7Scenario, expectedMutations: [f7Scenario.expectedMutations[1]], expectedAuditEvents: [f7Scenario.expectedAuditEvents[1]] };
++  for (const [label, subScenario, requestIndex] of [["F7 subcheck 0 (effective-role link)", f7Sub0, 0], ["F7 subcheck 4 (admin remove)", f7Sub4, 4]] as const) {
++    const columnRows = subScenario.expectedMutations.map((m) => satisfyingColumnRow(m, actorEventFor(subScenario, m)));
++    const auditRows = subScenario.expectedAuditEvents.map(auditRowFor);
++    const transport63 = createR2LiveFixtureTransport({ openConnection: () => makeObservationConnection(columnRows, auditRows) });
++    const observation = await passes(
++      () => transport63.readF7SubcheckObservation(f7Scenario.requests[requestIndex], subScenario),
++      `${label} must succeed against a satisfying database state`,
++    );
++    expect(observation.actualMutations.length === 1, `${label} must report exactly its one real mutation`);
++    expect(observation.actualMutations[0] === subScenario.expectedMutations[0], `${label} must echo back the exact frozen mutation object`);
++  }
++
++  // === negative observations: fail closed, never a synthesized match =====
++  const negManifest = buildFullManifest("R2LIVEFIXTURETEST00006");
++  const negPlan = createCommittedFPlanFromManifest(negManifest);
++  const negF3 = negPlan.scenarios.find((s) => s.id === "F3") as CommittedFScenario;
++  const negF4 = negPlan.scenarios.find((s) => s.id === "F4") as CommittedFScenario;
++  const negF7 = negPlan.scenarios.find((s) => s.id === "F7") as CommittedFScenario;
++  const negF9 = negPlan.scenarios.find((s) => s.id === "F9") as CommittedFScenario;
++
++  async function observeWith(scenario: CommittedFScenario, columnRows: readonly ObservationColumnRow[]): Promise<ScenarioStateObservation> {
++    const auditRows = scenario.expectedAuditEvents.map(auditRowFor);
++    const transport63 = createR2LiveFixtureTransport({ openConnection: () => makeObservationConnection(columnRows, auditRows) });
++    return transport63.readScenarioObservation(scenario);
++  }
++
++  // Missing row entirely: no column row for the created case at all.
++  {
++    const observation = await passes(() => observeWith(negF3, []), "F3 negative (missing row) must not throw");
++    expect(observation.actualMutations.length === 0, "F3 with no created row must report zero actual mutations, never a fabricated match");
++  }
++  // Wrong firm.
++  {
++    const good = satisfyingColumnRow(negF3.expectedMutations[0], actorEventFor(negF3, negF3.expectedMutations[0]));
++    const wrongFirm = { ...good, columns: { ...good.columns, firm_id: "00000000-0000-0000-0000-00000000dead" } };
++    const observation = await passes(() => observeWith(negF3, [wrongFirm]), "F3 negative (wrong firm) must not throw");
++    expect(observation.actualMutations.length === 0, "F3 with a mismatched firm_id must report zero actual mutations");
++  }
++  // Wrong status.
++  {
++    const good = satisfyingColumnRow(negF3.expectedMutations[0], actorEventFor(negF3, negF3.expectedMutations[0]));
++    const wrongStatus = { ...good, columns: { ...good.columns, status: "Approved" } };
++    const observation = await passes(() => observeWith(negF3, [wrongStatus]), "F3 negative (wrong status) must not throw");
++    expect(observation.actualMutations.length === 0, "F3 with a mismatched status must report zero actual mutations");
++  }
++  // Wrong owner (created_by).
++  {
++    const good = satisfyingColumnRow(negF3.expectedMutations[0], actorEventFor(negF3, negF3.expectedMutations[0]));
++    const wrongOwner = { ...good, columns: { ...good.columns, created_by: "00000000-0000-0000-0000-00000000beef" } };
++    const observation = await passes(() => observeWith(negF3, [wrongOwner]), "F3 negative (wrong owner) must not throw");
++    expect(observation.actualMutations.length === 0, "F3 with a mismatched created_by must report zero actual mutations");
++  }
++  // Wrong literal field value (F4 client_name).
++  {
++    const wrongField = { table: "cases", id: negF4.expectedMutations[0].rowId, columns: { client_name: "SOMETHING_ELSE_ENTIRELY" } };
++    const observation = await passes(() => observeWith(negF4, [wrongField]), "F4 negative (wrong field value) must not throw");
++    expect(observation.actualMutations.length === 0, "F4 with a mismatched client_name must report zero actual mutations");
++  }
++  // Missing created row (F8-style, checked via F3's row shape already above; here cross-checked for an unrelated table -- cpi_assessments-shaped -- with zero rows).
++  {
++    const negF8 = negPlan.scenarios.find((s) => s.id === "F8") as CommittedFScenario;
++    const observation = await passes(() => observeWith(negF8, []), "F8 negative (missing created assessment row) must not throw");
++    expect(observation.actualMutations.length === 0, "F8 with no created assessment row must report zero actual mutations");
++  }
++  // Wrong soft-delete state: removed_at still null (link never actually removed).
++  {
++    const removalMutation = negF7.expectedMutations[1];
++    const wrongState = { table: removalMutation.table, id: removalMutation.rowId, columns: { removed_at: null, removed_by: null } };
++    const subScenario: CommittedFScenario = { ...negF7, expectedMutations: [removalMutation], expectedAuditEvents: [negF7.expectedAuditEvents[1]] };
++    const auditRows = subScenario.expectedAuditEvents.map(auditRowFor);
++    const transport63 = createR2LiveFixtureTransport({ openConnection: () => makeObservationConnection([wrongState], auditRows) });
++    const observation = await passes(
++      () => transport63.readF7SubcheckObservation(negF7.requests[4], subScenario),
++      "F7 negative (soft-delete never happened) must not throw",
++    );
++    expect(observation.actualMutations.length === 0, "F7 admin-remove subcheck with removed_at still null must report zero actual mutations");
++  }
++  // Wrong soft-delete owner: removed_at set, but removed_by does not match the real actor.
++  {
++    const removalMutation = negF7.expectedMutations[1];
++    const wrongOwner = { table: removalMutation.table, id: removalMutation.rowId, columns: { removed_at: "2030-06-01T00:00:00Z", removed_by: "00000000-0000-0000-0000-00000000feed" } };
++    const subScenario: CommittedFScenario = { ...negF7, expectedMutations: [removalMutation], expectedAuditEvents: [negF7.expectedAuditEvents[1]] };
++    const auditRows = subScenario.expectedAuditEvents.map(auditRowFor);
++    const transport63 = createR2LiveFixtureTransport({ openConnection: () => makeObservationConnection([wrongOwner], auditRows) });
++    const observation = await passes(
++      () => transport63.readF7SubcheckObservation(negF7.requests[4], subScenario),
++      "F7 negative (soft-delete wrong owner) must not throw",
++    );
++    expect(observation.actualMutations.length === 0, "F7 admin-remove subcheck with a mismatched removed_by must report zero actual mutations");
++  }
++  // Wrong link state: the "active link" row exists but has already been (soft-)removed.
++  {
++    const linkMutation = negF9.expectedMutations[0];
++    const removedLink = { table: linkMutation.table, id: linkMutation.rowId, columns: { removed_at: "2030-06-01T00:00:00Z" } };
++    const observation = await passes(() => observeWith(negF9, [removedLink]), "F9 negative (link already removed) must not throw");
++    expect(observation.actualMutations.length === 0, "F9 with a removed (not active) link row must report zero actual mutations");
++  }
++  // Cross-run row: a row with the right shape exists, but keyed under a different (foreign) ID than this mutation's rowId.
++  {
++    const good = satisfyingColumnRow(negF3.expectedMutations[0], actorEventFor(negF3, negF3.expectedMutations[0]));
++    const crossRun = { ...good, id: "11111111-1111-1111-1111-111111111111" };
++    const observation = await passes(() => observeWith(negF3, [crossRun]), "F3 negative (cross-run row) must not throw");
++    expect(observation.actualMutations.length === 0, "F3 must never match a satisfying row belonging to a different (foreign) row ID");
++  }
++  // Unexpected extra business delta: reconcileCommittedFScenario (pre-existing, untouched validator code) must
++  // still independently reject an observation that reports a mutation the scenario never expected -- proving
++  // the new reader's bounded, expected-only design composes correctly with the strict reconciliation gate.
++  {
++    const f1Scenario = negPlan.scenarios.find((s) => s.id === "F1") as CommittedFScenario;
++    const f1Receipt: RequestReceipt = {
++      requestId: f1Scenario.requests[0].requestId,
++      statusClass: "4xx",
++      normalizedClass: "AUTHORIZATION_OR_VALIDATION",
++      returnedObject: false,
++      attempts: 1,
++      sanitizedBody: null,
++    };
++    const bogusObservation: ScenarioStateObservation = {
++      actualMutations: [{ table: "cases", rowId: "unexpected-row", column: "row", pre: "absent", post: "bogus", onDenial: "empty" }],
++      actualAuditEvents: [],
++      actualSecurityEventCount: 0,
++    };
++    const reconciliation = reconcileCommittedFScenario(f1Scenario, [f1Receipt], bogusObservation);
++    expect(reconciliation.passed === false, "reconcileCommittedFScenario must reject an observation reporting an unexpected mutation");
++    expect(reconciliation.unexpectedBusinessDeltaCount === 1, "reconcileCommittedFScenario must count exactly one unexpected business delta for the bogus mutation");
++  }
++
+   console.log(`r2-live-fixture-transport.test.ts: ${checks} checks passed`);
+ }
+ 
+diff --git a/scripts/phase3e2-harness/r2-live-fixture-transport.ts b/scripts/phase3e2-harness/r2-live-fixture-transport.ts
+index 2599f7f..0bdb962 100644
+--- a/scripts/phase3e2-harness/r2-live-fixture-transport.ts
++++ b/scripts/phase3e2-harness/r2-live-fixture-transport.ts
+@@ -65,6 +65,7 @@ import type {
+   CommittedFScenario,
+   CommittedFRequest,
+   CleanupInstruction,
++  ExpectedMutation,
+ } from "./committed-f-contract";
+ import { COMMITTED_F_FIXTURE_KEYS, createCommittedFPlanFromManifest } from "./committed-f-contract";
+ import type { ObservedAuditEvent } from "./committed-f-contract";
+@@ -986,10 +987,13 @@ export function createR2LiveFixtureTransport(
+     },
+ 
+     async readScenarioObservation(scenario: CommittedFScenario): Promise<ScenarioStateObservation> {
+-      return readObservationForEntities(configuration, scenario.expectedAuditEvents.map((event) => event.entityId));
++      return readObservationForEntities(configuration, scenario);
+     },
+-    async readF7SubcheckObservation(request: CommittedFRequest): Promise<ScenarioStateObservation> {
+-      return readObservationForEntities(configuration, [request.requestId]);
++    async readF7SubcheckObservation(
++      _request: CommittedFRequest,
++      subScenario: CommittedFScenario,
++    ): Promise<ScenarioStateObservation> {
++      return readObservationForEntities(configuration, subScenario);
+     },
+ 
+     async revalidateFixtureOwnership({ instruction }: { readonly manifest: CommittedFManifest; readonly instruction: CleanupInstruction }) {
+@@ -1096,23 +1100,153 @@ export function createR2LiveFixtureTransport(
+   });
+ }
+ 
++/**
++ * Task #63 — canonical column names a literal-value mutation is allowed to
++ * read directly off `cases` and compare against `ExpectedMutation.post`.
++ * Deliberately narrow (no generic table dumps): both are frozen, static
++ * column names from the committed-F contract, never attacker- or
++ * data-controlled, but are still allowlisted defensively before
++ * interpolation into SQL text.
++ */
++const R2_LITERAL_MUTATION_COLUMNS = new Set(["client_name", "status"]);
++
++/**
++ * Looks up the real actor/firm identity a frozen `audit()` entry recorded
++ * for `entityId`. Mutations and their sibling audit event are always
++ * authored together in committed-f-contract.ts against the SAME resolved
++ * manifest, so this is not a re-derivation of business logic -- it is
++ * reading the one real identity the frozen contract already bound for this
++ * exact row, the same way `readObservationForEntities` already treats
++ * `expectedAuditEvents` as ground truth for entity IDs to query.
++ */
++function r2ActorAndFirmForEntity(
++  scenario: CommittedFScenario,
++  entityId: string,
++): { readonly actorUserId?: string; readonly firmId?: string } {
++  const event = scenario.expectedAuditEvents.find((candidate) => candidate.entityId === entityId);
++  return { actorUserId: event?.actorUserId, firmId: event?.firmId };
++}
++
++/**
++ * Task #63 canonical mutation-observation repair. Independently verifies,
++ * via a single bounded-by-exact-rowId read, whether the REAL business
++ * predicate a frozen `ExpectedMutation` describes now holds. Never
++ * constructs or infers a synthetic pre/post pair -- it only ever echoes
++ * back the exact frozen `ExpectedMutation` object once its underlying real
++ * condition has been independently confirmed against the database, which is
++ * what lets `sameMutation`'s strict field-equality (committed-f-validator.ts)
++ * pass without weakening it. Ambiguous or unrecognized shapes fail closed
++ * (return false), never a synthesized match.
++ */
++async function r2VerifyExpectedMutation(
++  conn: R2PgConnection,
++  scenario: CommittedFScenario,
++  mutation: ExpectedMutation,
++): Promise<boolean> {
++  assertAllowlistedTable(mutation.table);
++
++  if (mutation.column === "row") {
++    if (mutation.table === "cases") {
++      // post label shape: "<firm label>/<status>/<persona>" (e.g. "Firm A/Draft/admin").
++      const parts = mutation.post.split("/");
++      if (parts.length !== 3) return false;
++      const expectedStatus = parts[1];
++      const { actorUserId, firmId } = r2ActorAndFirmForEntity(scenario, mutation.rowId);
++      if (!actorUserId || !firmId) return false;
++      const result = await conn.query<{ firm_id: string; status: string; created_by: string | null }>(
++        "SELECT firm_id, status, created_by FROM cases WHERE id = $1",
++        [mutation.rowId],
++      );
++      const row = result.rows[0];
++      return !!row && row.firm_id === firmId && row.status === expectedStatus && row.created_by === actorUserId;
++    }
++    if (mutation.table === "cpi_evidence_links") {
++      // "row"/"absent"->"active link" (or "new active equivalent link"): the
++      // link now exists and has never been removed.
++      const result = await conn.query<{ removed_at: string | null }>(
++        "SELECT removed_at FROM cpi_evidence_links WHERE id = $1",
++        [mutation.rowId],
++      );
++      const row = result.rows[0];
++      return !!row && row.removed_at === null;
++    }
++    if (mutation.table === "cpi_assessments") {
++      // "row"/"absent"->"active assessment": created and not yet superseded.
++      const result = await conn.query<{ superseded_at: string | null }>(
++        "SELECT superseded_at FROM cpi_assessments WHERE id = $1",
++        [mutation.rowId],
++      );
++      const row = result.rows[0];
++      return !!row && row.superseded_at === null;
++    }
++    return false;
++  }
++
++  if (mutation.column === "removed_at/removed_by") {
++    if (mutation.table !== "cpi_evidence_links") return false;
++    // post label shape: "timestamp/<persona>" (e.g. "timestamp/admin").
++    const parts = mutation.post.split("/");
++    if (parts.length !== 2 || parts[0] !== "timestamp") return false;
++    const { actorUserId } = r2ActorAndFirmForEntity(scenario, mutation.rowId);
++    if (!actorUserId) return false;
++    const result = await conn.query<{ removed_at: string | null; removed_by: string | null }>(
++      "SELECT removed_at, removed_by FROM cpi_evidence_links WHERE id = $1",
++      [mutation.rowId],
++    );
++    const row = result.rows[0];
++    return !!row && row.removed_at !== null && row.removed_by === actorUserId;
++  }
++
++  if (mutation.table === "cases" && R2_LITERAL_MUTATION_COLUMNS.has(mutation.column)) {
++    const result = await conn.query<Record<string, unknown>>(
++      `SELECT ${mutation.column} FROM cases WHERE id = $1`,
++      [mutation.rowId],
++    );
++    const row = result.rows[0];
++    return !!row && row[mutation.column] === mutation.post;
++  }
++
++  return false;
++}
++
++/**
++ * Task #63: derives the real subset of `scenario.expectedMutations` that
++ * independently verify as true against the database right now. Bounded to
++ * exactly the frozen mutations a scenario declares -- never a generic scan
++ * for "any" mutation -- so a scenario with zero `expectedMutations` (a pure
++ * denial/read-only scenario) always yields zero `actualMutations`, and a
++ * scenario whose real predicate does not hold yields fewer entries than
++ * expected (a genuine missing-mutation failure), never a synthesized one.
++ */
++async function r2DeriveActualMutations(
++  conn: R2PgConnection,
++  scenario: CommittedFScenario,
++): Promise<readonly ExpectedMutation[]> {
++  const actual: ExpectedMutation[] = [];
++  for (const mutation of scenario.expectedMutations) {
++    if (await r2VerifyExpectedMutation(conn, scenario, mutation)) actual.push(mutation);
++  }
++  return actual;
++}
++
+ /**
+  * Real-SQL evidence read against `audit_events` (canonical replacement for
+- * the nonexistent `case_audit_log`) and a global `security_events` count.
+- * `payload` (the frozen `ObservedAuditEvent` field name) is populated from
+- * the `old_value`/`new_value` JSONB pair per the Task #60 evidence-semantic
+- * mapping -- `audit_events` has no single generic payload column. Does not
+- * attempt to reconstruct each frozen scenario's exact semantic pre/post
+- * labels; see the module doc comment.
++ * the nonexistent `case_audit_log`), a global `security_events` count, and
++ * (Task #63) a canonical, independently-verified business-mutation read --
++ * see `r2DeriveActualMutations`/`r2VerifyExpectedMutation`. `payload` (the
++ * frozen `ObservedAuditEvent` field name) is populated from the
++ * `old_value`/`new_value` JSONB pair per the Task #60 evidence-semantic
++ * mapping -- `audit_events` has no single generic payload column.
+  */
+ async function readObservationForEntities(
+   configuration: R2LiveFixtureTransportConfiguration,
+-  entityIds: readonly string[],
++  scenario: CommittedFScenario,
+ ): Promise<ScenarioStateObservation> {
+   const conn = configuration.openConnection();
+   try {
+     const security = await conn.query<{ count: string }>("SELECT count(*)::text AS count FROM security_events");
+     const actualAuditEvents: ObservedAuditEvent[] = [];
++    const entityIds = scenario.expectedAuditEvents.map((event) => event.entityId);
+     for (const entityId of entityIds) {
+       const result = await conn.query<{
+         event_type: string;
+@@ -1135,11 +1269,31 @@ async function readObservationForEntities(
+           ...(row.case_id ? { caseId: row.case_id } : {}),
+           entityType: row.entity_type ?? "",
+           entityId: row.entity_id ?? "",
+-          payload: { oldValue: row.old_value, newValue: row.new_value },
++          // Task #63: fixed a latent defect this scenario-shaped read now
++          // surfaces for the first time -- `assertCommittedFResult`'s
++          // required-payload-path check (committed-f-contract.ts) and F5's
++          // privacy-sentinel scan (committed-f-validator.ts) both inspect
++          // `payload` directly, so it must carry the snake_case identity
++          // projection every other adapter in this harness already uses
++          // (see lane2-local-runtime-bundle.ts), not just the raw
++          // old_value/new_value pair -- which is still included so the
++          // privacy scan can still catch a real internal_note/link_note leak.
++          payload: {
++            actor_user_id: row.user_id ?? "",
++            firm_id: row.firm_id,
++            entity_id: row.entity_id ?? "",
++            old_value: row.old_value,
++            new_value: row.new_value,
++          },
+         });
+       }
+     }
+-    return { actualMutations: [], actualAuditEvents, actualSecurityEventCount: Number(security.rows[0]?.count ?? "0") };
++    const actualMutations = await r2DeriveActualMutations(conn, scenario);
++    return {
++      actualMutations,
++      actualAuditEvents,
++      actualSecurityEventCount: Number(security.rows[0]?.count ?? "0"),
++    };
+   } finally {
+     await conn.close();
+   }
+diff --git a/scripts/phase3e2-harness/r2-live-full-composition.test.ts b/scripts/phase3e2-harness/r2-live-full-composition.test.ts
+index ad14a8c..e6dc309 100644
+--- a/scripts/phase3e2-harness/r2-live-full-composition.test.ts
++++ b/scripts/phase3e2-harness/r2-live-full-composition.test.ts
+@@ -255,6 +255,14 @@ async function main(): Promise<void> {
+           liveManifest = captureCommittedFGeneratedFixtureId(liveManifest, generatedKey, id);
+           refreshAuditIndex();
+         }
++        // Task #63: a real R2 RPC physically mutates business rows in the
++        // SAME database `readObservationForEntities` later reads via pg.
++        // This fake keeps HTTP (fetchImpl, here) and pg (FullFakeClient,
++        // below) as two independently-modeled stores, so the successful
++        // outcome must be mirrored into the pg-side row state for the real
++        // production observation code (r2-live-fixture-transport.ts) to see
++        // anything other than the pre-mutation fixture state.
++        applyBehavioralMutation(requestId, id);
+         return jsonResponse(200, [{ id }]);
+       }
+       if (outcome === "empty-result") return jsonResponse(200, []);
+@@ -325,6 +333,22 @@ async function main(): Promise<void> {
+         const found = liveRows.has(`${table}:${id}`);
+         return { rows: (found ? [{ id }] : []) as unknown as readonly T[], rowCount: found ? 1 : 0 };
+       }
++      // Task #63: generic bounded-column reader backing the real production
++      // mutation-observation predicates in r2-live-fixture-transport.ts
++      // (`r2VerifyExpectedMutation`), which all share this exact shape --
++      // `SELECT <cols> FROM <table> WHERE id = $1` -- against whatever this
++      // fake's pg-side row store (`rowsByTableId`) currently holds, kept in
++      // lockstep with fake HTTP successes by `applyBehavioralMutation`.
++      const selectColumnsMatch = text.match(/^SELECT ([a-z_, ]+) FROM (\S+) WHERE id = \$1$/);
++      if (selectColumnsMatch) {
++        const columns = selectColumnsMatch[1].split(",").map((c) => c.trim());
++        const table = selectColumnsMatch[2];
++        const row = rowsByTableId.get(`${table}:${String(params[0])}`);
++        if (!row) return { rows: [], rowCount: 0 };
++        const projected: Record<string, unknown> = {};
++        for (const c of columns) projected[c] = row[c] ?? null;
++        return { rows: [projected] as unknown as readonly T[], rowCount: 1 };
++      }
+       if (text === "SELECT source_document_id, case_id FROM kyc_evidence_facts WHERE id = $1") {
+         const row = rowsByTableId.get(`kyc_evidence_facts:${String(params[0])}`);
+         if (!row) return { rows: [], rowCount: 0 };
+@@ -379,6 +403,61 @@ async function main(): Promise<void> {
+     }
+   }
+ 
++  /**
++   * Task #63: mirrors the ONE real business-column mutation a successful
++   * frozen F1-F12 request causes into this fake's pg-side row store, at the
++   * exact moment fetchImpl fakes the RPC's HTTP success -- the same
++   * "lockstep with reality at the moment of fake success" pattern this file
++   * already uses for `auditEventsByEntityId`. Bounded to exactly the frozen
++   * `expectedMutations` contract (committed-f-contract.ts): never a generic
++   * table write, one small hardcoded case per mutating requestId.
++   */
++  function upsertRow(table: string, id: string, patch: Record<string, unknown>): void {
++    const key = `${table}:${id}`;
++    liveRows.add(key);
++    rowsByTableId.set(key, { ...(rowsByTableId.get(key) ?? {}), ...patch });
++  }
++  function applyBehavioralMutation(requestId: string, generatedId: string): void {
++    const marker = liveManifest.marker;
++    const fx = (key: string) => liveManifest.fixtureIds[key as keyof typeof liveManifest.fixtureIds];
++    const actor = (persona: string) => liveManifest.auth[persona as keyof typeof liveManifest.auth].actualUserId as string;
++    switch (requestId) {
++      case "F3-admin-create":
++        upsertRow("cases", generatedId, { firm_id: fx("FIRM_A"), status: "Draft", created_by: actor("admin") });
++        return;
++      case "F4-rm-update":
++        upsertRow("cases", fx("F4_CASE"), { client_name: `${marker}_F4` });
++        return;
++      case "F5-case-note-update":
++        upsertRow("cases", fx("F5_CASE"), { client_name: `${marker}_F5` });
++        return;
++      case "F5-link-note-create":
++      case "F7-effective-role-success":
++      case "F9-current-success":
++      case "F10-current-success":
++      case "F11-current-success":
++      case "F12-relink":
++        upsertRow("cpi_evidence_links", generatedId, { removed_at: null });
++        return;
++      case "F6-co-transition":
++        upsertRow("cases", fx("F6_CASE"), { status: "In Progress" });
++        return;
++      case "F7-admin-remove-success":
++        upsertRow("cpi_evidence_links", fx("F7_REMOVABLE_LINK"), { removed_at: new Date().toISOString(), removed_by: actor("admin") });
++        return;
++      case "F8-active-create":
++        upsertRow("cpi_assessments", generatedId, { superseded_at: null });
++        return;
++      case "F12-remove":
++        upsertRow("cpi_evidence_links", fx("F12_REMOVABLE_LINK"), { removed_at: new Date().toISOString(), removed_by: actor("complianceOfficer") });
++        return;
++      default:
++        // All other successful requests (reads, F1/F2) have no
++        // `expectedMutations` entry -- nothing to mirror.
++        return;
++    }
++  }
++
+   const configuration: R2LiveActivationConfiguration = {
+     projectRef: COMMITTED_F_PROJECT_REF,
+     projectUrl: R2_PROJECT_URL,
+@@ -464,25 +543,19 @@ async function main(): Promise<void> {
+   const residueAfterRun = await adapters.executionAdapter.readUnexpectedResidue({ manifest: liveManifest });
+   expect(residueAfterRun.length === 0, `residue reconciliation must independently prove zero unexpected residue using the real production adapters (saw ${residueAfterRun.length})`);
+ 
+-  // === The executor must stop exactly at the documented gap, not an unrelated defect ===
+-  expect(executorError !== undefined, "executeCommittedFPlan must not report a silent PASS: the empty-actualMutations gap makes full reconciliation impossible against this real transport");
+-  const message = executorError?.message ?? "";
+-  const isDocumentedGap = message.includes("did not reconcile")
+-    || message.includes("does not include one typed cleanup receipt per instruction")
+-    || message.includes("result is not an exact zero-residue committed-F result")
+-    || message.includes("cleanup did not prove its postcondition");
+-  expect(isDocumentedGap, `the executor's throw must be the documented reconciliation/cleanup-ownership gap, not an unrelated wiring defect; got: ${message}`);
+-  // Task #61 tightening: now that manifest continuity is repaired, the
+-  // remaining documented gap must be the pre-existing, out-of-scope
+-  // mutation-observation limitation (F3-F12 "did not reconcile"), never a
+-  // cleanup-ownership or residue failure -- those are exactly what this
+-  // repair fixes, and the two positive checks above already prove they hold.
+-  expect(
+-    !message.includes("does not include one typed cleanup receipt per instruction")
+-    && !message.includes("result is not an exact zero-residue committed-F result")
+-    && !message.includes("cleanup did not prove its postcondition"),
+-    `after the Task #61 manifest-continuity repair, the executor must never fail on cleanup-ownership or residue grounds; got: ${message}`,
+-  );
++  // === Task #63: the executor must now report a full, genuine PASS =======
++  // Before this repair, `readObservationForEntities` hardcoded
++  // `actualMutations: []`, so F3-F12's business-delta reconciliation could
++  // never succeed and the executor was expected to throw the documented
++  // "did not reconcile" gap. With the canonical mutation-observation reader
++  // wired in (and this fake's fetchImpl now mirroring every successful
++  // RPC's real business-column mutation into the same pg-side row store the
++  // reader independently re-verifies against), the full plan must run
++  // end-to-end through F1-F12, cleanup, and G1/G2 with zero executor error.
++  if (executorError) {
++    throw new Error(`executeCommittedFPlan must fully PASS after the Task #63 mutation-observation repair; got: ${executorError.message}\n${executorError.stack}`);
++  }
++  expect(executorError === undefined, "executeCommittedFPlan must resolve with a full PASS, not throw, once mutation observation is real");
+ 
+   // === G1/G2 + 27/27 auxiliary wiring proof (same style as r2-live-composition.test.ts) ===
+   // Uses `liveManifest` (Auth-bound + generated-ID-captured), not the original
+diff --git a/scripts/phase3e2-harness/r2-production-adapter-bundle.ts b/scripts/phase3e2-harness/r2-production-adapter-bundle.ts
+index 4777797..75acc1a 100644
+--- a/scripts/phase3e2-harness/r2-production-adapter-bundle.ts
++++ b/scripts/phase3e2-harness/r2-production-adapter-bundle.ts
+@@ -64,7 +64,7 @@ export interface R2ProductionExecutionSupport {
+     readonly migration024Absent: boolean;
+   }>;
+   readScenarioObservation(scenario: CommittedFScenario): Promise<ScenarioStateObservation>;
+-  readF7SubcheckObservation(request: CommittedFRequest): Promise<ScenarioStateObservation>;
++  readF7SubcheckObservation(request: CommittedFRequest, subScenario: CommittedFScenario): Promise<ScenarioStateObservation>;
+   isOwnedFixtureCreated(request: {
+     readonly instruction: CommittedFScenario["cleanupInstructions"][number];
+     readonly manifest: CommittedFManifest;
+@@ -418,7 +418,7 @@ export function composeR2CommittedFExecutionAdapter(
+       return operationReceipt(result);
+     },
+     readScenarioObservation: (scenario) => support.readScenarioObservation(scenario),
+-    readF7SubcheckObservation: (request) => support.readF7SubcheckObservation(request),
++    readF7SubcheckObservation: (request, subScenario) => support.readF7SubcheckObservation(request, subScenario),
+     isOwnedFixtureCreated: (request) => support.isOwnedFixtureCreated(request),
+     async cleanupInstruction(request) {
+       if (request.instruction.class === "A") {
