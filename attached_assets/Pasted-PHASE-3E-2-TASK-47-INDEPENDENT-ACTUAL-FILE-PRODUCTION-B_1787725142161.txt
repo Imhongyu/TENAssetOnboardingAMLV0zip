@@ -1,0 +1,419 @@
+PHASE 3E-2 — TASK #47
+INDEPENDENT ACTUAL-FILE PRODUCTION-BINDING REVIEW
+
+REVIEW ONLY
+
+DO NOT MODIFY SOURCE.
+DO NOT CREATE ANOTHER IMPLEMENTATION PLAN.
+DO NOT RUN LIVE SUPABASE.
+DO NOT CONNECT TO DATABASE.
+DO NOT CALL HTTP/AUTH/MFA/STORAGE.
+DO NOT RUN LIVE F1–F12, G1 OR G2.
+DO NOT DEPLOY.
+DO NOT EXECUTE OBSOLETE PLAN #5.
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #35 / Task #46R1 has been marked complete.
+
+Perform an INDEPENDENT ACTUAL-FILE REVIEW of the concrete production-binding
+implementation before any live R2 activation is permitted.
+
+Review actual files and the genuine unified diff.
+
+Do not rely only on prior task summaries.
+
+============================================================
+1. REVIEW SCOPE
+============================================================
+
+Inspect the actual current implementation under:
+
+scripts/phase3e2-harness/
+
+including all files added/modified for:
+
+Task #44
+Task #45
+Task #45R1
+Task #46
+Task #46R1 / Replit Task #35
+
+At minimum inspect:
+
+production-adapters.ts
+
+r2-production-adapter-bundle.ts
+
+committed-f-executor.ts
+
+runtime-factory.ts
+
+live-acceptance.ts
+
+all relevant tests
+
+and the genuine unified diff produced for Task #46R1.
+
+============================================================
+2. REVIEW AUTHORITY
+============================================================
+
+Compare implementation against:
+
+Task #43 normative F1–F12 contract
+
+Task #44 committed-F implementation contract
+
+Task #45/#45R1 Lane 2 composition contract
+
+Task #46/#46R1 production-adapter contract
+
+Do not reinterpret the normative F specifications.
+
+============================================================
+3. CONCRETE ADAPTER REVIEW
+============================================================
+
+Verify actual concrete production adapters exist for all required capabilities:
+
+- Auth administration
+- synthetic Auth user lifecycle
+- password sign-in
+- session identity proof
+- MFA enrollment/challenge/verify
+- AAL proof
+- fixture administration
+- typed PostgREST operations
+- typed RPC operations
+- state snapshots
+- audit evidence
+- security-event evidence
+- ownership checks
+- residue detection
+- retained referents
+- typed cleanup
+- Auth closure
+- final reconciliation
+- G1
+- G2
+
+Interfaces/placeholders alone are insufficient.
+
+============================================================
+4. EXECUTOR COMPOSITION
+============================================================
+
+Verify the actual production bundle can be composed into the complete:
+
+CommittedFExecutionAdapter
+
+surface required by committed-f-executor.ts.
+
+Verify support for:
+
+bootstrapCommittedF
+preflightCommittedF
+createUserSession
+executeRequest
+readScenarioObservation
+readF7SubcheckObservation
+ownership checks
+cleanup
+Auth closure
+residue reconciliation
+retained referents
+
+and all other actual executor dependencies.
+
+============================================================
+5. NORMAL LANE 2 PATH
+============================================================
+
+Verify mocked-production composition follows the normal reviewed path:
+
+runLane2Acceptance
+→ executeAcceptanceFlow
+→ production runtime bundle
+→ concrete R2 production adapters
+→ committed-F executor
+→ F1–F12
+→ reconciliation
+
+The primary production-composition proof must not bypass the orchestrator.
+
+============================================================
+6. F1–F12 CONTRACT
+============================================================
+
+Verify the actual implementation preserves Task #43 exactly.
+
+At minimum confirm:
+
+F1:
+direct cases UPDATE denial
+
+F2:
+privacy-safe read matrix
+
+F3/F4/F6:
+exact normative case RPCs
+
+F5:
+both privacy actions and audit-field exclusion
+
+F7:
+five independent concrete subchecks
+
+F8:
+assessment creation, not supersession
+
+F9:
+DOCUMENT evidence rule
+
+F10:
+KYC_FACT rule
+
+F11:
+PI_EVIDENCE rule
+
+F12:
+duplicate denial / soft remove / relink
+
+Identify any semantic mismatch as blocking.
+
+============================================================
+7. AUTH / MFA / IDENTITY
+============================================================
+
+Verify source actually enforces:
+
+- genuine behavioral caller session
+- genuine AAL proof
+- exact synthetic user ownership
+- firm/profile/persona binding
+- no service-role behavioral impersonation
+- no direct-DB behavioral fallback
+- no admin behavioral fallback
+
+Any fallback path is blocking.
+
+============================================================
+8. ENVIRONMENT SAFETY
+============================================================
+
+Future production target must positively require:
+
+mponcjvkshoohlilgjcz
+
+Must reject:
+
+vwfrvxjiaoqhjaerbwau
+
+tllpcjwhqmvfkietzghq
+
+unknown/missing/mismatched target identity.
+
+Verify local/mock execution cannot silently activate production via environment
+variables.
+
+============================================================
+9. LIVE ACTIVATION BOUNDARY
+============================================================
+
+Critical:
+
+Verify concrete production adapters may exist locally but LIVE EXECUTION remains
+explicitly dormant/fail-closed.
+
+No production runtime should activate merely because secrets/environment
+variables are present.
+
+A separate explicit reviewed activation step must still be required.
+
+============================================================
+10. CLEANUP / RESIDUE
+============================================================
+
+Verify source enforces:
+
+- exact run ownership
+- deterministic fixture IDs
+- two-firm run graph
+- bootstrap firm protection
+- Class A-only cleanup
+- no raw SQL cleanup
+- no CASCADE
+- Class B/C retained referents
+- immutable audit/security evidence preservation
+- unexpected residue = failure
+
+============================================================
+11. G1 / G2
+============================================================
+
+Verify:
+
+G1 remains explicit direct-database BEGIN/ROLLBACK semantics.
+
+G2 remains separate committed concurrency semantics with independent
+connections and exact final-state/evidence contract.
+
+Neither may be weakened by committed-F abstraction.
+
+============================================================
+12. SECRET SAFETY
+============================================================
+
+Inspect actual implementation and tests for structural redaction of:
+
+password
+access token
+refresh token
+TOTP/MFA secret
+apikey
+Authorization header
+database URL
+secret key
+JWT-like values
+
+Verify tests prove secret-bearing transport failures cannot leak values.
+
+============================================================
+13. TEST EVIDENCE
+============================================================
+
+Verify actual current passing tests including:
+
+mocked-production suite:
+17 / 17 PASS
+
+committed-F regression:
+57 / 57 PASS
+
+Task #45 bridge/current integration baseline
+
+Task #32 baseline
+
+runner baseline
+
+TypeScript:
+PASS
+
+Migration 023 static:
+455 / 455 PASS
+
+Do not treat a reported test result as sufficient if the actual test does not
+exercise the claimed behavior.
+
+============================================================
+14. UNIFIED DIFF
+============================================================
+
+Review the genuine unified diff.
+
+Verify it includes:
+
+tracked modifications
+
+new/untracked implementation files
+
+tests
+
+No material source change may be absent from the review diff.
+
+Verify recorded checksum matches current diff.
+
+============================================================
+15. MIGRATION GOVERNANCE
+============================================================
+
+Migration 023 must remain SHA:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024 must remain:
+
+ABSENT
+
+No production schema change is permitted.
+
+============================================================
+16. NO LIVE ACTION
+============================================================
+
+This review must perform:
+
+DATABASE CONNECTIONS: 0
+HTTP NETWORK REQUESTS: 0
+AUTH OPERATIONS: 0
+MFA OPERATIONS: 0
+STORAGE: 0
+LIVE F RUNS: 0
+LIVE G1: 0
+LIVE G2: 0
+MIGRATIONS: 0
+DEPLOYMENTS: 0
+
+============================================================
+17. REVIEW FINDINGS
+============================================================
+
+For every blocking finding report:
+
+SEVERITY
+
+FILE / PATH
+
+LINE / SYMBOL
+
+CURRENT BEHAVIOR
+
+REQUIRED BEHAVIOR
+
+WHY BLOCKING
+
+MINIMUM REPAIR
+
+Do not repair it.
+
+============================================================
+18. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #47 INDEPENDENT PRODUCTION-BINDING REVIEW PASS —
+ACTUAL FILES MATCH APPROVED ACCEPTANCE CONTRACT —
+LIVE ACTIVATION MAY PROCEED TO CONTROLLED PRE-FLIGHT GATE
+
+B.
+
+TASK #47 PRODUCTION-BINDING REVIEW FAIL —
+CONCRETE REPAIR REQUIRED BEFORE LIVE ACTIVATION
+
+C.
+
+TASK #47 PRODUCTION-BINDING REVIEW NOT PROVABLE —
+LIVE ACTIVATION REMAINS BLOCKED
+
+============================================================
+19. NEXT STEP
+============================================================
+
+If PASS:
+
+STOP.
+
+DO NOT ACTIVATE OR RUN LIVE R2.
+
+The next gate is controlled live activation/pre-flight of the reviewed
+production bundle.
+
+Do not execute obsolete Plan #5.
+
+STOP.
