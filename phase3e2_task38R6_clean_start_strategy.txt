@@ -1,0 +1,63 @@
+PHASE 3E-2 — TASK #38R6
+CLEAN-START STRATEGY
+
+OPTION A — NEW DISPOSABLE SUPABASE PROJECT
+
+Advantages:
+- Strongest proof of blank application state.
+- No possibility of hidden public objects, policies, functions, triggers,
+  sequences, custom types, migration ledger rows, Storage objects, or Auth
+  side effects from the partial current disposable project.
+- Fresh pooler credential and explicit identity gate can be generated for the
+  single approved target.
+- Simplest audit narrative: new project, blank preflight, one orderly attempt
+  per migration, then bounded structural review.
+- No destructive action against an existing project.
+
+Requirements for a future separately authorized run:
+- Dedicated project name: phase3e2-acceptance-clean-bootstrap.
+- Platform-assigned project ref must differ from BOTH
+  vwfrvxjiaoqhjaerbwau (main POC) and tllpcjwhqmvfkietzghq (partial disposable).
+- No copy/import of database, Auth, Storage, or business rows.
+- Fresh Session pooler credential, never printed.
+- Positive allow-list must match only the new project identity.
+- Deny-list must include the main POC and the partial disposable project.
+- Stage-0 blank freshness check must complete before Migration 001.
+
+OPTION B — DESTRUCTIVELY RESET CURRENT DISPOSABLE PROJECT
+
+Potential scope that would need removal and independently proven absence:
+- application tables, views, materialized views, schemas, types/enums;
+- functions, procedures, triggers, policies, grants, RLS settings;
+- indexes, sequences, extensions/configuration effects, event triggers;
+- migration ledger/history entries;
+- Storage buckets/objects/policies;
+- Auth users, factors, sessions, and related side effects;
+- any non-public application state.
+
+Why it is rejected:
+Completeness cannot be proved as strongly as a new project without executing
+destructive cleanup and then establishing fresh-project equivalence across all
+the categories above. It also creates avoidable operational complexity and a
+higher risk of targeting the wrong project.
+
+RECOMMENDED CLEAN-START STRATEGY
+
+OPTION A — NEW DISPOSABLE SUPABASE PROJECT.
+
+It provides the strongest freshness proof and cleanest future acceptance
+evidence. The present partial disposable project must not be reset, repaired,
+or continued. No project was created or reset in R6.
+
+MIGRATION IMMUTABILITY
+
+Migrations 001–023 remain byte-for-byte unchanged. The synthetic prerequisite
+is acceptance bootstrap data, not a schema migration.
+
+MIGRATION 024 DECISION — REQUIRED RESULT
+
+MIGRATION 024 REMAINS NOT REQUIRED.
+
+A later-numbered migration cannot provide data required before Migration 010
+under a strict ordered run. The clean bootstrap procedure supplies the
+environment-only prerequisite without changing accepted migration history.

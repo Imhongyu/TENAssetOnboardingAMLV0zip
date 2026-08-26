@@ -1,0 +1,81 @@
+PHASE 3E-2 — TASK #38R6 RESULT
+
+FINAL CLASSIFICATION
+
+SYNTHETIC PREREQUISITE CLEAN-BOOTSTRAP DESIGN PASS —
+READY FOR SEPARATE CLEAN-REBUILD AUTHORIZATION
+
+SUMMARY
+
+A. Authorization boundary
+   Local repository/design review only. All live-action counts are zero.
+
+B. R5 root cause
+   Confirmed: no canonical firm seed before 010; 010 silently skips; 011 fails;
+   011 left no residue.
+
+C. Fixed UUID provenance
+   The fixed UUID originates in separate seed.sql, with downstream use by 010,
+   011, 018, 020, test fixtures, and LIMIT 1 seed blocks in 012 and 014.
+
+D. Firms schema after 009
+   The 001 schema remains unchanged through 009. The exact schema, RLS, and
+   insert-trigger analysis are in phase3e2_task38R6_firm_schema_and_seed_review.txt.
+
+E–F. Seed review and synthetic firm
+   A one-row, fixed-ID, synthetic firm using only id, synthetic name, and
+   synthetic short_name is valid. Optional client/business fields are omitted.
+
+G–H. 010–023 dependency scan and sufficiency
+   EXACTLY ONE PRE-MIGRATION-010 SYNTHETIC FIRM IS SUFFICIENT, provided Stage 0
+   proves zero firms before it and exactly one after it. This is necessary
+   because 012 and 014 use public.firms LIMIT 1.
+
+I. Current partial database
+   It cannot continue from 011: Migration 010's four KYC mappings already
+   skipped and would remain absent without a replay, which is not permitted.
+
+J–L. Insertion point, contract, implementation form
+   Insert after 009 and before 010, once, in a fail-closed transaction.
+   Recommend a reviewed acceptance-bootstrap SQL artifact outside migrations;
+   reject full seed.sql.
+
+M–N. Clean start
+   Recommend a newly created disposable project, not a destructive reset of the
+   current partial disposable project.
+
+O–P. Immutability and Migration 024
+   Migrations 001–023 remain unchanged. MIGRATION 024 REMAINS NOT REQUIRED.
+
+Q–R. Manifest and failure contract
+   Stages 0–6 and stop-first-error rules are recorded in
+   phase3e2_task38R6_clean_bootstrap_manifest.txt.
+
+S. TASK #38R6 ARTIFACTS
+   - phase3e2_task38R6_firm_schema_and_seed_review.txt
+   - phase3e2_task38R6_bootstrap_dependency_graph.txt
+   - phase3e2_task38R6_synthetic_prerequisite_spec.txt
+   - phase3e2_task38R6_clean_start_strategy.txt
+   - phase3e2_task38R6_clean_bootstrap_manifest.txt
+   - phase3e2_task38R6_result.txt
+   Exact line, byte, and SHA-256 values are recorded by final local
+   verification and reported with this handoff. The result file's own digest is
+   necessarily reported outside this self-referential file.
+
+T. Git provenance
+   R6 adds only the six artifacts above. No migration, seed, application,
+   harness, configuration, memory, or historical Task #38 file is modified.
+
+U. Live action accounting
+   Main-POC connections: 0
+   Current disposable connections: 0
+   Other Supabase connections: 0
+   Database queries/mutations: 0 / 0
+   Migration applications/replays: 0 / 0
+   Project resets/creations: 0 / 0
+   Auth/MFA, Storage, rollback probes, behavioural acceptance, deployments: 0
+
+W. Next gate
+   Do not reset/create a project, insert the firm, run migrations, create
+   Migration 024, run Task #39, run a rollback probe, create Auth/MFA users, or
+   run behavioural acceptance without separate explicit authorization.

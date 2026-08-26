@@ -1,0 +1,88 @@
+PHASE 3E-2 — TASK #38R6
+FIRM SCHEMA AND SEED REVIEW
+
+AUTHORIZATION BOUNDARY
+
+This is a local source/design review only. No database connection, query,
+mutation, project reset/creation, migration execution, Auth/MFA, storage,
+rollback probe, behavioural acceptance, source edit, or Task #33 action
+occurred.
+
+R5 ROOT-CAUSE CONFIRMATION
+
+R5 established that the canonical 001–009 chain can create the schema on an
+empty project, but does not create the fixed firm UUID. Migration 010 silently
+omits its mappings when absent; Migration 011 then fails its firm foreign key.
+R5 also proved that the failed Migration 011 left no residue.
+
+FIXED UUID PROVENANCE
+
+f1000000-0000-0000-0000-000000000001 is created only by the separate
+supabase/seed.sql firm INSERT. It is not inserted by Migrations 001–023.
+
+Repository uses:
+- seed.sql: actual firm insertion; three dummy fund FKs; commented profile
+  templates.
+- Migration 010: exact-ID filter for four KYC field mappings.
+- Migration 011: four KYC requirement rules and two consistency rules.
+- Migration 012: no fixed-ID literal, but four seed blocks choose
+  public.firms LIMIT 1.
+- Migration 014: no fixed-ID literal, but two seed blocks choose
+  public.firms LIMIT 1.
+- Migration 018: six fixed-ID guarded AML seed blocks.
+- Migration 020: fixed-ID fail-closed CDD seed prerequisite.
+- Local smoke/negative-test harnesses: baseline fixture constant.
+
+PUBLIC.FIRMS AFTER MIGRATION 009 / BEFORE MIGRATION 010
+
+Source review shows the table is created in Migration 001 and is not altered by
+Migrations 002–009.
+
+| Column | Type | Constraint/default at the exact insertion point |
+|---|---|---|
+| id | UUID | PRIMARY KEY; DEFAULT gen_random_uuid() |
+| name | TEXT | NOT NULL |
+| short_name | TEXT | NOT NULL; unique index firms_short_name_idx |
+| sfc_ce_number | TEXT | nullable |
+| jurisdiction | TEXT | NOT NULL; DEFAULT 'Hong Kong' |
+| data_region | TEXT | NOT NULL; DEFAULT 'ap-east-1' |
+| is_active | BOOLEAN | NOT NULL; DEFAULT TRUE |
+| created_at | TIMESTAMPTZ | NOT NULL; DEFAULT NOW() |
+| updated_at | TIMESTAMPTZ | NOT NULL; DEFAULT NOW() |
+
+Additional table properties:
+- No CHECK constraints.
+- No foreign keys from public.firms.
+- No generated columns other than the UUID default when id is omitted.
+- RLS is enabled in Migration 001.
+- The sole firm policy is firms_select (SELECT-only, own firm).
+- No INSERT policy exists for application roles; the future controlled bootstrap
+  must use the database owner/bootstrap authority, not an application role.
+- firms_updated_at fires BEFORE UPDATE only. It does not fire on INSERT.
+- No audit trigger fires on firm creation. Migration 002's case audit trigger
+  does not attach to public.firms.
+
+SEED.SQL FIRM STATEMENT
+
+The exact source statement is:
+INSERT INTO firms (id, name, short_name, sfc_ce_number, jurisdiction, data_region)
+VALUES (fixed UUID, a TAML name, a TAML short name, an SFC value, Hong Kong,
+ap-east-1).
+
+FIELD CLASSIFICATION
+
+| Field | seed.sql population | Classification | Design treatment |
+|---|---|---|---|
+| id | fixed UUID | REQUIRED BY SCHEMA / SYSTEM-TECHNICAL | Must remain exact. |
+| name | TAML label | REQUIRED BY SCHEMA; DISPLAY/LABEL ONLY | Replace with explicit synthetic label. |
+| short_name | TAML label | REQUIRED BY SCHEMA; REQUIRED BY LATER LOGIC | Replace with synthetic unique value; case-number generation reads it. |
+| sfc_ce_number | TAML value | OPTIONAL BUSINESS DATA / CLIENT-SPECIFIC DATA | Omit; resulting value is NULL. |
+| jurisdiction | Hong Kong | OPTIONAL BUSINESS DATA | Omit and use schema default. Not read by Migration 010–023 seed logic. |
+| data_region | ap-east-1 | SYSTEM / TECHNICAL VALUE | Omit and use schema default. Not read by Migration 010–023 seed logic. |
+| is_active | default TRUE | SYSTEM / TECHNICAL VALUE | Omit and use schema default. |
+| created_at / updated_at | defaults | SYSTEM / TECHNICAL VALUE | Omit and use database defaults. |
+
+The acceptance row must not copy a TAML name, short name, SFC identifier, fund,
+profile, case, document, Auth user, or other business payload. Canonical
+migration configuration may itself retain immutable TAML-named labels; the
+synthetic prerequisite does not add any client data.

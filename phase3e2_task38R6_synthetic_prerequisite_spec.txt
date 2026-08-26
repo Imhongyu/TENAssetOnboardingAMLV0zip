@@ -1,0 +1,76 @@
+PHASE 3E-2 — TASK #38R6
+SYNTHETIC PREREQUISITE SPECIFICATION — REVIEW ONLY
+
+EXACT INSERTION POINT
+
+Confirmed from source:
+successful Migration 009
+→ one synthetic acceptance-only prerequisite transaction
+→ Migration 010
+
+This is the earliest point at which public.firms exists with its final
+pre-010 schema and before any firm-scoped seed can be skipped.
+
+APPROVED ROW SHAPE
+
+| Field | Proposed value/default | Why required | Source evidence |
+|---|---|---|---|
+| id | f1000000-0000-0000-0000-000000000001 | Exact FK/configuration anchor | seed.sql; 010, 011, 018, 020 |
+| name | PHASE3E2 Acceptance Synthetic Firm | NOT NULL; synthetic display identity | Migration 001 firms.name |
+| short_name | P3E2SYN | NOT NULL, unique; supports generated case numbers if later used | Migration 001 firms.short_name; generate_case_number() |
+| sfc_ce_number | omitted → NULL | Not required by schema or 010–023 migration logic | Migration 001 allows NULL |
+| jurisdiction | omitted → DEFAULT 'Hong Kong' | Not read by 010–023 migration seeds | Migration 001 default |
+| data_region | omitted → DEFAULT 'ap-east-1' | Not read by 010–023 migration seeds | Migration 001 default |
+| is_active | omitted → DEFAULT TRUE | Required by schema, default is deterministic | Migration 001 default |
+| created_at | omitted → DEFAULT NOW() | System timestamp | Migration 001 default |
+| updated_at | omitted → DEFAULT NOW() | System timestamp | Migration 001 default |
+
+Only the fixed UUID and two explicit synthetic labels are inserted. All omitted
+values are canonical schema defaults; no real client, SFC, fund, profile, case,
+document, or customer data is added.
+
+PROPOSED FUTURE TRANSACTION CONTRACT — DO NOT EXECUTE IN R6
+
+BEGIN;
+
+1. Assert the target is an authorized fresh bootstrap target.
+2. Assert public.firms has zero rows. Fail if not zero.
+3. Assert the fixed UUID is absent. Fail if present.
+4. Assert short_name P3E2SYN is absent. Fail if present.
+5. Insert exactly one row with the values in the approved row shape.
+6. Verify public.firms has exactly one row.
+7. Verify that one row has the fixed UUID, exact synthetic name, exact
+   synthetic short_name, active status, and expected defaults.
+8. COMMIT only after every assertion passes.
+
+Any error aborts the transaction. There is no retry, repair, duplicate insert,
+or `ON CONFLICT DO NOTHING`.
+
+REVIEW-ONLY SQL SPECIFICATION
+
+The future reviewed statement should insert only:
+public.firms(id, name, short_name)
+
+with:
+- the fixed UUID;
+- 'PHASE3E2 Acceptance Synthetic Firm';
+- 'P3E2SYN'.
+
+The assertion/verification wrapper must use the owner/bootstrap authority
+because public.firms has RLS enabled and no application INSERT policy. This
+document is a specification only; no executable SQL file or script was created.
+
+IMPLEMENTATION FORM COMPARISON
+
+| Form | Assessment |
+|---|---|
+| Ephemeral reviewed SQL | Reviewable for one run, but weaker handover/reproducibility unless preserved as evidence. |
+| Dedicated acceptance bootstrap SQL outside supabase/migrations | RECOMMENDED. Clear review surface, reproducible, separate from immutable migrations, and can carry fail-closed assertions. |
+| Typed harness script | Can enforce local identity gates, but adds runtime/package complexity for one owner-level data insert. Useful only if a later authorization requires automated execution. |
+| Full supabase/seed.sql | REJECTED. It adds unnecessary funds and includes client/reference labels and profile instructions beyond the minimum prerequisite. |
+
+Recommended future form:
+a dedicated, reviewed, acceptance-only bootstrap SQL artifact outside
+supabase/migrations, executed once under a separately authorized clean-rebuild
+procedure. It must be labelled unsafe for production use and bound to a
+positive new-project allow-list plus main-POC/current-disposable deny-lists.

@@ -1,0 +1,835 @@
+PHASE 3E-2 — TASK #38R6
+SYNTHETIC PREREQUISITE + CLEAN-BOOTSTRAP REMEDIATION DESIGN
+
+LOCAL SOURCE / DESIGN REVIEW ONLY
+
+NO DATABASE CONNECTIONS
+NO DATABASE MUTATIONS
+NO MIGRATION EXECUTION
+NO PROJECT RESET
+NO NEW SUPABASE PROJECT CREATION
+NO AUTH/MFA/STORAGE
+NO ROLLBACK PROBE
+NO BEHAVIORAL ACCEPTANCE
+NO TASK #33 MODIFICATION
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #38R5 established the bootstrap root cause:
+
+- canonical migrations 001–009 can run on a blank Supabase project;
+- Migration 010 contains firm-scoped seed logic which silently skips when the
+  required firm does not exist;
+- Migration 011 then fails because the same firm FK target is absent;
+- Migration 018 contains six firm-scoped seed sections that would silently skip
+  without the prerequisite firm;
+- Migration 020 later fails explicitly on the same missing prerequisite;
+- the required firm is created by separate supabase/seed.sql, not migrations
+  001–010;
+- Migration 011 failed atomically and left no Migration-011 residue.
+
+Required fixed UUID:
+
+f1000000-0000-0000-0000-000000000001
+
+The safe direction identified by Task #38R5 is:
+
+FRESH DISPOSABLE DATABASE
+→ migrations 001–009
+→ one acceptance-only synthetic firm prerequisite
+→ migrations 010–023
+
+Task #38R6 must convert that direction into a precise, reproducible,
+reviewable design.
+
+DO NOT IMPLEMENT IT.
+
+============================================================
+1. CURRENT STATE
+============================================================
+
+MAIN POC:
+
+project ref:
+vwfrvxjiaoqhjaerbwau
+
+status:
+Migration 023 already applied
+structural validation PASS
+acceptance pending
+write freeze ACTIVE
+
+MAIN POC MUST NOT BE CONTACTED.
+
+CURRENT DISPOSABLE PROJECT:
+
+project ref:
+tllpcjwhqmvfkietzghq
+
+current state:
+
+migrations 001–010 applied successfully once
+Migration 011 attempted once and failed atomically
+Migration 011 residue:
+NONE
+migrations 012–023:
+NOT ATTEMPTED
+
+This current disposable database is NOT authorized for repair or continuation.
+
+Migration 024:
+
+ABSENT / NOT REQUIRED FOR CURRENT ACCEPTANCE PATH
+
+Task #33:
+
+OPEN / UNMODIFIED
+
+============================================================
+2. AUTHORIZATION BOUNDARY
+============================================================
+
+Task #38R6 authorizes only:
+
+- repository file reads;
+- local source analysis;
+- local dependency analysis;
+- local static calculations;
+- design artifacts.
+
+Task #38R6 authorizes:
+
+DATABASE CONNECTIONS:
+0
+
+DATABASE QUERIES:
+0
+
+DATABASE MUTATIONS:
+0
+
+MIGRATION APPLICATIONS:
+0
+
+MIGRATION REPLAYS:
+0
+
+SUPABASE PROJECT DELETION:
+0
+
+SUPABASE PROJECT CREATION:
+0
+
+AUTH/MFA/STORAGE:
+0
+
+ROLLBACK PROBES:
+0
+
+BEHAVIORAL ACCEPTANCE:
+0
+
+============================================================
+3. SOURCE AUTHORITY
+============================================================
+
+Inspect the actual repository files.
+
+At minimum inspect:
+
+supabase/seed.sql
+
+supabase/migrations/001_*.sql
+through
+supabase/migrations/023_*.sql
+
+Task #38R5 artifacts:
+
+phase3e2_task38R5_uuid_provenance.txt
+phase3e2_task38R5_migration011_review.txt
+phase3e2_task38R5_later_dependency_scan.txt
+phase3e2_task38R5_residue_evidence.txt
+phase3e2_task38R5_bootstrap_options.txt
+phase3e2_task38R5_result.txt
+
+Use actual source as authority.
+
+Do not infer missing schema details from chat summaries.
+
+============================================================
+4. FIXED UUID PROVENANCE
+============================================================
+
+Trace exact UUID:
+
+f1000000-0000-0000-0000-000000000001
+
+through:
+
+- supabase/seed.sql
+- migrations 001–023
+- relevant local fixture/harness sources
+
+Determine:
+
+A. every place the UUID appears;
+
+B. every FK dependency on the corresponding firm row;
+
+C. every migration whose intended seed result changes depending on whether
+   the firm exists;
+
+D. every migration which fails if it does not exist;
+
+E. every migration which silently skips data if it does not exist.
+
+Produce one canonical dependency timeline.
+
+============================================================
+5. FIRMS TABLE AT INSERTION POINT
+============================================================
+
+Determine the exact schema of public.firms AFTER Migration 009 and BEFORE
+Migration 010.
+
+Derive it from canonical migration source only.
+
+Record:
+
+- column names;
+- data types;
+- NOT NULL constraints;
+- defaults;
+- generated values;
+- PK;
+- UNIQUE constraints;
+- CHECK constraints;
+- FK constraints;
+- triggers relevant to INSERT;
+- RLS state;
+- any audit trigger that fires on firm creation.
+
+The prerequisite row must be valid against the schema at this exact point.
+
+Do not design against the final Migration-023 firms schema if that differs from
+the after-009 schema.
+
+============================================================
+6. SEED.SQL FIRM REVIEW
+============================================================
+
+Identify the exact supabase/seed.sql statement that creates:
+
+f1000000-0000-0000-0000-000000000001
+
+Classify every populated field as:
+
+REQUIRED BY SCHEMA
+
+REQUIRED BY LATER MIGRATION LOGIC
+
+OPTIONAL BUSINESS DATA
+
+CLIENT-SPECIFIC DATA
+
+DISPLAY / LABEL ONLY
+
+SYSTEM / TECHNICAL VALUE
+
+Do NOT propose copying real TEN Asset client/business data into the disposable
+environment merely because seed.sql contains it.
+
+The acceptance prerequisite must contain only the minimum synthetic values
+necessary for deterministic bootstrap behavior.
+
+============================================================
+7. MINIMUM SYNTHETIC FIRM SPECIFICATION
+============================================================
+
+Design exactly one acceptance-only synthetic firm row using fixed ID:
+
+f1000000-0000-0000-0000-000000000001
+
+Requirements:
+
+- fixed UUID must remain exactly unchanged because migrations depend on it;
+- all non-ID content must be clearly synthetic;
+- no actual client confidential data;
+- no real customer identifiers;
+- no copied TEN Asset business payload unless a value is technically required
+  and cannot safely be replaced;
+- use explicit deterministic values where reproducibility matters;
+- rely on safe schema defaults where appropriate.
+
+Proposed display/name fields should clearly identify it as synthetic, e.g.
+conceptually:
+
+PHASE3E2 Acceptance Synthetic Firm
+
+but use the exact column names and valid value formats proven from source.
+
+Produce:
+
+FIELD
+PROPOSED VALUE / DEFAULT
+WHY REQUIRED
+SOURCE EVIDENCE
+
+============================================================
+8. DETERMINE WHETHER FIRM ALONE IS SUFFICIENT
+============================================================
+
+This is a critical gate.
+
+Inspect migrations 010–023 for EVERY data prerequisite which is not created by
+earlier canonical migrations.
+
+Search for:
+
+- fixed UUIDs;
+- SELECT ... FROM firms;
+- EXISTS checks;
+- subqueries whose result can silently suppress inserts;
+- FKs to profiles;
+- FKs to funds;
+- FKs to auth.users;
+- FKs to cases;
+- dependencies on seed.sql;
+- dependencies on specific configuration rows;
+- dependencies on tenant rows;
+- dependencies on non-schema application data.
+
+Do not stop after confirming the firm issue.
+
+Return one:
+
+A.
+
+EXACTLY ONE PRE-MIGRATION-010 SYNTHETIC FIRM IS SUFFICIENT
+
+B.
+
+ADDITIONAL ACCEPTANCE BOOTSTRAP PREREQUISITES ARE REQUIRED
+
+C.
+
+SUFFICIENCY NOT PROVABLE
+
+If B:
+
+identify every additional prerequisite precisely.
+
+Do not implement it.
+
+============================================================
+9. MIGRATION 010 RECOVERY REQUIREMENT
+============================================================
+
+Prove why inserting the firm into the CURRENT partially bootstrapped database
+and continuing from Migration 011 is NOT sufficient.
+
+Specifically identify:
+
+- what Migration 010 seed/mapping rows were skipped;
+- whether those rows would remain absent if 010 is not replayed;
+- later behavior depending on those mappings.
+
+The clean-bootstrap design must not rely on replaying Migration 010 in the
+current database.
+
+============================================================
+10. INSERTION POINT
+============================================================
+
+Determine the exact safe insertion point.
+
+Expected candidate:
+
+AFTER successful Migration 009
+BEFORE Migration 010
+
+Confirm from source.
+
+If correct, freeze the proposed sequence:
+
+001
+002
+003
+004
+005
+006
+007
+008
+009
+
+SYNTHETIC ACCEPTANCE PREREQUISITE INSERT
+
+010
+011
+012
+013
+014
+015
+016
+017
+018
+019
+020
+021
+022
+023
+
+If another insertion point is required, explain precisely why.
+
+============================================================
+11. PREREQUISITE INSERT CONTRACT
+============================================================
+
+Design but DO NOT execute the future prerequisite insert.
+
+It should be:
+
+- bounded;
+- deterministic;
+- one-time;
+- exact-ID;
+- fail-closed;
+- transaction protected;
+- explicitly acceptance-only.
+
+Preferred future contract:
+
+BEGIN;
+
+1. assert the exact synthetic UUID is absent;
+
+2. insert exactly the approved synthetic prerequisite row;
+
+3. verify exactly one row exists;
+
+4. verify the critical deterministic values;
+
+COMMIT;
+
+If the row already exists:
+
+FAIL.
+
+Do NOT recommend:
+
+ON CONFLICT DO NOTHING
+
+because that can hide unexpected pre-existing state.
+
+Do not include real credentials.
+
+============================================================
+12. PROPOSED SQL / EXECUTION FORM
+============================================================
+
+Produce a proposed SQL specification for review only.
+
+DO NOT EXECUTE IT.
+
+Determine the safest future implementation form, comparing:
+
+A. ephemeral reviewed SQL generated for the controlled bootstrap run;
+
+B. a dedicated acceptance bootstrap SQL file outside supabase/migrations;
+
+C. a typed script under the Phase3E2 harness tooling;
+
+D. full supabase/seed.sql.
+
+Full supabase/seed.sql should be rejected unless source analysis proves that the
+entire seed is genuinely required.
+
+Evaluate:
+
+- reproducibility;
+- reviewability;
+- accidental production-use risk;
+- future engineering handover;
+- separation from canonical migrations;
+- ability to prove exact fixture ownership.
+
+Recommend one.
+
+============================================================
+13. CLEAN-START STRATEGY
+============================================================
+
+The current disposable database has successful migrations 001–010.
+
+It must NOT simply continue from 011.
+
+Compare two clean-start strategies:
+
+OPTION A — NEW DISPOSABLE SUPABASE PROJECT
+
+Create a completely new blank disposable project, then execute the corrected
+bootstrap sequence.
+
+OPTION B — DESTRUCTIVELY RESET THE CURRENT DISPOSABLE PROJECT
+
+Remove all application bootstrap state and prove it is equivalent to a fresh
+Supabase project before rerunning 001.
+
+Evaluate each against:
+
+- certainty of freshness;
+- possibility of hidden residue;
+- Supabase default schemas/extensions;
+- migration ledger residue;
+- functions/triggers/policies;
+- sequences;
+- storage/auth side effects;
+- operational complexity;
+- risk of accidentally affecting main POC;
+- auditability;
+- future acceptance evidence.
+
+Do not perform either option.
+
+Prefer the strategy with the strongest freshness proof, not merely the one
+requiring fewer clicks.
+
+============================================================
+14. IF NEW PROJECT IS RECOMMENDED
+============================================================
+
+If OPTION A is preferred, specify future requirements:
+
+- new dedicated project name;
+- new project ref must differ from BOTH existing refs;
+- no copying of DB/Auth/Storage;
+- fresh Session pooler credential;
+- new positive allow-list identity;
+- deny-list must include main POC;
+- optionally deny-list the now-partial current disposable project as well;
+- blank-database freshness check before Migration 001.
+
+Do not create the project.
+
+============================================================
+15. IF RESET IS RECOMMENDED
+============================================================
+
+If OPTION B is preferred, provide the exact categories that a future reset
+would have to remove/prove absent:
+
+- public application tables;
+- views/materialized views;
+- functions;
+- triggers;
+- policies;
+- sequences;
+- custom types/enums;
+- app-created schemas if any;
+- event triggers if any;
+- migration ledger entries if any;
+- extension/config effects if relevant.
+
+If complete clean reset cannot be proved safely:
+
+reject OPTION B.
+
+Do not generate destructive SQL in this task.
+
+============================================================
+16. MIGRATION IMMUTABILITY
+============================================================
+
+Do NOT recommend editing accepted migrations 001–023 unless source evidence
+proves there is no safe bootstrap alternative.
+
+Current governance preference:
+
+PRESERVE 001–023 BYTE-FOR-BYTE.
+
+The synthetic prerequisite is environment/bootstrap data, not a schema
+migration.
+
+Migration 024 must remain:
+
+ABSENT / NOT REQUIRED
+
+unless Task #38R6 proves otherwise.
+
+============================================================
+17. MIGRATION 024 DECISION
+============================================================
+
+Return exactly one:
+
+MIGRATION 024 REMAINS NOT REQUIRED
+
+or
+
+MIGRATION 024 REQUIREMENT DISCOVERED —
+SEPARATE ARCHITECTURE REVIEW REQUIRED
+
+The expected result is the first one unless source evidence proves otherwise.
+
+============================================================
+18. FUTURE CLEAN BOOTSTRAP MANIFEST
+============================================================
+
+Design a future execution manifest with stages:
+
+STAGE 0
+target identity + blank freshness
+
+STAGE 1
+migrations 001–009
+
+STAGE 2
+synthetic prerequisite transaction
+
+STAGE 3
+migrations 010–023
+
+STAGE 4
+bounded post-bootstrap sanity
+
+STAGE 5
+Task #39 critical structural equivalence
+
+STAGE 6
+rollback-support probe
+
+No Auth/MFA or behavioral acceptance belongs in Task #38 bootstrap.
+
+============================================================
+19. FAILURE CONTRACT FOR FUTURE RUN
+============================================================
+
+Design future behavior:
+
+- one attempt per migration;
+- one attempt for prerequisite insertion;
+- stop first error;
+- no replay;
+- no skip;
+- no repair;
+- no manual patch;
+- no full seed.sql unless separately approved;
+- no main POC access.
+
+If prerequisite insertion fails:
+
+do not run Migration 010.
+
+If any migration fails:
+
+stop immediately.
+
+============================================================
+20. REQUIRED ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task38R6_firm_schema_and_seed_review.txt
+
+phase3e2_task38R6_bootstrap_dependency_graph.txt
+
+phase3e2_task38R6_synthetic_prerequisite_spec.txt
+
+phase3e2_task38R6_clean_start_strategy.txt
+
+phase3e2_task38R6_clean_bootstrap_manifest.txt
+
+phase3e2_task38R6_result.txt
+
+No SQL source file is to be created yet.
+
+No fixture script is to be created yet.
+
+No migration file is to be created.
+
+============================================================
+21. REPOSITORY HYGIENE
+============================================================
+
+Do not modify:
+
+supabase/migrations/001–023
+supabase/seed.sql
+Task #33
+application source
+harness source
+package.json
+package-lock.json
+.replit
+replit.nix
+.agents/memory
+historical Task #38 artifacts
+
+Only the six Task #38R6 design artifacts may be added.
+
+Do not manually:
+
+git add
+git commit
+git push
+
+If Replit creates an automatic local checkpoint:
+
+report it honestly.
+
+Do not contact Git remotes.
+
+============================================================
+22. LIVE ACTION ACCOUNTING
+============================================================
+
+MAIN POC CONNECTIONS:
+0
+
+CURRENT DISPOSABLE CONNECTIONS:
+0
+
+OTHER SUPABASE CONNECTIONS:
+0
+
+DATABASE QUERIES:
+0
+
+DATABASE MUTATIONS:
+0
+
+MIGRATION APPLICATIONS:
+0
+
+MIGRATION REPLAYS:
+0
+
+PROJECT RESETS:
+0
+
+PROJECT CREATIONS:
+0
+
+AUTH/MFA:
+0
+
+STORAGE:
+0
+
+ROLLBACK PROBES:
+0
+
+BEHAVIORAL ACCEPTANCE:
+0
+
+DEPLOYMENTS:
+0
+
+============================================================
+23. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+SYNTHETIC PREREQUISITE CLEAN-BOOTSTRAP DESIGN PASS —
+READY FOR SEPARATE CLEAN-REBUILD AUTHORIZATION
+
+B.
+
+EXPANDED ACCEPTANCE PREREQUISITE SET REQUIRED —
+CLEAN-REBUILD AUTHORIZATION BLOCKED PENDING REVIEW
+
+C.
+
+CLEAN-BOOTSTRAP REMEDIATION DESIGN NOT PROVABLE —
+BOOTSTRAP REMAINS BLOCKED
+
+============================================================
+24. FINAL REPORT
+============================================================
+
+Report:
+
+A. AUTHORIZATION BOUNDARY
+
+B. R5 ROOT-CAUSE CONFIRMATION
+
+C. FIXED UUID PROVENANCE
+
+D. FIRMS SCHEMA AFTER MIGRATION 009
+
+E. SEED.SQL FIRM FIELD CLASSIFICATION
+
+F. MINIMUM SYNTHETIC FIRM SPEC
+
+G. 010–023 PREREQUISITE DEPENDENCY SCAN
+
+H. FIRM-ONLY SUFFICIENCY RESULT
+
+I. WHY CURRENT PARTIAL DATABASE CANNOT CONTINUE FROM 011
+
+J. EXACT INSERTION POINT
+
+K. PROPOSED PREREQUISITE TRANSACTION CONTRACT
+
+L. RECOMMENDED IMPLEMENTATION FORM
+
+M. CLEAN-START OPTION COMPARISON
+
+N. RECOMMENDED CLEAN-START STRATEGY
+
+O. MIGRATION IMMUTABILITY
+
+Expected:
+001–023 unchanged
+
+P. MIGRATION 024 DECISION
+
+Q. FUTURE CLEAN BOOTSTRAP MANIFEST
+
+R. FAILURE CONTRACT
+
+S. TASK #38R6 ARTIFACTS
+path
+lines
+bytes
+SHA-256
+
+T. GIT PROVENANCE
+
+U. LIVE ACTION ACCOUNTING
+
+Expected:
+ALL ZERO
+
+V. FINAL CLASSIFICATION
+
+If PASS:
+
+SYNTHETIC PREREQUISITE CLEAN-BOOTSTRAP DESIGN PASS —
+READY FOR SEPARATE CLEAN-REBUILD AUTHORIZATION
+
+W. NEXT GATE
+
+DO NOT:
+
+reset current disposable project
+create new Supabase project
+insert synthetic firm
+replay migrations
+apply 010–023
+modify 001–023
+create Migration 024
+run Task #39
+run rollback probe
+create Auth/MFA users
+run behavioral acceptance
+
+All clean-rebuild activity requires separate explicit authorization.
+
+STOP.

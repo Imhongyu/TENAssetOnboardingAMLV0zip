@@ -1,0 +1,138 @@
+PHASE 3E-2 — TASK #38R6
+CANONICAL BOOTSTRAP DEPENDENCY GRAPH
+
+CORE INVARIANT
+
+The future target must be a fresh blank project. Before the prerequisite insert,
+public.firms must contain exactly zero rows. After it, it must contain exactly
+one row: the approved synthetic row with the fixed UUID. This is required
+because Migrations 012 and 014 use `SELECT id FROM public.firms LIMIT 1`;
+without a one-firm invariant, their seed target is nondeterministic.
+
+DEPENDENCY TIMELINE
+
+001
+  Creates public.firms schema, RLS, and the BEFORE UPDATE timestamp trigger.
+  Creates no firm row.
+
+002–009
+  Add application schema/functions only; no migration inserts or alters a firm
+  row, and no firm-creation audit trigger is added.
+
+SYNTHETIC PREREQUISITE INSERT
+  Must occur after 009 and before 010. It is the sole non-migration bootstrap
+  data action. It supplies the FK target and, because it is the only firm, the
+  deterministic target of the later LIMIT 1 seed blocks.
+
+010
+  Creates two tables with 2 firm FK declarations. Its exact-ID INSERT SELECT
+  seeds four Address Proof kyc_field_mappings only when the fixed firm exists.
+  Absent firm: zero rows inserted without error.
+
+011
+  Creates two tables with 2 firm FK declarations. Its two seed statements add
+  four requirement rules and two consistency rules for the exact fixed UUID.
+  Absent firm: first requirement-rule INSERT fails with an FK error.
+
+012
+  Creates eight firm-FK tables. It always inserts three global regulatory
+  baselines, then has four firm seed blocks, each using public.firms LIMIT 1:
+  three threshold rows, two evidence-policy rows, nine classification rows, and
+  three financial-field-mapping rows. Absent firm: each firm block issues a
+  notice and skips. One synthetic firm: all target the synthetic row.
+
+013
+  Corrects advisory-lock signatures. No migration-time tenant seed.
+
+014
+  Creates seven firm-FK tables. Its two firm seed blocks use
+  public.firms LIMIT 1: one CPI questionnaire version and its readiness-item
+  configuration. Absent firm: both skip (the second also skips if its version
+  is absent). cpi_scope_config is intentionally empty by design and is not a
+  migration bootstrap prerequisite.
+
+015–017
+  Corrections and runtime functions/indexes only. No migration-time tenant
+  seed.
+
+018
+  Creates eight firm-FK tables. Six exact-ID DO blocks conditionally seed:
+  questionnaire version, 19 questions, 13 sub-options, three risk categories,
+  nine presumptive-high rules, and one firm rule. Absent fixed firm: each block
+  issues a notice and skips. With the prerequisite present, each dependency is
+  created in source order.
+
+019
+  Corrects AML supersession FK ordering. No migration-time tenant seed.
+
+020
+  Creates five firm-FK tables and runs one atomic, fail-closed CDD seed block.
+  It requires the fixed firm, the active version from 018, and the active
+  categories seeded by 018; it then creates its own 19 CDD requirements and
+  nine options. In the clean ordered sequence, the single synthetic firm is
+  sufficient because 018 creates the remaining required configuration.
+
+021
+  Creates nine firm-FK tables and runtime write/read functions. Its references
+  to profiles, cases, documents, evidence, assessments, and configuration are
+  runtime validation paths; it has no migration-time fixed-tenant seed.
+
+022
+  Creates four firm-FK tables and runtime functions. Profile/case/configuration
+  checks are runtime paths, not migration-time bootstrap row requirements.
+
+023
+  Replaces/hardens runtime case mutation functions. It requires no tenant row
+  to apply and has no fixed-ID seed.
+
+FIRM-ONLY SUFFICIENCY — REQUIRED RESULT
+
+A. EXACTLY ONE PRE-MIGRATION-010 SYNTHETIC FIRM IS SUFFICIENT.
+
+This conclusion applies only to the frozen clean sequence and the Stage-0
+zero-firms/one-firm invariant. Other referenced rows (profiles, funds, cases,
+Auth users, documents, and case data) are required only when later runtime
+functions are invoked; they are not required to apply Migrations 010–023.
+
+The source contains no other fixed firm UUID in Migrations 010–023. Migration
+020's version/category prerequisites are canonical outputs of Migration 018,
+not additional pre-bootstrap data.
+
+CURRENT PARTIAL DATABASE CANNOT CONTINUE FROM 011
+
+Migration 010 was already applied once while the firm was absent. Its exact-ID
+INSERT SELECT therefore created zero mappings:
+- Address Proof/full_name → address_proof.name
+- Address Proof/address → address_proof.address
+- Address Proof/document_date → address_proof.document_date
+- Address Proof/issuer_name → address_proof.issuer_name
+
+The mappings remain absent if 010 is not replayed; inserting the firm later
+does not retroactively execute that INSERT SELECT. Migration 010's evidence
+creation/backfill logic joins active kyc_field_mappings by firm, document type,
+and extracted field name, so the absent mappings change subsequent evidence
+behaviour. Continuing the partial database from 011 would not be structurally
+equivalent to the required clean bootstrap.
+
+COMPLETE FIRM-FK LEDGER
+
+These are all public tables created by Migrations 010–023 whose firm_id directly
+references public.firms(id). The declaration is structural: only the seed rows
+identified above require the synthetic firm at migration application time.
+
+| Migration | Tables with direct firm FK |
+|---|---|
+| 010 | kyc_field_mappings; kyc_evidence_facts |
+| 011 | kyc_requirement_rules; kyc_consistency_rules |
+| 012 | pi_threshold_config; pi_evidence_policy_config; pi_classification_config; pi_financial_field_mappings; pi_case_classifications; pi_financial_evidence; pi_eligibility_assessments; pi_fx_conversions |
+| 013 | none |
+| 014 | cpi_scope_config; cpi_questionnaire_versions; cpi_assessments; cpi_readiness_item_config; cpi_readiness_responses; cpi_decision_makers; cpi_evidence_links |
+| 015 | none |
+| 016 | none |
+| 017 | none |
+| 018 | aml_questionnaire_versions; aml_question_config; aml_question_sub_options; aml_risk_category_config; aml_presumptive_high_rules; aml_firm_rules; aml_assessments; aml_responses |
+| 019 | none |
+| 020 | aml_sow_entries; aml_sof_entries; aml_evidence_links; aml_cdd_requirement_config; aml_cdd_requirement_options |
+| 021 | aml_screening_records; aml_screening_potential_matches; aml_screening_match_events; aml_screening_evidence_links; aml_risk_determinations; aml_cdd_requirement_instances; aml_cdd_requirement_events; aml_cdd_evidence_links; aml_ro_final_decisions |
+| 022 | profile_additional_roles; case_exceptions; case_exception_events; case_holds |
+| 023 | none |

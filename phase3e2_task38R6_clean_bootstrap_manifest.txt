@@ -1,0 +1,64 @@
+PHASE 3E-2 — TASK #38R6
+FUTURE CLEAN BOOTSTRAP MANIFEST — DESIGN ONLY
+
+STAGE 0 — TARGET IDENTITY AND BLANK FRESHNESS
+
+- Verify the target is the newly authorized disposable project only.
+- Positive allow-list: new project identity only.
+- Deny-list: main POC and the current partial disposable project.
+- Verify blank application state, including zero public application objects from
+  this product and zero public.firms rows.
+- Stop on any mismatch. Do not reset/repair/continue another project.
+
+STAGE 1 — CANONICAL MIGRATIONS 001–009
+
+- Apply 001 through 009 once each, in numeric order.
+- Verify the source-hash manifest before each apply.
+- Stop at first error; no replay, skip, patch, or manual repair.
+
+STAGE 2 — SYNTHETIC PREREQUISITE TRANSACTION
+
+- Run the separately approved, owner-authorized bootstrap contract from
+  phase3e2_task38R6_synthetic_prerequisite_spec.txt.
+- Require zero firms before and exactly one approved synthetic firm after.
+- Stop if the transaction fails. Do not run Migration 010.
+
+STAGE 3 — CANONICAL MIGRATIONS 010–023
+
+- Apply 010 through 023 once each, in numeric order.
+- Preserve external/top-level transaction rules established for each canonical
+  source file.
+- Stop immediately at the first error. No replay, skip, repair, full seed.sql,
+  or migration modification.
+
+STAGE 4 — BOUNDED POST-BOOTSTRAP SANITY
+
+- Verify migration completion ledger/evidence.
+- Verify only expected schema/configuration counts and identities, without
+  browsing business payloads.
+- Confirm expected firm-scoped seed outputs for 010, 011, 012, 014, 018, and
+  020 under the synthetic firm.
+- No Auth/MFA, storage, or behavioural acceptance.
+
+STAGE 5 — TASK #39 CRITICAL STRUCTURAL EQUIVALENCE
+
+- Execute only if separately authorized after Stage 4 passes.
+
+STAGE 6 — ROLLBACK-SUPPORT PROBE
+
+- Execute only if separately authorized after the appropriate structural gate.
+
+FUTURE FAILURE CONTRACT
+
+- One attempt per migration and one prerequisite-insertion attempt.
+- Stop at the first error.
+- No retry, replay, skip, repair, manual patch, or unapproved full seed.sql.
+- No main-POC access.
+- If Stage 2 fails, Migration 010 must not start.
+- If a migration fails, all later stages remain blocked.
+
+OUT OF SCOPE FOR THIS BOOTSTRAP DESIGN
+
+Auth/MFA, Storage, user creation, behavioural acceptance, Task #39 execution,
+rollback probing, project creation, project reset, database connections, and
+migration execution are all separate future gates. None occurred in R6.
