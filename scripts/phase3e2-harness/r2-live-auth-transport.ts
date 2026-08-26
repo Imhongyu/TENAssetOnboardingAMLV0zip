@@ -100,30 +100,53 @@ async function fetchJson(
  * used only by the harness's own bootstrap/cleanup bookkeeping, never by a
  * behavioral scenario request).
  *
- * Schema assumption (unverified against live R2 DDL, since Task #58 makes
- * no live call): a `profiles` table keyed by `id = auth.users.id` with
- * `firm_id`, `primary_role`, and `additional_roles` columns. This must be
- * confirmed against the actual migration DDL before this path is ever
- * invoked live.
+ * Confirmed against migration 001 (`profiles`) and migration 022
+ * (`profile_additional_roles`): there is no `primary_role`/`additional_roles`
+ * column pair on `profiles`. The single current role lives in `profiles.role`;
+ * any *additional* roles are separate, individually-granted rows in
+ * `profile_additional_roles` with `revoked_at IS NULL` marking an active
+ * grant. Two PostgREST reads are combined here; `BindingProof`'s field names
+ * (`primaryRole`/`additionalRoles`) are kept as-is since only their SQL
+ * source changed, not the shape callers depend on.
  */
 async function readProfileRow(
   configuration: R2LiveAuthTransportConfiguration,
   userId: string,
 ): Promise<{ readonly firmId: string; readonly profileId: string; readonly primaryRole: string; readonly additionalRoles: readonly string[] }> {
-  const url = `${configuration.projectUrl}/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}&select=id,firm_id,primary_role,additional_roles`;
-  const { status, body } = await fetchJson(configuration.fetchImpl, url, "GET", {
+  const profileUrl = `${configuration.projectUrl}/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}&select=id,firm_id,role`;
+  const profileResult = await fetchJson(configuration.fetchImpl, profileUrl, "GET", {
     apikey: configuration.secretKey,
     Authorization: `Bearer ${configuration.secretKey}`,
     Accept: "application/json",
   });
-  if (status < 200 || status >= 300) throw new Error(`R2 Auth transport could not read the profile row for binding (status ${status}).`);
-  if (!Array.isArray(body) || body.length !== 1) throw new Error("R2 Auth transport did not find exactly one owned profile row.");
-  const row = asRecord(body[0]);
+  if (profileResult.status < 200 || profileResult.status >= 300) {
+    throw new Error(`R2 Auth transport could not read the profile row for binding (status ${profileResult.status}).`);
+  }
+  if (!Array.isArray(profileResult.body) || profileResult.body.length !== 1) {
+    throw new Error("R2 Auth transport did not find exactly one owned profile row.");
+  }
+  const row = asRecord(profileResult.body[0]);
+  const profileId = requireString(row, "id", "profiles");
+
+  const grantsUrl = `${configuration.projectUrl}/rest/v1/profile_additional_roles?profile_id=eq.${encodeURIComponent(profileId)}&revoked_at=is.null&select=role`;
+  const grantsResult = await fetchJson(configuration.fetchImpl, grantsUrl, "GET", {
+    apikey: configuration.secretKey,
+    Authorization: `Bearer ${configuration.secretKey}`,
+    Accept: "application/json",
+  });
+  if (grantsResult.status < 200 || grantsResult.status >= 300) {
+    throw new Error(`R2 Auth transport could not read active additional-role grants (status ${grantsResult.status}).`);
+  }
+  if (!Array.isArray(grantsResult.body)) {
+    throw new Error("R2 Auth transport received an unexpected additional-role grants response shape.");
+  }
+  const additionalRoles = grantsResult.body.map((grant) => requireString(asRecord(grant), "role", "profile_additional_roles"));
+
   return {
     firmId: requireString(row, "firm_id", "profiles"),
-    profileId: requireString(row, "id", "profiles"),
-    primaryRole: requireString(row, "primary_role", "profiles"),
-    additionalRoles: Array.isArray(row.additional_roles) ? (row.additional_roles as string[]) : [],
+    profileId,
+    primaryRole: requireString(row, "role", "profiles"),
+    additionalRoles: Object.freeze(additionalRoles),
   };
 }
 

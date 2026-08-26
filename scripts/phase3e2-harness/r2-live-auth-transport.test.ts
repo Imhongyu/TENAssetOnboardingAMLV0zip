@@ -72,7 +72,10 @@ async function main(): Promise<void> {
       });
     }
     if (url.includes("/rest/v1/profiles")) {
-      return jsonResponse(200, [{ id: "profile-1", firm_id: "firm-a-id", primary_role: "ADMIN", additional_roles: [] }]);
+      return jsonResponse(200, [{ id: "profile-1", firm_id: "firm-a-id", role: "ADMIN" }]);
+    }
+    if (url.includes("/rest/v1/profile_additional_roles")) {
+      return jsonResponse(200, [{ role: "COMPLIANCE_OFFICER" }]);
     }
     if (url.includes("/auth/v1/admin/users/user-abc") && init.method === "DELETE") {
       return jsonResponse(200, {});
@@ -99,6 +102,11 @@ async function main(): Promise<void> {
   );
   expect(binding.profileId === "profile-1", "readSyntheticUserBinding must attach the profile row's id");
   expect(binding.firm === "firm-a", "readSyntheticUserBinding must derive firm from persona");
+  expect(binding.primaryRole === "ADMIN", "readSyntheticUserBinding must read primaryRole from profiles.role, not a nonexistent primary_role column");
+  expect(
+    binding.additionalRoles.length === 1 && binding.additionalRoles[0] === "COMPLIANCE_OFFICER",
+    "readSyntheticUserBinding must read additionalRoles from active (revoked_at IS NULL) profile_additional_roles grants",
+  );
 
   await throws(
     () => admin.readSyntheticUserBinding({ actualUserId: "user-abc", marker: "WRONG-MARKER", persona: "admin" }),
@@ -133,7 +141,10 @@ async function main(): Promise<void> {
       });
     }
     if (url.includes("/rest/v1/profiles")) {
-      return jsonResponse(200, [{ id: "profile-1", firm_id: "firm-a-id", primary_role: "ADMIN", additional_roles: [] }]);
+      return jsonResponse(200, [{ id: "profile-1", firm_id: "firm-a-id", role: "ADMIN" }]);
+    }
+    if (url.includes("/rest/v1/profile_additional_roles")) {
+      return jsonResponse(200, []);
     }
     if (url.endsWith("/auth/v1/factors") && init.method === "POST") {
       return jsonResponse(200, { id: "factor-1", totp: { secret: totpSecretBase32 } });

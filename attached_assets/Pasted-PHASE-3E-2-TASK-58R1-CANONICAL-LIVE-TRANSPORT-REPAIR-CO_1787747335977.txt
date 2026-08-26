@@ -1,0 +1,805 @@
+PHASE 3E-2 — TASK #58R1
+CANONICAL LIVE-TRANSPORT REPAIR
++ COMPLETE 57/57 FIXTURE COVERAGE
+
+LOCAL IMPLEMENTATION + LOCAL VALIDATION ONLY
+
+NO LIVE SUPABASE
+NO REAL HTTP
+NO REAL DATABASE CONNECTION
+NO AUTH/MFA LIVE ACTION
+NO LIVE F1–F12
+NO LIVE G1/G2
+NO MIGRATIONS
+NO DEPLOYMENT
+DO NOT RUN TASK #57
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #59 found concrete schema defects in Task #58.
+
+Task #60 has now returned:
+
+TASK #60 CANONICAL SCHEMA CONTRACT PASS —
+ALL LIVE-TRANSPORT SCHEMA GAPS CLOSED NORMATIVELY —
+57/57 COMMITTED-F FIXTURE CONTRACT FROZEN —
+27/27 AUXILIARY CONTRACT RECONCILED —
+G1/G2 CANONICAL STATE MODEL FROZEN —
+TASK #58R1 IMPLEMENTATION REPAIR READY
+
+Task #58R1 must repair the existing Task #58 live-transport implementation
+against the exact Task #60 canonical schema contract.
+
+Do not redesign acceptance semantics.
+
+============================================================
+1. AUTHORITATIVE TASK #60 ARTIFACTS
+============================================================
+
+Read and implement from:
+
+phase3e2_task60_canonical_schema_contract.txt
+
+phase3e2_task60_fixture_57_key_matrix.txt
+
+phase3e2_task60_fixture_family_contract.txt
+
+phase3e2_task60_g1_g2_schema_mapping.txt
+
+phase3e2_task60_evidence_semantic_mapping.txt
+
+phase3e2_task60_task58_repair_manifest.txt
+
+phase3e2_task60_result.txt
+
+These are now frozen implementation authority.
+
+Do not substitute prior design notes where Task #60 has an explicit mapping.
+
+============================================================
+2. PRESERVE SOUND TASK #58 WORK
+============================================================
+
+Preserve the concrete Task #58 transport architecture where Task #60 classifies
+it as KEEP / REPAIR INTERNALLY.
+
+In particular preserve unless Task #60 explicitly requires change:
+
+- R2-only configuration binding;
+- wrong-project rejection;
+- concrete fetch transport;
+- Auth admin transport;
+- password Auth transport;
+- MFA/TOTP transport;
+- pg connection factory;
+- G1/G2 transport interfaces;
+- live-R2 composition entrypoint;
+- inert construction;
+- no generic SUPABASE_* fallback;
+- secret redaction;
+- one-attempt mutation behavior.
+
+Do not rewrite working transport layers for style.
+
+============================================================
+3. REMOVE NONCANONICAL SCHEMA REFERENCES
+============================================================
+
+After repair there must be ZERO production acceptance references to nonexistent:
+
+case_audit_log
+
+security_events.payload
+
+cpi_assessments.status
+
+profiles.primary_role
+
+profiles.additional_roles
+
+except in tests explicitly proving those old names are rejected/not used.
+
+Use only the Task #60 canonical replacements.
+
+============================================================
+4. AUDIT EVENTS
+============================================================
+
+Replace all acceptance assumptions about:
+
+case_audit_log
+
+with bounded reads against canonical:
+
+audit_events
+
+Use the exact Task #60 fields.
+
+Actor identity must use canonical:
+
+user_id
+
+Use canonical:
+
+old_value
+new_value
+
+where Task #60 maps prior semantic payload expectations.
+
+Do not introduce a synthetic generic `payload` field.
+
+============================================================
+5. SECURITY EVENTS
+============================================================
+
+Use:
+
+security_events.metadata
+
+not:
+
+security_events.payload.
+
+All security-event evidence readers must follow the exact bounded Task #60
+query contract.
+
+============================================================
+6. G1 CANONICAL LOCK PROBE
+============================================================
+
+Implement G1's lock-contention probe using:
+
+cpi_assessments.review_date
+
+exactly as frozen by Task #60.
+
+Do NOT use:
+
+status
+
+or another substitute.
+
+Preserve T0–T8 semantics.
+
+The lock-probe column choice must remain isolated to acceptance G1 semantics
+and must not alter business behavior outside the frozen test.
+
+============================================================
+7. G2 CANONICAL SUPERSESSION
+============================================================
+
+Implement G2 state checks using canonical:
+
+superseded_at
+
+superseded_by
+
+and every other exact Task #60 field.
+
+There must be no:
+
+cpi_assessments.status
+
+dependency.
+
+Preserve the dedicated Task #52 questionnaire-version binding.
+
+Do not call a path that can silently select a different active questionnaire
+version.
+
+============================================================
+8. ROLE MODEL
+============================================================
+
+Implement fixture materialization using the real canonical role model:
+
+profiles.role
+
+plus the exact additional-role/grant table and columns frozen in Task #60.
+
+Do not emulate multiple roles by inventing profile columns.
+
+For every Task #43 persona, materialize exactly the Task #60 primary/additional
+role configuration.
+
+============================================================
+9. COMPLETE 57/57 COMMITTED-F COVERAGE
+============================================================
+
+Replace the current representative 11/57 committed-F fixture coverage with
+complete:
+
+57 / 57
+
+coverage.
+
+Use:
+
+phase3e2_task60_fixture_57_key_matrix.txt
+
+No committed-F key may remain unsupported.
+
+Unknown nonmanifest key must still fail closed.
+
+============================================================
+10. USE TYPED FIXTURE FAMILIES
+============================================================
+
+Implement the smaller set of fixture families frozen by Task #60 rather than
+creating 57 unrelated SQL branches.
+
+For each Task #60 family implement:
+
+- exact table;
+- exact required columns;
+- exact permitted columns;
+- exact omitted/default columns;
+- exact PK;
+- exact FKs;
+- exact parameterized statement;
+- exact returned/post-read validation.
+
+Every one of the 57 keys must resolve to exactly one approved family.
+
+Unknown family:
+
+FAIL CLOSED.
+
+============================================================
+11. FIXTURE INSERT COLUMNS
+============================================================
+
+The Task #59 review found all 11 prior insert plans invalid.
+
+Do not patch those plans heuristically.
+
+Replace them using the Task #60 canonical insert contracts.
+
+For every fixture INSERT verify before execution:
+
+table is approved
+
+column set exactly allowed
+
+all required columns supplied
+
+no nonexistent column supplied
+
+FK values correspond to manifest parents
+
+firm/profile ownership matches contract
+
+deterministic ID matches manifest.
+
+============================================================
+12. FIXTURE INSERT POSTCONDITIONS
+============================================================
+
+After fake DB insert, validate returned/post-read canonical fields exactly as
+frozen in Task #60.
+
+Transport success alone must NOT mean fixture PASS.
+
+Test failures for:
+
+wrong returned ID
+
+wrong firm
+
+wrong profile owner
+
+wrong parent FK
+
+wrong active/current state
+
+wrong run attribution
+
+unexpected field state.
+
+============================================================
+13. COMPLETE 27/27 AUXILIARY COVERAGE
+============================================================
+
+Reconcile and implement:
+
+Task #51 base:
+17 / 17
+
+Task #52 G ancestry:
+10 / 10
+
+Total auxiliary:
+
+27 / 27
+
+using Task #60's canonical schema reconciliation.
+
+Do not assume prior Task #51/#52 prose column names if Task #60 corrected them.
+
+============================================================
+14. MATERIALIZATION ORDER
+============================================================
+
+Use the frozen topological order from the combined Task #49/#51/#52/#60
+contract.
+
+Parent fixture materialization must precede dependent children.
+
+No dynamic schema guessing.
+
+============================================================
+15. CLEANUP TRANSPORT
+============================================================
+
+Update cleanup SQL/table/column descriptors to canonical Task #60 schema.
+
+Preserve:
+
+Class A only
+
+exact ID
+
+manifest namespace
+
+ownership re-proof
+
+no CASCADE
+
+no raw SQL from acceptance plan
+
+no bootstrap anchor deletion
+
+no Class B/C/D deletion.
+
+============================================================
+16. EVIDENCE SEMANTIC MAPPING
+============================================================
+
+Implement the complete:
+
+phase3e2_task60_evidence_semantic_mapping.txt
+
+Every accepted semantic label must map explicitly to the canonical source
+field/value.
+
+No heuristic reconstruction.
+
+No inferred labels from unrelated columns.
+
+============================================================
+17. EVIDENCE READERS
+============================================================
+
+Repair all evidence queries using canonical schema.
+
+Cover:
+
+F1–F12
+
+G1
+
+G2
+
+audit events
+
+security events
+
+ownership
+
+retained referents
+
+residue
+
+final-state equality.
+
+All reads must remain bounded.
+
+============================================================
+18. AUDIT RECONCILIATION
+============================================================
+
+Ensure Task #43 audit semantics are reconciled against canonical Task #60
+fields.
+
+Validate exact:
+
+event type
+
+actor user_id
+
+firm
+
+business object identity
+
+old_value
+
+new_value
+
+metadata fields if applicable
+
+counts.
+
+F5 privacy assertions must inspect the real structured fields.
+
+============================================================
+19. G1 TRANSPORT REPAIR
+============================================================
+
+Repair only the SQL/schema mapping underneath the already-reviewed G1
+transport.
+
+Preserve the prior Task #58 shared lock-baseline fix.
+
+Verify state remains scoped to the specific acceptance G1 execution and does
+not leak across runs.
+
+Run executeR2G1T0T8 against the repaired concrete transport + fake pg clients.
+
+============================================================
+20. G2 TRANSPORT REPAIR
+============================================================
+
+Repair G2 SQL/schema mappings against Task #60.
+
+Preserve:
+
+two distinct connections
+
+T0–T10
+
+committed semantics
+
+dedicated questionnaire version
+
+superseded_at/superseded_by state model
+
+audit evidence
+
+retained referents
+
+exact final-state reconciliation.
+
+Run executeR2G2T0T10 against repaired concrete transport + fake pg clients.
+
+============================================================
+21. TASK #59 SCHEMA DEFECT REGRESSION TESTS
+============================================================
+
+Add explicit regression tests proving production SQL contains no use of:
+
+case_audit_log
+
+security_events.payload
+
+cpi_assessments.status
+
+profiles.primary_role
+
+profiles.additional_roles.
+
+Tests should fail if those assumptions are reintroduced.
+
+============================================================
+22. 57-KEY EXHAUSTIVENESS TEST
+============================================================
+
+Add one exhaustive test iterating the actual frozen:
+
+COMMITTED_F_FIXTURE_KEYS
+
+Require:
+
+supported keys = 57
+
+unsupported keys = 0
+
+duplicate family assignment = 0
+
+missing family assignment = 0.
+
+Do not assert merely a hard-coded count without iterating actual keys.
+
+============================================================
+23. 27-KEY AUXILIARY EXHAUSTIVENESS
+============================================================
+
+Likewise require:
+
+auxiliary supported = 27
+
+unsupported = 0
+
+collision = 0.
+
+============================================================
+24. FIXTURE FAMILY TESTS
+============================================================
+
+For every frozen family test:
+
+exact table
+
+required columns
+
+optional/default handling
+
+FK mapping
+
+parameterized values
+
+returned/postcondition mapping
+
+wrong column rejection
+
+missing required column rejection.
+
+============================================================
+25. ROLE MODEL TESTS
+============================================================
+
+Test real:
+
+profiles.role
+
+plus additional-role/grant-table materialization.
+
+Prove old nonexistent role fields are never emitted.
+
+============================================================
+26. EVIDENCE LABEL TESTS
+============================================================
+
+For every Task #60 semantic mapping test:
+
+canonical source field
+
+canonical value
+
+expected acceptance semantic label.
+
+Malformed/unrecognized source value:
+
+FAIL CLOSED
+
+unless Task #60 explicitly defines another behavior.
+
+============================================================
+27. FULL CONCRETE COMPOSITION
+============================================================
+
+Using fake low-level:
+
+fetch
+Auth endpoint
+pg clients
+
+construct the REAL R2 live transport composition.
+
+Run the full local acceptance orchestration against concrete clients/fake I/O.
+
+Require:
+
+57/57 fixture support
+
+27/27 auxiliary support
+
+F1–F12
+
+G1
+
+G2
+
+cleanup
+
+evidence
+
+residue reconciliation.
+
+No concrete high-level transport may be replaced by a mock.
+
+============================================================
+28. WRONG-PROJECT SAFETY
+============================================================
+
+Re-run and preserve Task #58 wrong-project tripwires.
+
+Generic:
+
+SUPABASE_URL
+
+SUPABASE_SERVICE_ROLE_KEY
+
+must remain unusable by Phase 3E-2 transport code.
+
+Main POC:
+
+vwfrvxjiaoqhjaerbwau
+
+must remain hard-denied.
+
+Old disposable:
+
+tllpcjwhqmvfkietzghq
+
+hard-denied.
+
+============================================================
+29. NO LIVE I/O
+============================================================
+
+All Task #58R1 tests use fakes only.
+
+Require:
+
+REAL HTTP = 0
+
+REAL DB CONNECTIONS = 0
+
+LIVE AUTH = 0
+
+LIVE MFA = 0
+
+LIVE F = 0
+
+LIVE G1 = 0
+
+LIVE G2 = 0.
+
+============================================================
+30. REGRESSION
+============================================================
+
+Re-run every accepted baseline plus Task #58 tests.
+
+At minimum:
+
+Task #54:
+42 / 42
+
+committed-F:
+57 / 57
+
+auxiliary:
+80 / 80
+
+static-check-023:
+455 / 455
+
+and every Task #58 transport suite.
+
+Report exact fresh counts.
+
+============================================================
+31. STATIC VALIDATION
+============================================================
+
+Require:
+
+TypeScript:
+PASS
+
+production build:
+PASS
+
+git diff --check:
+PASS
+
+whitespace:
+PASS
+
+secret scan:
+PASS
+
+static-check-023:
+455 / 455.
+
+Migration 023 SHA remains:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024:
+
+ABSENT.
+
+============================================================
+32. UNIFIED DIFF
+============================================================
+
+Refresh the genuine Task #58R1 diff covering:
+
+transport repairs
+
+57/57 fixture-family implementation
+
+27/27 auxiliary reconciliation
+
+evidence mapping
+
+G1/G2 canonical fixes
+
+tests
+
+package changes if any.
+
+Record:
+
+lines
+bytes
+SHA-256.
+
+============================================================
+33. REQUIRED ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task58R1_repair_scope.txt
+
+phase3e2_task58R1_fixture_coverage.txt
+
+phase3e2_task58R1_schema_evidence_repair.txt
+
+phase3e2_task58R1_test_matrix.txt
+
+phase3e2_task58R1_validation.txt
+
+phase3e2_task58R1_result.txt
+
+plus refreshed genuine unified diff.
+
+No credentials.
+
+============================================================
+34. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #58R1 CANONICAL LIVE-TRANSPORT REPAIR PASS —
+57/57 COMMITTED-F FIXTURE COVERAGE PASS —
+27/27 AUXILIARY FIXTURE COVERAGE PASS —
+CANONICAL SCHEMA MAPPINGS ENFORCED —
+G1/G2 TRANSPORTS CANONICALIZED —
+EVIDENCE SEMANTICS RECONCILED —
+FULL CONCRETE COMPOSITION PASS —
+ZERO LIVE I/O —
+READY FOR INDEPENDENT LIVE-TRANSPORT REVIEW
+
+B.
+
+TASK #58R1 REPAIR PARTIAL —
+LIVE ACCEPTANCE REMAINS BLOCKED
+
+C.
+
+TASK #58R1 REPAIR FAIL —
+LIVE ACCEPTANCE REMAINS BLOCKED
+
+D.
+
+TASK #58R1 SCOPE EXPANSION REQUIRED
+
+============================================================
+35. STOP
+============================================================
+
+If PASS:
+
+STOP.
+
+DO NOT CONTACT R2.
+
+DO NOT RUN TASK #57.
+
+Next:
+
+INDEPENDENT ACTUAL-FILE REVIEW OF TASK #58R1.
+
+Only after that review passes may we conduct a very small live transport
+connectivity probe.
+
+STOP.

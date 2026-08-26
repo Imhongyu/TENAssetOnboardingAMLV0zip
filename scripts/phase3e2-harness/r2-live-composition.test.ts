@@ -63,8 +63,16 @@ async function main(): Promise<void> {
     }
     async query<T>(text: string): Promise<{ rows: readonly T[]; rowCount: number }> {
       clientCalls.push(`query:${text}`);
-      if (text.startsWith("SELECT status FROM cpi_assessments WHERE id = $1 FOR UPDATE")) {
-        return { rows: [{ status: "ACTIVE" }] as unknown as readonly T[], rowCount: 1 };
+      // Just enough of the canonical schema (review_date, never status) to let
+      // the real G1 lock probe find its row and proceed into the rest of the
+      // frozen T0-T8 sequence -- full behavioral fidelity is covered by
+      // r2-live-g-transport.test.ts; this fake only needs to prove the
+      // composition wiring actually reaches the injected pg client.
+      if (text.includes("FROM cpi_assessments WHERE id = $1 FOR UPDATE") && text.startsWith("SELECT review_date")) {
+        return { rows: [{ review_date: "2026-01-01" }] as unknown as readonly T[], rowCount: 1 };
+      }
+      if (text === "SELECT review_date FROM cpi_assessments WHERE id = $1") {
+        return { rows: [{ review_date: "2026-01-01" }] as unknown as readonly T[], rowCount: 1 };
       }
       return { rows: [], rowCount: 0 };
     }

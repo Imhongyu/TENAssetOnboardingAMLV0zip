@@ -58,12 +58,18 @@ export interface R2LiveActivationConfiguration extends R2LiveConfig {
   readonly pgClientConstructor: R2PgClientConstructor;
 }
 
-/** Derived from the same representative registry the fixture transport uses -- see its module doc comment for the residual-scope note this inherits. */
+/**
+ * Derived from the same registry the fixture transport uses -- see its
+ * module doc comment for the residual-scope note this inherits. `firm` is
+ * read from each plan's own `firm` field (not a single hardcoded
+ * `key === "FIRM_B"` check), because Task #58R1 adds a second firm-b key
+ * (F8_OTHER_FIRM_CONFIG) alongside the FIRM_B root itself.
+ */
 function liveManifestFixtureRules(): readonly R2ManifestFixtureRule[] {
   return (Object.keys(R2_FIXTURE_INSERT_PLANS) as CommittedFFixtureKey[]).map((key) => ({
     key,
     table: R2_FIXTURE_INSERT_PLANS[key]!.table,
-    firm: key === "FIRM_B" ? ("firm-b" as const) : ("firm-a" as const),
+    firm: R2_FIXTURE_INSERT_PLANS[key]!.firm,
     retained: false,
   }));
 }
@@ -145,18 +151,12 @@ export function createR2LiveCommittedFAdapters(configuration: R2LiveActivationCo
       openConnection: pgFactory,
       priorAssessmentId: () => requireAuxiliary().records.G2_PRIOR_ASSESSMENT.id,
       successorAssessmentId: () => requireAuxiliary().records.G2_SUCCESSOR_ASSESSMENT.id,
-      // Raw-SQL RPC call, not an authenticated HTTP round trip: matches the
-      // existing dedicated-chain harness pattern (fn_supersede_cpi_assessment's
-      // questionnaire_version_id re-lookup is firm-wide, not chain-scoped --
-      // see memory note cpi-supersede-rpc-scope). A real live run must set that
-      // scope explicitly before calling; flagged here, not silently assumed.
-      supersedeRpc: async (connection) => {
-        const auxiliary = requireAuxiliary();
-        await connection.query("SELECT fn_supersede_cpi_assessment($1, $2)", [
-          auxiliary.records.G2_PRIOR_ASSESSMENT.id,
-          auxiliary.records.G2_SUCCESSOR_ASSESSMENT.id,
-        ]);
-      },
+      // writeSupersession mirrors fn_supersede_cpi_assessment's effect
+      // directly against the two IDs above -- it deliberately does not call
+      // the real RPC (see r2-live-g-transport.ts module doc for why: this
+      // exact-primitive harness must not depend on that RPC's own,
+      // firm-wide questionnaire_version_id re-lookup; see memory note
+      // cpi-supersede-rpc-scope).
     }),
     cleanup: createR2LiveGAuxiliaryCleanupTransport({ openConnection: pgFactory }),
     residue: createR2LiveGAuxiliaryResidueTransport({ openConnection: pgFactory }),

@@ -1,22 +1,39 @@
+/**
+ * Task #58R1 — auxiliary fixture manifest tests. Supersedes the Task
+ * #50/#52 suite (preserved in full below) by adding the 27/27
+ * exhaustiveness sweep and G-ancestry table-allowlist checks required by
+ * Task #58R1 section 23: every one of the 27 auxiliary keys (17 Task 51
+ * base + 10 Task 52 G-ancestry supplement) must resolve to a real,
+ * allowlisted-table record, with zero unsupported keys and zero
+ * base/supplement collisions.
+ */
 import { bindCommittedFAuthUser, COMMITTED_F_PERSONAS, createCommittedFManifest } from "./committed-f-contract";
 import {
   createR2AuxiliaryFixtureManifest, createR2CombinedFixtureView, validateCombinedFixtureRef,
   assertGAncestryIntegrity, assertAuxiliaryCleanupTargetsSafe,
-  R2_AUXILIARY_TASK51_KEYS, R2_AUXILIARY_TASK52_KEYS, R2_G2_PROTECTED_KEYS,
-  R2_G1_MATERIALIZATION_ORDER, R2_G1_CLEANUP_ORDER, R2_G2_CLEANUP_ORDER,
+  R2_AUXILIARY_FIXTURE_KEYS, R2_AUXILIARY_TASK51_KEYS, R2_AUXILIARY_TASK52_KEYS, R2_G2_PROTECTED_KEYS,
+  R2_G1_MATERIALIZATION_ORDER, R2_G2_MATERIALIZATION_ORDER, R2_G1_CLEANUP_ORDER, R2_G2_CLEANUP_ORDER,
   combinedFixtureRefSignature,
 } from "./r2-auxiliary-fixture-manifest";
+import { deterministicUuid } from "./types";
 
 let checks = 0;
 const expect = (value: boolean, message: string): void => { checks += 1; if (!value) throw new Error(message); };
 const rejects = (fn: () => void, message: string): void => {
   try { fn(); } catch { checks += 1; return; } throw new Error(message);
 };
+
+const G_ANCESTRY_TABLE_ALLOWLIST = new Set([
+  "funds", "profiles", "cpi_questionnaire_versions", "document_extractions", "profile_additional_roles",
+  "cases", "pi_classification_config", "pi_case_classifications", "cpi_scope_config", "cpi_assessments",
+]);
+
 function bound() {
   let manifest = createCommittedFManifest("TASK51AUXTEST");
   for (const persona of COMMITTED_F_PERSONAS) manifest = bindCommittedFAuthUser(manifest, persona, `auth-${persona}`);
   return manifest;
 }
+
 function run(): void {
   const committed = bound();
   const aux = createR2AuxiliaryFixtureManifest(committed);
@@ -161,4 +178,69 @@ function run(): void {
 
   console.log(`Task 50/52 auxiliary fixture manifest tests: ${checks} / ${checks} PASS`);
 }
+
+/**
+ * Task #58R1 section 23 — 27/27 auxiliary fixture exhaustiveness. Iterates
+ * the *actual* frozen `R2_AUXILIARY_FIXTURE_KEYS` (not a hard-coded count)
+ * and proves: supported = 27, unsupported = 0, base/supplement collisions =
+ * 0, every materialized record uses a real allowlisted table, and the G1/G2
+ * ancestry chains never share a fixture or reference an F1-F12 key.
+ */
+function runExhaustiveness(): void {
+  let manifest = createCommittedFManifest("R2AUXEXHAUSTIVETEST0001");
+  for (const persona of COMMITTED_F_PERSONAS) {
+    manifest = bindCommittedFAuthUser(manifest, persona, deterministicUuid(manifest.runId, `aux-exhaustive-test:${persona}`));
+  }
+  const auxiliary = createR2AuxiliaryFixtureManifest(manifest);
+
+  expect(R2_AUXILIARY_FIXTURE_KEYS.length === 27, `R2_AUXILIARY_FIXTURE_KEYS must have exactly 27 entries (found ${R2_AUXILIARY_FIXTURE_KEYS.length})`);
+  expect(new Set([...R2_AUXILIARY_TASK51_KEYS, ...R2_AUXILIARY_TASK52_KEYS]).size === 27, "the Task 51 and Task 52 key sets must be disjoint and together cover all 27 keys");
+
+  let supported = 0;
+  let unsupported = 0;
+  let collisions = 0;
+  for (const key of R2_AUXILIARY_FIXTURE_KEYS) {
+    const inBase = R2_AUXILIARY_TASK51_KEYS.includes(key);
+    const inSupplement = R2_AUXILIARY_TASK52_KEYS.includes(key);
+    if (inBase && inSupplement) collisions += 1;
+    if (!inBase && !inSupplement) unsupported += 1;
+
+    const record = auxiliary.records[key];
+    if (!record || !record.id || !G_ANCESTRY_TABLE_ALLOWLIST.has(record.table)) {
+      unsupported += 1;
+    } else {
+      supported += 1;
+    }
+  }
+  expect(supported === 27, `auxiliary supported must be 27 (found ${supported})`);
+  expect(unsupported === 0, `auxiliary unsupported must be 0 (found ${unsupported})`);
+  expect(collisions === 0, `auxiliary base/supplement collisions must be 0 (found ${collisions})`);
+
+  // === G-ancestry isolation, re-verified via a freshly bootstrapped manifest ===
+  const g1Keys = R2_AUXILIARY_FIXTURE_KEYS.filter((k) => k.startsWith("G1"));
+  const g2Keys = R2_AUXILIARY_FIXTURE_KEYS.filter((k) => k.startsWith("G2"));
+  expect(g1Keys.length === 6, `there must be exactly 6 G1-prefixed auxiliary keys (found ${g1Keys.length})`);
+  expect(g2Keys.length === 7, `there must be exactly 7 G2-prefixed auxiliary keys (found ${g2Keys.length})`);
+  const g1Ids = new Set(g1Keys.map((k) => auxiliary.records[k].id));
+  const g2Ids = new Set(g2Keys.map((k) => auxiliary.records[k].id));
+  expect([...g1Ids].every((id) => !g2Ids.has(id)), "no G1-ancestry fixture id may collide with a G2-ancestry fixture id (dedicated, never shared)");
+  for (const key of [...g1Keys, ...g2Keys]) {
+    const record = auxiliary.records[key];
+    const committedFParentKeys = record.parents.filter((p) => p.namespace === "COMMITTED_F").map((p) => p.key);
+    expect(
+      committedFParentKeys.every((k) => k === "FIRM_A" || k === "FIRM_B"),
+      `G-ancestry record "${key}" may only reference COMMITTED_F firms (FIRM_A/FIRM_B) as parents, never an F1-F12 fixture (found: ${committedFParentKeys.join(", ") || "none"})`,
+    );
+  }
+
+  // === Materialization order lists reference only real, correctly-prefixed keys ===
+  expect(R2_G1_MATERIALIZATION_ORDER.every((k) => g1Keys.includes(k)), "R2_G1_MATERIALIZATION_ORDER must only list G1-prefixed keys");
+  expect(R2_G2_MATERIALIZATION_ORDER.every((k) => g2Keys.includes(k)), "R2_G2_MATERIALIZATION_ORDER must only list G2-prefixed keys");
+  expect(new Set(R2_G1_MATERIALIZATION_ORDER).size === g1Keys.length, "R2_G1_MATERIALIZATION_ORDER must cover every G1 key exactly once");
+  expect(new Set(R2_G2_MATERIALIZATION_ORDER).size === g2Keys.length, "R2_G2_MATERIALIZATION_ORDER must cover every G2 key exactly once");
+
+  console.log(`r2-auxiliary-fixture-manifest.test.ts (27/27 exhaustiveness): ${checks} checks passed`);
+}
+
 run();
+runExhaustiveness();

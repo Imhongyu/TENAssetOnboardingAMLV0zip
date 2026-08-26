@@ -1,0 +1,368 @@
+/**
+ * Task #58R1 Section 27 — full concrete composition test. Drives the REAL
+ * `createR2LiveCommittedFAdapters` (r2-live-composition.ts) through a fake
+ * `R2FetchLike` and a fake `R2PgClientConstructor` with NO higher-level
+ * Ports/ConcretePorts abstraction standing in for the real transports --
+ * every HTTP/Auth/pg call flows through the actual r2-live-http-transport,
+ * r2-live-auth-transport, r2-live-pg, r2-live-fixture-transport, and
+ * r2-live-g-transport modules (via r2-concrete-production-adapter.ts /
+ * r2-production-adapter-bundle.ts).
+ *
+ * Scope boundary (pre-existing, documented -- not a defect introduced
+ * here): the real `readObservationForEntities` in
+ * r2-live-fixture-transport.ts always returns `actualMutations: []` (see
+ * that module's own header comment: "Business-semantic fidelity to each
+ * frozen scenario's exact pre/post labels remains representative, not
+ * exhaustively re-derived"). `reconcileCommittedFScenario` requires
+ * `missingMutationCount === 0`, so any scenario with a non-empty
+ * `expectedMutations` (F3-F12; only F1/F2 are empty) can never fully
+ * reconcile through this real transport, no matter how faithfully a fake
+ * pg/fetch behaves -- reconstructing exact DB-column-level mutation deltas
+ * in a raw-SQL fake would mean re-deriving the app's own business logic in
+ * the test, which is disproportionate and out of Task #58R1's scope
+ * (schema-name correctness + 57/27 key coverage, not evidence-reconstruction
+ * architecture). Separately, each of the 8 RPC-captured fixture keys gets a
+ * pre-inserted placeholder row that becomes unreachable once its id is
+ * swapped for the RPC-returned id, so that cleanup instruction's ownership
+ * re-check also cannot find a live row against a fake pg's bootstrap state.
+ *
+ * Because of this, this test does NOT assert that
+ * `executeCommittedFPlan(...)` returns a PASS-classified result -- doing so
+ * would require silently patching over a real, already-documented gap.
+ * Instead it independently observes, via its own fetch/pg call logs
+ * (decoupled from the executor's internal result object), that the real
+ * wiring is correct end-to-end: all 57/57 fixtures bootstrap, all 6
+ * synthetic Auth users are created, every one of the frozen F1-F12 HTTP
+ * requests dispatches exactly once in the real request-sequence-cursor's
+ * order, cleanup DELETEs are attempted, Auth users are closed, G1+G2 reach
+ * the real pg client via the real gIoAdapter, the auxiliary 27/27 manifest
+ * is derived and used -- and that the executor's eventual throw is exactly
+ * the documented reconciliation/cleanup-ownership gap above, not an
+ * unrelated wiring defect.
+ */
+import {
+  createR2LiveCommittedFAdapters,
+  type R2LiveActivationConfiguration,
+} from "./r2-live-composition";
+import {
+  createCommittedFManifest,
+  createCommittedFPlanFromManifest,
+  COMMITTED_F_PERSONAS,
+  COMMITTED_F_PROJECT_REF,
+  type CommittedFManifest,
+} from "./committed-f-contract";
+import { R2_PROJECT_URL } from "./r2-live-config";
+import { executeCommittedFPlan } from "./committed-f-executor";
+import { createR2AuxiliaryFixtureManifest } from "./r2-auxiliary-fixture-manifest";
+import { COMMITTED_F_REQUEST_ORDER } from "./r2-live-http-transport";
+import { totp } from "./r2-live-totp";
+import type { R2FetchLike, R2FetchResponse } from "./r2-live-http-transport";
+import type { R2PgClientLike, R2PgClientConstructor } from "./r2-live-pg";
+import type { G2Request } from "./scenario-executor";
+import { deterministicUuid } from "./types";
+
+let checks = 0;
+const expect = (ok: boolean, message: string): void => {
+  checks += 1;
+  if (!ok) throw new Error(`FAILED: ${message}`);
+};
+
+const RUN_ID = "TASK58R1-FULL-COMPOSITION-01";
+const SECRET_KEY = "sb_secret_TASK58R1FULLCOMPOSITIONSECRET";
+const PUBLISHABLE_KEY = "sb_publishable_TASK58R1FULLCOMPOSITIONPUB";
+
+function jsonResponse(status: number, body: unknown): R2FetchResponse {
+  const raw = body === undefined ? "" : JSON.stringify(body);
+  return {
+    status,
+    headers: { get: (name: string) => (name.toLowerCase() === "content-type" ? "application/json" : null) },
+    text: async () => raw,
+  };
+}
+
+function base64url(input: string): string {
+  return Buffer.from(input, "utf8").toString("base64url");
+}
+
+function makeJwt(payload: Record<string, unknown>): string {
+  const header = base64url(JSON.stringify({ alg: "none", typ: "JWT" }));
+  const body = base64url(JSON.stringify(payload));
+  return `${header}.${body}.fake-signature`;
+}
+
+function decodeSub(token: string): string {
+  const segments = token.split(".");
+  if (segments.length !== 3) throw new Error("test JWT malformed");
+  const payload = JSON.parse(Buffer.from(segments[1], "base64url").toString("utf8"));
+  return payload.sub as string;
+}
+
+function roleForPersona(persona: string): string {
+  switch (persona) {
+    case "admin": return "ADMIN";
+    case "complianceOfficer": return "COMPLIANCE_OFFICER";
+    case "relationshipManager": return "RELATIONSHIP_MANAGER";
+    case "effectiveRole": return "COMPLIANCE_OFFICER";
+    case "secondFirm": return "ADMIN";
+    default: return "VIEWER";
+  }
+}
+
+async function main(): Promise<void> {
+  // ---------------------------------------------------------------------
+  // Fake Auth/PostgREST fetch: mirrors the exact endpoint shapes
+  // r2-live-auth-transport.ts and r2-live-http-transport.ts call.
+  // ---------------------------------------------------------------------
+  interface UserRecord { readonly persona: string; readonly marker: string; readonly email: string; }
+  const usersById = new Map<string, UserRecord>();
+  const usersByEmail = new Map<string, string>();
+  const deletedUserIds = new Set<string>();
+  const factorSecrets = new Map<string, string>();
+  let userCounter = 0;
+  let factorCounter = 0;
+
+  const fetchLog: string[] = [];
+  const behavioralLog: { requestId: string; url: string; method: string }[] = [];
+  const generatedIds = new Map<string, string>();
+
+  // Built once, purely, only to read each requestId's expectedOutcome:
+  // COMMITTED_F_REQUEST_ORDER and each request's expectedOutcome are both
+  // static/invariant across every manifest (see r2-live-http-transport.ts's
+  // own module comment) -- only fixture *values* vary per run.
+  const probePlan = createCommittedFPlanFromManifest(createCommittedFManifest("OUTCOME-PROBE"));
+  const outcomeById = new Map<string, "success" | "empty-result" | "denial">();
+  for (const scenario of probePlan.scenarios) {
+    for (const request of scenario.requests) outcomeById.set(request.requestId, request.expectedOutcome);
+  }
+  expect(outcomeById.size === COMMITTED_F_REQUEST_ORDER.length, "the outcome-probe plan must cover every frozen request ID");
+  let behavioralIndex = 0;
+
+  const fetchImpl: R2FetchLike = async (url, init) => {
+    fetchLog.push(`${init.method} ${url}`);
+    const method = init.method;
+    const headers = (init.headers ?? {}) as Record<string, string>;
+
+    if (url.endsWith("/auth/v1/admin/users") && method === "POST") {
+      const body = JSON.parse(init.body ?? "{}");
+      const userId = `user-${++userCounter}`;
+      const metadata = body.user_metadata ?? {};
+      usersById.set(userId, { persona: metadata.phase3e2_persona, marker: metadata.phase3e2_marker, email: body.email });
+      usersByEmail.set(body.email, userId);
+      return jsonResponse(200, { id: userId, email: body.email });
+    }
+    if (url.includes("/auth/v1/admin/users/") && method === "GET") {
+      const userId = decodeURIComponent(url.split("/auth/v1/admin/users/")[1]);
+      const record = usersById.get(userId);
+      if (!record) return jsonResponse(404, { message: "not found" });
+      return jsonResponse(200, { id: userId, email: record.email, user_metadata: { phase3e2_persona: record.persona, phase3e2_marker: record.marker } });
+    }
+    if (url.includes("/auth/v1/admin/users/") && method === "DELETE") {
+      const userId = decodeURIComponent(url.split("/auth/v1/admin/users/")[1]);
+      deletedUserIds.add(userId);
+      return jsonResponse(200, {});
+    }
+    if (url.endsWith("/auth/v1/user") && method === "GET") {
+      const token = (headers.Authorization ?? "").replace("Bearer ", "");
+      const userId = decodeSub(token);
+      const record = usersById.get(userId);
+      if (!record) return jsonResponse(404, { message: "not found" });
+      return jsonResponse(200, { id: userId, email: record.email, user_metadata: { phase3e2_persona: record.persona, phase3e2_marker: record.marker } });
+    }
+    if (url.includes("/rest/v1/profiles") && method === "GET") {
+      const userId = decodeURIComponent((url.match(/id=eq\.([^&]+)/) ?? [])[1] ?? "");
+      const record = usersById.get(userId);
+      const persona = record?.persona ?? "viewer";
+      return jsonResponse(200, [{ id: `profile-${userId}`, firm_id: persona === "secondFirm" ? "firm-b-id" : "firm-a-id", role: roleForPersona(persona) }]);
+    }
+    if (url.includes("/rest/v1/profile_additional_roles") && method === "GET") {
+      return jsonResponse(200, []);
+    }
+    if (url.includes("/auth/v1/token?grant_type=password") && method === "POST") {
+      const body = JSON.parse(init.body ?? "{}");
+      const userId = usersByEmail.get(body.email);
+      if (!userId) return jsonResponse(400, { message: "invalid credentials" });
+      const token = makeJwt({ sub: userId, aal: "aal1" });
+      return jsonResponse(200, { access_token: token, user: { id: userId, email: body.email } });
+    }
+    if (url.endsWith("/auth/v1/factors") && method === "POST") {
+      const factorId = `factor-${++factorCounter}`;
+      const secret = "JBSWY3DPEHPK3PXP";
+      factorSecrets.set(factorId, secret);
+      return jsonResponse(200, { id: factorId, totp: { secret } });
+    }
+    const challengeMatch = url.match(/\/auth\/v1\/factors\/([^/]+)\/challenge$/);
+    if (challengeMatch && method === "POST") {
+      return jsonResponse(200, { id: `challenge-${challengeMatch[1]}` });
+    }
+    const verifyMatch = url.match(/\/auth\/v1\/factors\/([^/]+)\/verify$/);
+    if (verifyMatch && method === "POST") {
+      const factorId = verifyMatch[1];
+      const secret = factorSecrets.get(factorId);
+      if (!secret) return jsonResponse(400, { message: "unknown factor" });
+      const body = JSON.parse(init.body ?? "{}");
+      const expectedCode = totp(secret, Math.floor(Date.now() / 1000));
+      if (body.code !== expectedCode) return jsonResponse(400, { message: "invalid code" });
+      const sub = decodeSub((headers.Authorization ?? "").replace("Bearer ", ""));
+      return jsonResponse(200, { access_token: makeJwt({ sub, aal: "aal2" }) });
+    }
+    if (url.includes("/rest/v1/cases") || url.includes("/rest/v1/rpc/fn_")) {
+      const requestId = COMMITTED_F_REQUEST_ORDER[behavioralIndex];
+      behavioralIndex += 1;
+      behavioralLog.push({ requestId, url, method });
+      const outcome = outcomeById.get(requestId);
+      if (outcome === "success") {
+        const id = deterministicUuid(RUN_ID, `behavioral:${requestId}`);
+        generatedIds.set(requestId, id);
+        return jsonResponse(200, [{ id }]);
+      }
+      if (outcome === "empty-result") return jsonResponse(200, []);
+      return jsonResponse(403, { message: "denied" });
+    }
+    throw new Error(`unhandled fake fetch call: ${method} ${url}`);
+  };
+
+  // ---------------------------------------------------------------------
+  // Fake pg client: generic INSERT/SELECT-id/DELETE bookkeeping for fixture
+  // bootstrap + cleanup + residue, plus the permissive review_date/pg_proc
+  // handling already proven sufficient for G1/G2 wiring in
+  // r2-live-composition.test.ts.
+  // ---------------------------------------------------------------------
+  const liveRows = new Set<string>(); // `${table}:${id}`
+  const clientConstructions: string[] = [];
+  let insertCount = 0;
+  let deleteAttempts = 0;
+
+  class FullFakeClient implements R2PgClientLike {
+    constructor(config: { readonly connectionString: string }) {
+      clientConstructions.push(config.connectionString);
+    }
+    async connect(): Promise<void> {}
+    async end(): Promise<void> {}
+    async query<T>(text: string, params: readonly unknown[] = []): Promise<{ rows: readonly T[]; rowCount: number }> {
+      if (text === "BEGIN" || text === "COMMIT" || text === "ROLLBACK") return { rows: [], rowCount: 0 };
+      if (text.startsWith("SAVEPOINT") || text.startsWith("ROLLBACK TO SAVEPOINT") || text.startsWith("SET LOCAL")) {
+        return { rows: [], rowCount: 0 };
+      }
+      if (text.startsWith("SELECT proname FROM pg_proc WHERE proname = $1")) {
+        const match = params[0] === "fn_create_case";
+        return { rows: (match ? [{ proname: "fn_create_case" }] : []) as unknown as readonly T[], rowCount: match ? 1 : 0 };
+      }
+      if (text.startsWith("SELECT proname FROM pg_proc WHERE proname ILIKE")) {
+        return { rows: [], rowCount: 0 };
+      }
+      if (text.includes("FROM cpi_assessments WHERE id = $1 FOR UPDATE") && text.startsWith("SELECT review_date")) {
+        return { rows: [{ review_date: "2026-01-01" }] as unknown as readonly T[], rowCount: 1 };
+      }
+      if (text === "SELECT review_date FROM cpi_assessments WHERE id = $1") {
+        return { rows: [{ review_date: "2026-01-01" }] as unknown as readonly T[], rowCount: 1 };
+      }
+      const insertMatch = text.match(/^INSERT INTO (\S+) \(([^)]+)\)/);
+      if (insertMatch) {
+        insertCount += 1;
+        const table = insertMatch[1];
+        const columns = insertMatch[2].split(",").map((c) => c.trim());
+        const idIndex = columns.indexOf("id");
+        if (idIndex >= 0 && params[idIndex] !== undefined) {
+          liveRows.add(`${table}:${String(params[idIndex])}`);
+        }
+        return { rows: [], rowCount: 1 };
+      }
+      const selectIdMatch = text.match(/^SELECT id FROM (\S+) WHERE id = \$1$/);
+      if (selectIdMatch) {
+        const table = selectIdMatch[1];
+        const id = String(params[0]);
+        const found = liveRows.has(`${table}:${id}`);
+        return { rows: (found ? [{ id }] : []) as unknown as readonly T[], rowCount: found ? 1 : 0 };
+      }
+      const deleteMatch = text.match(/^DELETE FROM (\S+) WHERE id = \$1$/);
+      if (deleteMatch) {
+        deleteAttempts += 1;
+        const table = deleteMatch[1];
+        const id = String(params[0]);
+        const existed = liveRows.delete(`${table}:${id}`);
+        return { rows: [], rowCount: existed ? 1 : 0 };
+      }
+      if (text.startsWith("SELECT count(*)::text AS count FROM security_events")) {
+        return { rows: [{ count: "0" }] as unknown as readonly T[], rowCount: 1 };
+      }
+      if (text.startsWith("SELECT event_type")) {
+        return { rows: [], rowCount: 0 };
+      }
+      // Permissive fallback -- matches the precedent already established in
+      // r2-live-composition.test.ts: this composition test proves wiring
+      // reaches the real transports, not exhaustive G1/G2 business-logic
+      // fidelity (that is r2-live-g-transport.test.ts's job).
+      return { rows: [], rowCount: 0 };
+    }
+  }
+
+  const configuration: R2LiveActivationConfiguration = {
+    projectRef: COMMITTED_F_PROJECT_REF,
+    projectUrl: R2_PROJECT_URL,
+    databaseUrl: `postgresql://postgres.${COMMITTED_F_PROJECT_REF}:pw@aws-0-region.pooler.supabase.com:5432/postgres`,
+    secretKey: SECRET_KEY,
+    publishableKey: PUBLISHABLE_KEY,
+    fetchImpl,
+    pgClientConstructor: FullFakeClient as unknown as R2PgClientConstructor,
+  };
+
+  const adapters = createR2LiveCommittedFAdapters(configuration);
+  expect(fetchLog.length === 0 && clientConstructions.length === 0, "constructing the full live composition must perform zero I/O");
+
+  const manifest: CommittedFManifest = createCommittedFManifest(RUN_ID);
+  const plan = createCommittedFPlanFromManifest(manifest);
+  expect(Object.keys(manifest.fixtureIds).length === 57, `the manifest must cover all 57 committed-F fixture keys (saw ${Object.keys(manifest.fixtureIds).length})`);
+
+  let executorError: Error | undefined;
+  try {
+    await executeCommittedFPlan(plan, adapters.executionAdapter);
+  } catch (error) {
+    executorError = error instanceof Error ? error : new Error(String(error));
+  }
+  if (process.env.DEBUG_R2_FULL_COMPOSITION) {
+    console.log("executorError:", executorError?.message, executorError?.stack);
+    console.log("insertCount", insertCount, "behavioralIndex", behavioralIndex, "usersById.size", usersById.size);
+  }
+
+  // === Bootstrap + Auth wiring proof ====================================
+  expect(insertCount >= 57, `bootstrap must have issued at least one INSERT per fixture key (saw ${insertCount})`);
+  expect(usersById.size === 6, `bootstrap must create exactly 6 synthetic Auth users, one per persona (saw ${usersById.size})`);
+  for (const persona of COMMITTED_F_PERSONAS) {
+    expect([...usersById.values()].some((u) => u.persona === persona), `a synthetic user for persona ${persona} must have been created`);
+  }
+
+  // === F1-F12 dispatch wiring proof =====================================
+  expect(behavioralIndex === COMMITTED_F_REQUEST_ORDER.length, `every one of the ${COMMITTED_F_REQUEST_ORDER.length} frozen requests must dispatch exactly once (dispatched ${behavioralIndex})`);
+  expect(behavioralLog.every((entry, index) => entry.requestId === COMMITTED_F_REQUEST_ORDER[index]), "requests must dispatch in the exact frozen order, one real HTTP call per request");
+
+  // === Cleanup + Auth-closure wiring proof ==============================
+  expect(deleteAttempts > 0, "cleanup must have attempted at least one real DELETE against the fake pg client");
+  expect(deletedUserIds.size === 6, `Auth closure must delete all 6 synthetic users (deleted ${deletedUserIds.size})`);
+
+  // === The executor must stop exactly at the documented gap, not an unrelated defect ===
+  expect(executorError !== undefined, "executeCommittedFPlan must not report a silent PASS: the empty-actualMutations gap makes full reconciliation impossible against this real transport");
+  const message = executorError?.message ?? "";
+  const isDocumentedGap = message.includes("did not reconcile")
+    || message.includes("does not include one typed cleanup receipt per instruction")
+    || message.includes("result is not an exact zero-residue committed-F result")
+    || message.includes("cleanup did not prove its postcondition");
+  expect(isDocumentedGap, `the executor's throw must be the documented reconciliation/cleanup-ownership gap, not an unrelated wiring defect; got: ${message}`);
+
+  // === G1/G2 + 27/27 auxiliary wiring proof (same style as r2-live-composition.test.ts) ===
+  const auxiliary = createR2AuxiliaryFixtureManifest(manifest);
+  expect(Object.keys(auxiliary.records).length === 27, `the auxiliary manifest must derive exactly 27 keys (saw ${Object.keys(auxiliary.records).length})`);
+
+  const gConstructionsBefore = clientConstructions.length;
+  adapters.bindGManifest(manifest);
+  const gResult = await adapters.gIoAdapter.executeG2({ marker: manifest.marker } as unknown as G2Request);
+  expect(gResult.outcome === "success" || typeof gResult.errorClass === "string", "a bound executeG2 call must resolve with success or a specific errorClass, never an unhandled throw");
+  expect(clientConstructions.length > gConstructionsBefore, "executeG2 must have opened at least one new real pg connection through the fake pg client");
+  expect(clientConstructions.every((cs) => cs.includes(COMMITTED_F_PROJECT_REF)), "every constructed pg client's connection string must reference the R2 project ref");
+
+  console.log(`r2-live-full-composition.test.ts: ${checks} checks passed`);
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

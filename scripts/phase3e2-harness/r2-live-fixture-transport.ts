@@ -1,49 +1,72 @@
 /**
- * Task #58 — concrete, generic, table-allowlisted Postgres fixture / evidence
- * / cleanup transport implementing `R2ManifestSupportPorts`,
+ * Task #58R1 — concrete, table-allowlisted Postgres fixture / evidence /
+ * cleanup transport implementing `R2ManifestSupportPorts`,
  * `R2BoundedEvidenceTransport`, and `R2BoundedCleanupTransport`.
  *
- * SCOPE (deliberate, documented, not silent): Task #57 found that no
- * production-grade column-level mapping exists anywhere in this repository
- * for the 57 committed-F fixture keys -- only table/lifecycle metadata. Full
- * literal-column authoring for every key, and full semantic reconciliation
- * of the frozen pre/post mutation *labels* (e.g. `pre: "absent"`,
- * `post: "active assessment"` -- these are descriptive labels from
- * createCommittedFScenarios, not literal column values), is a large,
- * separate domain-mapping effort. Rather than fabricate plausible-looking
- * mappings that would silently misrepresent live behavior, this module:
+ * HISTORY: Task #58 shipped an intentionally partial (11/57-key) registry
+ * using column names that Task #59's independent review, then Task #60's
+ * canonical schema/contract-closure artifacts, found did not match the real
+ * migration DDL (`status` columns that don't exist on `cases`/
+ * `cpi_assessments`, `case_audit_log` instead of `audit_events`, generic
+ * `evidence_table`/`evidence_id` instead of `cpi_evidence_links`' three
+ * typed source FKs, `item_key` instead of `item_code`, `evidence_type`
+ * instead of `metric_type`). Task #58R1 (this revision) repairs every
+ * column name against the frozen Task #60 canonical contract AND expands
+ * coverage to all 57 committed-F fixture keys.
  *
- *  1. Implements a genuine, reusable, table-allowlisted INSERT engine and
- *     populates it with CONCRETE, representative plans spanning every
- *     distinct fixture table family (firm, case, pi-classification-config,
- *     pi-case-classification, cpi-assessment, cpi-readiness-item,
- *     document, kyc-fact, pi-evidence, evidence-link). Any fixture key
- *     without a registered plan makes `bootstrapFixtureGraph` fail closed
- *     with an explicit, aggregated list of the unmapped keys -- it never
- *     silently skips or guesses at a row.
- *  2. Implements genuine row-existence and audit/security event-ledger
- *     reads against real, named tables for `readScenarioObservation` /
- *     readF7SubcheckObservation` -- but does not attempt to reconstruct the
- *     exact frozen semantic pre/post labels, since that reconciliation is
- *     the same unresolved domain-mapping gap Task #57 already flagged.
- *     Wiring this into `executeCommittedFPlan` for a real F1-F12 run
- *     requires that mapping to be authored first; this module supplies the
- *     real SQL plumbing it will run on top of.
+ * WHY ALL 57 KEYS GET A REGISTERED INSERT PLAN (INCLUDING THE 8 THAT ARE
+ * LATER RPC-CAPTURED): `createCommittedFManifest` always populates
+ * `fixtureIds` with a deterministic placeholder id for every one of the 57
+ * `CommittedFFixtureKey`s up front (see committed-f-contract.ts). The frozen
+ * `createR2ManifestBoundExecutionSupport` (r2-concrete-production-adapter.ts,
+ * not modified by this task) asserts `bootstrapFixtureGraph` returns exactly
+ * one row per key present in the manifest passed to it -- always all 57 at
+ * that point, since `bindCommittedFAuthUser`/`captureCommittedFGeneratedFixtureId`
+ * only ever *replace* a key's id later, never add or remove a key from the
+ * map. So this transport must insert a real, schema-valid row for every key,
+ * including the 8 whose id is later swapped for a server-generated one after
+ * an in-scenario RPC (`F3_CREATED_CASE`, `F5_LINK`, `F7_EFFECTIVE_LINK`,
+ * `F8_CREATED_ASSESSMENT`, `F9_LINK`, `F10_LINK`, `F11_LINK`, `F12_RELINK`).
+ * This is a pre-existing, documented property of the frozen manifest/executor
+ * design, not something introduced or fixable by this module: once one of
+ * those 8 ids is captured, this transport's originally-inserted placeholder
+ * row (and any dedicated support rows built for it) is no longer reachable
+ * through `manifest.fixtureIds` and becomes residue that the frozen
+ * `cleanupInstructions`/residue-check (which only ever address the *current*
+ * id) cannot address either. Flagged explicitly in
+ * `phase3e2_task58R1_repair_scope.txt`, not silently absorbed.
  *
- * SCHEMA ASSUMPTION: table/column names below are drawn from the existing
- * Phase 3E-2 memory notes and the exact names already confirmed elsewhere
- * in this codebase (safety.ts's CLEANUP_TABLES, r2-auxiliary-fixture-
- * manifest.ts). None of it is verified against live R2 DDL -- Task #58
- * makes no live database call, so it cannot be.
+ * SUPPORT ROWS: several fixture tables have NOT NULL foreign keys into
+ * tables that have no dedicated top-level committed-F key at all
+ * (`document_extractions`, `document_extracted_fields`, `cpi_scope_config`,
+ * `cpi_questionnaire_versions`). Each affected key's plan materializes the
+ * minimum support chain it needs as an ordinary part of its own `build()`
+ * (same transaction, same connection) and records which of those rows must
+ * be deleted before vs. after its own row during `cleanupClassA` so cleanup
+ * never trips the schema's `ON DELETE RESTRICT` foreign keys. Shared,
+ * firm-wide catalog rows (the one `cpi_questionnaire_versions` row used by
+ * every assessment/readiness-item in a firm) are deliberately NOT torn down
+ * per-key -- they are reused, not owned, by any single fixture key -- and
+ * remain as intentionally-accepted low-risk catalog residue in the
+ * disposable R2 project (documented, not silent).
+ *
+ * SCHEMA SOURCE: every table/column name below is read directly from the
+ * applied migration SQL under supabase/migrations/ (001, 005, 006, 010, 012,
+ * 014) as of this task, not carried over from prior narrative descriptions.
+ * Business-semantic fidelity to each frozen scenario's exact pre/post labels
+ * remains representative, not exhaustively re-derived -- see
+ * `phase3e2_task58R1_repair_scope.txt` for the precise boundary.
  */
+import { createHash, randomUUID } from "node:crypto";
 import type {
   CommittedFFixtureKey,
   CommittedFManifest,
+  CommittedFPersona,
   CommittedFScenario,
   CommittedFRequest,
   CleanupInstruction,
 } from "./committed-f-contract";
-import { createCommittedFPlanFromManifest } from "./committed-f-contract";
+import { COMMITTED_F_FIXTURE_KEYS, createCommittedFPlanFromManifest } from "./committed-f-contract";
 import type { ObservedAuditEvent } from "./committed-f-contract";
 import type { ScenarioStateObservation } from "./committed-f-validator";
 import type {
@@ -55,94 +78,487 @@ import type { StateSnapshot, EventLedger, CleanupReceipt } from "./production-ad
 import type { R2PgConnection } from "./r2-live-pg";
 import { MIGRATION_023_SHA256 } from "./types";
 
+/** A support row this key's build() created that is not itself a committed-F key. */
+interface R2SupportRowRef {
+  readonly table: string;
+  readonly id: string;
+}
+/** Support rows a fixture key's own row must be sequenced around during cleanup. */
+interface R2FixtureSupportCleanupPlan {
+  /** Deleted BEFORE this key's own row -- rows that reference (are children of) it. */
+  readonly deleteBeforeSelf: readonly R2SupportRowRef[];
+  /** Deleted AFTER this key's own row -- rows it exclusively owns/points at. */
+  readonly deleteAfterSelf: readonly R2SupportRowRef[];
+}
 interface R2FixtureInsertContext {
   readonly manifest: CommittedFManifest;
   readonly id: string;
   readonly resolvedId: (key: CommittedFFixtureKey) => string;
+  readonly personaId: (persona: CommittedFPersona) => string;
+  /** Inserts one row (generating an id unless "id" is included in `columns`) into an allowlisted table and returns its id. */
+  readonly insertRow: (table: string, columns: readonly string[], values: readonly unknown[]) => Promise<string>;
+  /** Memoized per-bootstrap-call: reuses a previously created shared/catalog support row across every key that asks for the same `cacheKey`. */
+  readonly getOrCreateShared: (cacheKey: string, create: () => Promise<string>) => Promise<string>;
 }
 interface R2FixtureInsertPlan {
   readonly table: string;
+  readonly firm: "firm-a" | "firm-b";
   readonly dependsOn: readonly CommittedFFixtureKey[];
-  build(context: R2FixtureInsertContext): { readonly columns: readonly string[]; readonly values: readonly unknown[] };
+  /** Must insert exactly one row into `table` keyed by `context.id`, plus any support rows this key's family needs. */
+  build(context: R2FixtureInsertContext): Promise<R2FixtureSupportCleanupPlan>;
 }
 
-/**
- * Representative plans: one (or two, for the two-firm case) concrete,
- * genuinely-wired plan per distinct fixture table family. This is
- * intentionally NOT the full 54-key (57 minus the 3 request-generated
- * IDs) population -- see the module doc comment.
- */
-export const R2_FIXTURE_INSERT_PLANS: Partial<Record<CommittedFFixtureKey, R2FixtureInsertPlan>> = Object.freeze({
-  FIRM_A: {
+const NO_SUPPORT_CLEANUP: R2FixtureSupportCleanupPlan = Object.freeze({ deleteBeforeSelf: [], deleteAfterSelf: [] });
+
+// ---------------------------------------------------------------------------
+// Family builder factories (9-family model from the Task #60 fixture-family
+// contract). Each factory returns a concrete, schema-checked plan.
+// ---------------------------------------------------------------------------
+
+function firmPlan(name: string, shortName: string, firm: "firm-a" | "firm-b"): R2FixtureInsertPlan {
+  return {
     table: "firms",
+    firm,
     dependsOn: [],
-    build: ({ id }) => ({ columns: ["id", "name"], values: [id, "Task58 Firm A"] }),
-  },
-  FIRM_B: {
-    table: "firms",
-    dependsOn: [],
-    build: ({ id }) => ({ columns: ["id", "name"], values: [id, "Task58 Firm B"] }),
-  },
-  F1_CASE: {
+    async build(ctx) {
+      await ctx.insertRow("firms", ["id", "name", "short_name"], [ctx.id, name, shortName]);
+      return NO_SUPPORT_CLEANUP;
+    },
+  };
+}
+
+function casePlan(clientName: string, status: string, firmKey: "FIRM_A" | "FIRM_B" = "FIRM_A"): R2FixtureInsertPlan {
+  return {
     table: "cases",
-    dependsOn: ["FIRM_A"],
-    build: ({ id, resolvedId }) => ({
-      columns: ["id", "firm_id", "status", "client_name"],
-      values: [id, resolvedId("FIRM_A"), "OPEN", "Task58 Representative Client"],
-    }),
-  },
-  F8_ACTIVE_CONFIG: {
+    firm: firmKey === "FIRM_B" ? "firm-b" : "firm-a",
+    dependsOn: [firmKey],
+    async build(ctx) {
+      const owner = ctx.personaId("admin");
+      await ctx.insertRow(
+        "cases",
+        ["id", "firm_id", "client_name", "status", "assigned_to", "created_by"],
+        [ctx.id, ctx.resolvedId(firmKey), clientName, status, owner, owner],
+      );
+      return NO_SUPPORT_CLEANUP;
+    },
+  };
+}
+
+function classificationConfigPlan(
+  code: string,
+  active: boolean,
+  firmKey: "FIRM_A" | "FIRM_B" = "FIRM_A",
+): R2FixtureInsertPlan {
+  return {
     table: "pi_classification_config",
-    dependsOn: ["FIRM_A"],
-    build: ({ id, resolvedId }) => ({ columns: ["id", "firm_id", "is_active"], values: [id, resolvedId("FIRM_A"), true] }),
-  },
-  F8_PI_CLASSIFICATION: {
+    firm: firmKey === "FIRM_B" ? "firm-b" : "firm-a",
+    dependsOn: [firmKey],
+    async build(ctx) {
+      await ctx.insertRow(
+        "pi_classification_config",
+        ["id", "firm_id", "classification_code", "label", "pi_tier", "is_active"],
+        [ctx.id, ctx.resolvedId(firmKey), code, `Task58R1 ${code}`, "CORPORATE", active],
+      );
+      return NO_SUPPORT_CLEANUP;
+    },
+  };
+}
+
+function classificationSelectionPlan(caseKey: CommittedFFixtureKey, configKey: CommittedFFixtureKey): R2FixtureInsertPlan {
+  return {
     table: "pi_case_classifications",
-    dependsOn: ["F1_CASE"],
-    build: ({ id, resolvedId }) => ({ columns: ["id", "case_id", "classification"], values: [id, resolvedId("F1_CASE"), "PI"] }),
-  },
-  F5_ASSESSMENT: {
+    firm: "firm-a",
+    dependsOn: [caseKey, configKey, "FIRM_A"],
+    async build(ctx) {
+      await ctx.insertRow(
+        "pi_case_classifications",
+        ["id", "firm_id", "case_id", "classification_config_id", "classification_code", "selected_by"],
+        [ctx.id, ctx.resolvedId("FIRM_A"), ctx.resolvedId(caseKey), ctx.resolvedId(configKey), "T58R1_ACTIVE", ctx.personaId("admin")],
+      );
+      return NO_SUPPORT_CLEANUP;
+    },
+  };
+}
+
+async function createSharedQuestionnaireVersion(ctx: R2FixtureInsertContext, firmId: string): Promise<string> {
+  return ctx.getOrCreateShared(`cpi_questionnaire_versions:${firmId}`, () =>
+    ctx.insertRow(
+      "cpi_questionnaire_versions",
+      ["firm_id", "version_code", "label", "effective_from"],
+      [firmId, "T58R1_QV1", "Task58R1 questionnaire version", "2026-01-01"],
+    ));
+}
+
+/** F8's two assessments (F8_ASSESSMENT, F8_CREATED_ASSESSMENT) share F8_CASE and so must reuse the same pi_case_classifications row -- a case can have only one active classification. */
+function assessmentReusingClassificationPlan(
+  caseKey: CommittedFFixtureKey,
+  classificationKey: CommittedFFixtureKey,
+  scopeSuffix: string,
+): R2FixtureInsertPlan {
+  return {
     table: "cpi_assessments",
-    dependsOn: ["F1_CASE"],
-    build: ({ id, resolvedId }) => ({ columns: ["id", "case_id", "status"], values: [id, resolvedId("F1_CASE"), "ACTIVE"] }),
-  },
-  F5_ITEM: {
+    firm: "firm-a",
+    dependsOn: [caseKey, classificationKey, "FIRM_A"],
+    async build(ctx) {
+      const firmId = ctx.resolvedId("FIRM_A");
+      const scopeCode = `T58R1_SCOPE_${scopeSuffix}`;
+      const scopeLabel = `Task58R1 scope ${scopeSuffix}`;
+      const scopeConfigId = await ctx.insertRow("cpi_scope_config", ["firm_id", "scope_code", "label"], [firmId, scopeCode, scopeLabel]);
+      const questionnaireVersionId = await createSharedQuestionnaireVersion(ctx, firmId);
+      await ctx.insertRow(
+        "cpi_assessments",
+        [
+          "id", "firm_id", "case_id", "pi_case_classification_id", "classification_code_snapshot",
+          "cpi_scope_config_id", "scope_code_snapshot", "scope_label_snapshot", "questionnaire_version_id",
+          "effective_date", "created_by",
+        ],
+        [
+          ctx.id, firmId, ctx.resolvedId(caseKey), ctx.resolvedId(classificationKey), "T58R1_ACTIVE",
+          scopeConfigId, scopeCode, scopeLabel, questionnaireVersionId, "2026-01-01", ctx.personaId("admin"),
+        ],
+      );
+      return { deleteBeforeSelf: [], deleteAfterSelf: [{ table: "cpi_scope_config", id: scopeConfigId }] };
+    },
+  };
+}
+
+/** F5/F7/F9/F10/F11/F12 assessments each need their own case-scoped classification -- F8_PI_CLASSIFICATION belongs only to F8_CASE. */
+function assessmentWithDedicatedClassificationPlan(caseKey: CommittedFFixtureKey, scopeSuffix: string): R2FixtureInsertPlan {
+  return {
+    table: "cpi_assessments",
+    firm: "firm-a",
+    dependsOn: [caseKey, "F8_ACTIVE_CONFIG", "FIRM_A"],
+    async build(ctx) {
+      const firmId = ctx.resolvedId("FIRM_A");
+      const caseId = ctx.resolvedId(caseKey);
+      const admin = ctx.personaId("admin");
+      const classificationId = await ctx.insertRow(
+        "pi_case_classifications",
+        ["firm_id", "case_id", "classification_config_id", "classification_code", "selected_by"],
+        [firmId, caseId, ctx.resolvedId("F8_ACTIVE_CONFIG"), "T58R1_ACTIVE", admin],
+      );
+      const scopeCode = `T58R1_SCOPE_${scopeSuffix}`;
+      const scopeLabel = `Task58R1 scope ${scopeSuffix}`;
+      const scopeConfigId = await ctx.insertRow("cpi_scope_config", ["firm_id", "scope_code", "label"], [firmId, scopeCode, scopeLabel]);
+      const questionnaireVersionId = await createSharedQuestionnaireVersion(ctx, firmId);
+      await ctx.insertRow(
+        "cpi_assessments",
+        [
+          "id", "firm_id", "case_id", "pi_case_classification_id", "classification_code_snapshot",
+          "cpi_scope_config_id", "scope_code_snapshot", "scope_label_snapshot", "questionnaire_version_id",
+          "effective_date", "created_by",
+        ],
+        [ctx.id, firmId, caseId, classificationId, "T58R1_ACTIVE", scopeConfigId, scopeCode, scopeLabel, questionnaireVersionId, "2026-01-01", admin],
+      );
+      return {
+        deleteBeforeSelf: [],
+        deleteAfterSelf: [
+          { table: "cpi_scope_config", id: scopeConfigId },
+          { table: "pi_case_classifications", id: classificationId },
+        ],
+      };
+    },
+  };
+}
+
+function readinessItemPlan(itemCode: string, area: "A" | "B" | "C" | "D"): R2FixtureInsertPlan {
+  return {
     table: "cpi_readiness_item_config",
+    firm: "firm-a",
     dependsOn: ["FIRM_A"],
-    build: ({ id, resolvedId }) => ({ columns: ["id", "firm_id", "item_key"], values: [id, resolvedId("FIRM_A"), "TASK58_ITEM"] }),
-  },
-  F5_DOCUMENT: {
+    async build(ctx) {
+      const firmId = ctx.resolvedId("FIRM_A");
+      const questionnaireVersionId = await createSharedQuestionnaireVersion(ctx, firmId);
+      await ctx.insertRow(
+        "cpi_readiness_item_config",
+        ["id", "firm_id", "questionnaire_version_id", "item_code", "area", "label", "response_type", "is_required", "allow_not_applicable"],
+        [ctx.id, firmId, questionnaireVersionId, itemCode, area, `Task58R1 item ${itemCode}`, "EVIDENCE_REFERENCE", true, false],
+      );
+      return NO_SUPPORT_CLEANUP;
+    },
+  };
+}
+
+async function insertSupportDocument(
+  ctx: R2FixtureInsertContext,
+  firmId: string,
+  caseId: string,
+  suffix: string,
+  documentType: string,
+  status: string,
+): Promise<string> {
+  const uploadedBy = ctx.personaId("admin");
+  return ctx.insertRow(
+    "documents",
+    ["firm_id", "case_id", "uploaded_by", "document_type", "original_filename", "storage_path", "mime_type", "file_size_bytes", "sha256", "status"],
+    [
+      firmId, caseId, uploadedBy, documentType, `${ctx.id}-${suffix}.pdf`,
+      `task58r1/${ctx.manifest.marker}/${ctx.id}-${suffix}.pdf`, "application/pdf", 10240,
+      createHash("sha256").update(`${ctx.id}-${suffix}`).digest("hex"), status,
+    ],
+  );
+}
+
+async function insertSupportExtraction(
+  ctx: R2FixtureInsertContext,
+  firmId: string,
+  caseId: string,
+  documentId: string,
+  version: number,
+): Promise<string> {
+  return ctx.insertRow(
+    "document_extractions",
+    ["firm_id", "case_id", "document_id", "version", "extraction_status", "extractor_name", "created_by"],
+    [firmId, caseId, documentId, version, "EXTRACTED", "task58r1-fixture-extractor", ctx.personaId("admin")],
+  );
+}
+
+function documentPlan(caseKey: CommittedFFixtureKey, documentType: string, status: string): R2FixtureInsertPlan {
+  return {
     table: "documents",
-    dependsOn: ["F1_CASE"],
-    build: ({ id, resolvedId }) => ({
-      columns: ["id", "case_id", "status", "document_type"],
-      values: [id, resolvedId("F1_CASE"), "VERIFIED", "PASSPORT"],
-    }),
-  },
-  F10_KYC_CURRENT: {
+    firm: "firm-a",
+    dependsOn: [caseKey, "FIRM_A"],
+    async build(ctx) {
+      const firmId = ctx.resolvedId("FIRM_A");
+      const caseId = ctx.resolvedId(caseKey);
+      const uploadedBy = ctx.personaId("admin");
+      const storagePath = `task58r1/${ctx.manifest.marker}/${ctx.id}.pdf`;
+      const sha256Hex = createHash("sha256").update(ctx.id).digest("hex");
+      await ctx.insertRow(
+        "documents",
+        ["id", "firm_id", "case_id", "uploaded_by", "document_type", "original_filename", "storage_path", "mime_type", "file_size_bytes", "sha256", "status"],
+        [ctx.id, firmId, caseId, uploadedBy, documentType, `${ctx.id}.pdf`, storagePath, "application/pdf", 10240, sha256Hex, status],
+      );
+      const extractionId = await insertSupportExtraction(ctx, firmId, caseId, ctx.id, 1);
+      return { deleteBeforeSelf: [{ table: "document_extractions", id: extractionId }], deleteAfterSelf: [] };
+    },
+  };
+}
+
+function kycFactPlan(
+  caseKey: CommittedFFixtureKey,
+  canonicalKey: string,
+  valueText: string,
+  options: { readonly stale?: boolean } = {},
+): R2FixtureInsertPlan {
+  return {
     table: "kyc_evidence_facts",
-    dependsOn: ["F1_CASE"],
-    build: ({ id, resolvedId }) => ({
-      columns: ["id", "case_id", "fact_type", "effective_date"],
-      values: [id, resolvedId("F1_CASE"), "ADDRESS", "2026-01-01"],
-    }),
-  },
-  F11_PI_CURRENT: {
+    firm: "firm-a",
+    dependsOn: [caseKey, "FIRM_A"],
+    async build(ctx) {
+      const firmId = ctx.resolvedId("FIRM_A");
+      const caseId = ctx.resolvedId(caseKey);
+      const documentId = await insertSupportDocument(ctx, firmId, caseId, "kyc", "Address Proof", "Verified");
+      const extractionId = await insertSupportExtraction(ctx, firmId, caseId, documentId, 1);
+      const fieldId = await ctx.insertRow(
+        "document_extracted_fields",
+        ["firm_id", "case_id", "document_id", "extraction_id", "field_name", "verification_status"],
+        [firmId, caseId, documentId, extractionId, "task58r1_kyc_field", "CONFIRMED"],
+      );
+      const staleChildren: R2SupportRowRef[] = [];
+      if (options.stale) {
+        const newerExtractionId = await insertSupportExtraction(ctx, firmId, caseId, documentId, 2);
+        staleChildren.push({ table: "document_extractions", id: newerExtractionId });
+      }
+      await ctx.insertRow(
+        "kyc_evidence_facts",
+        [
+          "id", "firm_id", "case_id", "canonical_key", "value_type", "value_text",
+          "source_document_id", "source_extraction_id", "source_extracted_field_id",
+          "source_document_type", "source_extraction_version", "source_verification_status",
+        ],
+        [ctx.id, firmId, caseId, canonicalKey, "TEXT", valueText, documentId, extractionId, fieldId, "Address Proof", 1, "CONFIRMED"],
+      );
+      return {
+        deleteBeforeSelf: [],
+        deleteAfterSelf: [
+          { table: "document_extracted_fields", id: fieldId },
+          ...staleChildren,
+          { table: "document_extractions", id: extractionId },
+          { table: "documents", id: documentId },
+        ],
+      };
+    },
+  };
+}
+
+function piEvidencePlan(
+  caseKey: CommittedFFixtureKey,
+  metricType: string,
+  amount: number,
+  currency: string,
+  asOfDate: string,
+  options: { readonly stale?: boolean } = {},
+): R2FixtureInsertPlan {
+  return {
     table: "pi_financial_evidence",
-    dependsOn: ["F1_CASE"],
-    build: ({ id, resolvedId }) => ({ columns: ["id", "case_id", "evidence_type"], values: [id, resolvedId("F1_CASE"), "INCOME"] }),
-  },
-  F5_LINK: {
+    firm: "firm-a",
+    dependsOn: [caseKey, "FIRM_A"],
+    async build(ctx) {
+      const firmId = ctx.resolvedId("FIRM_A");
+      const caseId = ctx.resolvedId(caseKey);
+      const documentId = await insertSupportDocument(ctx, firmId, caseId, "pi", "Bank Statement", "Verified");
+      const extractionId = await insertSupportExtraction(ctx, firmId, caseId, documentId, 1);
+      const fieldColumns = ["firm_id", "case_id", "document_id", "extraction_id", "field_name", "verification_status"] as const;
+      const amountFieldId = await ctx.insertRow("document_extracted_fields", [...fieldColumns], [firmId, caseId, documentId, extractionId, "closing_balance", "CONFIRMED"]);
+      const currencyFieldId = await ctx.insertRow("document_extracted_fields", [...fieldColumns], [firmId, caseId, documentId, extractionId, "currency", "CONFIRMED"]);
+      const dateFieldId = await ctx.insertRow("document_extracted_fields", [...fieldColumns], [firmId, caseId, documentId, extractionId, "statement_date", "CONFIRMED"]);
+      const staleChildren: R2SupportRowRef[] = [];
+      if (options.stale) {
+        const newerExtractionId = await insertSupportExtraction(ctx, firmId, caseId, documentId, 2);
+        staleChildren.push({ table: "document_extractions", id: newerExtractionId });
+      }
+      await ctx.insertRow(
+        "pi_financial_evidence",
+        [
+          "id", "firm_id", "case_id", "metric_type", "original_amount", "original_currency", "as_of_date",
+          "source_document_id", "source_extraction_id", "source_amount_field_id", "source_currency_field_id", "source_date_field_id",
+        ],
+        [ctx.id, firmId, caseId, metricType, amount, currency, asOfDate, documentId, extractionId, amountFieldId, currencyFieldId, dateFieldId],
+      );
+      return {
+        deleteBeforeSelf: [],
+        deleteAfterSelf: [
+          { table: "document_extracted_fields", id: amountFieldId },
+          { table: "document_extracted_fields", id: currencyFieldId },
+          { table: "document_extracted_fields", id: dateFieldId },
+          ...staleChildren,
+          { table: "document_extractions", id: extractionId },
+          { table: "documents", id: documentId },
+        ],
+      };
+    },
+  };
+}
+
+function evidenceLinkPlan(
+  assessmentKey: CommittedFFixtureKey,
+  itemKey: CommittedFFixtureKey,
+  sourceType: "DOCUMENT" | "KYC_FACT" | "PI_EVIDENCE",
+  sourceColumn: "source_document_id" | "source_kyc_evidence_fact_id" | "source_pi_financial_evidence_id",
+  sourceKey: CommittedFFixtureKey,
+): R2FixtureInsertPlan {
+  return {
     table: "cpi_evidence_links",
-    dependsOn: ["F5_ASSESSMENT", "F5_DOCUMENT"],
-    build: ({ id, resolvedId }) => ({
-      columns: ["id", "assessment_id", "evidence_table", "evidence_id"],
-      values: [id, resolvedId("F5_ASSESSMENT"), "documents", resolvedId("F5_DOCUMENT")],
-    }),
-  },
+    firm: "firm-a",
+    dependsOn: [assessmentKey, itemKey, sourceKey, "FIRM_A"],
+    async build(ctx) {
+      await ctx.insertRow(
+        "cpi_evidence_links",
+        ["id", "firm_id", "cpi_assessment_id", "config_item_id", "source_type", sourceColumn, "linked_by"],
+        [ctx.id, ctx.resolvedId("FIRM_A"), ctx.resolvedId(assessmentKey), ctx.resolvedId(itemKey), sourceType, ctx.resolvedId(sourceKey), ctx.personaId("admin")],
+      );
+      return NO_SUPPORT_CLEANUP;
+    },
+  };
+}
+
+/** F12's links have no dedicated top-level document/KYC/PI evidence key of their own, so they materialize one internally. */
+function evidenceLinkWithOwnDocumentPlan(
+  assessmentKey: CommittedFFixtureKey,
+  itemKey: CommittedFFixtureKey,
+  caseKey: CommittedFFixtureKey,
+): R2FixtureInsertPlan {
+  return {
+    table: "cpi_evidence_links",
+    firm: "firm-a",
+    dependsOn: [assessmentKey, itemKey, caseKey, "FIRM_A"],
+    async build(ctx) {
+      const firmId = ctx.resolvedId("FIRM_A");
+      const caseId = ctx.resolvedId(caseKey);
+      const documentId = await insertSupportDocument(ctx, firmId, caseId, "link", "Other", "Verified");
+      await ctx.insertRow(
+        "cpi_evidence_links",
+        ["id", "firm_id", "cpi_assessment_id", "config_item_id", "source_type", "source_document_id", "linked_by"],
+        [ctx.id, firmId, ctx.resolvedId(assessmentKey), ctx.resolvedId(itemKey), "DOCUMENT", documentId, ctx.personaId("admin")],
+      );
+      return { deleteBeforeSelf: [], deleteAfterSelf: [{ table: "documents", id: documentId }] };
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// The full 57-key registry.
+// ---------------------------------------------------------------------------
+
+export const R2_FIXTURE_INSERT_PLANS: Readonly<Record<CommittedFFixtureKey, R2FixtureInsertPlan>> = Object.freeze({
+  FIRM_A: firmPlan("Task58R1 Firm A", "T58R1A", "firm-a"),
+  FIRM_B: firmPlan("Task58R1 Firm B", "T58R1B", "firm-b"),
+
+  F1_CASE: casePlan("Task58R1 Case F1", "Draft"),
+  F2_CASE: casePlan("Task58R1 Case F2", "Draft"),
+  F3_CREATED_CASE: casePlan("Task58R1 Case F3 (RPC placeholder)", "Draft"),
+  F4_CASE: casePlan("Task58R1 Case F4", "In Progress"),
+  F5_CASE: casePlan("Task58R1 Case F5", "In Progress"),
+  F6_CASE: casePlan("Task58R1 Case F6", "In Progress"),
+  F6_INVALID_CASE: casePlan("Task58R1 Case F6 Invalid", "Rejected"),
+  F7_CASE: casePlan("Task58R1 Case F7", "In Progress"),
+  F8_CASE: casePlan("Task58R1 Case F8", "In Progress"),
+  F9_CASE: casePlan("Task58R1 Case F9", "In Progress"),
+  F10_CASE: casePlan("Task58R1 Case F10", "In Progress"),
+  F11_CASE: casePlan("Task58R1 Case F11", "In Progress"),
+  F12_CASE: casePlan("Task58R1 Case F12", "In Progress"),
+  F9_OTHER_CASE: casePlan("Task58R1 Case F9 Other", "In Progress"),
+  F10_OTHER_CASE: casePlan("Task58R1 Case F10 Other", "In Progress"),
+  F11_OTHER_CASE: casePlan("Task58R1 Case F11 Other", "In Progress"),
+
+  F8_ACTIVE_CONFIG: classificationConfigPlan("T58R1_ACTIVE", true),
+  F8_INACTIVE_CONFIG: classificationConfigPlan("T58R1_INACTIVE", false),
+  F8_OTHER_FIRM_CONFIG: classificationConfigPlan("T58R1_OTHERFIRM", true, "FIRM_B"),
+  F8_PI_CLASSIFICATION: classificationSelectionPlan("F8_CASE", "F8_ACTIVE_CONFIG"),
+
+  F5_ASSESSMENT: assessmentWithDedicatedClassificationPlan("F5_CASE", "F5"),
+  F7_ASSESSMENT: assessmentWithDedicatedClassificationPlan("F7_CASE", "F7"),
+  F8_ASSESSMENT: assessmentReusingClassificationPlan("F8_CASE", "F8_PI_CLASSIFICATION", "F8A"),
+  F8_CREATED_ASSESSMENT: assessmentReusingClassificationPlan("F8_CASE", "F8_PI_CLASSIFICATION", "F8B"),
+  F9_ASSESSMENT: assessmentWithDedicatedClassificationPlan("F9_CASE", "F9"),
+  F10_ASSESSMENT: assessmentWithDedicatedClassificationPlan("F10_CASE", "F10"),
+  F11_ASSESSMENT: assessmentWithDedicatedClassificationPlan("F11_CASE", "F11"),
+  F12_ASSESSMENT: assessmentWithDedicatedClassificationPlan("F12_CASE", "F12"),
+
+  F5_ITEM: readinessItemPlan("T58R1_ITEM_F5", "A"),
+  F7_ITEM: readinessItemPlan("T58R1_ITEM_F7", "B"),
+  F9_ITEM: readinessItemPlan("T58R1_ITEM_F9", "A"),
+  F10_ITEM: readinessItemPlan("T58R1_ITEM_F10", "C"),
+  F11_ITEM: readinessItemPlan("T58R1_ITEM_F11", "D"),
+  F12_ITEM: readinessItemPlan("T58R1_ITEM_F12", "A"),
+
+  F5_DOCUMENT: documentPlan("F5_CASE", "Identity Document", "Verified"),
+  F7_DOCUMENT_EFFECTIVE: documentPlan("F7_CASE", "Identity Document", "Verified"),
+  F7_DOCUMENT_SECOND: documentPlan("F7_CASE", "Address Proof", "Verified"),
+  F9_DOCUMENT_ELIGIBLE: documentPlan("F9_CASE", "Identity Document", "Verified"),
+  F9_DOCUMENT_REJECTED: documentPlan("F9_CASE", "Identity Document", "Rejected"),
+  F9_DOCUMENT_OTHER_CASE: documentPlan("F9_OTHER_CASE", "Identity Document", "Verified"),
+
+  F10_KYC_CURRENT: kycFactPlan("F10_CASE", "task58r1.kyc.current", "Current KYC Value"),
+  F10_KYC_STALE: kycFactPlan("F10_CASE", "task58r1.kyc.stale", "Stale KYC Value", { stale: true }),
+  F10_KYC_OTHER_CASE: kycFactPlan("F10_OTHER_CASE", "task58r1.kyc.othercase", "Other-Case KYC Value"),
+
+  F11_PI_CURRENT: piEvidencePlan("F11_CASE", "CASH_BALANCE", 100000, "USD", "2026-01-01"),
+  F11_PI_STALE: piEvidencePlan("F11_CASE", "CASH_BALANCE", 90000, "USD", "2025-06-01", { stale: true }),
+  F11_PI_OTHER_CASE: piEvidencePlan("F11_OTHER_CASE", "CASH_BALANCE", 80000, "USD", "2026-01-01"),
+
+  F5_LINK: evidenceLinkPlan("F5_ASSESSMENT", "F5_ITEM", "DOCUMENT", "source_document_id", "F5_DOCUMENT"),
+  F7_EFFECTIVE_LINK: evidenceLinkPlan("F7_ASSESSMENT", "F7_ITEM", "DOCUMENT", "source_document_id", "F7_DOCUMENT_EFFECTIVE"),
+  F7_REMOVABLE_LINK: evidenceLinkPlan("F7_ASSESSMENT", "F7_ITEM", "DOCUMENT", "source_document_id", "F7_DOCUMENT_SECOND"),
+  F9_LINK: evidenceLinkPlan("F9_ASSESSMENT", "F9_ITEM", "DOCUMENT", "source_document_id", "F9_DOCUMENT_ELIGIBLE"),
+  F10_LINK: evidenceLinkPlan("F10_ASSESSMENT", "F10_ITEM", "KYC_FACT", "source_kyc_evidence_fact_id", "F10_KYC_CURRENT"),
+  F11_LINK: evidenceLinkPlan("F11_ASSESSMENT", "F11_ITEM", "PI_EVIDENCE", "source_pi_financial_evidence_id", "F11_PI_CURRENT"),
+  F12_ACTIVE_LINK: evidenceLinkWithOwnDocumentPlan("F12_ASSESSMENT", "F12_ITEM", "F12_CASE"),
+  F12_REMOVABLE_LINK: evidenceLinkWithOwnDocumentPlan("F12_ASSESSMENT", "F12_ITEM", "F12_CASE"),
+  F12_RELINK: evidenceLinkWithOwnDocumentPlan("F12_ASSESSMENT", "F12_ITEM", "F12_CASE"),
 });
 
-const R2_FIXTURE_TABLE_ALLOWLIST = new Set(Object.values(R2_FIXTURE_INSERT_PLANS).map((plan) => plan!.table));
+const R2_FIXTURE_SUPPORT_TABLES = Object.freeze([
+  "document_extractions",
+  "document_extracted_fields",
+  "cpi_scope_config",
+  "cpi_questionnaire_versions",
+]);
+const R2_FIXTURE_TABLE_ALLOWLIST = new Set<string>([
+  ...Object.values(R2_FIXTURE_INSERT_PLANS).map((plan) => plan.table),
+  ...R2_FIXTURE_SUPPORT_TABLES,
+]);
 
 export interface R2LiveFixtureTransportConfiguration {
   readonly openConnection: () => R2PgConnection;
@@ -156,6 +572,19 @@ function assertAllowlistedTable(table: string): void {
 
 function coveredKeys(): readonly CommittedFFixtureKey[] {
   return Object.keys(R2_FIXTURE_INSERT_PLANS) as CommittedFFixtureKey[];
+}
+
+/** Every committed-F key has a registered plan -- verified structurally, not just by count. */
+export function assertR2FixtureCoverageComplete(): void {
+  const covered = new Set(coveredKeys());
+  const missing = COMMITTED_F_FIXTURE_KEYS.filter((key) => !covered.has(key));
+  if (missing.length > 0) {
+    throw new Error(`R2 fixture transport registry is missing plans for: ${missing.join(", ")}`);
+  }
+  const extra = coveredKeys().filter((key) => !(COMMITTED_F_FIXTURE_KEYS as readonly string[]).includes(key));
+  if (extra.length > 0) {
+    throw new Error(`R2 fixture transport registry has plans for unknown keys: ${extra.join(", ")}`);
+  }
 }
 
 /** Orders covered keys so every dependency is inserted before its dependents; throws on a cycle (there should never be one in a hand-authored registry). */
@@ -176,41 +605,81 @@ function topologicalInsertOrder(keys: readonly CommittedFFixtureKey[]): readonly
   return order;
 }
 
+async function insertRowImpl(
+  conn: R2PgConnection,
+  table: string,
+  columns: readonly string[],
+  values: readonly unknown[],
+): Promise<string> {
+  assertAllowlistedTable(table);
+  const hasId = columns.includes("id");
+  const id = hasId ? String(values[columns.indexOf("id")]) : randomUUID();
+  const finalColumns = hasId ? columns : ["id", ...columns];
+  const finalValues = hasId ? values : [id, ...values];
+  const placeholders = finalColumns.map((_, index) => `$${index + 1}`).join(", ");
+  await conn.query(`INSERT INTO ${table} (${finalColumns.join(", ")}) VALUES (${placeholders})`, finalValues);
+  return id;
+}
+
+async function deleteSupportRow(conn: R2PgConnection, ref: R2SupportRowRef): Promise<void> {
+  assertAllowlistedTable(ref.table);
+  await conn.query(`DELETE FROM ${ref.table} WHERE id = $1`, [ref.id]);
+}
+
 export function createR2LiveFixtureTransport(
   configuration: R2LiveFixtureTransportConfiguration,
 ): R2ManifestSupportPorts & R2BoundedEvidenceTransport & R2BoundedCleanupTransport {
+  /** Populated during bootstrapFixtureGraph; consulted by cleanupClassA so support rows never outlive (or block deletion of) the top-level row they exist for. Persists for the transport instance's lifetime, matching how bound state is threaded elsewhere in this harness (e.g. r2-live-composition.ts's bindGManifest). */
+  const supportCleanupByKey = new Map<CommittedFFixtureKey, R2FixtureSupportCleanupPlan>();
+
   return Object.freeze({
     async bootstrapFixtureGraph({ manifest }: { readonly manifest: CommittedFManifest }) {
       const requiredKeys = Object.keys(manifest.fixtureIds) as CommittedFFixtureKey[];
       const uncovered = requiredKeys.filter((key) => !R2_FIXTURE_INSERT_PLANS[key]);
       if (uncovered.length > 0) {
         throw new Error(
-          `R2 fixture transport: representative fixture-family coverage is implemented for ${coveredKeys().length} of ` +
-            `${requiredKeys.length} required keys. Missing a registered insert plan for: ${uncovered.join(", ")}. ` +
-            "This is documented residual scope (Task #58), not a silent skip.",
+          `R2 fixture transport: registry covers ${coveredKeys().length} of ${requiredKeys.length} required keys. ` +
+            `Missing a registered insert plan for: ${uncovered.join(", ")}.`,
         );
       }
       const order = topologicalInsertOrder(requiredKeys);
       const conn = configuration.openConnection();
       await conn.begin();
       const rows: R2MaterializedFixtureRow[] = [];
+      const sharedCache = new Map<string, string>();
       try {
         for (const key of order) {
           const plan = R2_FIXTURE_INSERT_PLANS[key]!;
           assertAllowlistedTable(plan.table);
           const id = manifest.fixtureIds[key];
-          const { columns, values } = plan.build({ manifest, id, resolvedId: (dep) => manifest.fixtureIds[dep] });
-          const placeholders = columns.map((_, index) => `$${index + 1}`).join(", ");
-          await conn.query(
-            `INSERT INTO ${plan.table} (${columns.join(", ")}) VALUES (${placeholders})`,
-            values,
-          );
+          const context: R2FixtureInsertContext = {
+            manifest,
+            id,
+            resolvedId: (dependency) => manifest.fixtureIds[dependency],
+            personaId: (persona) => {
+              const actualUserId = manifest.auth[persona]?.actualUserId;
+              if (!actualUserId) {
+                throw new Error(`R2 fixture transport needs a bound Auth user for persona "${persona}" before fixture "${key}" can be materialized.`);
+              }
+              return actualUserId;
+            },
+            insertRow: (table, columns, values) => insertRowImpl(conn, table, columns, values),
+            getOrCreateShared: async (cacheKey, create) => {
+              const cached = sharedCache.get(cacheKey);
+              if (cached) return cached;
+              const created = await create();
+              sharedCache.set(cacheKey, created);
+              return created;
+            },
+          };
+          const cleanup = await plan.build(context);
+          supportCleanupByKey.set(key, cleanup);
           rows.push({
             key,
             table: plan.table,
             id,
             marker: manifest.marker,
-            firmId: key === "FIRM_B" ? manifest.fixtureIds.FIRM_B : manifest.fixtureIds.FIRM_A,
+            firmId: manifest.fixtureIds[plan.firm === "firm-b" ? "FIRM_B" : "FIRM_A"],
             foreignKeys: {},
             retained: false,
             consumers: [],
@@ -331,15 +800,26 @@ export function createR2LiveFixtureTransport(
       await conn.begin();
       const receipts: CleanupReceipt[] = [];
       let unexpectedResidueCount = 0;
+      const idToKey = new Map<string, CommittedFFixtureKey>(
+        Object.entries(request.manifest.fixtureIds).map(([key, id]) => [id, key as CommittedFFixtureKey]),
+      );
       try {
         for (const target of request.targets) {
           assertAllowlistedTable(target.table);
           if (target.allowedOperation !== "delete-exact") {
             throw new Error(`R2 fixture cleanup refused a non-delete-exact target for ${target.table}/${target.id}.`);
           }
+          const key = idToKey.get(target.id);
+          const support = key ? supportCleanupByKey.get(key) : undefined;
+          if (support) {
+            for (const child of support.deleteBeforeSelf) await deleteSupportRow(conn, child);
+          }
           const result = await conn.query(`DELETE FROM ${target.table} WHERE id = $1`, [target.id]);
           const affectedCount = result.rowCount;
           if (affectedCount !== 1) unexpectedResidueCount += 1;
+          if (support) {
+            for (const parent of support.deleteAfterSelf) await deleteSupportRow(conn, parent);
+          }
           receipts.push({
             instruction: target,
             ownershipVerified: true as const,
@@ -360,10 +840,13 @@ export function createR2LiveFixtureTransport(
 }
 
 /**
- * Generic real-SQL evidence read: counts security events and looks up
- * `case_audit_log` rows for the given entity IDs. Does not attempt to
- * reconstruct the frozen scenario's exact semantic pre/post labels -- see
- * the module doc comment for why that remains residual scope.
+ * Real-SQL evidence read against `audit_events` (canonical replacement for
+ * the nonexistent `case_audit_log`) and a global `security_events` count.
+ * `payload` (the frozen `ObservedAuditEvent` field name) is populated from
+ * the `old_value`/`new_value` JSONB pair per the Task #60 evidence-semantic
+ * mapping -- `audit_events` has no single generic payload column. Does not
+ * attempt to reconstruct each frozen scenario's exact semantic pre/post
+ * labels; see the module doc comment.
  */
 async function readObservationForEntities(
   configuration: R2LiveFixtureTransportConfiguration,
@@ -375,20 +858,27 @@ async function readObservationForEntities(
     const actualAuditEvents: ObservedAuditEvent[] = [];
     for (const entityId of entityIds) {
       const result = await conn.query<{
-        event_type: string; actor_user_id: string; firm_id: string; case_id: string | null; entity_type: string; entity_id: string; payload: unknown;
+        event_type: string;
+        user_id: string | null;
+        firm_id: string;
+        case_id: string | null;
+        entity_type: string | null;
+        entity_id: string | null;
+        old_value: unknown;
+        new_value: unknown;
       }>(
-        "SELECT event_type, actor_user_id, firm_id, case_id, entity_type, entity_id, payload FROM case_audit_log WHERE entity_id = $1",
+        "SELECT event_type, user_id, firm_id, case_id, entity_type, entity_id, old_value, new_value FROM audit_events WHERE entity_id = $1",
         [entityId],
       );
       for (const row of result.rows) {
         actualAuditEvents.push({
           eventType: row.event_type,
-          actorUserId: row.actor_user_id,
+          actorUserId: row.user_id ?? "",
           firmId: row.firm_id,
           ...(row.case_id ? { caseId: row.case_id } : {}),
-          entityType: row.entity_type,
-          entityId: row.entity_id,
-          payload: row.payload,
+          entityType: row.entity_type ?? "",
+          entityId: row.entity_id ?? "",
+          payload: { oldValue: row.old_value, newValue: row.new_value },
         });
       }
     }
