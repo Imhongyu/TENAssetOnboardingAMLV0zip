@@ -13,7 +13,9 @@ production validation must create, retain, reject, or reconcile. Inventing those
 would make a local PASS assertion misleading.
 
 **How to apply:** The project-level executable fixture manifest, fixture/FK/consumer
-matrix, and exact G1/G2 contract now provide the required mapping and sequence. Before
-implementing their adapter support, read those governance records and enforce them
-verbatim. Treat any future gap in those records as a scope-expansion gate, not as
-permission to derive behavior from fixture names or test fakes.
+matrix, exact G1/G2 contract, and separate auxiliary fixture-manifest boundary now
+provide the required mapping and sequence. Before implementing adapter support, read
+those governance records and enforce them verbatim. Keep auxiliary fixtures outside
+the frozen committed-F manifest and use the approved read-only combined view. Treat
+any future gap as a scope-expansion gate, not permission to derive behavior from
+fixture names or test fakes.

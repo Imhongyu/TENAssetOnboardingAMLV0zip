@@ -1,0 +1,57 @@
+PHASE 3E-2 — TASK 51 CROSS-MANIFEST REFERENCE RULES
+====================================================
+
+NAMESPACE TYPES
+- CommittedFixtureRef = { namespace: "COMMITTED_F"; key: CommittedFFixtureKey;
+  id: string }.
+- AuxiliaryFixtureRef = { namespace: "R2_AUXILIARY"; key: R2AuxiliaryFixtureKey;
+  id: string }.
+- AuthPersonaRef = { namespace: "COMMITTED_F_AUTH"; persona: frozen persona;
+  actualUserId: string }.
+- CombinedFixtureRef is the closed tagged union of those three reference forms.
+- A raw untagged string is never a cross-manifest reference.
+
+ALLOWED DIRECTIONS
+1. Auxiliary -> committed-F:
+   - FUND_A/B -> FIRM_A/B.
+   - auxiliary profiles -> committed-F persona/auth binding.
+   - questionnaire/config/extraction/role/G1/G2 parents -> exact committed-F
+     firm, case, document, config, classification, or source IDs named by Task 49.
+2. Committed-F -> auxiliary:
+   - committed-F ownership/observation validation -> exact auxiliary profile,
+     firm, fund, extraction, role, G1, or G2 proof where Task 49 requires it.
+3. Combined validation:
+   - may join by namespace + key + exact ID;
+   - may compare marker, firm, profile, parent, class, consumer, retention, and
+     final-state fields;
+   - may not mutate either manifest or synthesize a missing key.
+
+FORBIDDEN REFERENCES
+- A committed-F key cannot be cast to an auxiliary key.
+- An auxiliary key cannot be inserted into CommittedFFixtureKey or fixtureIds.
+- No reference may target the bootstrap anchor as a run-owned auxiliary row.
+- No arbitrary table/ID string, default "all scenarios" consumer, or broad scan
+  substitutes for a typed reference.
+- A generated or captured ID must equal the ID in its owning manifest; mismatches
+  fail before transport mutation.
+
+OWNERSHIP AND CLEANUP
+- Every joined row must match exact table, ID, marker attribution, owner firm,
+  profile/Auth relationship, FK parents, namespace, and cleanup class.
+- Cleanup resolves the target namespace first, then re-proves ownership from observed
+  state before any Class A delete.
+- Class B/C rows are retained for their declared event/history/disposal reason.
+- Class D and the external bootstrap anchor are never mutated.
+- A cross-manifest FK mismatch, consumer mismatch, duplicate ID, missing referent,
+  or wrong namespace fails closed and contributes to residue failure.
+
+CONSUMER BOUNDARY
+- Auxiliary consumers are only the explicit sets in the classification matrix:
+  F-support, G1, G2, cleanup/reconciliation, or Auth/profile binding.
+- No auxiliary fixture is created “just in case.”
+- F1–F12 business requests remain defined solely by the committed-F contract.
+
+AUTH RULE
+- Auth users are not copied into CommittedFManifest.
+- Auxiliary profile records retain only acceptance-side expected binding and the
+  runtime-captured Auth user ID; secrets and tokens are excluded.

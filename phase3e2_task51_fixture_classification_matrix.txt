@@ -1,0 +1,63 @@
+PHASE 3E-2 — TASK 51 FIXTURE CLASSIFICATION MATRIX
+===================================================
+
+Every Task 49 fixture is classified exactly once. COMMITTED_F means represented by
+the frozen F manifest. R2_AUXILIARY means intentionally represented only by the
+separate auxiliary manifest. No key is unclassified, both, or unresolved.
+
+COMMITTED_F — exact frozen COMMITTED_F fixture keys:
+- F1_CASE, F2_CASE, F4_CASE, F5_CASE, F6_CASE
+- FIRM_A, FIRM_B
+- F6_INVALID_CASE, F7_CASE, F8_CASE, F9_CASE, F10_CASE, F11_CASE, F12_CASE
+- F9_OTHER_CASE, F10_OTHER_CASE, F11_OTHER_CASE
+- F8_PI_CLASSIFICATION, F8_ACTIVE_CONFIG, F8_INACTIVE_CONFIG,
+  F8_OTHER_FIRM_CONFIG
+- F5_ASSESSMENT, F7_ASSESSMENT, F8_ASSESSMENT, F9_ASSESSMENT,
+  F10_ASSESSMENT, F11_ASSESSMENT, F12_ASSESSMENT
+- F5_ITEM, F7_ITEM, F9_ITEM, F10_ITEM, F11_ITEM, F12_ITEM
+- F5_DOCUMENT, F7_DOCUMENT_EFFECTIVE, F7_DOCUMENT_SECOND,
+  F9_DOCUMENT_ELIGIBLE, F9_DOCUMENT_REJECTED, F9_DOCUMENT_OTHER_CASE
+- F10_KYC_CURRENT, F10_KYC_STALE, F10_KYC_OTHER_CASE
+- F11_PI_CURRENT, F11_PI_STALE, F11_PI_OTHER_CASE
+- F5_LINK, F7_EFFECTIVE_LINK, F7_REMOVABLE_LINK, F9_LINK, F10_LINK,
+  F11_LINK, F12_ACTIVE_LINK, F12_REMOVABLE_LINK
+- F3_CREATED_CASE, F8_CREATED_ASSESSMENT, F12_RELINK
+
+R2_AUXILIARY — exact Task 49 support keys:
+- FUND_A, FUND_B
+  Table funds; parents FIRM_A/FIRM_B; consumers F-support and graph ownership;
+  A/B cleanup classes respectively.
+- PROFILE_ADMIN, PROFILE_COMPLIANCE_OFFICER, PROFILE_RELATIONSHIP_MANAGER,
+  PROFILE_VIEWER, PROFILE_EFFECTIVE_ROLE, PROFILE_SECOND_FIRM
+  Table profiles; runtime Auth-user relationship; firms A/A/A/A/A/B;
+  consumers Auth/profile binding, F-support, and G context; B/B/B/A/B/A classes.
+- QUESTIONNAIRE_A_ACTIVE, QUESTIONNAIRE_A_INACTIVE, QUESTIONNAIRE_B_ACTIVE
+  Table cpi_questionnaire_versions; parents FIRM_A/FIRM_A/FIRM_B; consumers
+  F-support/config graph; B/C/C classes.
+- DOCUMENT_EXTRACTION_CURRENT, DOCUMENT_EXTRACTION_STALE
+  Table document_extractions; parent matching committed-F document; consumers
+  F10/F11 evidence support; C/C classes.
+- EFFECTIVE_ROLE_GRANT
+  Table profile_additional_roles; parent PROFILE_EFFECTIVE_ROLE and FIRM_A;
+  consumer F7 support; Class B.
+- G1_LOCKED_ASSESSMENT
+  Table cpi_assessments; dedicated Firm A parent chain; consumer G1 only;
+  Class A, rollback-isolated and deleted child-first after post-rollback proof.
+- G2_PRIOR_ASSESSMENT, G2_SUCCESSOR_ASSESSMENT
+  Table cpi_assessments; dedicated same Firm A case/scope/assessment_key chain;
+  consumer G2 only; prior Class B as CPI_ASSESSMENT_SUPERSEDED referent and
+  successor Class A after observation/rollback/cleanup.
+
+Auxiliary records do not replace any committed-F key. A committed-F observation may
+consult an auxiliary owner/profile/firm record only through the typed cross-manifest
+references defined in the companion rules artifact.
+
+Validation totals:
+- committed-F classifications: 57
+- auxiliary classifications: 17
+- total Task 49 classifications: 74
+- overlap: 0
+- unresolved classes: 0
+- unresolved consumers: 0
+- unresolved ownership fields: 0
+- unresolved cleanup classes: 0

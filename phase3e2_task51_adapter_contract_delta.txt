@@ -1,0 +1,49 @@
+PHASE 3E-2 — TASK 51 ADAPTER CONTRACT DELTA
+============================================
+
+This is a governance delta only. No implementation source is changed in Task 51.
+
+AUTHORIZED SUPPORT INPUT
+- Existing input remains: CommittedFManifest.
+- New separate input: auxiliary: R2AuxiliaryFixtureManifest.
+- Authorized combined view: { committedF, auxiliary }, immutable and read-only.
+- No change to CommittedFFixtureKey, CommittedFManifest, F1–F12 request IDs,
+  scenario semantics, committed-F executor behavior, or Migration 023/024 policy.
+
+NARROW SUPPORT CAPABILITIES
+The production support seam may add only these typed capabilities:
+- validateCombinedFixtureRef(ref: CombinedFixtureRef): exact namespace/key/ID lookup.
+- materializeAuxiliaryGraph(manifest pair): ordered, rule-bound fixture materialization
+  and postcondition verification.
+- readCombinedOwnership(ref): observed table/ID/marker/firm/profile/class proof.
+- readCombinedEvidence(scope): bounded F/G state, audit, security, referent, and
+  residue normalization against the two manifests.
+- cleanupAuxiliaryClassA(instruction): namespace-resolved, ownership-revalidated,
+  child-first exact cleanup only.
+- executeG1(auxiliary, g1Contract, connections, readers).
+- executeG2(auxiliary, g2Contract, connections, readers).
+
+INPUT/OUTPUT RULES
+- Every method accepts the frozen manifest pair or an exact typed reference plus
+  the relevant Task 49 contract; no generic arbitrary-row object is accepted.
+- Outputs include namespace, key, exact ID, observed ownership, and normalized
+  postcondition/evidence status.
+- Unknown namespace/key, duplicate deterministic ID, wrong manifest run/firm/profile,
+  wrong FK, wrong consumer, wrong cleanup class, malformed evidence, or ambiguous
+  transport outcome fails closed.
+- Low-level transports remain narrow and injected. They do not define acceptance
+  semantics and cannot cause PASS merely by returning success.
+
+COMPATIBILITY
+- Existing CommittedFExecutionAdapter can consume the combined validation view
+  through R2ProductionExecutionSupport; F methods continue to receive only their
+  frozen CommittedFManifest request.
+- G1/G2 receive the auxiliary namespace and exact Task 49 contracts through the
+  narrowest production-support seam, not through F request payloads.
+- No parallel executor, environment auto-activation, service-role behavioral
+  fallback, direct SQL escape hatch, or PostgREST transaction rollback is authorized.
+
+NEXT IMPLEMENTATION CONSTRAINT
+- The next repair may add this auxiliary support field and typed helper methods only.
+- It must preserve the accepted Auth/HTTP/factory work and prove zero live I/O during
+  construction. Task 51 itself performs no implementation or runtime action.

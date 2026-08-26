@@ -1,0 +1,452 @@
+PHASE 3E-2 — TASK #51
+AUXILIARY FIXTURE MANIFEST BOUNDARY CLOSURE
+
+GOVERNANCE / CONTRACT ONLY
+
+NO IMPLEMENTATION SOURCE CHANGES
+NO LIVE SUPABASE
+NO DATABASE
+NO HTTP
+NO AUTH/MFA
+NO MIGRATIONS
+NO DEPLOYMENT
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #50 returned:
+
+TASK #50 SCOPE EXPANSION REQUIRED
+
+because Task #49 requires auxiliary fixture keys that are not members of the
+frozen:
+
+CommittedFManifest
+
+and:
+
+CommittedFFixtureKey
+
+Task #50 correctly refused to modify that frozen F1–F12 contract.
+
+Task #51 must authorize exactly one separate auxiliary fixture-manifest
+boundary so Task #50 implementation can resume without changing the frozen
+F contract.
+
+============================================================
+1. NON-NEGOTIABLE PRESERVATION
+============================================================
+
+Do NOT modify:
+
+CommittedFManifest
+
+CommittedFFixtureKey
+
+Task #43 normative F1–F12 contract
+
+F1–F12 request IDs
+
+F1–F12 scenario semantics
+
+committed-f executor normative behavior
+
+Migration 023
+
+Migration 024 decision.
+
+The existing committed-F manifest remains frozen.
+
+============================================================
+2. NEW CONCEPTUAL BOUNDARY
+============================================================
+
+Freeze a second manifest namespace conceptually equivalent to:
+
+R2AuxiliaryFixtureManifest
+
+with a separate key type conceptually equivalent to:
+
+R2AuxiliaryFixtureKey
+
+Names may follow existing repository conventions, but semantics must remain
+separate from CommittedFManifest.
+
+This auxiliary manifest is NOT an extension of CommittedFFixtureKey.
+
+============================================================
+3. PURPOSE OF AUXILIARY MANIFEST
+============================================================
+
+The auxiliary manifest may contain only fixtures required to SUPPORT:
+
+- two-firm run graph;
+- profile / user bindings;
+- role / persona bindings;
+- runtime Auth-user relationships;
+- production fixture ownership validation;
+- G1 setup / execution / reconciliation;
+- G2 setup / execution / reconciliation;
+- retained-referent support where Task #49 requires it.
+
+It must not create new F1–F12 business semantics.
+
+============================================================
+4. AUTHORITY
+============================================================
+
+Use ONLY the frozen Task #49 artifacts:
+
+phase3e2_task49_executable_fixture_manifest.txt
+
+phase3e2_task49_fixture_fk_consumer_cleanup_matrix.txt
+
+phase3e2_task49_g1_exact_contract.txt
+
+phase3e2_task49_g2_exact_contract.txt
+
+phase3e2_task49_adapter_input_delta.txt
+
+phase3e2_task49_result.txt
+
+No new fixture semantics may be invented.
+
+============================================================
+5. CLASSIFY EVERY TASK #49 FIXTURE
+============================================================
+
+Take every Task #49 fixture key and classify it exactly once as:
+
+A. COMMITTED_F
+
+or
+
+B. R2_AUXILIARY
+
+COMMITTED_F means:
+already represented by the frozen CommittedFManifest / CommittedFFixtureKey.
+
+R2_AUXILIARY means:
+required by Task #49 but intentionally outside the frozen committed-F manifest.
+
+No fixture may be:
+
+UNCLASSIFIED
+
+BOTH
+
+TBD.
+
+============================================================
+6. CROSS-MANIFEST REFERENCES
+============================================================
+
+Freeze how references may cross the boundary.
+
+Allowed:
+
+auxiliary fixture
+→ committed-F fixture
+
+committed-F observation/validation
+→ auxiliary ownership/profile/firm proof
+
+if Task #49 requires that relationship.
+
+Do NOT require CommittedFFixtureKey to include auxiliary keys.
+
+Cross-manifest relationships must use typed references / exact deterministic
+IDs, not arbitrary strings.
+
+============================================================
+7. COMBINED VALIDATION VIEW
+============================================================
+
+Authorize the production adapter layer to construct a read-only combined
+validation view conceptually equivalent to:
+
+{
+  committedF: CommittedFManifest,
+  auxiliary: R2AuxiliaryFixtureManifest
+}
+
+This combined view is for:
+
+ownership checking
+
+FK checking
+
+consumer checking
+
+cleanup classification
+
+residue reconciliation
+
+G1/G2 validation.
+
+It must not mutate either frozen source manifest.
+
+============================================================
+8. KEY COLLISION RULE
+============================================================
+
+Require:
+
+CommittedFFixtureKey ∩ R2AuxiliaryFixtureKey = ∅
+
+Fixture deterministic IDs must also be collision-checked.
+
+Any duplicate key or unintended duplicate deterministic ID:
+
+FAIL CLOSED.
+
+============================================================
+9. CONSUMER RULE
+============================================================
+
+Every auxiliary fixture must have an explicit consumer set derived from Task
+#49.
+
+Allowed consumers may include:
+
+F-support
+
+G1
+
+G2
+
+cleanup/reconciliation
+
+Auth/profile binding
+
+but only where Task #49 says so.
+
+No "all scenarios" default.
+
+============================================================
+10. OWNERSHIP RULE
+============================================================
+
+Every auxiliary fixture must retain the exact Task #49:
+
+table
+
+ID
+
+run attribution
+
+firm owner
+
+profile/user owner if applicable
+
+FK parents
+
+cleanup class
+
+retention reason
+
+final-state expectation.
+
+No weakening because it is "auxiliary."
+
+============================================================
+11. CLEANUP RULE
+============================================================
+
+The auxiliary manifest uses the same frozen cleanup classes:
+
+A
+B
+C
+D
+
+Task #51 must not invent a new cleanup class.
+
+Production cleanup must later resolve a target against the correct manifest
+before mutation.
+
+Unknown manifest namespace:
+
+FAIL.
+
+============================================================
+12. BOOTSTRAP FIRM
+============================================================
+
+The bootstrap firm:
+
+f1000000-0000-0000-0000-000000000001
+
+must NOT become an auxiliary run-owned fixture.
+
+Freeze it as:
+
+EXTERNAL_BOOTSTRAP_ANCHOR
+
+It may be referenced where Task #49 requires it, but:
+
+not claimed
+
+not updated
+
+not deleted
+
+not assigned cleanup class A.
+
+============================================================
+13. AUTH USERS
+============================================================
+
+Do not place Supabase Auth users directly inside CommittedFManifest.
+
+If Task #49 requires Auth binding metadata, freeze only the acceptance-side
+binding record in the auxiliary contract.
+
+Actual Auth user IDs remain runtime-generated values bound to the frozen
+auxiliary fixture/profile expectation.
+
+============================================================
+14. G1/G2
+============================================================
+
+Freeze exactly which Task #49 auxiliary fixtures belong to:
+
+G1 only
+
+G2 only
+
+shared G1/G2
+
+F-support + G1/G2
+
+Do not change the Task #49 G1 or G2 timeline.
+
+============================================================
+15. ADAPTER CONTRACT
+============================================================
+
+Authorize the production fixture/evidence layer to receive BOTH:
+
+CommittedFManifest
+
+and
+
+R2AuxiliaryFixtureManifest
+
+as separate immutable inputs.
+
+The adapter may:
+
+look up
+
+cross-check
+
+reconcile
+
+but may not add keys dynamically.
+
+Unknown key:
+
+FAIL CLOSED.
+
+============================================================
+16. EXECUTOR COMPATIBILITY
+============================================================
+
+Confirm that this boundary does NOT require changing:
+
+CommittedFFixtureKey
+
+CommittedFManifest
+
+Task #43 F semantics
+
+The auxiliary manifest should be consumed through:
+
+R2ProductionExecutionSupport
+
+or the narrowest existing production-support seam.
+
+If a new support field is required, specify only that field.
+
+Do not modify implementation in Task #51.
+
+============================================================
+17. REQUIRED OUTPUT
+============================================================
+
+Create exactly:
+
+phase3e2_task51_auxiliary_fixture_boundary.txt
+
+phase3e2_task51_fixture_classification_matrix.txt
+
+phase3e2_task51_cross_manifest_reference_rules.txt
+
+phase3e2_task51_adapter_contract_delta.txt
+
+phase3e2_task51_result.txt
+
+No source implementation changes.
+
+============================================================
+18. VALIDATION
+============================================================
+
+Require:
+
+every Task #49 fixture classified exactly once
+
+0 overlapping keys
+
+0 unresolved fixture classes
+
+0 unresolved consumers
+
+0 unresolved ownership fields
+
+0 unresolved cleanup classes
+
+0 changes to CommittedFFixtureKey
+
+0 changes to CommittedFManifest
+
+0 implementation source modifications
+
+Migration 023 SHA unchanged
+
+Migration 024 absent.
+
+============================================================
+19. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #51 AUXILIARY FIXTURE MANIFEST BOUNDARY PASS —
+FROZEN COMMITTED-F MANIFEST PRESERVED —
+AUXILIARY FIXTURE CONTRACT FROZEN —
+TASK #50 IMPLEMENTATION MAY RESUME
+
+B.
+
+TASK #51 AUXILIARY FIXTURE BOUNDARY UNSAFE —
+TASK #50 REMAINS BLOCKED
+
+============================================================
+20. NEXT STEP
+============================================================
+
+If PASS:
+
+STOP.
+
+Resume Task #50 implementation only by adding the newly frozen auxiliary
+manifest support through the production-support seam.
+
+Do NOT alter CommittedFFixtureKey or CommittedFManifest.
+
+STOP.

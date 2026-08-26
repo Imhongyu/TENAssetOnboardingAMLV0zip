@@ -1,0 +1,51 @@
+PHASE 3E-2 — TASK 51 AUXILIARY FIXTURE MANIFEST BOUNDARY
+===========================================================
+
+STATUS: FROZEN GOVERNANCE CONTRACT.
+
+Two separate namespaces are authorized:
+- COMMITTED_F: the existing CommittedFManifest / CommittedFFixtureKey namespace.
+- R2_AUXILIARY: R2AuxiliaryFixtureManifest / R2AuxiliaryFixtureKey, supporting
+  graph, identity, ownership, G1, G2, and retained-referent validation only.
+
+The auxiliary namespace is not an extension of CommittedFFixtureKey and does not add
+F1–F12 business semantics. Both manifests are immutable inputs. The production support
+layer may read, cross-check, and reconcile them but may not add keys dynamically.
+
+R2AuxiliaryFixtureKey is the closed union of:
+- FUND_A, FUND_B
+- PROFILE_ADMIN, PROFILE_COMPLIANCE_OFFICER, PROFILE_RELATIONSHIP_MANAGER,
+  PROFILE_VIEWER, PROFILE_EFFECTIVE_ROLE, PROFILE_SECOND_FIRM
+- QUESTIONNAIRE_A_ACTIVE, QUESTIONNAIRE_A_INACTIVE, QUESTIONNAIRE_B_ACTIVE
+- DOCUMENT_EXTRACTION_CURRENT, DOCUMENT_EXTRACTION_STALE
+- EFFECTIVE_ROLE_GRANT
+- G1_LOCKED_ASSESSMENT
+- G2_PRIOR_ASSESSMENT, G2_SUCCESSOR_ASSESSMENT
+
+Each auxiliary record carries the frozen Task 49 fields:
+key, table, exact deterministic or runtime-captured ID, run attribution, firm owner,
+profile/Auth owner where applicable, FK parents, FK children relevant to cleanup,
+consumer set, mutability, cleanup class A/B/C/D, retention reason, immutable event
+references, and exact final-state expectation.
+
+ID and collision rules:
+- Deterministic auxiliary IDs use the same run-bound deterministicUuid convention
+  as the committed-F namespace, with the auxiliary key in the derivation domain.
+- Runtime Auth IDs remain captured values in the auxiliary profile binding records.
+- The two key unions must be disjoint.
+- All deterministic and captured IDs must be globally unique across both manifests.
+- Duplicate key, duplicate ID, namespace confusion, or bootstrap-firm claim fails closed.
+
+Bootstrap anchor:
+f1000000-0000-0000-0000-000000000001 is EXTERNAL_BOOTSTRAP_ANCHOR. It may be
+referenced only where the frozen Task 49 contract requires it; it is not run-owned,
+not mutable, not deletable, and never Class A.
+
+Combined validation view:
+{
+  committedF: CommittedFManifest,
+  auxiliary: R2AuxiliaryFixtureManifest
+}
+
+This view is read-only and exists only for ownership, FK, consumer, cleanup-class,
+residue, G1, and G2 validation. It does not mutate either source manifest.
