@@ -1,0 +1,31 @@
+PHASE 3E-2 — TASK #40
+POSTGREST HTTP EVIDENCE
+
+HTTP REQUEST AUTHORIZATION
+
+The exact one-request authorization was never consumed because the mandatory
+pre-HTTP ACL/RLS gate failed closed.
+
+HTTP MUTATION ATTEMPTS
+
+  0
+
+Endpoint, method, payload, and Preference header were not sent. Consequently:
+
+- HTTP status: NOT APPLICABLE;
+- Preference-Applied: NOT RECEIVED;
+- tx=rollback acknowledgement: NOT TESTED;
+- response representation: NOT RECEIVED;
+- probe_id response validation: NOT TESTED;
+- run_marker response validation: NOT TESTED.
+
+No API secret or credential header was printed, logged, persisted, or sent.
+
+ROLLBACK CONCLUSION
+
+The absence of an HTTP request means this run proves neither PASS nor FAIL for
+PostgREST tx=rollback capability. It is classified as:
+
+  TASK #40 BLOCKED BEFORE POSTGREST PROBE
+
+No retry or substitute HTTP request is authorized by this result.

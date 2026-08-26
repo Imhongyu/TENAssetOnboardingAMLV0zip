@@ -1,0 +1,56 @@
+PHASE 3E-2 — TASK #40
+R2 POSTGREST ROLLBACK-SUPPORT PROBE PREFLIGHT
+
+AUTHORIZATION
+
+The attached Task #40 authorization permitted only:
+
+- one exact temporary probe table on R2;
+- one PostgREST mutation request if all pre-HTTP gates passed;
+- independent residue verification;
+- mandatory exact-object cleanup.
+
+It did not authorize main-POC or old-disposable access, behavioral acceptance,
+Auth/MFA, Storage, F3–F12, G1, G2, Migration 024, application changes,
+deployment, or Task #33 live execution.
+
+TARGET IDENTITY
+
+- Target project: mponcjvkshoohlilgjcz.
+- API host: https://mponcjvkshoohlilgjcz.supabase.co.
+- Database route: approved R2 Session Pooler.
+- Database: postgres.
+- Pooler username: postgres.mponcjvkshoohlilgjcz.
+- Port: 5432.
+- API secret classification: CURRENT SECRET KEY.
+- Raw URI, key, password, and credential headers: not printed or persisted.
+
+DENY-LIST
+
+- Main POC vwfrvxjiaoqhjaerbwau: not contacted.
+- Old disposable tllpcjwhqmvfkietzghq: not contacted.
+- PHASE3E2_ACCEPTANCE_DATABASE_URL: not used.
+- PHASE3E2_DATABASE_URL: not used.
+
+PREFLIGHT RESULT
+
+The local identity, fixed API-host, deny-list, and current-secret-key checks
+passed before network/database access.
+
+The following live sequence then occurred:
+
+1. one bounded R2 setup transaction created the exact probe table;
+2. one read-only post-creation ACL/RLS assertion connection ran;
+3. the pre-HTTP gate was not accepted because its PUBLIC privilege expressions
+   used a table-only has_table_privilege overload, which reports the current
+   database user rather than PUBLIC;
+4. no PostgREST request was sent;
+5. one bounded R2 cleanup transaction dropped the exact probe table and
+   verified to_regclass(...) IS NULL.
+
+FINAL PREFLIGHT CLASSIFICATION
+
+TASK #40 BLOCKED BEFORE POSTGREST PROBE
+
+The transaction capability was not tested. No rollback-support conclusion is
+drawn.

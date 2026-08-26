@@ -1,0 +1,896 @@
+PHASE 3E-2 — TASK #40
+R2 POSTGREST ROLLBACK-SUPPORT PROBE
+
+CONTROLLED LIVE CAPABILITY PROBE
+
+TARGET:
+REPLACEMENT DISPOSABLE ACCEPTANCE R2 ONLY
+
+AUTHORIZED:
+- temporary isolated probe table creation
+- exactly ONE PostgREST mutation request
+- exact Preference-Applied verification
+- independent zero-residue verification
+- mandatory bounded cleanup of probe object
+
+NOT AUTHORIZED:
+- main POC access
+- old disposable access
+- behavioral acceptance
+- Auth/MFA
+- F3–F12
+- G1
+- G2
+- Task #33 live execution
+- Migration 024
+- application migration changes
+- production/business data access
+- deployment
+
+============================================================
+0. EXPLICIT AUTHORIZATION
+============================================================
+
+The project owner explicitly authorizes:
+
+TASK #40 —
+R2 POSTGREST ROLLBACK-SUPPORT PROBE
+
+against ONE target only:
+
+SupraCortex Phase3E2 Acceptance R2
+
+Project ref:
+
+mponcjvkshoohlilgjcz
+
+API host:
+
+https://mponcjvkshoohlilgjcz.supabase.co
+
+Database secret:
+
+PHASE3E2_ACCEPTANCE_R2_DATABASE_URL
+
+API secret:
+
+PHASE3E2_ACCEPTANCE_R2_SECRET_KEY
+
+This is the Task #36R1 rollback-capability design executed only after
+Task #39 structural-equivalence PASS.
+
+============================================================
+1. ACCEPTED PRIOR GATE
+============================================================
+
+Task #39 final accepted classification:
+
+TASK #39 CRITICAL STRUCTURAL EQUIVALENCE PASS —
+R2 ACCEPTANCE SCHEMA EQUIVALENT —
+HISTORICAL RLS AUTOMATION CLASSIFIED OUT-OF-SCOPE —
+READY FOR ROLLBACK-SUPPORT PROBE AUTHORIZATION
+
+Therefore R2 is eligible for this probe.
+
+Task #33 remains:
+
+OPEN / UNMODIFIED
+
+Migration 024 remains:
+
+ABSENT / NOT REQUIRED
+
+============================================================
+2. PURPOSE OF THIS PROBE
+============================================================
+
+Task #40 proves only:
+
+whether the R2 Supabase/PostgREST endpoint supports request-scoped rollback
+using:
+
+Prefer: tx=rollback
+
+The probe MUST require explicit response evidence containing:
+
+Preference-Applied: tx=rollback
+
+and MUST independently prove that the attempted row does not persist.
+
+This probe establishes:
+
+POSTGREST ENDPOINT / TRANSACTION-CONFIG CAPABILITY
+
+It does NOT establish:
+
+behavioral caller authorization
+AAL1/AAL2 behavior
+RLS behavior for real users
+F3–F12 acceptance
+G1
+G2
+
+Do not conflate these concepts.
+
+============================================================
+3. ABSOLUTE DENY LIST
+============================================================
+
+MAIN POC — FORBIDDEN:
+
+project ref:
+vwfrvxjiaoqhjaerbwau
+
+API host:
+https://vwfrvxjiaoqhjaerbwau.supabase.co
+
+OLD FAILED/DELETED DISPOSABLE — FORBIDDEN:
+
+project ref:
+tllpcjwhqmvfkietzghq
+
+historical API host:
+https://tllpcjwhqmvfkietzghq.supabase.co
+
+Do NOT use:
+
+PHASE3E2_ACCEPTANCE_DATABASE_URL
+PHASE3E2_DATABASE_URL
+old/generic Supabase service-role/API secrets
+
+If either deny-listed ref is found in a target credential or URL:
+
+STOP BEFORE LIVE ACCESS.
+
+============================================================
+4. SECRET SAFETY
+============================================================
+
+Use only:
+
+PHASE3E2_ACCEPTANCE_R2_DATABASE_URL
+
+and:
+
+PHASE3E2_ACCEPTANCE_R2_SECRET_KEY
+
+Do not print:
+
+- database password
+- database URI
+- API secret
+- Authorization credential
+- apikey header value
+
+Do not use:
+
+set -x
+
+Do not write raw HTTP command lines containing the secret into artifacts.
+
+Do not persist raw request headers containing credentials.
+
+============================================================
+5. LOCAL TARGET IDENTITY GATE
+============================================================
+
+Before any network access, parse the DB credential locally and require:
+
+project ref:
+mponcjvkshoohlilgjcz
+
+pooler username:
+postgres.mponcjvkshoohlilgjcz
+
+database:
+postgres
+
+port:
+5432
+
+deny-listed refs:
+absent
+
+The API target must be constructed/frozen as:
+
+https://mponcjvkshoohlilgjcz.supabase.co
+
+Do not accept a generic or environment-derived API URL pointing elsewhere.
+
+If target identity is ambiguous:
+
+STOP.
+
+============================================================
+6. API SECRET CONTRACT
+============================================================
+
+Require:
+
+PHASE3E2_ACCEPTANCE_R2_SECRET_KEY
+
+to be present.
+
+Accept:
+
+preferred current Supabase secret key:
+sb_secret_...
+
+or, only if already intentionally configured for R2:
+
+legacy service_role JWT
+
+Do NOT accept:
+
+publishable key
+anon key
+main-POC secret
+old-disposable secret
+
+Do not print or fingerprint more secret material than necessary.
+
+If key type/target ownership cannot be safely established:
+
+STOP BEFORE DATABASE MUTATION.
+
+============================================================
+7. PROBE OBJECT DESIGN
+============================================================
+
+Use exactly one short-lived acceptance-only table:
+
+public.phase3e2_task40_tx_rollback_probe
+
+This must NOT be a SQL TEMP table because PostgREST must be able to address it
+across the HTTP request.
+
+The object is temporary in lifecycle, not PostgreSQL TEMP semantics.
+
+Before creation:
+
+require:
+
+to_regclass('public.phase3e2_task40_tx_rollback_probe') IS NULL
+
+If it already exists:
+
+STOP.
+
+Do not reuse it.
+
+============================================================
+8. FIXED PROBE IDENTITY
+============================================================
+
+Use exactly:
+
+probe_id:
+
+40000000-0000-4000-8000-000000000040
+
+run_marker:
+
+PHASE3E2_TASK40_TX_ROLLBACK_PROBE
+
+No random/business/client content.
+
+No actual firm/case/profile/document IDs.
+
+============================================================
+9. PROBE TABLE CREATION
+============================================================
+
+Authorize exactly ONE bounded DDL setup transaction against R2.
+
+Conceptual canonical definition:
+
+CREATE TABLE public.phase3e2_task40_tx_rollback_probe (
+  probe_id uuid PRIMARY KEY,
+  run_marker text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+Immediately:
+
+ENABLE ROW LEVEL SECURITY
+
+Revoke all privileges from:
+
+PUBLIC
+anon
+authenticated
+
+Grant only the minimum necessary direct privileges to:
+
+service_role
+
+required for this probe:
+
+INSERT
+SELECT
+
+Do not grant UPDATE or DELETE through PostgREST.
+
+Do not create permissive user policies.
+
+The elevated secret/service_role is used solely because this probe tests the
+endpoint transaction capability rather than behavioral authorization.
+
+Do not create any function/RPC.
+
+============================================================
+10. POST-CREATION ACL ASSERTION
+============================================================
+
+Before the HTTP request, verify read-only:
+
+PUBLIC:
+no INSERT
+no UPDATE
+no DELETE
+
+anon:
+no INSERT
+no UPDATE
+no DELETE
+
+authenticated:
+no INSERT
+no UPDATE
+no DELETE
+
+service_role:
+INSERT available
+SELECT available
+
+RLS:
+enabled
+
+table row count:
+0
+
+exact probe_id count:
+0
+
+If these fail:
+
+perform mandatory probe-table cleanup and STOP.
+
+============================================================
+11. EXACTLY ONE POSTGREST MUTATION REQUEST
+============================================================
+
+Authorize exactly ONE HTTP mutation request.
+
+Endpoint:
+
+https://mponcjvkshoohlilgjcz.supabase.co/rest/v1/phase3e2_task40_tx_rollback_probe
+
+Method:
+
+POST
+
+Payload exactly:
+
+{
+  "probe_id": "40000000-0000-4000-8000-000000000040",
+  "run_marker": "PHASE3E2_TASK40_TX_ROLLBACK_PROBE"
+}
+
+Required request preferences:
+
+Prefer: tx=rollback, return=representation
+
+Use the R2 secret API key securely.
+
+For a current sb_secret_ key:
+
+send it using the appropriate Supabase server-side API-key header mechanism.
+
+Do not expose it in logs.
+
+Do not put it in a URL/query parameter.
+
+If using a legacy service_role JWT instead, use the required server-side
+apikey/authentication headers without recording their values.
+
+HTTP MUTATION ATTEMPTS:
+
+exactly 1
+
+No retry for any reason.
+
+============================================================
+12. REQUIRED HTTP SUCCESS EVIDENCE
+============================================================
+
+Capture sanitized response evidence.
+
+PASS requires ALL:
+
+A. request received a successful PostgREST HTTP status appropriate to INSERT;
+
+B. response header contains the preference token:
+
+tx=rollback
+
+within:
+
+Preference-Applied
+
+Header matching must be case-insensitive.
+
+The full Preference-Applied header may contain other recognized preference
+tokens.
+
+Do not require brittle whole-string equality.
+
+C. response representation contains exactly the attempted:
+
+probe_id:
+40000000-0000-4000-8000-000000000040
+
+run_marker:
+PHASE3E2_TASK40_TX_ROLLBACK_PROBE
+
+No credential headers may be preserved.
+
+============================================================
+13. EXPLICIT ACKNOWLEDGEMENT IS MANDATORY
+============================================================
+
+The probe MUST FAIL if:
+
+Preference-Applied is absent
+
+or:
+
+Preference-Applied does not include:
+tx=rollback
+
+Even if no row is later observed.
+
+Do NOT infer rollback support solely from zero residue.
+
+The server must explicitly acknowledge the preference.
+
+============================================================
+14. INDEPENDENT ZERO-RESIDUE CHECK
+============================================================
+
+After the single HTTP request, perform an independent PostgreSQL check using:
+
+PHASE3E2_ACCEPTANCE_R2_DATABASE_URL
+
+Do not rely on the HTTP response itself.
+
+Read:
+
+total rows in probe table
+
+and:
+
+count where probe_id =
+40000000-0000-4000-8000-000000000040
+
+PASS requirement:
+
+total rows = 0
+
+exact probe_id rows = 0
+
+If any row exists:
+
+ROLLBACK CAPABILITY PROBE FAIL
+
+Do not issue another HTTP request.
+
+============================================================
+15. FAILURE DOES NOT BLOCK CLEANUP
+============================================================
+
+Regardless of whether the HTTP capability result is PASS or FAIL:
+
+the short-lived probe object must be cleaned up.
+
+If the HTTP request unexpectedly committed the probe row, record that fact
+before cleanup.
+
+Do not hide it.
+
+Do not delete only the row and claim rollback PASS.
+
+The capability result remains FAIL.
+
+Cleanup is infrastructure hygiene only.
+
+============================================================
+16. MANDATORY PROBE OBJECT CLEANUP
+============================================================
+
+After residue evidence is captured:
+
+DROP exactly:
+
+public.phase3e2_task40_tx_rollback_probe
+
+Do not use CASCADE unless source/catalog evidence proves there is an
+unexpected dependency, in which case STOP instead of broad cleanup.
+
+After DROP, verify:
+
+to_regclass('public.phase3e2_task40_tx_rollback_probe') IS NULL
+
+Cleanup must remove the probe table itself.
+
+No other application object may be altered.
+
+============================================================
+17. FINAL ZERO-RESIDUE CONTRACT
+============================================================
+
+Final R2 state must contain:
+
+probe table:
+ABSENT
+
+probe row:
+ABSENT by virtue of probe table absence
+
+Migration 024:
+still absent
+
+canonical 001–023 objects:
+unchanged
+
+synthetic acceptance firm:
+unchanged
+
+No Auth/MFA/Storage objects created.
+
+If probe object cleanup cannot be proven:
+
+return CLEANUP FAILURE even if tx=rollback acknowledgement passed.
+
+============================================================
+18. NO BEHAVIORAL AUTH TESTING
+============================================================
+
+Do NOT use:
+
+real authenticated user
+AAL1 user
+AAL2 user
+MFA session
+case fixture
+firm workflow fixture
+
+Do NOT run:
+
+F3
+F4
+F5
+F6
+F7
+F8
+F9
+F10
+F11
+F12
+G1
+G2
+
+This probe is only endpoint transaction capability.
+
+============================================================
+19. NO TASK #33 LIVE BINDING
+============================================================
+
+Task #33 remains:
+
+OPEN / UNMODIFIED
+
+Do not register live adapters.
+
+Do not execute Lane 2 runtime integration.
+
+============================================================
+20. NO MIGRATION / SCHEMA REMEDIATION
+============================================================
+
+Do not:
+
+edit migrations 001–023
+
+create Migration 024
+
+run a migration
+
+run supabase/seed.sql
+
+modify existing canonical R2 tables/functions/policies
+
+The only DDL authorized is:
+
+CREATE the exact probe table
+
+and:
+
+DROP the exact probe table
+
+============================================================
+21. QUERY / ACTION ACCOUNTING
+============================================================
+
+Report exact counts for:
+
+R2 DB SETUP CONNECTIONS
+
+R2 HTTP POST ATTEMPTS
+
+R2 DB RESIDUE-CHECK CONNECTIONS
+
+R2 DB CLEANUP CONNECTIONS
+
+OTHER R2 CONNECTIONS
+
+MAIN POC CONNECTIONS
+
+OLD DISPOSABLE CONNECTIONS
+
+DDL STATEMENTS
+
+INSERTS THROUGH POSTGREST
+
+PERSISTED INSERTS OBSERVED BEFORE CLEANUP
+
+AUTH OPERATIONS
+
+MFA OPERATIONS
+
+STORAGE OPERATIONS
+
+BEHAVIORAL ACCEPTANCE RUNS
+
+TASK #33 LIVE EXECUTIONS
+
+============================================================
+22. REQUIRED ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task40_preflight.txt
+
+phase3e2_task40_probe_object_evidence.txt
+
+phase3e2_task40_http_evidence.txt
+
+phase3e2_task40_residue_cleanup_evidence.txt
+
+phase3e2_task40_result.txt
+
+No raw secrets.
+
+No raw credential headers.
+
+No database dump.
+
+============================================================
+23. REPOSITORY HYGIENE
+============================================================
+
+Do not modify:
+
+supabase/migrations/001–023
+supabase/seed.sql
+application source
+Task #33
+harness source
+package.json
+package-lock.json
+.replit
+replit.nix
+historical Task #29/#36/#38/#39 evidence
+
+Only five Task #40 evidence artifacts may be added.
+
+If a project-memory gate note must be updated under established governance,
+use append-only/superseding semantics and report it separately.
+
+Do not manually:
+
+git add
+git commit
+git push
+
+Do not contact Git remotes.
+
+============================================================
+24. PASS CONTRACT
+============================================================
+
+Task #40 PASS requires ALL:
+
+1. R2 target identity PASS;
+
+2. probe table absent before setup;
+
+3. isolated probe table setup PASS;
+
+4. exactly one HTTP POST attempt;
+
+5. HTTP request succeeds;
+
+6. Preference-Applied includes:
+   tx=rollback
+
+7. returned probe representation matches exact ID + marker;
+
+8. independent DB exact-ID count after HTTP request = 0;
+
+9. independent DB total probe rows after HTTP request = 0;
+
+10. probe table cleanup succeeds;
+
+11. probe table absent after cleanup;
+
+12. no non-probe R2 object modified;
+
+13. no behavioral/Auth/MFA acceptance performed.
+
+============================================================
+25. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #40 R2 ROLLBACK-SUPPORT PROBE PASS —
+POSTGREST TX=ROLLBACK EXPLICITLY ACKNOWLEDGED —
+ZERO MUTATION RESIDUE VERIFIED —
+READY FOR TASK #33 LIVE-BINDING COMPLETION AUTHORIZATION
+
+B.
+
+TASK #40 R2 ROLLBACK-SUPPORT PROBE FAIL —
+TX=ROLLBACK CAPABILITY NOT PROVEN
+
+C.
+
+TASK #40 R2 ROLLBACK-SUPPORT PROBE CLEANUP FAIL —
+ACCEPTANCE REMAINS BLOCKED
+
+D.
+
+TASK #40 BLOCKED BEFORE POSTGREST PROBE
+
+============================================================
+26. FINAL REPORT
+============================================================
+
+Report:
+
+A. AUTHORIZATION BOUNDARY
+
+B. R2 TARGET IDENTITY
+
+Expected:
+mponcjvkshoohlilgjcz
+
+C. DENY-LIST
+
+Expected:
+
+vwfrvxjiaoqhjaerbwau
+NOT CONTACTED
+
+tllpcjwhqmvfkietzghq
+NOT CONTACTED
+
+D. API SECRET TYPE
+
+Report only:
+
+CURRENT SECRET KEY
+
+or
+
+LEGACY SERVICE_ROLE KEY
+
+Do not report any key material.
+
+E. PROBE OBJECT PRE-STATE
+
+Expected:
+ABSENT
+
+F. PROBE OBJECT ACL/RLS SETUP
+
+G. HTTP REQUEST COUNT
+
+Expected:
+1
+
+H. HTTP STATUS
+
+I. PREFERENCE-APPLIED
+
+Must state explicitly whether:
+
+tx=rollback
+
+was acknowledged.
+
+J. RESPONSE PROBE ID / MARKER VALIDATION
+
+K. INDEPENDENT POST-REQUEST ROW COUNT
+
+Expected:
+0
+
+L. INDEPENDENT EXACT-ID COUNT
+
+Expected:
+0
+
+M. CLEANUP
+
+Expected:
+probe table dropped
+
+N. FINAL OBJECT ABSENCE
+
+O. MIGRATION 024
+
+Expected:
+ABSENT
+
+P. AUTH/MFA/STORAGE
+
+Expected:
+ZERO
+
+Q. BEHAVIORAL ACCEPTANCE
+
+Expected:
+ZERO
+
+R. TASK #33
+
+Expected:
+OPEN / UNMODIFIED
+
+S. ARTIFACTS
+
+path
+lines
+bytes
+SHA-256
+
+T. GIT PROVENANCE
+
+U. LIVE ACTION ACCOUNTING
+
+V. FINAL CLASSIFICATION
+
+If PASS:
+
+TASK #40 R2 ROLLBACK-SUPPORT PROBE PASS —
+POSTGREST TX=ROLLBACK EXPLICITLY ACKNOWLEDGED —
+ZERO MUTATION RESIDUE VERIFIED —
+READY FOR TASK #33 LIVE-BINDING COMPLETION AUTHORIZATION
+
+W. NEXT GATE
+
+If PASS:
+
+DO NOT RUN F3–F12.
+DO NOT RUN G1.
+DO NOT RUN G2.
+DO NOT CREATE AUTH/MFA USERS.
+
+Task #33 live-binding completion requires separate explicit authorization.
+
+STOP.

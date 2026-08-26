@@ -1,0 +1,74 @@
+PHASE 3E-2 — TASK #40 RESULT
+
+FINAL CLASSIFICATION
+
+TASK #40 BLOCKED BEFORE POSTGREST PROBE
+
+The probe did not establish or disprove PostgREST tx=rollback support because
+the mandatory pre-HTTP ACL gate was not validly established. The operation
+stopped before the only authorized HTTP mutation.
+
+SEQUENCE RESULT
+
+- Local R2 identity/API/deny-list preflight: PASS.
+- Exact probe table pre-state absent: PASS.
+- Exact probe table setup: PASS.
+- RLS enabled and non-PUBLIC role restrictions observed: PASS.
+- Required PUBLIC ACL assertion: NOT PROVABLE due verifier overload error.
+- PostgREST mutation: NOT ATTEMPTED.
+- Preference-Applied tx=rollback: NOT TESTED.
+- Independent post-request residue check: NOT APPLICABLE.
+- Exact probe table cleanup: PASS.
+- Final probe table absence: PASS.
+
+VERIFIER ISSUE
+
+The PUBLIC privilege fields in the post-creation query used the table-only
+has_table_privilege(table, privilege) overload. That overload checks the
+current database user, which was postgres, rather than the PUBLIC ACL entry.
+Its output therefore could not be used to prove the required PUBLIC
+INSERT/UPDATE/DELETE denial. The query was not corrected or rerun, and the
+probe was failed closed as required.
+
+LIVE ACTION ACCOUNTING
+
+- R2 DB setup connections: 1.
+- R2 HTTP POST attempts: 0.
+- R2 DB residue-check connections: 0.
+- R2 DB cleanup connections: 1.
+- Other R2 connections: 1 (post-creation read-only gate).
+- Main POC connections: 0.
+- Old-disposable connections: 0.
+- DDL statements: 5 (CREATE TABLE, ALTER TABLE, REVOKE, GRANT, DROP).
+- Inserts through PostgREST: 0.
+- Persisted inserts observed before cleanup: 0.
+- Auth operations: 0.
+- MFA operations: 0.
+- Storage operations: 0.
+- Behavioral acceptance runs: 0.
+- Task #33 live executions: 0.
+- Migration applications: 0.
+- Deployments: 0.
+- Retries: 0.
+- Credential values recorded: 0.
+
+PRESERVATION
+
+Migrations 001–023, seed.sql, application source, Task #33, harness source,
+historical Task #29/#36/#38/#39 evidence, and package/workflow files remain
+unchanged. Migration 024 remains absent. No Auth, MFA, Storage, business, or
+client object was created or modified.
+
+TASK #40 ARTIFACTS
+
+- phase3e2_task40_preflight.txt
+- phase3e2_task40_probe_object_evidence.txt
+- phase3e2_task40_http_evidence.txt
+- phase3e2_task40_residue_cleanup_evidence.txt
+- phase3e2_task40_result.txt
+
+NEXT GATE
+
+Do not infer rollback support from this run. Any corrected ACL verification and
+future probe require a separately authorized Task #40 attempt. Task #33 remains
+OPEN / UNMODIFIED.

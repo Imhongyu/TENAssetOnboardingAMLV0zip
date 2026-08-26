@@ -1,0 +1,43 @@
+PHASE 3E-2 — TASK #40
+RESIDUE AND CLEANUP EVIDENCE
+
+POST-REQUEST RESIDUE CHECK
+
+Not executed because the pre-HTTP gate failed closed and no PostgREST request
+was made.
+
+- independent post-request residue-check connection: 0;
+- total post-request probe rows: NOT APPLICABLE;
+- exact post-request probe_id rows: NOT APPLICABLE;
+- persisted PostgREST inserts observed before cleanup: 0.
+
+The setup pre-state and post-setup row counts were both zero. No HTTP insert
+occurred.
+
+MANDATORY CLEANUP
+
+One R2 cleanup transaction executed:
+
+  DROP TABLE public.phase3e2_task40_tx_rollback_probe;
+
+No CASCADE was used. The same cleanup transaction verified:
+
+  to_regclass('public.phase3e2_task40_tx_rollback_probe') IS NULL
+
+Observed result:
+
+  CLEANUP|TABLE_ABSENT
+
+FINAL OBJECT STATE
+
+- probe table: ABSENT;
+- probe row: ABSENT by virtue of table absence;
+- Migration 024: remains absent by preserved local/source evidence;
+- canonical Migrations 001–023: unchanged;
+- synthetic acceptance firm: unchanged;
+- Auth/MFA/Storage objects: none created.
+
+CLEANUP RESULT
+
+PASS for exact probe-object cleanup. This does not convert the unattempted
+PostgREST capability test into a rollback-support PASS.

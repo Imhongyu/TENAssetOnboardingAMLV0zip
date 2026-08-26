@@ -1,0 +1,69 @@
+PHASE 3E-2 — TASK #40
+PROBE OBJECT SETUP AND PRE-HTTP GATE EVIDENCE
+
+EXACT OBJECT
+
+  public.phase3e2_task40_tx_rollback_probe
+
+FIXED VALUES
+
+- probe_id: 40000000-0000-4000-8000-000000000040
+- run_marker: PHASE3E2_TASK40_TX_ROLLBACK_PROBE
+- no business, firm, case, profile, document, or client identifiers used.
+
+PRE-STATE
+
+The setup transaction checked:
+
+  to_regclass('public.phase3e2_task40_tx_rollback_probe') IS NULL
+
+The table was absent and the setup proceeded.
+
+SETUP
+
+One bounded R2 setup transaction executed the exact authorized object DDL:
+
+- CREATE TABLE with probe_id UUID primary key, run_marker TEXT NOT NULL, and
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now();
+- ENABLE ROW LEVEL SECURITY;
+- REVOKE ALL PRIVILEGES from PUBLIC, anon, authenticated, and service_role;
+- GRANT only INSERT and SELECT to service_role.
+
+No function, RPC, permissive user policy, UPDATE grant, or DELETE grant was
+created.
+
+POST-CREATION OBSERVATION
+
+The post-creation read-only query confirmed:
+
+- RLS enabled: true;
+- anon INSERT/UPDATE/DELETE: false/false/false;
+- authenticated INSERT/UPDATE/DELETE: false/false/false;
+- service_role INSERT/SELECT: true/true;
+- service_role UPDATE/DELETE: false/false;
+- total rows: 0;
+- exact fixed probe_id rows: 0.
+
+The PUBLIC fields in that query were not accepted. They used the two-argument
+table-only has_table_privilege(table, privilege) overload, which evaluates the
+current database user (postgres owner) rather than the PUBLIC role. It returned
+owner privileges under labels named public_insert/public_update/public_delete.
+Because the required PUBLIC pre-HTTP assertion was therefore not validly
+established, the gate failed closed.
+
+The query was not corrected or rerun. No HTTP mutation was attempted.
+
+OBJECT CLEANUP
+
+The exact table was dropped without CASCADE in one cleanup transaction.
+The cleanup transaction returned:
+
+  CLEANUP|TABLE_ABSENT
+
+The object is absent after cleanup. No non-probe object was altered.
+
+RESULT
+
+Probe setup itself passed, but the required pre-HTTP security gate was not
+provable from the executed assertion. Task #40 therefore stopped before the
+PostgREST probe.
