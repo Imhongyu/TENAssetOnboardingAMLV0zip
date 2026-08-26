@@ -1,0 +1,208 @@
+PHASE 3E-2 — TASK #38R4
+DISPOSABLE ACCEPTANCE DATABASE
+FRESH MIGRATION BOOTSTRAP 001–023
+FINAL RESULT
+
+A. AUTHORIZATION BOUNDARY
+-------------------------
+Task #38R4 authorized:
+
+- local preflight and target verification;
+- one fresh read-only freshness check;
+- sequential application of canonical migrations 001–023 exactly once;
+- bounded post-bootstrap sanity only if all 23 succeed;
+- R4 evidence artifacts.
+
+It did not authorize Migration 024, migration repair/backfill, schema
+remediation, Auth/MFA, Storage, rollback probes, behavioral acceptance,
+Task #33 live execution, structural-equivalence validation, or deployment.
+
+B. TARGET IDENTITY
+------------------
+- disposable project: SupraCortex Phase3E2 Acceptance
+- project reference: tllpcjwhqmvfkietzghq
+- API host: https://tllpcjwhqmvfkietzghq.supabase.co
+- target identity gate: PASS
+- main-POC reference: vwfrvxjiaoqhjaerbwau
+- main-POC contacted: NO
+- credential value printed: NO
+
+C. CONNECTIVITY BASELINE
+------------------------
+Accepted from Task #38R3:
+
+- connectivity: PASS
+- PostgreSQL: 17.6 / 170006
+- database: postgres
+- database user: postgres
+- R3 psql invocations: 1
+- R3 database mutations: 0
+
+D. MIGRATION INVENTORY
+----------------------
+- canonical migrations: 001–023 exactly once
+- canonical file count: 23
+- Migration 024: ABSENT
+- Migration 004 SHA:
+  987caac0879126a84cd4ff01c0a97128f82a59f6b55615d4c3d2d4555f1b6f91
+- Migration 023 SHA:
+  810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+- all frozen manifest hashes: PASS
+- migration source modified: NO
+
+E. FROZEN MANIFEST RECONCILIATION
+----------------------------------
+- Task #38 frozen manifest reused: YES
+- all 23 paths and byte counts: PASS
+- all 23 SHA-256 values: PASS
+- protected source diff: NONE
+- Task #33: OPEN / UNMODIFIED
+
+F. ATOMICITY RECONCILIATION
+----------------------------
+- Migration 004:
+  SAFE EXTERNAL SINGLE TRANSACTION
+- Migrations 001–019:
+  SAFE EXTERNAL SINGLE TRANSACTION
+- Migrations 020–023:
+  INTERNAL TRANSACTION; canonical transaction structure unchanged
+- unresolved Class C / atomicity-not-provable migration: NONE
+- canonical migration edits: NONE
+
+G. FRESHNESS RESULT
+-------------------
+The one authorized disposable read-only freshness check passed before
+application:
+
+- canonical public application relation collisions: 0
+- canonical public application relation names: <none>
+- migration ledger relation: <absent>
+- normal system/default objects: excluded from collision count
+- freshness: PASS
+
+H. MIGRATION EXECUTION
+----------------------
+Execution proceeded sequentially and stopped at the first failure:
+
+- migrations 001–010: completed successfully, one attempt each
+- migration 011: failed once
+- migrations 012–023: not attempted
+- last successfully completed migration: 010
+- migration attempts: 11
+- successful migrations: 10
+- failed migrations: 1
+
+I. FIRST ERROR
+--------------
+Failed migration:
+
+- number: 011
+- path:
+  supabase/migrations/011_kyc_completeness_consistency.sql
+- SHA-256:
+  848d65a3713253b63d77150aecec75f6fa045ba1adb07bc393102a73c682b231
+- transaction mode:
+  external BEGIN/COMMIT surrounding complete canonical file
+- sanitized error class:
+  POSTGRESQL_QUERY_FAILURE
+- sanitized message:
+  psql:supabase/migrations/011_kyc_completeness_consistency.sql:479:
+  ERROR: insert or update on table "kyc_requirement_rules" violates foreign key
+  constraint "kyc_requirement_rules_firm_id_fkey" DETAIL: Key
+  (firm_id)=(f1000000-0000-0000-0000-000000000001) is not present in table
+  "firms".
+
+No retry, replay, skip, reorder, manual statement execution, repair,
+backfill, remediation, or separate Migration 023 run was performed.
+
+J. POSTBOOTSTRAP SANITY
+------------------------
+NOT RUN. All 23 migrations did not succeed. Structural equivalence validation
+is not authorized.
+
+K. MIGRATION LEDGER
+-------------------
+The pre-application freshness check observed:
+
+- supabase_migrations.schema_migrations: <absent>
+
+No ledger row was inserted, deleted, repaired, backfilled, or rewritten.
+
+L. AUTH / MFA / STORAGE
+-----------------------
+- Auth user creation: 0
+- Auth sign-ins: 0
+- MFA enrollments: 0
+- MFA challenges: 0
+- Storage operations: 0
+
+M. ROLLBACK / BEHAVIORAL ACCEPTANCE
+-----------------------------------
+- rollback probes: 0
+- behavioral acceptance runs: 0
+- structural-equivalence validation: 0
+- deployments: 0
+
+N. TASK #33
+-----------
+- status: OPEN / UNMODIFIED
+- acceptance-environment wiring: NONE
+
+O. REQUIRED R4 ARTIFACTS
+------------------------
+Created exactly five:
+
+- phase3e2_task38R4_preflight.txt
+- phase3e2_task38R4_freshness_evidence.txt
+- phase3e2_task38R4_execution_log.txt
+- phase3e2_task38R4_postbootstrap_sanity.txt
+- phase3e2_task38R4_result.txt
+
+No Task #38, #38R1, #38R2, or #38R3 artifact was overwritten. No migration
+copy, credential, key, token, or database dump was created.
+
+P. REPOSITORY HYGIENE
+---------------------
+- migrations 001–023 modified: NO
+- application source modified: NO
+- harness source modified: NO
+- package/configuration files modified: NO
+- .agents/memory modified: NO
+- historical evidence modified: NO
+- manual git add/commit/push: NONE
+- remote contact: NONE
+
+Q. LIVE ACTION ACCOUNTING
+-------------------------
+- MAIN POC CONNECTIONS: 0
+- MAIN POC QUERIES: 0
+- MAIN POC MUTATIONS: 0
+- DISPOSABLE FRESHNESS CONNECTION ATTEMPTS: 1
+- DISPOSABLE MIGRATION CONNECTIONS: 11
+- FRESHNESS PRECHECKS: 1
+- MIGRATION APPLICATION ATTEMPTS: 11
+- SUCCESSFUL MIGRATIONS: 10
+- FAILED MIGRATIONS: 1
+- DATABASE MUTATIONS: migration-only; 001–010 completed, 011 failed
+- AUTH OPERATIONS: 0
+- MFA OPERATIONS: 0
+- STORAGE OPERATIONS: 0
+- ROLLBACK PROBES: 0
+- BEHAVIORAL ACCEPTANCE RUNS: 0
+- DEPLOYMENTS: 0
+
+R. FINAL CLASSIFICATION
+-----------------------
+DISPOSABLE ACCEPTANCE MIGRATION BOOTSTRAP INTERRUPTED —
+STRUCTURAL EQUIVALENCE NOT AUTHORIZED
+
+STOP. Do not retry or replay Migration 011. Do not apply 012–023. Do not
+repair or backfill the database, run structural equivalence validation, run a
+rollback probe, create Auth users, use MFA or Storage, run behavioral
+acceptance, or wire Task #33 to the acceptance environment.
+
+S. NEXT GATE
+------------
+Separate governance authorization is required before any remediation,
+recovery, replay, structural validation, or further disposable-database
+action.

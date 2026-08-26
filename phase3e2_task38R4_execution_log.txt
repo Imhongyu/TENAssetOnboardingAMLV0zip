@@ -1,0 +1,69 @@
+PHASE 3E-2 — TASK #38R4
+MIGRATION EXECUTION LOG
+
+STATUS
+------
+INTERRUPTED AT FIRST MIGRATION ERROR — NO RETRY OR REPLAY
+
+Migrations were applied sequentially from the canonical files only. Each
+attempt rechecked its frozen SHA-256 immediately before execution.
+
+SEQUENCE | PATH | SHA-256 | ATOMICITY CLASS | TRANSACTION MODE | START UTC | END UTC | ATTEMPTS | EXIT STATUS
+---------|------|---------|-----------------|------------------|-----------|---------|----------|-------------
+001 | supabase/migrations/001_v1_phase1.sql | 971a75e897b60485497b036d9eec92c89a19910129251ed418f9937995ddffec | SAFE EXTERNAL SINGLE TRANSACTION | external BEGIN/COMMIT surrounding complete canonical file | 2026-08-26T01:57:42Z | 2026-08-26T01:57:47Z | 1 | 0
+002 | supabase/migrations/002_audit_triggers.sql | b1fe40299b7a20841156c5a91d55e0c79f17aa7f995e193bbf49311b45d24576 | SAFE EXTERNAL SINGLE TRANSACTION | external BEGIN/COMMIT surrounding complete canonical file | 2026-08-26T01:57:47Z | 2026-08-26T01:57:47Z | 1 | 0
+003 | supabase/migrations/003_security_event_logging.sql | 0b12b6ab1dbdd762e92f321de1ba8fec204d13f4cad226822818ab8530ed11de | SAFE EXTERNAL SINGLE TRANSACTION | external BEGIN/COMMIT surrounding complete canonical file | 2026-08-26T01:57:47Z | 2026-08-26T01:57:48Z | 1 | 0
+004 | supabase/migrations/004_add_ready_for_approval_status.sql | 987caac0879126a84cd4ff01c0a97128f82a59f6b55615d4c3d2d4555f1b6f91 | SAFE EXTERNAL SINGLE TRANSACTION | external BEGIN/COMMIT surrounding complete canonical file | 2026-08-26T01:57:48Z | 2026-08-26T01:57:49Z | 1 | 0
+005 | supabase/migrations/005_secure_documents.sql | 8a5cdf0db142a3b6f980a71b1d6c5bb0ad2b9ad899becc618433c14659ef5303 | SAFE EXTERNAL SINGLE TRANSACTION | external BEGIN/COMMIT surrounding complete canonical file | 2026-08-26T01:57:49Z | 2026-08-26T01:57:52Z | 1 | 0
+006 | supabase/migrations/006_document_extraction.sql | dcfe68a9abc4c0e6d821772cc68c73c060b91a18d284100da3e7264f97e521b2 | SAFE EXTERNAL SINGLE TRANSACTION | external BEGIN/COMMIT surrounding complete canonical file | 2026-08-26T01:57:52Z | 2026-08-26T01:57:55Z | 1 | 0
+007 | supabase/migrations/007_fix_not_applicable_audit_event.sql | 952cae2172c5c41b3e62412a8b7c6f3280fc1a98ce5d9b2494c0e7605981bf95 | SAFE EXTERNAL SINGLE TRANSACTION | external BEGIN/COMMIT surrounding complete canonical file | 2026-08-26T01:57:55Z | 2026-08-26T01:57:56Z | 1 | 0
+008 | supabase/migrations/008_enforce_single_field_verification.sql | 48ac725f30f19ed206ed0669b023892c17d21caab2d1aa82571963111d575aac | SAFE EXTERNAL SINGLE TRANSACTION | external BEGIN/COMMIT surrounding complete canonical file | 2026-08-26T01:57:56Z | 2026-08-26T01:57:57Z | 1 | 0
+009 | supabase/migrations/009_add_replay_attempt_reason.sql | dd8c2a69749da9eae9fd02ef006a5ea39f54717ce894263ba175178cd13b148a | SAFE EXTERNAL SINGLE TRANSACTION | external BEGIN/COMMIT surrounding complete canonical file | 2026-08-26T01:57:57Z | 2026-08-26T01:57:58Z | 1 | 0
+010 | supabase/migrations/010_kyc_evidence_model.sql | 407098da0d5957b089a217fb1c9bb6e91b19c53ba8c715050c6d94aa45db617a | SAFE EXTERNAL SINGLE TRANSACTION | external BEGIN/COMMIT surrounding complete canonical file | 2026-08-26T01:57:58Z | 2026-08-26T01:58:00Z | 1 | 0
+011 | supabase/migrations/011_kyc_completeness_consistency.sql | 848d65a3713253b63d77150aecec75f6fa045ba1adb07bc393102a73c682b231 | SAFE EXTERNAL SINGLE TRANSACTION | external BEGIN/COMMIT surrounding complete canonical file | 2026-08-26T01:58:00Z | 2026-08-26T01:58:02Z | 1 | 3
+
+012–023 | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN | 0 | NOT RUN
+
+1. FIRST ERROR
+---------------
+- failed migration number: 011
+- failed path:
+  supabase/migrations/011_kyc_completeness_consistency.sql
+- SHA-256:
+  848d65a3713253b63d77150aecec75f6fa045ba1adb07bc393102a73c682b231
+- atomicity class:
+  SAFE EXTERNAL SINGLE TRANSACTION
+- transaction mode:
+  external BEGIN/COMMIT surrounding complete canonical file
+- sanitized error class:
+  POSTGRESQL_QUERY_FAILURE
+- sanitized error message:
+  psql:supabase/migrations/011_kyc_completeness_consistency.sql:479:
+  ERROR: insert or update on table "kyc_requirement_rules" violates foreign key
+  constraint "kyc_requirement_rules_firm_id_fkey" DETAIL: Key
+  (firm_id)=(f1000000-0000-0000-0000-000000000001) is not present in table
+  "firms".
+- last successfully completed migration: 010
+
+The failed 011 attempt was not retried. No later migration was executed. The
+failed migration ran inside its reviewed external transaction and was not
+reported as successfully committed.
+
+2. NOTICE HANDLING
+------------------
+Migrations 002, 005, and 010 emitted non-error NOTICE output while exiting
+successfully. These notices did not affect their exit status. No raw
+credential-bearing output was retained.
+
+3. ACCOUNTING
+-------------
+- migration application attempts: 11
+- successful migrations: 10
+- failed migrations: 1
+- migrations not attempted: 012–023
+- main-POC connections: 0
+- database mutations: migration-only; 001–010 completed successfully
+- Auth/MFA operations: 0
+- Storage operations: 0
+- rollback probes: 0
+- behavioral acceptance runs: 0

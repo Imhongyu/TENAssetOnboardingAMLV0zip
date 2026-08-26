@@ -1,0 +1,1021 @@
+PHASE 3E-2 — TASK #38R4
+DISPOSABLE ACCEPTANCE DATABASE
+FRESH MIGRATION BOOTSTRAP 001–023
+
+CONTROLLED LIVE DATABASE MUTATION AUTHORIZED
+DISPOSABLE ACCEPTANCE PROJECT ONLY
+
+NO MAIN-POC ACCESS
+NO MIGRATION 024
+NO AUTH/MFA
+NO STORAGE
+NO ROLLBACK PROBE
+NO BEHAVIORAL ACCEPTANCE
+NO DEPLOYMENT
+
+============================================================
+0. EXPLICIT USER AUTHORIZATION
+============================================================
+
+The project owner explicitly authorizes:
+
+TASK #38R4 —
+FRESH BOOTSTRAP OF CANONICAL MIGRATIONS 001 THROUGH 023
+
+against ONE database only:
+
+DISPOSABLE ACCEPTANCE PROJECT
+
+Project name:
+
+SupraCortex Phase3E2 Acceptance
+
+Project reference:
+
+tllpcjwhqmvfkietzghq
+
+API host:
+
+https://tllpcjwhqmvfkietzghq.supabase.co
+
+Environment marker:
+
+PHASE3E2_DISPOSABLE_ACCEPTANCE
+
+This authorization does NOT extend to the main POC.
+
+============================================================
+1. ABSOLUTE MAIN-POC DENY LIST
+============================================================
+
+MAIN POC PROJECT REFERENCE:
+
+vwfrvxjiaoqhjaerbwau
+
+MAIN POC API HOST:
+
+https://vwfrvxjiaoqhjaerbwau.supabase.co
+
+The main POC remains under write freeze.
+
+Task #38R4 MUST NOT:
+
+- connect to main POC
+- query main POC
+- mutate main POC
+- use main POC SQL Editor
+- use main POC credentials
+- link repository tooling to main POC
+- apply any migration to main POC
+
+If target identity equals or ambiguously matches:
+
+vwfrvxjiaoqhjaerbwau
+
+STOP BEFORE NETWORK ACCESS.
+
+Return:
+
+TASK #38R4 TARGET IDENTITY BLOCKED —
+MAIN POC PROTECTION TRIGGERED
+
+============================================================
+2. ACCEPTED PREVIOUS EVIDENCE
+============================================================
+
+Preserve these results:
+
+Task #37:
+
+DISPOSABLE ACCEPTANCE ENVIRONMENT CREATED —
+IDENTITY FROZEN —
+READY FOR MIGRATION BOOTSTRAP AUTHORIZATION
+
+Task #38:
+
+blocked before migration application
+
+migration attempts:
+0
+
+Task #38R1:
+
+Migration 004 source review established:
+
+file:
+supabase/migrations/004_add_ready_for_approval_status.sql
+
+SHA-256:
+987caac0879126a84cd4ff01c0a97128f82a59f6b55615d4c3d2d4555f1b6f91
+
+contains:
+ONE ALTER TYPE public.case_status ADD VALUE 'Ready for Approval'
+
+contains no executable statement afterward
+
+contains no pre-commit use of the new enum value
+
+Owner-supplied disposable SQL Editor evidence:
+
+PostgreSQL:
+17.6
+
+server_version_num:
+170006
+
+Therefore Migration 004 classification:
+
+SAFE EXTERNAL SINGLE TRANSACTION
+
+Task #38R2:
+
+blocked before migration application
+
+migration attempts:
+0
+
+Task #38R3 rerun:
+
+DISPOSABLE DATABASE CONNECTIVITY PASS —
+TASK #38 BOOTSTRAP MAY BE RE-AUTHORIZED
+
+Observed:
+
+connectivity_ok = 1
+server_version = 17.6
+server_version_num = 170006
+database = postgres
+database_user = postgres
+
+psql invocations:
+1
+
+database mutations:
+0
+
+migration applications:
+0
+
+Main POC contacted:
+NO
+
+============================================================
+3. CURRENT GOVERNANCE STATE
+============================================================
+
+Main POC Migration 023:
+
+APPLIED / STRUCTURAL VALIDATION PASS / ACCEPTANCE PENDING
+
+Canonical Migration 023:
+
+supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+
+Canonical SHA-256:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024:
+
+ABSENT / NOT REQUIRED FOR CURRENT ACCEPTANCE PATH
+
+Task #33:
+
+OPEN / UNMODIFIED
+
+Main POC write freeze:
+
+ACTIVE
+
+Disposable database:
+
+CONNECTIVITY VERIFIED / UNBOOTSTRAPPED
+
+Canonical migrations applied by Tasks #38/#38R1/#38R2/#38R3:
+
+ZERO
+
+============================================================
+4. AUTHORIZATION BOUNDARY
+============================================================
+
+Task #38R4 authorizes only:
+
+1. local preflight;
+2. target identity verification;
+3. one fresh read-only database freshness check;
+4. application of canonical Migration files 001–023 exactly once in order;
+5. bounded read-only post-bootstrap sanity checks;
+6. evidence artifacts.
+
+Task #38R4 does NOT authorize:
+
+- Migration 024
+- migration source edits
+- migration repair/backfill
+- schema remediation
+- Auth users
+- MFA
+- Storage
+- rollback probe
+- F3–F12
+- G1
+- G2
+- behavioral RPC testing
+- Task #33 live execution
+- deployment
+
+============================================================
+5. SECRET HANDLING
+============================================================
+
+Use only:
+
+PHASE3E2_ACCEPTANCE_DATABASE_URL
+
+for PostgreSQL access.
+
+Do not print it.
+
+Do not echo it.
+
+Do not record it in evidence.
+
+Do not expose:
+
+- password
+- full URI
+- connection string
+- keys
+- tokens
+
+Do not use:
+
+set -x
+
+============================================================
+6. TARGET IDENTITY GATE — BEFORE CONNECTION
+============================================================
+
+Parse the acceptance database URI locally without printing it.
+
+Require positive binding to:
+
+tllpcjwhqmvfkietzghq
+
+Require NO occurrence of:
+
+vwfrvxjiaoqhjaerbwau
+
+Require:
+
+scheme:
+postgres/postgresql
+
+database:
+postgres
+
+port:
+5432
+
+pooler/project identity consistent with:
+tllpcjwhqmvfkietzghq
+
+If target identity is ambiguous:
+
+STOP BEFORE CONNECTION.
+
+============================================================
+7. REUSE FROZEN MIGRATION MANIFEST
+============================================================
+
+Read:
+
+phase3e2_task38_migration_manifest.txt
+
+Require exactly one canonical migration for every prefix:
+
+001
+002
+003
+004
+005
+006
+007
+008
+009
+010
+011
+012
+013
+014
+015
+016
+017
+018
+019
+020
+021
+022
+023
+
+Recompute current hashes locally and compare to the frozen Task #38 manifest.
+
+Require:
+
+all 23 hashes match.
+
+Require Migration 004 SHA:
+
+987caac0879126a84cd4ff01c0a97128f82a59f6b55615d4c3d2d4555f1b6f91
+
+Require Migration 023 SHA:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Do not regenerate the frozen manifest if a mismatch exists.
+
+If mismatch:
+
+STOP.
+
+============================================================
+8. ATOMICITY RECONCILIATION
+============================================================
+
+Read:
+
+phase3e2_task38_atomicity_review.txt
+
+phase3e2_task38R1_atomicity_correction.txt
+
+phase3e2_task38R2_atomicity_reconciliation.txt
+
+Use the already-reviewed atomicity classifications.
+
+Migration 004:
+
+SAFE EXTERNAL SINGLE TRANSACTION
+
+because:
+
+PostgreSQL 17.6 permits ADD VALUE inside a transaction
+and canonical Migration 004 does not use the new value before commit.
+
+Before application require:
+
+NO migration remains:
+
+ATOMICITY NOT PROVABLE
+
+or equivalent unresolved Class C.
+
+If any unresolved migration remains:
+
+STOP.
+
+Do not improvise execution mode.
+
+============================================================
+9. LOCAL PRE-APPLICATION CHECK
+============================================================
+
+Run:
+
+git diff --check
+
+Verify:
+
+- all 001–023 migration hashes unchanged
+- Migration 024 absent
+- Task #33 unchanged
+- no migration source modification
+- no package/config change required
+- Task #38R3 connectivity evidence exists and reports PASS
+
+If any fails:
+
+STOP.
+
+============================================================
+10. ONE FRESH READ-ONLY DATABASE FRESHNESS CHECK
+============================================================
+
+Now authorize exactly ONE fresh read-only freshness precheck against the
+disposable acceptance database.
+
+This check may be retried ZERO times.
+
+Use:
+
+psql
+-X
+-qAt
+-v ON_ERROR_STOP=1
+
+with:
+
+BEGIN READ ONLY;
+
+Check only catalog/application-object collision state.
+
+The query must safely handle a blank Supabase project.
+
+Use pg_catalog and to_regclass in a manner that does not fail merely because
+application objects are absent.
+
+Determine whether canonical public application relations expected from
+001–023 already exist.
+
+Also observe:
+
+supabase_migrations.schema_migrations
+
+only if it exists.
+
+Ledger observation is informational only.
+
+PASS condition:
+
+NO canonical application-object evidence of prior 001–023 bootstrap.
+
+Normal Supabase system/default objects do not count as collisions.
+
+If application collisions exist:
+
+STOP.
+
+Return:
+
+DISPOSABLE DATABASE NOT FRESH —
+BOOTSTRAP BLOCKED
+
+If freshness query itself fails:
+
+STOP.
+
+Preserve sanitized stderr classification before deleting raw temporary output.
+
+Do not proceed to migrations.
+
+============================================================
+11. FRESHNESS QUERY DIAGNOSTIC CONTRACT
+============================================================
+
+If the freshness query fails, preserve a sanitized classification such as:
+
+DNS_RESOLUTION_FAILURE
+NETWORK_TIMEOUT
+CONNECTION_REFUSED
+TLS_SSL_FAILURE
+PASSWORD_AUTHENTICATION_FAILURE
+POOLER_TENANT_OR_USERNAME_FAILURE
+SQL_PARSE_FAILURE
+CATALOG_QUERY_FAILURE
+OTHER_SANITIZED_FAILURE
+
+Do not repeat the opaque Task #38R2 behavior.
+
+Do not store credentials.
+
+No migration may begin after failed freshness verification.
+
+============================================================
+12. APPLICATION METHOD
+============================================================
+
+Only after freshness PASS:
+
+use:
+
+psql
+
+against:
+
+PHASE3E2_ACCEPTANCE_DATABASE_URL
+
+with:
+
+ON_ERROR_STOP=1
+
+Apply canonical files directly from:
+
+supabase/migrations/
+
+Do NOT:
+
+- edit migrations
+- concatenate migrations
+- use root draft files
+- use SQL Editor manually
+- use migration repair
+- use migration backfill
+- skip migration numbers
+- reorder migrations
+- run migrations in parallel
+
+============================================================
+13. EXACT EXECUTION ORDER
+============================================================
+
+Apply exactly:
+
+001
+002
+003
+004
+005
+006
+007
+008
+009
+010
+011
+012
+013
+014
+015
+016
+017
+018
+019
+020
+021
+022
+023
+
+Each at most once.
+
+============================================================
+14. TRANSACTION MODE
+============================================================
+
+For:
+
+INTERNAL TRANSACTION
+
+use the migration's own canonical transaction structure unchanged.
+
+For:
+
+SAFE EXTERNAL SINGLE TRANSACTION
+
+execute the complete migration inside one external transaction.
+
+Migration 004 must use:
+
+SAFE EXTERNAL SINGLE TRANSACTION
+
+Do not insert artificial statement-level commit boundaries.
+
+Do not run Migration 004 in loose autocommit mode.
+
+Do not modify canonical SQL.
+
+============================================================
+15. PER-MIGRATION EXECUTION CONTRACT
+============================================================
+
+For every migration:
+
+1. verify file SHA against frozen Task #38 manifest;
+
+2. record UTC start time;
+
+3. execute exactly once;
+
+4. use reviewed transaction mode;
+
+5. capture sanitized stdout/stderr;
+
+6. record exit status;
+
+7. record UTC end time;
+
+8. proceed only on success.
+
+Attempts per migration:
+
+maximum 1.
+
+============================================================
+16. FIRST ERROR HARD STOP
+============================================================
+
+If any migration fails:
+
+STOP IMMEDIATELY.
+
+Do NOT:
+
+- retry it
+- edit it
+- manually execute failed statement
+- skip it
+- continue to later migrations
+- restart from 001
+- run a repair
+- repair/backfill migration ledger
+- manually remediate database
+- run Migration 023 separately
+- ask Agent to "fix" automatically
+
+Record:
+
+FAILED MIGRATION NUMBER
+FAILED PATH
+SHA
+TRANSACTION MODE
+SANITIZED ERROR CLASS
+SANITIZED ERROR MESSAGE
+LAST SUCCESSFULLY APPLIED MIGRATION
+
+Preserve enough sanitized evidence for governance review.
+
+============================================================
+17. NO REPLAY RULE
+============================================================
+
+Any migration that reports SUCCESS during Task #38R4 is frozen as completed.
+
+If migration N later fails:
+
+do not replay 001 through N-1.
+
+Stop for separate governance review.
+
+============================================================
+18. EXECUTION LOG
+============================================================
+
+Create:
+
+phase3e2_task38R4_execution_log.txt
+
+Record for 001–023:
+
+SEQUENCE
+PATH
+SHA-256
+ATOMICITY CLASS
+TRANSACTION MODE
+START UTC
+END UTC
+ATTEMPTS
+EXIT STATUS
+
+Do not include credentials.
+
+============================================================
+19. POST-BOOTSTRAP SANITY
+============================================================
+
+Only if ALL 23 migrations succeed:
+
+perform bounded READ-ONLY catalog checks.
+
+This is NOT the full structural-equivalence gate.
+
+Confirm at minimum:
+
+public.cases:
+exists
+
+public.cases relrowsecurity:
+true
+
+Migration 023 case RPC identities:
+present
+
+cases_aal2:
+present
+
+expected Migration 023 hardened objects:
+present at a basic identity level
+
+Migration 024:
+absent
+
+No behavioral function invocation.
+
+No business-row reads.
+
+No test fixture creation.
+
+============================================================
+20. MIGRATION LEDGER OBSERVATION
+============================================================
+
+Observe migration ledger read-only if useful.
+
+Do NOT:
+
+insert ledger rows
+delete ledger rows
+repair ledger
+backfill ledger
+rewrite ledger
+
+Record its actual observed state honestly.
+
+Do not require it to mirror the main POC's incomplete historical ledger.
+
+============================================================
+21. AUTH / MFA / STORAGE
+============================================================
+
+Expected:
+
+AUTH USER CREATION:
+0
+
+AUTH SIGN-INS:
+0
+
+MFA ENROLLMENTS:
+0
+
+MFA CHALLENGES:
+0
+
+STORAGE:
+0
+
+============================================================
+22. ROLLBACK PROBE
+============================================================
+
+Expected:
+
+ROLLBACK PROBES:
+0
+
+Do not create the temporary rollback-probe object.
+
+Do not send:
+
+Prefer: tx=rollback
+
+Rollback verification occurs after Task #39 structural equivalence PASS.
+
+============================================================
+23. BEHAVIORAL ACCEPTANCE
+============================================================
+
+Expected:
+
+BEHAVIORAL ACCEPTANCE RUNS:
+0
+
+Do not run:
+
+F3–F12
+G1
+G2
+case-mutation behavior
+PI/CPI behavior
+direct-DML behavior
+
+============================================================
+24. TASK #33
+============================================================
+
+Task #33 remains:
+
+OPEN / UNMODIFIED
+
+Do not wire it to the acceptance environment.
+
+============================================================
+25. REQUIRED TASK #38R4 ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task38R4_preflight.txt
+
+phase3e2_task38R4_freshness_evidence.txt
+
+phase3e2_task38R4_execution_log.txt
+
+phase3e2_task38R4_postbootstrap_sanity.txt
+
+phase3e2_task38R4_result.txt
+
+Do not overwrite:
+
+Task #38
+Task #38R1
+Task #38R2
+Task #38R3
+
+historical artifacts.
+
+============================================================
+26. REPOSITORY HYGIENE
+============================================================
+
+Do not modify:
+
+migrations 001–023
+Task #33
+application source
+harness source
+package.json
+package-lock.json
+.replit
+replit.nix
+.agents/memory
+historical evidence
+
+Only the five Task #38R4 artifacts may be added.
+
+Do not manually:
+
+git add
+git commit
+git push
+
+If Replit creates an automatic local checkpoint:
+
+record it honestly.
+
+Do not contact Git remotes.
+
+============================================================
+27. LIVE ACTION ACCOUNTING
+============================================================
+
+Report:
+
+MAIN POC CONNECTIONS:
+0
+
+MAIN POC QUERIES:
+0
+
+MAIN POC MUTATIONS:
+0
+
+DISPOSABLE FRESHNESS CONNECTION ATTEMPTS:
+1 maximum
+
+DISPOSABLE MIGRATION CONNECTIONS:
+exact count
+
+FRESHNESS PRECHECKS:
+1 maximum
+
+MIGRATION APPLICATION ATTEMPTS:
+0–23
+
+SUCCESSFUL MIGRATIONS:
+exact count
+
+FAILED MIGRATIONS:
+exact count
+
+DATABASE MUTATIONS:
+migration-only exact classification
+
+AUTH OPERATIONS:
+0
+
+MFA OPERATIONS:
+0
+
+STORAGE OPERATIONS:
+0
+
+ROLLBACK PROBES:
+0
+
+BEHAVIORAL ACCEPTANCE RUNS:
+0
+
+DEPLOYMENTS:
+0
+
+============================================================
+28. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+DISPOSABLE ACCEPTANCE MIGRATION BOOTSTRAP 001–023 PASS —
+READY FOR CRITICAL STRUCTURAL EQUIVALENCE VALIDATION
+
+B.
+
+TASK #38R4 BLOCKED BEFORE MIGRATION APPLICATION
+
+C.
+
+DISPOSABLE ACCEPTANCE MIGRATION BOOTSTRAP INTERRUPTED —
+STRUCTURAL EQUIVALENCE NOT AUTHORIZED
+
+D.
+
+DISPOSABLE ACCEPTANCE MIGRATION BOOTSTRAP FAIL
+
+============================================================
+29. FINAL REPORT
+============================================================
+
+Report:
+
+A. AUTHORIZATION BOUNDARY
+
+B. TARGET IDENTITY
+
+Expected:
+tllpcjwhqmvfkietzghq
+
+C. MAIN-POC DENY-LIST
+
+Expected:
+vwfrvxjiaoqhjaerbwau
+NOT CONTACTED
+
+D. CONNECTIVITY BASELINE
+
+Expected:
+PASS
+
+PostgreSQL:
+17.6 / 170006
+
+E. MIGRATION INVENTORY
+
+F. FROZEN MANIFEST RECONCILIATION
+
+G. ATOMICITY RECONCILIATION
+
+Migration 004 expected:
+SAFE EXTERNAL SINGLE TRANSACTION
+
+H. FRESHNESS RESULT
+
+I. MIGRATION EXECUTION TABLE
+
+001–023
+
+J. FIRST ERROR
+if any
+
+K. POSTBOOTSTRAP SANITY
+
+L. MIGRATION LEDGER OBSERVATION
+
+M. AUTH/MFA/STORAGE
+
+Expected:
+ZERO
+
+N. ROLLBACK PROBE
+
+Expected:
+ZERO
+
+O. BEHAVIORAL ACCEPTANCE
+
+Expected:
+ZERO
+
+P. TASK #33
+
+Expected:
+OPEN / UNMODIFIED
+
+Q. TASK #38R4 ARTIFACTS
+
+path
+lines
+bytes
+SHA-256
+
+R. GIT PROVENANCE
+
+S. LIVE ACTION ACCOUNTING
+
+T. FINAL CLASSIFICATION
+
+If PASS:
+
+DISPOSABLE ACCEPTANCE MIGRATION BOOTSTRAP 001–023 PASS —
+READY FOR CRITICAL STRUCTURAL EQUIVALENCE VALIDATION
+
+U. NEXT GATE
+
+If PASS:
+
+DO NOT RUN ROLLBACK PROBE.
+DO NOT CREATE AUTH USERS.
+DO NOT RUN BEHAVIORAL ACCEPTANCE.
+
+CRITICAL STRUCTURAL EQUIVALENCE VALIDATION REQUIRES
+SEPARATE AUTHORIZATION.
+
+STOP.

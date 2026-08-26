@@ -1,0 +1,33 @@
+PHASE 3E-2 — TASK #38R4
+POST-BOOTSTRAP SANITY
+
+STATUS
+------
+NOT RUN — ALL 23 MIGRATIONS DID NOT SUCCEED
+
+Migration 011 failed after migrations 001–010 completed. Under the R4
+authorization, post-bootstrap sanity checks are permitted only if all 23
+migrations succeed. No post-failure catalog query was made.
+
+Not run:
+
+- public.cases existence / relrowsecurity check
+- Migration 023 case RPC identity checks
+- cases_aal2 identity check
+- Migration 023 hardened object checks
+- Migration 024 absence check after bootstrap
+- interrupted-bootstrap residue check
+
+No behavioral function was invoked. No business row was read. No test fixture
+was created. No Auth, MFA, Storage, rollback, or Task #33 operation occurred.
+
+CURRENT BOOTSTRAP STATE
+-----------------------
+- migrations 001–010: completed successfully
+- migration 011: failed
+- migrations 012–023: not attempted
+- structural equivalence validation: NOT AUTHORIZED
+- migration ledger mutation: NONE
+
+The partial database must not be repaired, replayed, or treated as a valid
+bootstrap under Task #38R4.
