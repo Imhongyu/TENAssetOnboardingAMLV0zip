@@ -1,0 +1,567 @@
+PHASE 3E-2 — TASK #48
+FINAL INDEPENDENT ACTUAL-FILE REVIEW
+OF R2 PRODUCTION BINDING
+
+REVIEW ONLY
+
+NO SOURCE MODIFICATION
+NO NEW IMPLEMENTATION PLAN
+NO LIVE SUPABASE
+NO DATABASE CONNECTION
+NO HTTP
+NO AUTH/MFA
+NO STORAGE
+NO LIVE F1–F12
+NO LIVE G1/G2
+NO MIGRATIONS
+NO DEPLOYMENT
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #47R1 returned:
+
+TASK #47R1 CONCRETE PRODUCTION-BINDING REPAIR PASS —
+REAL PRODUCTION ADAPTER IMPLEMENTATIONS PRESENT —
+PRODUCTION FACTORY PATH PROVEN LOCALLY —
+AUTH/MFA LIFECYCLE COMPLETE —
+READY FOR FINAL INDEPENDENT ACTUAL-FILE REVIEW
+
+Task #48 must independently verify that claim from ACTUAL SOURCE + TESTS +
+UNIFIED DIFF.
+
+Do not rely on Task #47R1 summary alone.
+
+============================================================
+1. REVIEW SCOPE
+============================================================
+
+Inspect all Task #47R1 changed/new files under:
+
+scripts/phase3e2-harness/
+
+At minimum review:
+
+production-adapters.ts
+
+r2-production-adapter-bundle.ts
+
+runtime-factory.ts
+
+committed-f-executor.ts
+
+live-acceptance.ts
+
+all Task #47R1 adapter tests
+
+production composition tests
+
+Auth/MFA tests
+
+and the current genuine unified diff.
+
+============================================================
+2. PRIOR BLOCKERS TO RECHECK
+============================================================
+
+Task #47 found three blockers.
+
+Task #48 must explicitly verify each is now CLOSED.
+
+BLOCKER 1:
+Concrete production adapters were absent.
+
+BLOCKER 2:
+Normal Lane 2 proof did not exercise production runtime factory.
+
+BLOCKER 3:
+Auth/MFA production lifecycle was incomplete.
+
+Return CLOSED / OPEN for each, with actual file/symbol evidence.
+
+============================================================
+3. CONCRETE AUTH IMPLEMENTATION
+============================================================
+
+Verify actual code exists for:
+
+- synthetic Auth user creation;
+- password sign-in;
+- session identity retrieval/proof;
+- owned-user deletion;
+- ownership validation.
+
+Interfaces/delegates alone are insufficient.
+
+Review actual request construction / transport invocation logic.
+
+============================================================
+4. COMPLETE MFA IMPLEMENTATION
+============================================================
+
+Verify actual adapter logic exists for:
+
+- TOTP enrollment;
+- MFA challenge;
+- MFA verification;
+- session refresh/read where required;
+- AAL2 proof.
+
+A manually labeled mock field such as:
+
+origin = "post-mfa"
+
+must NOT be the security proof used by production logic.
+
+AAL must be derived/validated from the production transport/session result.
+
+============================================================
+5. BEHAVIORAL IDENTITY
+============================================================
+
+Verify behavioral execution requires:
+
+user ID
+email
+persona
+profile
+firm
+run marker
+required AAL
+
+and rejects mismatch.
+
+Verify no behavioral fallback exists to:
+
+service_role
+
+admin client
+
+direct PostgreSQL
+
+local deterministic adapter.
+
+============================================================
+6. CONCRETE POSTGREST IMPLEMENTATION
+============================================================
+
+Verify actual production PostgREST adapter constructs:
+
+- exact R2 host;
+- exact typed endpoint;
+- exact method;
+- exact payload;
+- user bearer/session credential;
+- one-attempt behavior.
+
+Unknown operation IDs must fail closed.
+
+============================================================
+7. CONCRETE RPC IMPLEMENTATION
+============================================================
+
+Verify actual concrete RPC methods exist for:
+
+F3
+F4
+F6
+F7-1
+F7-2
+F7-3
+F7-4
+F7-5
+F8
+F9
+F10
+F11
+F12
+
+Verify F7 remains five independent operations/results.
+
+Verify F8 is creation, not supersession.
+
+============================================================
+8. FIXTURE / PREFLIGHT IMPLEMENTATION
+============================================================
+
+Verify actual concrete production logic exists for:
+
+preflightCommittedF
+
+bootstrapCommittedF
+
+two-firm graph
+
+profile/role binding
+
+dependent fixtures
+
+runtime Auth ID binding
+
+and that fixture creation is bounded by frozen manifest.
+
+============================================================
+9. EVIDENCE / RESIDUE IMPLEMENTATION
+============================================================
+
+Verify concrete bounded production readers exist for:
+
+pre-state
+
+post-state
+
+scenario observations
+
+audit events
+
+security events
+
+ownership
+
+retained referents
+
+unexpected residue
+
+final reconciliation.
+
+No unbounded "read everything" escape hatch.
+
+============================================================
+10. CLEANUP IMPLEMENTATION
+============================================================
+
+Verify actual cleanup code enforces:
+
+Class A only
+
+exact IDs
+
+run ownership
+
+firm/user ownership
+
+no bootstrap firm mutation
+
+no Class B/C/D deletion
+
+no raw SQL input
+
+no CASCADE
+
+no immutable audit/security deletion.
+
+============================================================
+11. EXECUTOR COMPOSITION
+============================================================
+
+Verify the concrete production bundle is composed into the COMPLETE:
+
+CommittedFExecutionAdapter
+
+required by committed-f-executor.ts.
+
+Every required executor method must be provided.
+
+No placeholder/throw-not-implemented method may exist on a PASS path.
+
+============================================================
+12. PRODUCTION FACTORY PATH
+============================================================
+
+This is critical.
+
+Verify the primary mocked-production proof follows:
+
+runLane2Acceptance
+→ executeAcceptanceFlow
+→ production runtime factory seam
+→ concrete production bundle
+→ concrete adapters
+→ CommittedFExecutionAdapter
+→ committed-F executor
+→ F1–F12
+→ reconciliation
+
+It must NOT:
+
+start with local factory
+
+override executeCommittedF
+
+monkey-patch production behavior
+
+fall back to deterministic local adapters.
+
+============================================================
+13. LIVE ACTIVATION BOUNDARY
+============================================================
+
+Verify actual live production activation remains disabled.
+
+Implementation may exist.
+
+Construction may be tested locally.
+
+But secrets/environment presence alone must NOT activate live R2 transport.
+
+A separate explicit activation gate must still be required.
+
+============================================================
+14. ENVIRONMENT IDENTITY
+============================================================
+
+Verify hard allow-list:
+
+mponcjvkshoohlilgjcz
+
+Verify rejection:
+
+vwfrvxjiaoqhjaerbwau
+
+tllpcjwhqmvfkietzghq
+
+unknown
+
+missing
+
+mismatched host/ref
+
+localhost.
+
+============================================================
+15. G1
+============================================================
+
+Verify concrete G1 adapter preserves:
+
+BEGIN
+operations
+assertions
+ROLLBACK
+
+No dependency on PostgREST tx=rollback.
+
+No weakening from F-suite abstraction.
+
+============================================================
+16. G2
+============================================================
+
+Verify concrete G2 adapter preserves:
+
+independent connections
+
+committed concurrency
+
+exact committed state
+
+audit evidence
+
+retained referents
+
+final-state reconciliation.
+
+============================================================
+17. SECRET REDACTION
+============================================================
+
+Inspect implementation and tests.
+
+Verify secret-bearing failures are structurally redacted for:
+
+password
+
+access token
+
+refresh token
+
+TOTP secret
+
+apikey
+
+Authorization
+
+database URI
+
+secret key
+
+JWT-like values.
+
+Confirm tests actually inject fake secrets and assert nonappearance.
+
+============================================================
+18. TEST SUBSTANCE
+============================================================
+
+Do not merely count PASS tests.
+
+Inspect whether tests actually exercise claimed concrete production behavior.
+
+At minimum inspect:
+
+Auth tests
+
+MFA tests
+
+session-proof tests
+
+PostgREST tests
+
+RPC tests
+
+fixture tests
+
+evidence tests
+
+cleanup/residue tests
+
+G1 tests
+
+G2 tests
+
+production composition tests
+
+secret-redaction tests
+
+fallback-isolation tests.
+
+If a test only checks interface shape without invoking implementation:
+
+do not count it as evidence for concrete behavior.
+
+============================================================
+19. UNIFIED DIFF
+============================================================
+
+Review the current genuine unified diff.
+
+Require:
+
+- all Task #47R1 changed files included;
+- all new/untracked implementation files included;
+- tests included;
+- checksum matches current contents;
+- no unrelated product/backend changes.
+
+============================================================
+20. MIGRATION GOVERNANCE
+============================================================
+
+Migration 023 must remain:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024:
+
+ABSENT
+
+No schema migration may be introduced.
+
+============================================================
+21. NO LIVE ACTION
+============================================================
+
+Expected:
+
+DATABASE CONNECTIONS: 0
+REAL HTTP: 0
+AUTH: 0
+MFA: 0
+STORAGE: 0
+LIVE F: 0
+LIVE G1: 0
+LIVE G2: 0
+MIGRATIONS: 0
+DEPLOYMENTS: 0
+
+============================================================
+22. BLOCKING FINDINGS
+============================================================
+
+For each blocking issue report:
+
+SEVERITY
+
+FILE
+
+LINE / SYMBOL
+
+CURRENT BEHAVIOR
+
+REQUIRED BEHAVIOR
+
+WHY BLOCKING
+
+MINIMUM REPAIR
+
+Do not modify source.
+
+============================================================
+23. REQUIRED REVIEW ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task48_blocker_closure.txt
+
+phase3e2_task48_actual_file_review.txt
+
+phase3e2_task48_test_substance_review.txt
+
+phase3e2_task48_live_activation_boundary.txt
+
+phase3e2_task48_result.txt
+
+No implementation changes.
+
+============================================================
+24. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #48 FINAL PRODUCTION-BINDING REVIEW PASS —
+ALL TASK #47 BLOCKERS CLOSED —
+ACTUAL FILES MATCH APPROVED CONTRACT —
+READY FOR CONTROLLED LIVE R2 ACTIVATION PRE-FLIGHT
+
+B.
+
+TASK #48 FINAL PRODUCTION-BINDING REVIEW FAIL —
+CONCRETE REPAIR REQUIRED
+
+C.
+
+TASK #48 FINAL REVIEW NOT PROVABLE —
+LIVE ACTIVATION REMAINS BLOCKED
+
+============================================================
+25. NEXT GATE
+============================================================
+
+If PASS:
+
+STOP.
+
+DO NOT RUN LIVE R2.
+
+The next step is:
+
+CONTROLLED LIVE R2 ACTIVATION PRE-FLIGHT
+
+That pre-flight must validate only:
+
+- reviewed secret presence;
+- exact R2 identity;
+- production bundle construction;
+- zero network on construction;
+- exact planned synthetic run manifest;
+- Auth/MFA fixture plan;
+- final live-action boundary.
+
+No F1–F12/G1/G2 execution yet.
+
+STOP.

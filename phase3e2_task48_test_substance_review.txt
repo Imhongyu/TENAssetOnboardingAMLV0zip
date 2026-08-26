@@ -1,0 +1,33 @@
+PHASE 3E-2 — TASK 48 TEST SUBSTANCE REVIEW
+===========================================
+
+Concrete adapter test:
+- r2-concrete-production-adapter.test.ts invokes the concrete Auth adapter, MFA calls,
+  authenticated HTTP dispatch, AAL1 rejection, cleanup refusal, G1 begin/rollback,
+  G2 connection creation, and nested key-name redaction.
+- Result recorded by the test: 15 / 15 PASS.
+- This is substantive for those narrow behaviors.
+
+Normal production-path test:
+- r2-concrete-production-normal-path.test.ts invokes runLane2Acceptance through
+  createReviewedProductionLane2RuntimeFactory and the concrete R2 bundle.
+- It verifies all frozen request receipts are dispatched once and checks R2 URLs and
+  bearer-token presence.
+- Result recorded by the test: 5 / 5 PASS.
+
+Substance gaps:
+- The normal-path test supplies ports.support() directly rather than a concrete
+  fixture/evidence/catalog support adapter.
+- It uses InMemoryAuthLifecycle, InMemoryExactFixtureStore, InMemoryScenarioIo, and
+  InMemoryCatalogCleanupIo for the surrounding Lane 2 runtime.
+- The fake support returns expected observations directly, so it does not prove actual
+  bounded pre/post state, audit/security reads, ownership, referent, residue, or
+  final-state transport behavior.
+- No test covers all requested secret classes in failure values.
+- No test proves complete email/profile session claims at the behavioral boundary.
+- G1/G2 tests prove wrapper call order/count only, not operations, assertions, commit,
+  audit evidence, retained referents, or final-state reconciliation.
+
+Conclusion:
+The tests prove a useful local concrete Auth/HTTP slice and the factory seam, but they
+do not substantiate the complete production binding required by the Task 48 contract.

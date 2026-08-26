@@ -1,0 +1,83 @@
+PHASE 3E-2 — TASK 48 ACTUAL-FILE REVIEW
+========================================
+
+Review mode:
+- Actual current source, tests, artifacts, and the recorded unified diff were inspected.
+- No source modification, live service operation, database connection, HTTP request,
+  Auth/MFA operation, Storage operation, migration, or deployment was performed.
+
+Reviewed files included:
+- scripts/phase3e2-harness/production-adapters.ts
+- scripts/phase3e2-harness/r2-production-adapter-bundle.ts
+- scripts/phase3e2-harness/r2-concrete-production-adapter.ts
+- scripts/phase3e2-harness/r2-concrete-production-adapter.test.ts
+- scripts/phase3e2-harness/r2-concrete-production-normal-path.test.ts
+- scripts/phase3e2-harness/r2-production-composition.test.ts
+- scripts/phase3e2-harness/runtime-factory.ts
+- scripts/phase3e2-harness/committed-f-executor.ts
+- scripts/phase3e2-harness/live-acceptance.ts
+
+Positive findings:
+- Approved R2 project/host validation remains enforced.
+- The production factory requires an injected committed-F adapter factory and has no
+  local committed-F fallback when constructed in production mode.
+- Concrete Auth/MFA calls are present and construction is transport-inert.
+- Typed HTTP paths include the R2 host and user Bearer token.
+- Existing migration 023 hash is unchanged and migration 024 is absent.
+
+Blocking finding 1:
+SEVERITY: BLOCKING
+FILE: scripts/phase3e2-harness/r2-concrete-production-adapter.ts
+LINE / SYMBOL: 72-125, R2BoundedEvidenceTransport and createR2BoundedCatalogEvidenceAdapter
+CURRENT BEHAVIOR: Evidence and catalog functions are injected pass-through methods;
+the concrete bundle configuration has only snapshot/event evidence and cleanup, while
+bootstrap, scenario observations, ownership, residue, retained referents, and final
+state are supplied separately through compose support.
+REQUIRED BEHAVIOR: A concrete bounded production support layer must construct and bind
+all executor evidence reads to exact run/fixture identities.
+WHY BLOCKING: The complete ConcreteR2ProductionAdapterBundle -> CommittedFExecutionAdapter
+binding is not present; the test passes because fake support supplies the missing behavior.
+MINIMUM REPAIR: Implement and compose typed fixture/preflight/evidence/catalog support
+adapters, including ownership, residue, referent, and final-state reads.
+
+Blocking finding 2:
+SEVERITY: BLOCKING
+FILE: scripts/phase3e2-harness/r2-concrete-production-adapter.ts
+LINE / SYMBOL: 128-159 and 361-387, G1/G2 adapters
+CURRENT BEHAVIOR: G1 wraps only begin/rollback, G2 opens two connections, and the
+remaining transaction operations, assertions, committed-state reads, audit evidence,
+retained referents, and final reconciliation are not implemented by these adapters.
+REQUIRED BEHAVIOR: Concrete G1/G2 boundaries must preserve the full frozen transaction
+and independent-connection semantics.
+WHY BLOCKING: A two-connection count is not proof of committed concurrency or final
+state reconciliation.
+MINIMUM REPAIR: Add typed G1 operation/assertion/rollback and G2 independent-connection
+commit/read/reconciliation adapters, then exercise them through the production support path.
+
+Blocking finding 3:
+SEVERITY: BLOCKING
+FILE: production-adapters.ts; r2-concrete-production-adapter.ts
+LINE / SYMBOL: production-adapters.ts:25-34; r2-concrete-production-adapter.ts:204-210
+CURRENT BEHAVIOR: CommittedFSession does not retain email or profile ID. The concrete
+proof checks a non-empty profileId on BindingProof but does not put it into or validate
+it through the behavioral session.
+REQUIRED BEHAVIOR: Behavioral execution must require and validate user ID, email,
+persona, profile, firm, marker, and required AAL from the authenticated session.
+WHY BLOCKING: Complete tenant/profile identity proof cannot be independently checked
+at the behavioral boundary.
+MINIMUM REPAIR: Extend the session proof representation with the required identity
+claims and validate every claim against the resolved manifest/profile binding.
+
+Blocking finding 4:
+SEVERITY: HIGH
+FILE: r2-concrete-production-adapter.ts; r2-concrete-production-adapter.test.ts
+LINE / SYMBOL: 176-184; test lines 93-143
+CURRENT BEHAVIOR: Redaction is key-name based and tests cover nested token keys and one
+injected password failure, but do not structurally exercise refresh tokens, apikeys,
+database URIs, secret keys, or JWT-like values in transport failures.
+REQUIRED BEHAVIOR: All listed secret-bearing failure values must be absent from final
+diagnostics/results, including when embedded under ordinary keys.
+WHY BLOCKING: A transport error can still carry secret material when the value is not
+under one of the recognized key names.
+MINIMUM REPAIR: Add structured failure mapping/redaction for all required secret classes
+and tests that inject each value through Auth, MFA, HTTP, DB, and cleanup failures.

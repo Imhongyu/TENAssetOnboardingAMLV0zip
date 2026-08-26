@@ -1,0 +1,47 @@
+PHASE 3E-2 — TASK 48 BLOCKER CLOSURE
+=====================================
+
+BLOCKER 1 — Concrete production adapters were absent:
+STATUS: OPEN
+
+Closed portion:
+- r2-concrete-production-adapter.ts contains actual Auth/MFA lifecycle logic and
+  typed authenticated HTTP path construction.
+- r2-concrete-production-normal-path.test.ts invokes that concrete bundle locally.
+
+Remaining open portion:
+- The complete production bundle required by the executor is not concrete. Fixture,
+  evidence, cleanup, and concurrency support remain injected pass-through ports.
+- The concrete bundle does not itself provide bootstrap/preflight/scenario observation,
+  retained-referent, residue, or final-reconciliation support.
+
+BLOCKER 2 — Normal Lane 2 proof did not exercise the production runtime factory:
+STATUS: CLOSED FOR THE FACTORY SEAM, NOT CLOSED FOR COMPLETE PRODUCTION BINDING
+
+Evidence:
+- runtime-factory.ts accepts createCommittedFExecutionAdapter only in the production
+  dependency set and invokes it through executeCommittedFPlan.
+- r2-concrete-production-normal-path.test.ts uses
+  runLane2Acceptance -> createReviewedProductionLane2RuntimeFactory ->
+  createR2ConcreteProductionAdapterBundle -> composeR2CommittedFExecutionAdapter.
+- The test does not override executeCommittedF or start with createReviewedLane2RuntimeFactory.
+
+Qualification:
+- The support object passed to composeR2CommittedFExecutionAdapter is still the test's
+  direct fake support object, and the Lane 2 G1/G2 dependencies are in-memory test
+  implementations. This does not prove a complete concrete R2 production binding.
+
+BLOCKER 3 — Auth/MFA production lifecycle was incomplete:
+STATUS: OPEN
+
+Closed portion:
+- Password sign-in, identity read, TOTP enrollment, challenge, verification, refreshed
+  identity read, and current-AAL read are invoked by the concrete Auth adapter.
+
+Remaining open portion:
+- CommittedFSession contains user ID, persona, marker, firm, AAL, and origin, but not
+  email or profile ID.
+- The behavioral guard validates adapter-issued object identity and AAL, not complete
+  email/profile binding from the session representation.
+- The stored profile proof is required to be non-empty but is not compared against an
+  expected profile identity.
