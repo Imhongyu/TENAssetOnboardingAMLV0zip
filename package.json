@@ -11,13 +11,23 @@
     "phase3e2:task44-local": "tsx scripts/phase3e2-harness/committed-f-local.test.ts",
     "phase3e2:task45-bridge-local": "tsx scripts/phase3e2-harness/lane2-runtime-bridge.test.ts",
     "phase3e2:task46-production-bundle-local": "tsx scripts/phase3e2-harness/r2-production-adapter-bundle.test.ts",
-    "phase3e2:task46r1-production-composition-local": "tsx scripts/phase3e2-harness/r2-production-composition.test.ts"
+    "phase3e2:task46r1-production-composition-local": "tsx scripts/phase3e2-harness/r2-production-composition.test.ts",
+    "phase3e2:task58-totp-local": "tsx scripts/phase3e2-harness/r2-live-totp.test.ts",
+    "phase3e2:task58-config-local": "tsx scripts/phase3e2-harness/r2-live-config.test.ts",
+    "phase3e2:task58-http-transport-local": "tsx scripts/phase3e2-harness/r2-live-http-transport.test.ts",
+    "phase3e2:task58-pg-local": "tsx scripts/phase3e2-harness/r2-live-pg.test.ts",
+    "phase3e2:task58-auth-transport-local": "tsx scripts/phase3e2-harness/r2-live-auth-transport.test.ts",
+    "phase3e2:task58-g-transport-local": "tsx scripts/phase3e2-harness/r2-live-g-transport.test.ts",
+    "phase3e2:task58-fixture-transport-local": "tsx scripts/phase3e2-harness/r2-live-fixture-transport.test.ts",
+    "phase3e2:task58-composition-local": "tsx scripts/phase3e2-harness/r2-live-composition.test.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.4",
     "@supabase/supabase-js": "^2.112.3",
+    "@types/pg": "^8.23.1",
     "next": "^16.3.0",
     "pdf-parse": "^2.4.5",
+    "pg": "^8.23.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8"
   },

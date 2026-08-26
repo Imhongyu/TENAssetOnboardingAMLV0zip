@@ -1,0 +1,127 @@
+PHASE 3E-2 — TASK #58: R2 LIVE TRANSPORT CLIENT IMPLEMENTATION
+SCOPE DECLARATION (local implementation + local validation only)
+==================================================================
+
+MANDATE
+-------
+Build concrete transport clients that satisfy the frozen interfaces Task #57
+found unimplemented (12 required transport categories), without redesigning
+those interfaces. This task performs ZERO live I/O: no live Supabase call, no
+live HTTP call, no live Postgres connection, no live Auth/MFA call, no F1-F12
+execution against R2, no G1/G2 execution against R2, no migration apply, no
+deployment. Every test in this task drives the real production code through
+fakes (fake fetch, fake pg.Client) that never leave the process.
+
+WHAT WAS BUILT (9 new modules + 8 new test files)
+---------------------------------------------------
+1. r2-live-totp.ts / .test.ts
+   Fresh RFC 4226 (HOTP) / RFC 6238 (TOTP) implementation plus base32
+   encode/decode. Verified against all 6 RFC 6238 Appendix B SHA-1 test
+   vectors, base32 round-trip/case-insensitivity/padding, and fail-closed
+   input validation (empty/invalid base32, digit-count bounds, empty key,
+   negative/NaN timestamp).
+
+2. r2-live-config.ts / .test.ts
+   Reads and validates R2-only configuration: hard-binds to project ref
+   mponcjvkshoohlilgjcz, rejects the generic SUPABASE_URL /
+   SUPABASE_SERVICE_ROLE_KEY env vars even when they are the only R2-shaped
+   values present, rejects forbidden project refs, localhost/127.0.0.1
+   database URLs, malformed secret/publishable key shapes, and a
+   database URL lacking any R2 project-ref anchor.
+
+3. r2-live-http-transport.ts / .test.ts
+   Concrete GoTrue/PostgREST-style HTTP dispatch: response-to-
+   OperationResult mapping (2xx single/empty-array, 4xx, 5xx, ambiguous
+   multi-row rejection, non-JSON/invalid-JSON rejection), apikey injection
+   (secret key for authenticated calls, publishable key for
+   unauthenticated calls), and a fail-closed refusal to fall back to the
+   secret key when no genuine publishable key is configured — verified as
+   also a network-isolation guarantee (fetch is never invoked when refused).
+
+4. r2-live-pg.ts / .test.ts
+   Lazy Postgres connection factory: constructing the factory or obtaining
+   a connection handle performs zero I/O; the underlying client only
+   connects on the first real query/begin call. begin/commit/rollback
+   state-machine guards (no nested transactions, commit-without-begin
+   rejected, rollback-with-no-transaction is a no-op).
+
+5. r2-live-auth-transport.ts / .test.ts
+   Concrete GoTrue admin + user-session transports: synthetic user
+   create/read-binding/delete with marker+persona ownership re-checks on
+   every mutating call, password sign-in, TOTP enroll/challenge/verify
+   using real RFC 6238 codes, aal1->aal2 upgrade tracking via JWT claim
+   decoding, and deterministic synthetic-password derivation.
+
+6. r2-live-g-transport.ts / .test.ts
+   Concrete G1 (lock/timeout/SAVEPOINT) and G2 (supersede/rollback/stale-
+   action-rejection) Postgres transports, plus the auxiliary Class-A
+   cleanup and residue-reconciliation transports, all against the frozen
+   R2G1ExactConnection/R2G2ExactConnection contracts.
+
+7. r2-live-fixture-transport.ts / .test.ts
+   A generic, table-allowlisted INSERT/DELETE/SELECT engine populated with
+   11 concrete, representative fixture-insert plans (one per distinct
+   fixture table family), plus real preflight (fn_create_case presence,
+   migration-024 absence), ownership revalidation, and audit/security-
+   event-ledger reads.
+
+8. r2-live-composition.ts / .test.ts
+   The dormant composition entrypoint wiring every transport above into
+   the already-reviewed frozen execution path (createR2ConcreteProduction-
+   AdapterBundle -> composeR2CommittedFExecutionAdapter,
+   createR2ProductionGIoAdapter). Zero I/O on import or on construction;
+   a caller must inject a real fetch and a real pg.Client constructor
+   through R2LiveActivationConfiguration to reach live infrastructure, and
+   nothing in this task registers that entrypoint with any runner, CLI, or
+   runtime factory.
+
+DOCUMENTED RESIDUAL SCOPE (why this is not full production coverage)
+----------------------------------------------------------------------
+(a) FIXTURE COVERAGE BREADTH. The committed-F manifest has 57 fixture
+    keys; this task implements 11 concrete insert plans, one per distinct
+    table family, as a representative cross-section — not full 54-key
+    (57 minus the 3 request-generated IDs) population. Any manifest key
+    without a registered plan makes bootstrapFixtureGraph fail CLOSED with
+    an explicit, aggregated list of every missing key (verified by test:
+    the full 57-key manifest is rejected, listing all uncovered keys, with
+    zero INSERTs issued before the failure). This was a deliberate choice
+    over fabricating plausible-looking column mappings for tables never
+    independently verified against live R2 DDL.
+
+(b) SCHEMA ASSUMPTION. Every table/column name used across the Auth
+    (profiles), G1/G2 (cpi_assessments and its auxiliary chain), and
+    fixture/evidence transports is drawn from existing Phase 3E-2 memory
+    notes and prior code (safety.ts's CLEANUP_TABLES, r2-auxiliary-
+    fixture-manifest.ts) — NOT independently confirmed against live R2
+    DDL, because this task makes no live database call by design.
+
+(c) EVIDENCE SEMANTIC RECONCILIATION GAP. readScenarioObservation /
+    readF7SubcheckObservation perform genuine SQL reads against
+    case_audit_log and security_events, but do not attempt to reconstruct
+    the frozen scenario's exact semantic pre/post labels (e.g. "absent" ->
+    "active assessment" are descriptive labels, not literal column
+    values) — that reconciliation is the same unresolved domain-mapping
+    effort Task #57 already flagged, and remains out of this task's scope.
+
+(d) G2 SUPERSEDE FIRM-WIDE SCOPE. fn_supersede_cpi_assessment's
+    questionnaire_version_id re-lookup is firm-wide, not chain-scoped (per
+    existing memory note); a genuinely live run must set that scope
+    explicitly before calling — flagged in code, not silently assumed.
+
+Two real bugs were found and fixed by this task's own compile-and-test
+process (not part of the original design): an invalid runId in a request-
+ID probe manifest that violated the frozen assertRunId grammar, and an
+auxiliary-cleanup/residue table allowlist that was missing several tables
+(funds, profiles, document_extractions, profile_additional_roles) actually
+produced by the auxiliary fixture manifest — both are disclosed here as
+part of the implementation record, not omitted.
+
+NOT DONE (explicitly out of scope per the task mandate)
+----------------------------------------------------------
+- No live Supabase/HTTP/DB/Auth/MFA call of any kind.
+- No F1-F12 execution against R2.
+- No G1/G2 execution against R2.
+- No migration application.
+- No deployment or CI wiring.
+- No registration of the composition entrypoint with runLane2Acceptance,
+  runtime-factory.ts, or any CLI.

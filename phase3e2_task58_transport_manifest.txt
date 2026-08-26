@@ -1,0 +1,103 @@
+PHASE 3E-2 — TASK #58: LIVE TRANSPORT MANIFEST
+=================================================
+
+Maps each of the 12 required transport categories (from Task #57's
+diagnostic) to the concrete module/function that now implements it.
+
+ 1. Config / credential loading (R2-hard-bound, generic-fallback refused)
+      -> r2-live-config.ts : readR2LiveConfig, hasFullR2CredentialPresence
+
+ 2. HTTP dispatch (authenticated)
+      -> r2-live-http-transport.ts : createR2LiveHttpTransport
+         .dispatchAuthenticated
+
+ 3. HTTP dispatch (unauthenticated, fail-closed on missing publishable key)
+      -> r2-live-http-transport.ts : createR2LiveHttpTransport
+         .dispatchUnauthenticated
+
+ 4. HTTP response -> OperationResult mapping
+      -> r2-live-http-transport.ts : mapR2ResponseToOperationResult
+
+ 5. Request-ID sequencing (manifest-invariant, precomputed)
+      -> r2-live-http-transport.ts : COMMITTED_F_REQUEST_ORDER,
+         createR2RequestSequenceCursor
+
+ 6. Postgres connection factory (lazy, begin/commit/rollback state machine)
+      -> r2-live-pg.ts : createR2PgConnectionFactory
+
+ 7. Admin Auth transport (synthetic user create/read/delete, ownership
+    re-check on every mutating call)
+      -> r2-live-auth-transport.ts : createR2LiveAdminAuthTransport
+
+ 8. User-session Auth transport (password sign-in, currentIdentity,
+    currentAal)
+      -> r2-live-auth-transport.ts : createR2LiveUserSessionTransport
+
+ 9. TOTP MFA (enroll/challenge/verify against real RFC 6238 codes)
+      -> r2-live-auth-transport.ts : createR2LiveUserSessionTransport
+         (enrollTotp/challengeTotp/verifyTotp)
+      -> r2-live-totp.ts : hotp, totp, base32Decode/Encode (underlying
+         primitive)
+
+10. G1 exact lock/timeout/rollback-isolated transport
+      -> r2-live-g-transport.ts : createR2LiveG1Transport
+
+11. G2 exact supersede/committed-timeline/rollback transport
+      -> r2-live-g-transport.ts : createR2LiveG2Transport
+
+12. Auxiliary Class-A cleanup + residue-reconciliation transport
+      -> r2-live-g-transport.ts : createR2LiveGAuxiliaryCleanupTransport,
+         createR2LiveGAuxiliaryResidueTransport
+
+Additionally (beyond the original 12, required to make the above usable
+end to end without redesigning the frozen executor contracts):
+
+ 13. Generic table-allowlisted fixture bootstrap / preflight / ownership /
+     evidence-read / cleanup transport (R2ManifestSupportPorts,
+     R2BoundedEvidenceTransport, R2BoundedCleanupTransport)
+      -> r2-live-fixture-transport.ts : createR2LiveFixtureTransport
+
+ 14. Full composition wiring every transport above into the existing
+     frozen executor path, with zero I/O on import or construction
+      -> r2-live-composition.ts : createR2LiveCommittedFAdapters,
+         R2LiveActivationConfiguration, bindGManifest
+
+FROZEN INTERFACES CONSUMED (not modified, not redesigned)
+------------------------------------------------------------
+ - R2ManifestSupportPorts, R2BoundedEvidenceTransport,
+   R2BoundedCleanupTransport, R2G1ExactConnection, R2G1ExactReaders,
+   R2G2ExactConnection, R2G2ExactReaders                 (r2-concrete-
+                                                            production-adapter.ts)
+ - R2GAuxiliaryCleanupTransport, R2GAuxiliaryResidueTransport,
+   R2GProductionAdapterConfiguration, R2ProductionGIoAdapter,
+   assertGAuxiliaryResidueReconciled, assertG1CleanupPlanSafe,
+   assertG2RetentionPlanSafe                              (r2-g-production-
+                                                            adapter.ts)
+ - CommittedFManifest, CommittedFScenario, CommittedFRequest,
+   CleanupInstruction, createCommittedFManifest,
+   bindCommittedFAuthUser, createCommittedFPlanFromManifest
+                                                            (committed-f-
+                                                             contract.ts)
+ - R2AuxiliaryFixtureManifest, createR2AuxiliaryFixtureManifest
+                                                            (r2-auxiliary-
+                                                             fixture-manifest.ts)
+ - ScenarioStateObservation                                (committed-f-
+                                                             validator.ts)
+ - StateSnapshot, EventLedger, CleanupReceipt               (production-
+                                                             adapters.ts)
+ - G2Io, G2Request                                          (scenario-
+                                                             executor.ts)
+ - createR2ConcreteProductionAdapterBundle,
+   createR2ManifestBoundExecutionSupport                   (r2-concrete-
+                                                             production-adapter.ts)
+ - composeR2CommittedFExecutionAdapter,
+   R2ProductionExecutionSupport                             (r2-production-
+                                                             adapter-bundle.ts)
+
+None of these interfaces were changed by this task. Two real defects were
+found and fixed in the NEW code produced by this task (not in the frozen
+interfaces): an invalid-runId bug in a request-ID probe manifest, and an
+auxiliary cleanup/residue table allowlist missing four tables actually
+produced by the auxiliary fixture manifest (funds, profiles,
+document_extractions, profile_additional_roles) — both caught by this
+task's own test-writing process before shipping.

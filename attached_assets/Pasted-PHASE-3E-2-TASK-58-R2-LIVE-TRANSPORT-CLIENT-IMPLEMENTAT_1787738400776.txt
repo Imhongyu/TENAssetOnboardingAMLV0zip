@@ -1,0 +1,989 @@
+PHASE 3E-2 — TASK #58
+R2 LIVE TRANSPORT CLIENT IMPLEMENTATION
+
+LOCAL IMPLEMENTATION + LOCAL VALIDATION ONLY
+
+NO LIVE SUPABASE
+NO REAL HTTP
+NO REAL DATABASE CONNECTION
+NO AUTH USER CREATION
+NO PASSWORD SIGN-IN
+NO MFA ENROLLMENT
+NO MFA CHALLENGE
+NO MFA VERIFICATION
+NO LIVE F1–F12
+NO LIVE G1/G2
+NO MIGRATIONS
+NO DEPLOYMENT
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #57 live-transport diagnostic returned:
+
+TASK #57 LIVE TRANSPORT IMPLEMENTATION REQUIRED —
+LIVE ACCEPTANCE REMAINS BLOCKED
+
+The reviewed acceptance contracts/executors are complete.
+
+The missing layer is ONLY the concrete wire transport implementation for:
+
+- Auth admin
+- password sign-in
+- MFA lifecycle
+- authenticated PostgREST
+- typed RPC
+- fixture/admin PostgreSQL
+- evidence/read PostgreSQL
+- cleanup PostgreSQL
+- G1 PostgreSQL
+- G2 independent PostgreSQL connections
+- final live composition entrypoint
+
+Task #58 must implement those clients WITHOUT performing any live operation.
+
+============================================================
+1. CRITICAL WRONG-PROJECT SAFETY RULE
+============================================================
+
+Phase 3E-2 acceptance transport code MUST NOT read or use:
+
+SUPABASE_URL
+
+SUPABASE_SERVICE_ROLE_KEY
+
+or any generic/app Supabase credential source.
+
+Those variables belong to a different application integration and may target
+the main POC.
+
+For Task #58 acceptance transports, use ONLY the explicit R2 binding contract:
+
+PHASE3E2_ACCEPTANCE_R2_DATABASE_URL
+
+PHASE3E2_ACCEPTANCE_R2_SECRET_KEY
+
+plus any narrowly named R2-specific values genuinely required by the reviewed
+Auth transport.
+
+If generic Supabase variables are present:
+
+IGNORE / REJECT THEM.
+
+They must never be fallback credentials.
+
+============================================================
+2. TARGET IDENTITY
+============================================================
+
+The concrete live transport configuration must hard-bind:
+
+PROJECT REF:
+mponcjvkshoohlilgjcz
+
+API HOST:
+https://mponcjvkshoohlilgjcz.supabase.co
+
+Explicitly reject:
+
+vwfrvxjiaoqhjaerbwau
+
+tllpcjwhqmvfkietzghq
+
+unknown project
+
+missing project
+
+host/ref mismatch
+
+localhost
+
+generic Supabase URL fallback.
+
+============================================================
+3. PRESERVE REVIEWED CONTRACTS
+============================================================
+
+Do NOT redesign or materially modify:
+
+committed-f-contract.ts
+
+committed-f-executor.ts
+
+Task #43 F semantics
+
+Task #49 G contracts
+
+Task #51 / #52 fixture manifests
+
+r2-concrete-production-adapter.ts public behavioral contract
+
+r2-g-production-adapter.ts exact G runners
+
+runtime-factory.ts reviewed semantics
+
+Migration 023
+
+Migration 024 decision.
+
+New work should be additive injected dependencies.
+
+============================================================
+4. HTTP TRANSPORT
+============================================================
+
+Implement a concrete fetch-based transport satisfying the existing:
+
+R2AuthenticatedHttpTransport
+
+and:
+
+R2UnauthenticatedHttpTransport
+
+interfaces.
+
+It must:
+
+- accept only validated R2 host;
+- construct exact method/path/body supplied by the reviewed typed adapters;
+- attach user behavioral Authorization only when required;
+- attach correct API-key semantics;
+- never synthesize service-role behavioral fallback;
+- perform one mutating attempt only;
+- surface ambiguous responses as failure;
+- sanitize all error output.
+
+Do NOT add an acceptance-level unrestricted arbitrary-URL API.
+
+============================================================
+5. MODERN SUPABASE SECRET-KEY SEMANTICS
+============================================================
+
+If the R2 server secret is an opaque:
+
+sb_secret_...
+
+value:
+
+do NOT put it into:
+
+Authorization: Bearer ...
+
+as though it were a JWT.
+
+Implement the approved server-key header semantics required by the reviewed
+transport.
+
+Behavioral user requests still use the genuine synthetic user's access token
+where the contract requires Authorization.
+
+No legacy fallback.
+
+============================================================
+6. AUTH ADMIN TRANSPORT
+============================================================
+
+Implement:
+
+R2AdminAuthTransport
+
+against ONLY the R2 API identity.
+
+Required concrete operations include the reviewed exact equivalents of:
+
+create synthetic user
+
+fetch user binding
+
+delete exact owned user
+
+Do not reuse provisioning-design.ts directly.
+
+You may reuse implementation patterns only.
+
+Do not read generic SUPABASE_* credentials.
+
+============================================================
+7. USER AUTH TRANSPORT
+============================================================
+
+Implement:
+
+R2UserAuthTransport
+
+for:
+
+password sign-in
+
+session/user retrieval as required
+
+MFA enrollment
+
+MFA challenge
+
+MFA verification
+
+session refresh/read as required for AAL proof.
+
+The client must be constructed explicitly with R2 configuration.
+
+No global app client.
+
+============================================================
+8. TOTP GENERATION
+============================================================
+
+Implement the local TOTP-code generation capability required by the future
+synthetic MFA lifecycle.
+
+Prefer:
+
+A. an already-installed, reviewed TOTP implementation if one exists;
+
+otherwise:
+
+B. a minimal isolated RFC 6238 implementation using Node crypto with published
+test-vector coverage.
+
+Do not add a large unrelated authentication package merely for convenience.
+
+Never log the TOTP secret.
+
+Never persist the TOTP secret in an artifact.
+
+The secret may exist in memory only for the synthetic acceptance lifecycle.
+
+============================================================
+9. POSTGRES DEPENDENCY
+============================================================
+
+The repository currently lacks pg.
+
+Add the minimum production dependency required for PostgreSQL transport:
+
+pg
+
+and appropriate TypeScript types if the project requires them.
+
+Pin according to the repository's existing dependency governance.
+
+Do not upgrade unrelated packages.
+
+============================================================
+10. R2 DATABASE CONFIGURATION
+============================================================
+
+Implement one explicit R2 database configuration reader for:
+
+PHASE3E2_ACCEPTANCE_R2_DATABASE_URL
+
+It must:
+
+- require presence;
+- validate project identity where structurally possible;
+- reject main POC ref;
+- reject deleted disposable ref;
+- reject localhost;
+- never print the URI;
+- never fall back to another DB URL.
+
+Construction must not connect.
+
+============================================================
+11. DATABASE CONNECTION FACTORY
+============================================================
+
+Implement a pg-based connection factory satisfying the narrow reviewed
+database transport requirements.
+
+It must be capable later of returning explicit independent connection handles.
+
+Task #58 tests use fake/instrumented pg clients only.
+
+No live socket connection.
+
+============================================================
+12. G1 TRANSPORT
+============================================================
+
+Implement concrete:
+
+R2G1ProductionTransport
+
+/
+
+R2G1ExactConnection
+
+using the pg connection boundary.
+
+Map the existing exact G1 methods to the required parameterized SQL operations
+from the frozen G1 contract.
+
+Do not alter:
+
+executeR2G1T0T8
+
+or T0–T8 semantics.
+
+No arbitrary raw-SQL input from the acceptance plan.
+
+============================================================
+13. G2 TRANSPORT
+============================================================
+
+Implement concrete:
+
+R2G2ProductionTransport
+
+/
+
+R2G2ExactConnection
+
+using pg.
+
+It must support two genuinely independent connections.
+
+Map the existing exact T0–T10 operations.
+
+Preserve explicit dedicated Task #52 questionnaire-version assignment.
+
+Do not route G2 through fn_supersede_cpi_assessment if that would allow
+questionnaire version re-derivation contrary to the frozen contract.
+
+============================================================
+14. FIXTURE TRANSPORT
+============================================================
+
+Implement concrete:
+
+R2BoundedFixtureTransport
+
+behind the existing manifest enforcement layer.
+
+It may execute only the exact parameterized insert/update operations required
+by the frozen 57 + 27 fixture universe.
+
+The transport must not expose generic SQL to the fixture manifest.
+
+The production adapter remains responsible for manifest validation.
+
+============================================================
+15. EVIDENCE TRANSPORT
+============================================================
+
+Implement concrete:
+
+R2BoundedEvidenceTransport
+
+and:
+
+R2BoundedCatalogEvidenceTransport
+
+or their exact current equivalents.
+
+All queries must be bounded by:
+
+exact IDs
+
+run marker
+
+firm
+
+event identity
+
+scenario
+
+as required.
+
+No unbounded table dump.
+
+============================================================
+16. CLEANUP TRANSPORT
+============================================================
+
+Implement:
+
+R2BoundedCleanupTransport
+
+for only reviewed Class-A cleanup operations.
+
+Requirements:
+
+parameterized
+
+exact table/ID allowlist
+
+no CASCADE
+
+no arbitrary SQL
+
+no Class B/C/D deletion
+
+no bootstrap firm deletion.
+
+The higher-level ownership guard remains mandatory.
+
+============================================================
+17. LIVE TRANSPORT COMPOSITION
+============================================================
+
+Create a NEW explicit live-R2 composition module / entrypoint that:
+
+- reads ONLY R2-specific configuration;
+- validates R2 project identity;
+- constructs concrete Auth/HTTP/DB clients;
+- injects them into:
+  createR2ConcreteProductionAdapterBundle
+  and
+  R2GProductionAdapterConfiguration;
+- feeds the resulting reviewed bundle into the accepted production runtime
+  composition.
+
+This entrypoint must remain DORMANT unless explicitly invoked.
+
+Importing it must not initiate I/O.
+
+============================================================
+18. DO NOT MODIFY DEFAULT CLI INTO AUTO-LIVE MODE
+============================================================
+
+The existing default CLI path may remain inert/stubbed.
+
+Do NOT make:
+
+npm run ...
+
+or default harness startup
+
+automatically connect to R2 merely because secrets exist.
+
+Future Task #57 must call one explicit live acceptance entrypoint.
+
+============================================================
+19. CONFIGURATION FAIL-CLOSED TESTS
+============================================================
+
+Test locally:
+
+correct R2 ref/host accepted
+
+main POC rejected
+
+old disposable rejected
+
+generic SUPABASE_URL ignored/rejected
+
+generic SUPABASE_SERVICE_ROLE_KEY ignored/rejected
+
+missing R2 DB URL rejected
+
+missing R2 secret key rejected
+
+host/ref mismatch rejected
+
+localhost rejected.
+
+No actual network.
+
+============================================================
+20. HTTP TRANSPORT TESTS
+============================================================
+
+Using injected fake fetch, prove:
+
+exact host
+
+exact path
+
+exact method
+
+exact body
+
+correct header semantics
+
+behavioral user token placement
+
+server API-key placement
+
+one-attempt mutation behavior
+
+transport failure propagation
+
+ambiguous response failure
+
+no retry
+
+no service-role behavioral fallback
+
+secret redaction.
+
+============================================================
+21. AUTH ADMIN TESTS
+============================================================
+
+Using fake fetch/Auth transport prove:
+
+create user request
+
+fetch binding
+
+delete exact user
+
+wrong returned user ID rejected
+
+wrong project rejected
+
+generic credential path never used
+
+secret redaction.
+
+============================================================
+22. PASSWORD AUTH TESTS
+============================================================
+
+Prove:
+
+exact R2 endpoint
+
+sign-in payload
+
+returned identity mapping
+
+access/refresh token remains secret
+
+wrong identity fails
+
+transport failure fails.
+
+============================================================
+23. MFA TESTS
+============================================================
+
+Prove concrete request construction for:
+
+enroll
+
+challenge
+
+verify
+
+session/AAL refresh/read where required.
+
+Test TOTP generation with deterministic known vectors.
+
+No secret appears in snapshot/error output.
+
+============================================================
+24. PG CONFIG / FACTORY TESTS
+============================================================
+
+Using fake pg constructor/clients prove:
+
+construction performs zero connections
+
+correct R2 DB config accepted
+
+main/old/generic DB rejected
+
+connection open occurs only when explicit method invoked
+
+connection error sanitized.
+
+============================================================
+25. G1 TRANSPORT TESTS
+============================================================
+
+Exercise the REAL concrete G1 transport against fake pg clients.
+
+Verify exact SQL-operation mapping required by T0–T8.
+
+Assert:
+
+parameterized values
+
+BEGIN/ROLLBACK mapping
+
+no COMMIT on G1 PASS
+
+wrong response/state propagates failure.
+
+Then run:
+
+executeR2G1T0T8
+
+against the concrete transport + fake pg client.
+
+============================================================
+26. G2 TRANSPORT TESTS
+============================================================
+
+Exercise concrete G2 transport against two fake pg clients.
+
+Require:
+
+distinct connection identities
+
+exact T0–T10 operation mapping
+
+parameterized inputs
+
+explicit Task #52 questionnaire-version ID
+
+commit behavior
+
+evidence/final-state reads.
+
+Then run:
+
+executeR2G2T0T10
+
+against the concrete transport + fake pg clients.
+
+============================================================
+27. FIXTURE TRANSPORT TESTS
+============================================================
+
+Prove exact bounded operations for:
+
+57 committed-F fixtures
+
+27 auxiliary fixtures
+
+through representative family coverage plus exhaustive operation allowlist
+validation.
+
+Reject:
+
+unknown table
+
+unknown fixture
+
+wrong ID
+
+wrong parent
+
+bootstrap mutation.
+
+============================================================
+28. EVIDENCE TESTS
+============================================================
+
+Prove exact bounded queries for:
+
+business state
+
+audit
+
+security
+
+ownership
+
+retained referents
+
+residue
+
+final-state reads.
+
+No broad read.
+
+============================================================
+29. CLEANUP TESTS
+============================================================
+
+Prove concrete cleanup performs only prevalidated Class-A operations.
+
+Reject:
+
+Class B
+
+Class C
+
+Class D
+
+bootstrap anchor
+
+unknown target
+
+wrong namespace
+
+raw SQL.
+
+============================================================
+30. FULL CONCRETE LIVE-COMPOSITION TEST
+============================================================
+
+This is the critical local proof.
+
+With:
+
+fake fetch
+fake Auth endpoint
+fake pg clients
+
+construct the REAL new live-R2 transport composition.
+
+Run the acceptance orchestration through:
+
+explicit live composition entrypoint
+→ production runtime
+→ concrete Auth/HTTP/DB transports
+→ F production adapters
+→ G production adapters
+→ cleanup/reconciliation
+
+No monkey patch.
+
+No stub transport interface supplied directly by the test in place of the
+concrete client.
+
+The concrete client itself may have fake low-level fetch/pg injected.
+
+============================================================
+31. NETWORK ISOLATION
+============================================================
+
+Block/intercept all real outbound network during Task #58 tests.
+
+Expected:
+
+REAL HTTP REQUESTS = 0
+
+REAL DB CONNECTIONS = 0
+
+AUTH LIVE = 0
+
+MFA LIVE = 0.
+
+Any actual remote connection:
+
+FAIL.
+
+============================================================
+32. WRONG-PROJECT TRIPWIRE
+============================================================
+
+Add an explicit test fixture where:
+
+SUPABASE_URL
+
+or:
+
+SUPABASE_SERVICE_ROLE_KEY
+
+is populated with a main-POC-like value while R2 config is also present.
+
+Acceptance transport must prove it does NOT read/use the generic variables.
+
+Prefer making those generic names inaccessible from the Task #58 live
+transport configuration module entirely.
+
+============================================================
+33. SECRET REDACTION
+============================================================
+
+Inject failures containing:
+
+R2 DB URL
+
+DB password
+
+R2 server secret
+
+user password
+
+access token
+
+refresh token
+
+TOTP secret
+
+Authorization header
+
+JWT-like material.
+
+Final error/diagnostic output must contain none of them.
+
+============================================================
+34. REGRESSION
+============================================================
+
+Preserve all accepted suites including:
+
+Task #54:
+42 / 42
+
+Task #53 frozen baselines
+
+committed-F:
+57 / 57
+
+auxiliary:
+80 / 80
+
+static-check-023:
+455 / 455.
+
+No weakening.
+
+============================================================
+35. STATIC VALIDATION
+============================================================
+
+Require:
+
+TypeScript PASS
+
+production build PASS
+
+git diff --check PASS
+
+whitespace PASS
+
+secret scan PASS
+
+static-check-023:
+455 / 455
+
+Migration 023 SHA unchanged
+
+Migration 024 absent.
+
+============================================================
+36. UNIFIED DIFF
+============================================================
+
+Create a genuine Task #58 implementation diff including:
+
+new live HTTP client
+
+new Auth/MFA client
+
+TOTP implementation/dependency
+
+new pg transport
+
+fixture/evidence/cleanup transports
+
+live-R2 composition entrypoint
+
+package changes
+
+tests.
+
+Record:
+
+lines
+bytes
+SHA-256.
+
+============================================================
+37. LIVE ACTION ACCOUNTING
+============================================================
+
+Task #58 MUST remain:
+
+REAL DB CONNECTIONS:
+0
+
+REAL HTTP:
+0
+
+LIVE AUTH:
+0
+
+LIVE MFA:
+0
+
+LIVE F:
+0
+
+LIVE G1:
+0
+
+LIVE G2:
+0
+
+MIGRATIONS:
+0
+
+DEPLOYMENTS:
+0
+
+MAIN POC CONTACT:
+0
+
+OLD DISPOSABLE CONTACT:
+0.
+
+============================================================
+38. REQUIRED ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task58_live_transport_scope.txt
+
+phase3e2_task58_transport_manifest.txt
+
+phase3e2_task58_wrong_project_safety.txt
+
+phase3e2_task58_test_matrix.txt
+
+phase3e2_task58_validation.txt
+
+phase3e2_task58_result.txt
+
+plus genuine Task #58 unified diff.
+
+No credentials.
+
+============================================================
+39. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #58 R2 LIVE TRANSPORT IMPLEMENTATION PASS —
+CONCRETE AUTH/HTTP/POSTGRES TRANSPORTS IMPLEMENTED —
+R2-ONLY CREDENTIAL BINDING ENFORCED —
+FULL CONCRETE LIVE COMPOSITION PROVEN LOCALLY —
+ZERO LIVE I/O —
+READY FOR INDEPENDENT LIVE-TRANSPORT REVIEW
+
+B.
+
+TASK #58 IMPLEMENTATION PARTIAL —
+LIVE ACCEPTANCE REMAINS BLOCKED
+
+C.
+
+TASK #58 IMPLEMENTATION FAIL —
+LIVE ACCEPTANCE REMAINS BLOCKED
+
+D.
+
+TASK #58 SCOPE EXPANSION REQUIRED
+
+============================================================
+40. STOP
+============================================================
+
+If PASS:
+
+STOP.
+
+DO NOT CONNECT TO R2.
+
+DO NOT RUN TASK #57.
+
+Next gate:
+
+INDEPENDENT ACTUAL-FILE REVIEW OF THE LIVE TRANSPORT LAYER.
+
+Only after that passes may we repeat a minimal live connectivity/pre-flight and
+then execute Task #57.
+
+STOP.

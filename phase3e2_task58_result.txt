@@ -1,0 +1,104 @@
+PHASE 3E-2 — TASK #58: R2 LIVE TRANSPORT CLIENT IMPLEMENTATION — RESULT
+==========================================================================
+
+CLASSIFICATION: B — PARTIAL / BLOCKED
+------------------------------------------
+(one of the four fixed closing classifications required by the task spec:
+A = PASS, B = PARTIAL/blocked, C = FAIL/blocked, D = scope expansion
+required)
+
+SUMMARY
+---------
+All 12 required transport categories from Task #57's diagnostic, plus one
+supporting category needed to make them usable end to end, now exist as
+concrete, locally-tested code satisfying the already-reviewed frozen
+interfaces without redesigning them:
+  config loading, HTTP dispatch (authenticated + unauthenticated),
+  response mapping, request-ID sequencing, Postgres connection factory,
+  admin Auth, user-session Auth, TOTP MFA, G1 exact transport, G2 exact
+  transport, auxiliary cleanup transport, auxiliary residue transport, and
+  a generic fixture/preflight/ownership/evidence transport.
+
+185 new local checks pass across 8 new test files, all four named
+regression baselines are confirmed unchanged (Task 54: 42/42, committed-F:
+57/57, auxiliary: 80/80, static-check-023: 455/455), plus 25 further
+regression checks from four additional suites also pass — 849 checks
+total, zero failures. Full-project `tsc --noEmit` is clean, `next build`
+succeeds, `git diff --check` is clean, no trailing whitespace, and a
+secret-pattern sweep of every new implementation file found zero
+hardcoded key material. No live Supabase/HTTP/DB/Auth/MFA call was made;
+every "live" call in every test is served by an in-process fake, and the
+composition root itself is proven to perform zero I/O until a caller
+injects real fetch/pg implementations.
+
+WHY THIS IS "PARTIAL" AND NOT "PASS"
+----------------------------------------
+Three residual gaps are the reason for classification B rather than A,
+all disclosed in full in phase3e2_task58_live_transport_scope.txt:
+
+ 1. Fixture coverage breadth. Only 11 of the manifest's 57 fixture keys
+    have a concrete insert plan (a representative cross-section, one per
+    distinct table family). The transport fails CLOSED with a fully
+    itemized error on any uncovered key rather than guessing — but full
+    committed-F fixture bootstrap against R2 cannot succeed with today's
+    coverage.
+
+ 2. Schema assumptions unverified against live DDL. Every table/column
+    name used (across Auth/G1/G2/fixture/evidence transports) is drawn
+    from prior Phase 3E-2 memory and code, not confirmed against the
+    live R2 database, because this task is prohibited from making that
+    live call. A first live dry run against R2 could surface a naming
+    mismatch this task cannot detect.
+
+ 3. Evidence semantic reconciliation gap (carried over from Task #57,
+    not newly introduced): the evidence transport reads real rows from
+    case_audit_log / security_events but does not reconstruct the frozen
+    scenarios' descriptive pre/post labels against literal column
+    values — that mapping work remains open.
+
+None of these three gaps caused a test failure; all were designed to fail
+closed rather than fail silently, and each failure mode is itself
+verified by a test (the 57-key fail-closed test, the fn_create_case-
+absent preflight test, etc).
+
+BUGS FOUND AND FIXED DURING THIS TASK
+------------------------------------------
+Disclosed in full per the transparency requirement:
+ 1. An invalid runId was used in an early request-ID probe manifest,
+    violating the frozen assertRunId grammar — fixed before this task's
+    tests were finalized.
+ 2. G1 transport bug: the original implementation kept a per-connection
+    baseline-status map, but the frozen executeR2G1T0T8 calls
+    lockLockedAssessment() on one connection and assertNoWrite() on a
+    different, blocked connection — so the second connection never had a
+    baseline. Fixed by making baselineStatus a single value shared across
+    all connections opened by one createR2LiveG1Transport instance.
+ 3. G_CLEANUP_TABLE_ALLOWLIST in r2-live-g-transport.ts was originally
+    too narrow and mismatched (mirrored an older, different allowlist);
+    replaced with the exact 10-table set derivable from tableFor() in
+    r2-auxiliary-fixture-manifest.ts, since cleanup/residue transports
+    must be able to touch whichever table their target actually lives in.
+Both G1/G2-related bugs were caught by this task's own test-writing
+process (building tests against a real manifest via
+createR2AuxiliaryFixtureManifest, not hand-rolled fixtures) before they
+could ship — direct evidence the test matrix has real teeth, not just
+coverage-for-coverage's-sake.
+
+ARTIFACTS PRODUCED
+---------------------
+ - phase3e2_task58_live_transport_scope.txt
+ - phase3e2_task58_transport_manifest.txt
+ - phase3e2_task58_wrong_project_safety.txt
+ - phase3e2_task58_test_matrix.txt
+ - phase3e2_task58_validation.txt
+ - phase3e2_task58_result.txt (this file)
+ - phase3e2_task58_unified_diff.patch (unified diff, 3191 lines, 17 files
+   changed: 16 new r2-live-* modules/tests + package.json script wiring;
+   per-file line/byte/SHA-256 stats recorded during generation)
+
+NEXT GATE
+-----------
+Per task spec: on a PARTIAL result, this task does NOT connect to R2, does
+NOT run Task #57, and does NOT attempt to close the three residual gaps
+unilaterally. The next gate is an independent file review of the code and
+artifacts listed above. STOP.

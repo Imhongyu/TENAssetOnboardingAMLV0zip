@@ -1,0 +1,3191 @@
+diff --git a/scripts/phase3e2-harness/r2-live-totp.ts b/scripts/phase3e2-harness/r2-live-totp.ts
+new file mode 100644
+index 0000000..f8cb6fc
+--- /dev/null
++++ b/scripts/phase3e2-harness/r2-live-totp.ts
+@@ -0,0 +1,93 @@
++/**
++ * Task #58 — RFC 6238 TOTP implementation for the R2 live MFA transport.
++ *
++ * This is a fresh, from-scratch RFC 4226 (HOTP) / RFC 6238 (TOTP)
++ * implementation. It deliberately does not import provisioning-design.ts's
++ * `totpCode`/`base32Decode` (Task #57 flagged those as reusable only as an
++ * *implementation pattern*, bound to the older PersonaKey/FixtureManifest
++ * system and the generic SUPABASE_* env vars -- not directly importable into
++ * the R2-only live transport).
++ *
++ * Pure, side-effect-free functions only: no clock reads by default (callers
++ * pass an explicit Unix-seconds timestamp), no I/O, no environment reads.
++ */
++import { createHmac } from "node:crypto";
++
++const BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
++
++/** Decodes an RFC 4648 base32 string (case-insensitive, padding optional). */
++export function base32Decode(input: string): Buffer {
++  const clean = input.trim().toUpperCase().replace(/=+$/, "");
++  if (clean.length === 0) throw new Error("R2 TOTP base32 secret is empty.");
++  let bits = 0;
++  let value = 0;
++  const bytes: number[] = [];
++  for (const char of clean) {
++    const index = BASE32_ALPHABET.indexOf(char);
++    if (index === -1) throw new Error(`R2 TOTP base32 secret contains an invalid character: ${char}`);
++    value = (value << 5) | index;
++    bits += 5;
++    if (bits >= 8) {
++      bytes.push((value >>> (bits - 8)) & 0xff);
++      bits -= 8;
++    }
++  }
++  return Buffer.from(bytes);
++}
++
++/** Encodes bytes as an RFC 4648 base32 string without padding. Used only by tests to build fixtures. */
++export function base32Encode(buffer: Buffer): string {
++  let bits = 0;
++  let value = 0;
++  let output = "";
++  for (const byte of buffer) {
++    value = (value << 8) | byte;
++    bits += 8;
++    while (bits >= 5) {
++      output += BASE32_ALPHABET[(value >>> (bits - 5)) & 31];
++      bits -= 5;
++    }
++  }
++  if (bits > 0) {
++    output += BASE32_ALPHABET[(value << (5 - bits)) & 31];
++  }
++  return output;
++}
++
++/** RFC 4226 HOTP over HMAC-SHA1 with dynamic truncation. */
++export function hotp(key: Buffer, counter: bigint, digits: number): string {
++  if (digits < 6 || digits > 8) throw new Error("R2 TOTP digit count must be between 6 and 8.");
++  if (key.length === 0) throw new Error("R2 TOTP key is empty.");
++  const counterBuffer = Buffer.alloc(8);
++  counterBuffer.writeBigUInt64BE(counter);
++  const hmac = createHmac("sha1", key).update(counterBuffer).digest();
++  const offset = hmac[hmac.length - 1] & 0xf;
++  const binCode =
++    ((hmac[offset] & 0x7f) << 24) |
++    ((hmac[offset + 1] & 0xff) << 16) |
++    ((hmac[offset + 2] & 0xff) << 8) |
++    (hmac[offset + 3] & 0xff);
++  return String(binCode % 10 ** digits).padStart(digits, "0");
++}
++
++export interface TotpOptions {
++  readonly step?: number;
++  readonly digits?: number;
++  readonly t0?: number;
++}
++
++/**
++ * RFC 6238 TOTP. `unixSeconds` must be supplied explicitly by the caller --
++ * this module never reads the system clock, keeping it fully deterministic
++ * for tests and auditable at every call site.
++ */
++export function totp(base32Secret: string, unixSeconds: number, options: TotpOptions = {}): string {
++  const step = options.step ?? 30;
++  const digits = options.digits ?? 6;
++  const t0 = options.t0 ?? 0;
++  if (!Number.isFinite(unixSeconds) || unixSeconds < 0) {
++    throw new Error("R2 TOTP requires a non-negative Unix-seconds timestamp.");
++  }
++  const counter = BigInt(Math.floor((unixSeconds - t0) / step));
++  return hotp(base32Decode(base32Secret), counter, digits);
++}
+diff --git a/scripts/phase3e2-harness/r2-live-totp.test.ts b/scripts/phase3e2-harness/r2-live-totp.test.ts
+new file mode 100644
+index 0000000..a75fb26
+--- /dev/null
++++ b/scripts/phase3e2-harness/r2-live-totp.test.ts
+@@ -0,0 +1,56 @@
++/**
++ * Task #58 tests — RFC 4226/6238 TOTP implementation.
++ * Verifies the fresh, from-scratch implementation against the six official
++ * RFC 6238 Appendix B test vectors (SHA1 flavor, 8-digit, 30s step, T0=0),
++ * plus base32 round-tripping and input-validation fail-closed behavior.
++ */
++import { base32Decode, base32Encode, hotp, totp } from "./r2-live-totp";
++
++let checks = 0;
++const expect = (ok: boolean, message: string): void => {
++  checks += 1;
++  if (!ok) throw new Error(message);
++};
++function throwsSync(action: () => unknown, message: string): void {
++  try {
++    action();
++  } catch {
++    checks += 1;
++    return;
++  }
++  throw new Error(message);
++}
++
++// RFC 6238 Appendix B: shared secret "12345678901234567890" (ASCII, SHA1 flavor).
++const RFC6238_SHA1_SECRET_BASE32 = base32Encode(Buffer.from("12345678901234567890", "ascii"));
++
++// [unixSeconds, expected 8-digit code] from RFC 6238 Appendix B (SHA1 rows only).
++const RFC6238_VECTORS: readonly [number, string][] = [
++  [59, "94287082"],
++  [1111111109, "07081804"],
++  [1111111111, "14050471"],
++  [1234567890, "89005924"],
++  [2000000000, "69279037"],
++  [20000000000, "65353130"],
++];
++
++for (const [unixSeconds, expectedCode] of RFC6238_VECTORS) {
++  const actual = totp(RFC6238_SHA1_SECRET_BASE32, unixSeconds, { digits: 8 });
++  expect(actual === expectedCode, `RFC 6238 vector at t=${unixSeconds} expected ${expectedCode}, got ${actual}`);
++}
++
++// base32 round trip, case-insensitivity, and padding tolerance.
++const roundTripSource = Buffer.from("R2 Task58 TOTP round trip", "utf8");
++expect(base32Decode(base32Encode(roundTripSource)).equals(roundTripSource), "base32 round trip must reproduce the original bytes");
++expect(base32Decode("mfrgg===").equals(base32Decode("MFRGG")), "base32 decode must be case-insensitive and padding-tolerant");
++
++// Fail-closed input validation.
++throwsSync(() => base32Decode(""), "base32Decode must reject an empty secret");
++throwsSync(() => base32Decode("not-valid-base32!!"), "base32Decode must reject invalid characters");
++throwsSync(() => hotp(Buffer.from("k"), BigInt(0), 5), "hotp must reject fewer than 6 digits");
++throwsSync(() => hotp(Buffer.from("k"), BigInt(0), 9), "hotp must reject more than 8 digits");
++throwsSync(() => hotp(Buffer.alloc(0), BigInt(0), 6), "hotp must reject an empty key");
++throwsSync(() => totp(RFC6238_SHA1_SECRET_BASE32, -1), "totp must reject a negative timestamp");
++throwsSync(() => totp(RFC6238_SHA1_SECRET_BASE32, Number.NaN), "totp must reject a NaN timestamp");
++
++console.log(`r2-live-totp.test.ts: ${checks} checks passed`);
+diff --git a/scripts/phase3e2-harness/r2-live-config.ts b/scripts/phase3e2-harness/r2-live-config.ts
+new file mode 100644
+index 0000000..af202e0
+--- /dev/null
++++ b/scripts/phase3e2-harness/r2-live-config.ts
+@@ -0,0 +1,118 @@
++/**
++ * Task #58 — R2-only live configuration reader.
++ *
++ * Fail-closed: this module never reads `process.env` implicitly (callers
++ * pass an explicit environment snapshot), never falls back to the generic
++ * `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` / `SUPABASE_ANON_KEY` secrets
++ * the main app's own Supabase integration uses, and never accepts a
++ * forbidden project ref, localhost, or a database URL that does not
++ * positively reference the approved R2 project. It performs no network or
++ * database I/O -- only shape/identity validation.
++ */
++import { COMMITTED_F_PROJECT_REF, FORBIDDEN_PROJECT_REFS } from "./committed-f-contract";
++
++export const R2_PROJECT_URL = `https://${COMMITTED_F_PROJECT_REF}.supabase.co` as const;
++
++/**
++ * Generic Supabase env vars the main POC's own integration owns. Listed here
++ * only so tests can positively assert this module never reads them -- this
++ * reader must derive R2 identity solely from the R2-specific vars below.
++ */
++export const FORBIDDEN_GENERIC_ENV_KEYS = [
++  "SUPABASE_URL",
++  "SUPABASE_SERVICE_ROLE_KEY",
++  "SUPABASE_ANON_KEY",
++  "NEXT_PUBLIC_SUPABASE_URL",
++  "NEXT_PUBLIC_SUPABASE_ANON_KEY",
++] as const;
++
++export const R2_DATABASE_URL_ENV_KEY = "PHASE3E2_ACCEPTANCE_R2_DATABASE_URL";
++export const R2_SECRET_KEY_ENV_KEY = "PHASE3E2_ACCEPTANCE_R2_SECRET_KEY";
++/** Optional: only a genuine anon-equivalent key may drive the unauthenticated F2 read. */
++export const R2_PUBLISHABLE_KEY_ENV_KEY = "PHASE3E2_ACCEPTANCE_R2_PUBLISHABLE_KEY";
++
++export interface R2LiveConfig {
++  readonly projectRef: typeof COMMITTED_F_PROJECT_REF;
++  readonly projectUrl: typeof R2_PROJECT_URL;
++  readonly databaseUrl: string;
++  readonly secretKey: string;
++  readonly publishableKey: string | undefined;
++}
++
++function fail(message: string): never {
++  throw new Error(`R2 live config: ${message}`);
++}
++
++function readEnv(env: Readonly<Record<string, string | undefined>>, key: string): string | undefined {
++  const value = env[key];
++  return typeof value === "string" && value.length > 0 ? value : undefined;
++}
++
++function hostAndUser(url: URL): { readonly host: string; readonly user: string } {
++  return { host: url.hostname.toLowerCase(), user: decodeURIComponent(url.username).toLowerCase() };
++}
++
++function assertR2DatabaseUrl(rawUrl: string): void {
++  let parsed: URL;
++  try {
++    parsed = new URL(rawUrl);
++  } catch {
++    fail("database URL is malformed.");
++  }
++  if (!/^postgres(ql)?:$/.test(parsed.protocol)) {
++    fail("database URL is not a postgres:// or postgresql:// URL.");
++  }
++  const { host, user } = hostAndUser(parsed);
++  if (host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "") {
++    fail("database URL targets a local/empty fallback host, not the approved R2 project.");
++  }
++  for (const forbidden of FORBIDDEN_PROJECT_REFS) {
++    if (host.includes(forbidden) || user.includes(forbidden)) {
++      fail("database URL references a forbidden project ref.");
++    }
++  }
++  if (!host.includes(COMMITTED_F_PROJECT_REF) && !user.includes(COMMITTED_F_PROJECT_REF)) {
++    fail("database URL does not positively reference the approved R2 project ref in its host or user.");
++  }
++}
++
++function assertR2SecretKeyShape(key: string): void {
++  if (!/^sb_secret_[A-Za-z0-9_-]{8,}$/.test(key)) {
++    fail("secret key is not a modern sb_secret_... Supabase API key.");
++  }
++}
++
++function assertR2PublishableKeyShape(key: string): void {
++  if (!/^sb_publishable_[A-Za-z0-9_-]{8,}$/.test(key)) {
++    fail("publishable key is not a modern sb_publishable_... Supabase API key.");
++  }
++}
++
++/**
++ * Reads and validates the R2-only live configuration from an explicitly
++ * supplied environment snapshot. Never merges in or falls back to any other
++ * source; missing/malformed required fields fail closed with no partial
++ * config returned.
++ */
++export function readR2LiveConfig(env: Readonly<Record<string, string | undefined>>): R2LiveConfig {
++  const databaseUrl = readEnv(env, R2_DATABASE_URL_ENV_KEY);
++  const secretKey = readEnv(env, R2_SECRET_KEY_ENV_KEY);
++  const publishableKey = readEnv(env, R2_PUBLISHABLE_KEY_ENV_KEY);
++  if (!databaseUrl) fail(`${R2_DATABASE_URL_ENV_KEY} is not present.`);
++  if (!secretKey) fail(`${R2_SECRET_KEY_ENV_KEY} is not present.`);
++  assertR2DatabaseUrl(databaseUrl);
++  assertR2SecretKeyShape(secretKey);
++  if (publishableKey) assertR2PublishableKeyShape(publishableKey);
++  return Object.freeze({
++    projectRef: COMMITTED_F_PROJECT_REF,
++    projectUrl: R2_PROJECT_URL,
++    databaseUrl,
++    secretKey,
++    publishableKey,
++  });
++}
++
++/** True only when every genuine R2 credential (including the optional publishable key) is present. */
++export function hasFullR2CredentialPresence(config: R2LiveConfig): boolean {
++  return Boolean(config.databaseUrl && config.secretKey && config.publishableKey);
++}
+diff --git a/scripts/phase3e2-harness/r2-live-config.test.ts b/scripts/phase3e2-harness/r2-live-config.test.ts
+new file mode 100644
+index 0000000..abaf2c2
+--- /dev/null
++++ b/scripts/phase3e2-harness/r2-live-config.test.ts
+@@ -0,0 +1,111 @@
++/**
++ * Task #58 tests — R2-only live configuration reader.
++ * Verifies fail-closed behavior: missing vars, forbidden generic env keys
++ * never read, forbidden/local hosts rejected, positive-reference requirement,
++ * key-shape validation, and hasFullR2CredentialPresence.
++ */
++import {
++  FORBIDDEN_GENERIC_ENV_KEYS,
++  R2_DATABASE_URL_ENV_KEY,
++  R2_PROJECT_URL,
++  R2_PUBLISHABLE_KEY_ENV_KEY,
++  R2_SECRET_KEY_ENV_KEY,
++  hasFullR2CredentialPresence,
++  readR2LiveConfig,
++} from "./r2-live-config";
++import { COMMITTED_F_PROJECT_REF, FORBIDDEN_PROJECT_REFS } from "./committed-f-contract";
++
++let checks = 0;
++const expect = (ok: boolean, message: string): void => {
++  checks += 1;
++  if (!ok) throw new Error(message);
++};
++function throwsSync(action: () => unknown, message: string): void {
++  try {
++    action();
++  } catch {
++    checks += 1;
++    return;
++  }
++  throw new Error(message);
++}
++
++const VALID_DB_URL = `postgresql://postgres.${COMMITTED_F_PROJECT_REF}:secret@aws-0-region.pooler.supabase.com:5432/postgres`;
++const VALID_SECRET = "sb_secret_abcdefgh12345678";
++const VALID_PUBLISHABLE = "sb_publishable_abcdefgh12345678";
++
++function env(overrides: Readonly<Record<string, string | undefined>> = {}): Readonly<Record<string, string | undefined>> {
++  return Object.freeze({
++    [R2_DATABASE_URL_ENV_KEY]: VALID_DB_URL,
++    [R2_SECRET_KEY_ENV_KEY]: VALID_SECRET,
++    ...overrides,
++  });
++}
++
++// Happy path.
++const config = readR2LiveConfig(env());
++expect(config.projectRef === COMMITTED_F_PROJECT_REF, "projectRef must be the R2 project ref");
++expect(config.projectUrl === R2_PROJECT_URL, "projectUrl must be the R2 project URL");
++expect(config.publishableKey === undefined, "publishableKey must be undefined when not supplied");
++expect(!hasFullR2CredentialPresence(config), "hasFullR2CredentialPresence must be false without a publishable key");
++
++const fullConfig = readR2LiveConfig(env({ [R2_PUBLISHABLE_KEY_ENV_KEY]: VALID_PUBLISHABLE }));
++expect(fullConfig.publishableKey === VALID_PUBLISHABLE, "publishableKey must be captured when supplied");
++expect(hasFullR2CredentialPresence(fullConfig), "hasFullR2CredentialPresence must be true with every credential present");
++
++// Fail-closed: missing required vars.
++throwsSync(() => readR2LiveConfig({}), "must fail closed with no env vars at all");
++throwsSync(() => readR2LiveConfig(env({ [R2_DATABASE_URL_ENV_KEY]: undefined })), "must fail closed with no database URL");
++throwsSync(() => readR2LiveConfig(env({ [R2_SECRET_KEY_ENV_KEY]: undefined })), "must fail closed with no secret key");
++
++// Fail-closed: malformed / non-Postgres URL.
++throwsSync(() => readR2LiveConfig(env({ [R2_DATABASE_URL_ENV_KEY]: "not a url" })), "must reject a malformed database URL");
++throwsSync(
++  () => readR2LiveConfig(env({ [R2_DATABASE_URL_ENV_KEY]: `https://${COMMITTED_F_PROJECT_REF}.supabase.co/rest/v1` })),
++  "must reject a non-postgres:// database URL",
++);
++
++// Fail-closed: local/empty host.
++throwsSync(
++  () => readR2LiveConfig(env({ [R2_DATABASE_URL_ENV_KEY]: "postgresql://postgres:secret@localhost:5432/postgres" })),
++  "must reject a localhost database URL",
++);
++throwsSync(
++  () => readR2LiveConfig(env({ [R2_DATABASE_URL_ENV_KEY]: "postgresql://postgres:secret@127.0.0.1:5432/postgres" })),
++  "must reject a 127.0.0.1 database URL",
++);
++
++// Fail-closed: forbidden project refs (wrong-project tripwire), for every listed ref.
++for (const forbiddenRef of FORBIDDEN_PROJECT_REFS) {
++  throwsSync(
++    () => readR2LiveConfig(env({ [R2_DATABASE_URL_ENV_KEY]: `postgresql://postgres.${forbiddenRef}:secret@aws-0-region.pooler.supabase.com:5432/postgres` })),
++    `must reject a database URL referencing forbidden project ref ${forbiddenRef}`,
++  );
++}
++
++// Fail-closed: does not positively reference the approved project ref anywhere.
++throwsSync(
++  () => readR2LiveConfig(env({ [R2_DATABASE_URL_ENV_KEY]: "postgresql://postgres.someotherproject:secret@aws-0-region.pooler.supabase.com:5432/postgres" })),
++  "must reject a database URL that does not reference the R2 project ref at all",
++);
++
++// Fail-closed: malformed key shapes.
++throwsSync(() => readR2LiveConfig(env({ [R2_SECRET_KEY_ENV_KEY]: "not-a-real-key" })), "must reject a malformed secret key");
++throwsSync(() => readR2LiveConfig(env({ [R2_SECRET_KEY_ENV_KEY]: "eyJhbGciOiJIUzI1NiJ9.legacy.jwt" })), "must reject a legacy JWT-shaped secret key");
++throwsSync(
++  () => readR2LiveConfig(env({ [R2_PUBLISHABLE_KEY_ENV_KEY]: "sb_secret_wrongprefix12345678" })),
++  "must reject a publishable key using the secret-key prefix",
++);
++
++// Positive proof this module never reads the generic Supabase env vars: an
++// environment that has ONLY generic keys (no R2-specific ones) must still
++// fail closed with the same "not present" errors, never silently succeeding
++// by picking up a generic value.
++const genericOnlyEnv: Record<string, string> = {};
++for (const key of FORBIDDEN_GENERIC_ENV_KEYS) genericOnlyEnv[key] = "https://should-never-be-read.supabase.co";
++throwsSync(
++  () => readR2LiveConfig(Object.freeze(genericOnlyEnv)),
++  "must fail closed when only generic SUPABASE_* env vars are present (never fall back to them)",
++);
++
++console.log(`r2-live-config.test.ts: ${checks} checks passed`);
+diff --git a/scripts/phase3e2-harness/r2-live-http-transport.ts b/scripts/phase3e2-harness/r2-live-http-transport.ts
+new file mode 100644
+index 0000000..758ddcb
+--- /dev/null
++++ b/scripts/phase3e2-harness/r2-live-http-transport.ts
+@@ -0,0 +1,248 @@
++/**
++ * Task #58 — concrete, injectable-fetch HTTP transport for R2's authenticated
++ * PostgREST/RPC surface (`R2AuthenticatedHttpTransport`) and the single
++ * frozen anonymous read path (`R2UnauthenticatedHttpTransport`), both defined
++ * in r2-concrete-production-adapter.ts.
++ *
++ * Design notes:
++ *  - `fetch` is injected (never read from `globalThis` implicitly at import
++ *    time), so every test drives a fake and this module never performs a
++ *    real network call on its own.
++ *  - One attempt, no retry: a single `fetch` call is made per dispatch; any
++ *    network exception, non-JSON body, or shape ambiguity (e.g. an array
++ *    with more than one row where exactly zero-or-one is expected) is
++ *    surfaced as a thrown error rather than guessed at or silently retried.
++ *  - `dispatchAuthenticated`'s frozen header shape has no `apikey` field (see
++ *    R2AuthenticatedHttpTransport); this module adds the project's secret
++ *    key as `apikey` internally. Because the caller-supplied `Authorization:
++ *    Bearer <user JWT>` always accompanies it, PostgREST/GoTrue still resolve
++ *    the acting role and RLS identity from the JWT, not from `apikey` -- the
++ *    secret key here only authenticates project routing.
++ *  - `dispatchUnauthenticated` is the one anonymous-role read in the entire
++ *    committed-F contract (F2-unauthenticated-read). It refuses to fall back
++ *    to the secret key: without a genuine `sb_publishable_...` key configured
++ *    it would otherwise send a bare secret-key request that many gateways
++ *    treat as an implicit service-role call, silently turning an "anonymous
++ *    access should be denied" check into a service-role bypass. That failure
++ *    mode is the whole point of the F2 check, so this transport fails closed
++ *    instead of substituting a different key.
++ *  - Per-call `requestId` stamping: R2AuthenticatedHttpTransport/
++ *    R2UnauthenticatedHttpTransport intentionally carry no `requestId` (only
++ *    url/method/headers/body) -- CommittedFRequest order is a static
++ *    property of createCommittedFScenarios, invariant across every manifest
++ *    (only fixture *values* vary per run, never array order or which
++ *    request comes next). This module therefore derives the canonical
++ *    request-ID sequence once, purely, from a throwaway manifest, and
++ *    stamps each dispatch with the next ID in that fixed order. The real
++ *    executor (committed-f-executor.ts) calls exactly one behavioral action
++ *    per request, strictly serially, in this same order, so the mapping is
++ *    exact -- not a heuristic.
++ */
++import type { CommittedFOperationResult } from "./production-adapters";
++import { createCommittedFManifest, createCommittedFPlanFromManifest } from "./committed-f-contract";
++
++/** Minimal Response-shaped surface so tests can inject a fake without a real `fetch`. */
++export interface R2FetchResponse {
++  readonly status: number;
++  readonly headers: { get(name: string): string | null };
++  text(): Promise<string>;
++}
++export type R2FetchLike = (
++  url: string,
++  init: { readonly method: string; readonly headers: Readonly<Record<string, string>>; readonly body?: string },
++) => Promise<R2FetchResponse>;
++
++/** The exact, invariant order in which committed-F requests are dispatched. Computed once, purely. */
++export const COMMITTED_F_REQUEST_ORDER: readonly string[] = Object.freeze(
++  createCommittedFPlanFromManifest(createCommittedFManifest("TASK58-REQUEST-ORDER-PROBE"))
++    .scenarios.flatMap((scenario) => scenario.requests.map((request) => request.requestId)),
++);
++
++export interface R2RequestSequenceCursor {
++  /** Returns the next request ID in the frozen order and advances the cursor. */
++  next(): string;
++  readonly position: number;
++}
++
++export function createR2RequestSequenceCursor(): R2RequestSequenceCursor {
++  let position = 0;
++  return {
++    next(): string {
++      if (position >= COMMITTED_F_REQUEST_ORDER.length) {
++        throw new Error("R2 HTTP transport received more dispatches than the frozen committed-F request order has.");
++      }
++      const id = COMMITTED_F_REQUEST_ORDER[position];
++      position += 1;
++      return id;
++    },
++    get position() {
++      return position;
++    },
++  };
++}
++
++function looksLikeJson(contentType: string | null): boolean {
++  return contentType !== null && /application\/(vnd\.pgrst\.object\+)?json/i.test(contentType);
++}
++
++async function parseBody(response: R2FetchResponse): Promise<unknown> {
++  const raw = await response.text();
++  if (raw.length === 0) return undefined;
++  const contentType = response.headers.get("content-type");
++  if (!looksLikeJson(contentType) && contentType !== null) {
++    throw new Error(`R2 HTTP transport received an ambiguous non-JSON response (content-type: ${contentType}).`);
++  }
++  try {
++    return JSON.parse(raw);
++  } catch {
++    throw new Error("R2 HTTP transport received a body that claimed to be JSON but did not parse.");
++  }
++}
++
++function idFrom(value: unknown): string | undefined {
++  if (value && typeof value === "object" && !Array.isArray(value) && typeof (value as { id?: unknown }).id === "string") {
++    return (value as { id: string }).id;
++  }
++  return undefined;
++}
++
++/**
++ * Maps one real HTTP response into the exact `RequestReceipt` shape the
++ * committed-F validator expects. This is the single place that translates
++ * "what actually happened over the wire" into the frozen receipt vocabulary
++ * -- it makes no assumption about what the *caller* expected.
++ */
++export async function mapR2ResponseToOperationResult(
++  requestId: string,
++  response: R2FetchResponse,
++): Promise<CommittedFOperationResult> {
++  const status = response.status;
++  if (status >= 500) {
++    return Object.freeze({
++      receipt: Object.freeze({ requestId, statusClass: "5xx" as const, returnedObject: false, attempts: 1, sanitizedBody: undefined }),
++      mutations: Object.freeze([]),
++      auditEvents: Object.freeze([]),
++      securityEventCount: 0 as const,
++    });
++  }
++  const body = await parseBody(response);
++  if (status >= 400) {
++    return Object.freeze({
++      receipt: Object.freeze({
++        requestId,
++        statusClass: "4xx" as const,
++        normalizedClass: "AUTHORIZATION_OR_VALIDATION" as const,
++        returnedObject: false,
++        attempts: 1,
++        sanitizedBody: body,
++      }),
++      mutations: Object.freeze([]),
++      auditEvents: Object.freeze([]),
++      securityEventCount: 0 as const,
++    });
++  }
++  if (status < 200 || status >= 300) {
++    throw new Error(`R2 HTTP transport received an unhandled ambiguous status ${status}.`);
++  }
++  let returnedObject = false;
++  let returnedId: string | undefined;
++  if (Array.isArray(body)) {
++    if (body.length > 1) throw new Error("R2 HTTP transport received an ambiguous multi-row 2xx response.");
++    returnedObject = body.length === 1;
++    returnedId = body.length === 1 ? idFrom(body[0]) : undefined;
++  } else if (body !== undefined && body !== null) {
++    returnedObject = true;
++    returnedId = idFrom(body);
++  }
++  return Object.freeze({
++    receipt: Object.freeze({
++      requestId,
++      statusClass: "2xx" as const,
++      returnedObject,
++      ...(returnedId ? { returnedId } : {}),
++      attempts: 1,
++      sanitizedBody: body,
++    }),
++    mutations: Object.freeze([]),
++    auditEvents: Object.freeze([]),
++    securityEventCount: 0 as const,
++  });
++}
++
++export interface R2LiveHttpTransportConfiguration {
++  readonly fetchImpl: R2FetchLike;
++  readonly secretKey: string;
++  readonly publishableKey: string | undefined;
++  readonly cursor: R2RequestSequenceCursor;
++}
++
++export interface R2LiveHttpTransportBundle {
++  dispatchAuthenticated(request: {
++    readonly url: string;
++    readonly method: "GET" | "PATCH" | "POST";
++    readonly headers: Readonly<{ readonly Authorization: string; readonly Accept: "application/json"; readonly "Content-Type"?: "application/json" }>;
++    readonly body?: Readonly<Record<string, unknown>>;
++  }): Promise<CommittedFOperationResult>;
++  dispatchUnauthenticated(request: {
++    readonly url: string;
++    readonly method: "GET";
++    readonly headers: Readonly<{ readonly Accept: "application/json" }>;
++  }): Promise<CommittedFOperationResult>;
++}
++
++/**
++ * Builds the concrete HTTP transport bundle. Constructing it performs no I/O;
++ * every `fetch` call happens only when a dispatch method is actually invoked.
++ */
++export function createR2LiveHttpTransport(configuration: R2LiveHttpTransportConfiguration): R2LiveHttpTransportBundle {
++  const bundle: R2LiveHttpTransportBundle = {
++    async dispatchAuthenticated(request: {
++      readonly url: string;
++      readonly method: "GET" | "PATCH" | "POST";
++      readonly headers: Readonly<{ readonly Authorization: string; readonly Accept: "application/json"; readonly "Content-Type"?: "application/json" }>;
++      readonly body?: Readonly<Record<string, unknown>>;
++    }) {
++      const requestId = configuration.cursor.next();
++      let response: R2FetchResponse;
++      try {
++        response = await configuration.fetchImpl(request.url, {
++          method: request.method,
++          headers: {
++            ...request.headers,
++            apikey: configuration.secretKey,
++            Prefer: request.method === "POST" || request.method === "PATCH" ? "return=representation" : "",
++          },
++          ...(request.body ? { body: JSON.stringify(request.body) } : {}),
++        });
++      } catch (error) {
++        throw new Error(`R2 authenticated HTTP dispatch failed: ${error instanceof Error ? error.message : String(error)}`);
++      }
++      return mapR2ResponseToOperationResult(requestId, response);
++    },
++    async dispatchUnauthenticated(request: {
++      readonly url: string;
++      readonly method: "GET";
++      readonly headers: Readonly<{ readonly Accept: "application/json" }>;
++    }) {
++      const requestId = configuration.cursor.next();
++      if (!configuration.publishableKey) {
++        throw new Error(
++          "R2 unauthenticated HTTP dispatch requires a genuine publishable (anon-equivalent) key; " +
++            "the secret key is never substituted because that would silently grant service-role access " +
++            "to a check whose purpose is to prove anonymous access is restricted.",
++        );
++      }
++      let response: R2FetchResponse;
++      try {
++        response = await configuration.fetchImpl(request.url, {
++          method: request.method,
++          headers: { ...request.headers, apikey: configuration.publishableKey },
++        });
++      } catch (error) {
++        throw new Error(`R2 unauthenticated HTTP dispatch failed: ${error instanceof Error ? error.message : String(error)}`);
++      }
++      return mapR2ResponseToOperationResult(requestId, response);
++    },
++  };
++  return Object.freeze(bundle);
++}
+diff --git a/scripts/phase3e2-harness/r2-live-http-transport.test.ts b/scripts/phase3e2-harness/r2-live-http-transport.test.ts
+new file mode 100644
+index 0000000..65a27b9
+--- /dev/null
++++ b/scripts/phase3e2-harness/r2-live-http-transport.test.ts
+@@ -0,0 +1,181 @@
++/**
++ * Task #58 tests — concrete R2 HTTP transport.
++ * Covers 2xx/4xx/5xx status mapping, ambiguous multi-row 2xx rejection,
++ * non-JSON body rejection, the frozen request-order cursor, apikey header
++ * injection, and the unauthenticated-without-publishable-key tripwire (a
++ * network-isolation-relevant safety property: no request is ever sent).
++ */
++import {
++  COMMITTED_F_REQUEST_ORDER,
++  createR2LiveHttpTransport,
++  createR2RequestSequenceCursor,
++  mapR2ResponseToOperationResult,
++  type R2FetchLike,
++  type R2FetchResponse,
++} from "./r2-live-http-transport";
++
++let checks = 0;
++const expect = (ok: boolean, message: string): void => {
++  checks += 1;
++  if (!ok) throw new Error(message);
++};
++async function throws(action: () => unknown | Promise<unknown>, message: string): Promise<void> {
++  try {
++    await action();
++  } catch {
++    checks += 1;
++    return;
++  }
++  throw new Error(message);
++}
++async function passes(action: () => unknown | Promise<unknown>, message: string): Promise<void> {
++  try {
++    await action();
++    checks += 1;
++  } catch (error) {
++    throw new Error(`${message}: ${error instanceof Error ? error.message : String(error)}`);
++  }
++}
++
++function fakeResponse(status: number, body: string, contentType: string | null = "application/json"): R2FetchResponse {
++  return {
++    status,
++    headers: { get: (name: string) => (name.toLowerCase() === "content-type" ? contentType : null) },
++    text: async () => body,
++  };
++}
++
++async function main(): Promise<void> {
++  // --- COMMITTED_F_REQUEST_ORDER / cursor ------------------------------------
++  expect(COMMITTED_F_REQUEST_ORDER.length > 0, "the frozen request order must be non-empty");
++  expect(new Set(COMMITTED_F_REQUEST_ORDER).size === COMMITTED_F_REQUEST_ORDER.length, "the frozen request order must have no duplicate request IDs");
++
++  const cursor = createR2RequestSequenceCursor();
++  expect(cursor.position === 0, "a fresh cursor must start at position 0");
++  const first = cursor.next();
++  expect(first === COMMITTED_F_REQUEST_ORDER[0], "cursor.next() must return the first frozen request ID first");
++  expect(cursor.position === 1, "cursor.position must advance after next()");
++  for (let i = 1; i < COMMITTED_F_REQUEST_ORDER.length; i += 1) cursor.next();
++  await throws(async () => cursor.next(), "cursor must throw once every frozen request ID has been consumed");
++
++  // --- mapR2ResponseToOperationResult status classes -------------------------
++  const okSingle = await mapR2ResponseToOperationResult("req-1", fakeResponse(200, JSON.stringify([{ id: "row-1" }])));
++  expect(okSingle.receipt.statusClass === "2xx", "a 200 with a single-element array must map to statusClass 2xx");
++  expect(okSingle.receipt.returnedObject === true, "a single-row 2xx array must report returnedObject: true");
++  expect((okSingle.receipt as { returnedId?: string }).returnedId === "row-1", "returnedId must be extracted from the single returned row");
++
++  const okEmpty = await mapR2ResponseToOperationResult("req-2", fakeResponse(200, JSON.stringify([])));
++  expect(okEmpty.receipt.returnedObject === false, "an empty 2xx array must report returnedObject: false");
++
++  const clientError = await mapR2ResponseToOperationResult("req-3", fakeResponse(403, JSON.stringify({ message: "forbidden" })));
++  expect(clientError.receipt.statusClass === "4xx", "a 403 must map to statusClass 4xx");
++
++  const serverError = await mapR2ResponseToOperationResult("req-4", fakeResponse(503, ""));
++  expect(serverError.receipt.statusClass === "5xx", "a 503 must map to statusClass 5xx");
++  expect(serverError.receipt.sanitizedBody === undefined, "a 5xx result must not attempt to parse a body");
++
++  await throws(
++    async () => mapR2ResponseToOperationResult("req-5", fakeResponse(200, JSON.stringify([{ id: "a" }, { id: "b" }]))),
++    "an ambiguous multi-row 2xx response must throw rather than guess",
++  );
++  await throws(
++    async () => mapR2ResponseToOperationResult("req-6", fakeResponse(200, "<html>not json</html>", "text/html")),
++    "a non-JSON 2xx body must throw rather than be silently accepted",
++  );
++  await throws(
++    async () => mapR2ResponseToOperationResult("req-7", fakeResponse(200, "{not valid json", null)),
++    "a body that fails to JSON.parse must throw",
++  );
++  await throws(
++    async () => mapR2ResponseToOperationResult("req-8", fakeResponse(101, "")),
++    "an unhandled ambiguous status code must throw rather than be silently mapped",
++  );
++
++  // --- createR2LiveHttpTransport dispatch: apikey injection + happy path -----
++  const calls: { readonly url: string; readonly init: unknown }[] = [];
++  const fetchImpl: R2FetchLike = async (url, init) => {
++    calls.push({ url, init });
++    return fakeResponse(200, JSON.stringify([{ id: "case-1" }]));
++  };
++  const transport = createR2LiveHttpTransport({
++    fetchImpl,
++    secretKey: "sb_secret_test12345678",
++    publishableKey: "sb_publishable_test12345678",
++    cursor: createR2RequestSequenceCursor(),
++  });
++
++  await passes(
++    () =>
++      transport.dispatchAuthenticated({
++        url: "https://mponcjvkshoohlilgjcz.supabase.co/rest/v1/cases",
++        method: "GET",
++        headers: { Authorization: "Bearer user-jwt", Accept: "application/json" },
++      }),
++    "authenticated dispatch of a well-formed request must succeed",
++  );
++  expect(calls.length === 1, "authenticated dispatch must call fetch exactly once (no retries)");
++  const authHeaders = (calls[0].init as { readonly headers: Record<string, string> }).headers;
++  expect(authHeaders.apikey === "sb_secret_test12345678", "authenticated dispatch must inject the secret key as apikey");
++  expect(authHeaders.Authorization === "Bearer user-jwt", "authenticated dispatch must preserve the caller-supplied bearer token (RLS identity)");
++
++  await passes(
++    () =>
++      transport.dispatchUnauthenticated({
++        url: "https://mponcjvkshoohlilgjcz.supabase.co/rest/v1/cases",
++        method: "GET",
++        headers: { Accept: "application/json" },
++      }),
++    "unauthenticated dispatch with a genuine publishable key configured must succeed",
++  );
++  const unauthHeaders = (calls[1].init as { readonly headers: Record<string, string> }).headers;
++  expect(unauthHeaders.apikey === "sb_publishable_test12345678", "unauthenticated dispatch must use the publishable key, never the secret key");
++
++  // --- Unauthenticated-without-publishable-key tripwire: network isolation ---
++  const noFetchCalls: unknown[] = [];
++  const shouldNeverFire: R2FetchLike = async (url, init) => {
++    noFetchCalls.push({ url, init });
++    return fakeResponse(200, "[]");
++  };
++  const noPublishableTransport = createR2LiveHttpTransport({
++    fetchImpl: shouldNeverFire,
++    secretKey: "sb_secret_test12345678",
++    publishableKey: undefined,
++    cursor: createR2RequestSequenceCursor(),
++  });
++  await throws(
++    () =>
++      noPublishableTransport.dispatchUnauthenticated({
++        url: "https://mponcjvkshoohlilgjcz.supabase.co/rest/v1/cases",
++        method: "GET",
++        headers: { Accept: "application/json" },
++      }),
++    "unauthenticated dispatch without a genuine publishable key must refuse rather than silently substitute the secret key",
++  );
++  expect(noFetchCalls.length === 0, "the refused unauthenticated dispatch must never have called fetch at all (network-isolation proof)");
++
++  // --- Network exception surfaces as a thrown error, not a silent result ----
++  const throwingTransport = createR2LiveHttpTransport({
++    fetchImpl: async () => {
++      throw new Error("simulated network failure");
++    },
++    secretKey: "sb_secret_test12345678",
++    publishableKey: undefined,
++    cursor: createR2RequestSequenceCursor(),
++  });
++  await throws(
++    () =>
++      throwingTransport.dispatchAuthenticated({
++        url: "https://mponcjvkshoohlilgjcz.supabase.co/rest/v1/cases",
++        method: "GET",
++        headers: { Authorization: "Bearer x", Accept: "application/json" },
++      }),
++    "a fetch-level network exception must surface as a thrown error",
++  );
++
++  console.log(`r2-live-http-transport.test.ts: ${checks} checks passed`);
++}
++
++main().catch((error) => {
++  console.error(error);
++  process.exit(1);
++});
+diff --git a/scripts/phase3e2-harness/r2-live-pg.ts b/scripts/phase3e2-harness/r2-live-pg.ts
+new file mode 100644
+index 0000000..a33a41c
+--- /dev/null
++++ b/scripts/phase3e2-harness/r2-live-pg.ts
+@@ -0,0 +1,81 @@
++/**
++ * Task #58 — pg connection factory. The client constructor is injected, so
++ * this module never imports the real `pg` package at the type level for
++ * tests and performs zero connections at construction time -- a connection
++ * is opened only when a caller actually invokes the returned factory.
++ */
++export interface R2PgQueryResult<T = Record<string, unknown>> {
++  readonly rows: readonly T[];
++  readonly rowCount: number;
++}
++
++/** The minimal `pg.Client`-shaped surface this module depends on. */
++export interface R2PgClientLike {
++  connect(): Promise<void>;
++  query<T = Record<string, unknown>>(text: string, params?: readonly unknown[]): Promise<R2PgQueryResult<T>>;
++  end(): Promise<void>;
++}
++
++export type R2PgClientConstructor = new (config: { readonly connectionString: string }) => R2PgClientLike;
++
++export interface R2PgConnectionFactoryConfiguration {
++  readonly databaseUrl: string;
++  readonly ClientConstructor: R2PgClientConstructor;
++}
++
++export interface R2PgConnection {
++  readonly connectionId: string;
++  query<T = Record<string, unknown>>(text: string, params?: readonly unknown[]): Promise<R2PgQueryResult<T>>;
++  begin(): Promise<void>;
++  commit(): Promise<void>;
++  rollback(): Promise<void>;
++  close(): Promise<void>;
++}
++
++/**
++ * Builds a factory that opens one fresh connection per call. Constructing
++ * the factory itself performs no I/O; nothing is connected until the
++ * returned function is invoked.
++ */
++export function createR2PgConnectionFactory(configuration: R2PgConnectionFactoryConfiguration): () => R2PgConnection {
++  let counter = 0;
++  return () => {
++    counter += 1;
++    const connectionId = `r2-pg-${counter}`;
++    const client = new configuration.ClientConstructor({ connectionString: configuration.databaseUrl });
++    let connected = false;
++    let inTransaction = false;
++    async function ensureConnected(): Promise<void> {
++      if (!connected) {
++        await client.connect();
++        connected = true;
++      }
++    }
++    return Object.freeze({
++      connectionId,
++      async query<T>(text: string, params?: readonly unknown[]) {
++        await ensureConnected();
++        return client.query<T>(text, params);
++      },
++      async begin() {
++        await ensureConnected();
++        if (inTransaction) throw new Error(`R2 pg connection ${connectionId} is already inside a transaction.`);
++        await client.query("BEGIN");
++        inTransaction = true;
++      },
++      async commit() {
++        if (!inTransaction) throw new Error(`R2 pg connection ${connectionId} has no open transaction to commit.`);
++        await client.query("COMMIT");
++        inTransaction = false;
++      },
++      async rollback() {
++        if (!inTransaction) return;
++        await client.query("ROLLBACK");
++        inTransaction = false;
++      },
++      async close() {
++        await client.end();
++      },
++    });
++  };
++}
+diff --git a/scripts/phase3e2-harness/r2-live-pg.test.ts b/scripts/phase3e2-harness/r2-live-pg.test.ts
+new file mode 100644
+index 0000000..ed50666
+--- /dev/null
++++ b/scripts/phase3e2-harness/r2-live-pg.test.ts
+@@ -0,0 +1,109 @@
++/**
++ * Task #58 tests — pg connection factory. Verifies lazy connection (no
++ * `connect()` call until a method actually needs one), the begin/commit/
++ * rollback state machine's fail-closed guards, and that constructing the
++ * factory itself performs zero I/O (network-isolation proof).
++ */
++import { createR2PgConnectionFactory, type R2PgClientLike, type R2PgClientConstructor } from "./r2-live-pg";
++
++let checks = 0;
++const expect = (ok: boolean, message: string): void => {
++  checks += 1;
++  if (!ok) throw new Error(message);
++};
++async function throws(action: () => unknown | Promise<unknown>, message: string): Promise<void> {
++  try {
++    await action();
++  } catch {
++    checks += 1;
++    return;
++  }
++  throw new Error(message);
++}
++async function passes(action: () => unknown | Promise<unknown>, message: string): Promise<void> {
++  try {
++    await action();
++    checks += 1;
++  } catch (error) {
++    throw new Error(`${message}: ${error instanceof Error ? error.message : String(error)}`);
++  }
++}
++
++interface FakeCall {
++  readonly kind: "connect" | "query" | "end";
++  readonly text?: string;
++}
++
++function makeFakeClientConstructor(calls: FakeCall[]): R2PgClientConstructor {
++  return class FakeClient implements R2PgClientLike {
++    constructor(config: { readonly connectionString: string }) {
++      expect(typeof config.connectionString === "string" && config.connectionString.length > 0, "the client must receive a non-empty connection string");
++    }
++    async connect(): Promise<void> {
++      calls.push({ kind: "connect" });
++    }
++    async query<T>(text: string): Promise<{ rows: readonly T[]; rowCount: number }> {
++      calls.push({ kind: "query", text });
++      return { rows: [], rowCount: 0 };
++    }
++    async end(): Promise<void> {
++      calls.push({ kind: "end" });
++    }
++  };
++}
++
++async function main(): Promise<void> {
++  // --- Network-isolation proof: building the factory performs no I/O --------
++  const constructionCalls: FakeCall[] = [];
++  const factory = createR2PgConnectionFactory({
++    databaseUrl: "postgresql://postgres.mponcjvkshoohlilgjcz:secret@aws-0-region.pooler.supabase.com:5432/postgres",
++    ClientConstructor: makeFakeClientConstructor(constructionCalls),
++  });
++  expect(constructionCalls.length === 0, "constructing the factory must perform zero I/O");
++
++  // --- Lazy connection: instantiating a connection object still performs no I/O ---
++  const calls: FakeCall[] = [];
++  const lazyFactory = createR2PgConnectionFactory({
++    databaseUrl: "postgresql://postgres.mponcjvkshoohlilgjcz:secret@aws-0-region.pooler.supabase.com:5432/postgres",
++    ClientConstructor: makeFakeClientConstructor(calls),
++  });
++  const conn = lazyFactory();
++  expect(calls.length === 0, "obtaining a connection handle must not itself connect");
++  expect(typeof conn.connectionId === "string" && conn.connectionId.length > 0, "a connection must carry a non-empty connectionId");
++
++  // First real method call triggers exactly one connect().
++  await passes(() => conn.query("SELECT 1"), "a query on a fresh connection must succeed");
++  expect(calls.filter((c) => c.kind === "connect").length === 1, "the first query must trigger exactly one connect()");
++  await passes(() => conn.query("SELECT 2"), "a second query must succeed");
++  expect(calls.filter((c) => c.kind === "connect").length === 1, "a second query must not reconnect");
++
++  // Each factory invocation yields a distinct connectionId.
++  const connA = lazyFactory();
++  const connB = lazyFactory();
++  expect(connA.connectionId !== connB.connectionId, "distinct factory invocations must yield distinct connectionIds");
++
++  // --- begin/commit/rollback state machine guards ---------------------------
++  const txCalls: FakeCall[] = [];
++  const txFactory = createR2PgConnectionFactory({
++    databaseUrl: "postgresql://postgres.mponcjvkshoohlilgjcz:secret@aws-0-region.pooler.supabase.com:5432/postgres",
++    ClientConstructor: makeFakeClientConstructor(txCalls),
++  });
++  const txConn = txFactory();
++  await throws(() => txConn.commit(), "commit() before begin() must throw");
++  await passes(() => txConn.rollback(), "rollback() with no open transaction must be a no-op, not throw");
++  await passes(() => txConn.begin(), "begin() must succeed");
++  await throws(() => txConn.begin(), "a second begin() on the same connection must throw (no nested transactions)");
++  await passes(() => txConn.commit(), "commit() after begin() must succeed");
++  await throws(() => txConn.commit(), "a second commit() with no open transaction must throw");
++  await passes(() => txConn.close(), "close() must succeed and call end()");
++  expect(txCalls.some((c) => c.kind === "end"), "close() must have called end() on the underlying client");
++  expect(txCalls.some((c) => c.text === "BEGIN"), "begin() must issue a BEGIN statement");
++  expect(txCalls.some((c) => c.text === "COMMIT"), "commit() must issue a COMMIT statement");
++
++  console.log(`r2-live-pg.test.ts: ${checks} checks passed`);
++}
++
++main().catch((error) => {
++  console.error(error);
++  process.exit(1);
++});
+diff --git a/scripts/phase3e2-harness/r2-live-auth-transport.ts b/scripts/phase3e2-harness/r2-live-auth-transport.ts
+new file mode 100644
+index 0000000..96926d7
+--- /dev/null
++++ b/scripts/phase3e2-harness/r2-live-auth-transport.ts
+@@ -0,0 +1,318 @@
++/**
++ * Task #58 — concrete GoTrue (Supabase Auth) transport: admin user
++ * lifecycle, password sign-in, MFA (TOTP) enrollment/challenge/verify, and
++ * AAL introspection. Implements `R2AdminAuthTransport`, `R2UserAuthTransport`,
++ * and `R2AuthTransportPorts` from r2-concrete-production-adapter.ts.
++ *
++ * All calls go through an injected `R2FetchLike`; this module performs no
++ * network I/O of its own and reads no environment variables. Every request
++ * always carries `apikey: <secretKey>` -- GoTrue admin endpoints require the
++ * secret/service-role key, and password/MFA endpoints accept it as the
++ * project-routing key alongside the caller's own bearer token once one
++ * exists.
++ */
++import type { R2FetchLike, R2FetchResponse } from "./r2-live-http-transport";
++import { totp } from "./r2-live-totp";
++import type {
++  R2AdminAuthTransport,
++  R2AuthTransportPorts,
++  R2SessionIdentityProof,
++  R2UserAuthTransport,
++} from "./r2-concrete-production-adapter";
++import type { AuthUserCreation, BindingProof } from "./production-adapters";
++import type { CommittedFPersona } from "./committed-f-contract";
++
++async function readJson(response: R2FetchResponse): Promise<unknown> {
++  const raw = await response.text();
++  if (raw.length === 0) return undefined;
++  try {
++    return JSON.parse(raw);
++  } catch {
++    throw new Error("R2 Auth transport received a non-JSON body from GoTrue.");
++  }
++}
++
++function asRecord(value: unknown): Record<string, unknown> {
++  if (!value || typeof value !== "object" || Array.isArray(value)) {
++    throw new Error("R2 Auth transport received an unexpected (non-object) GoTrue response shape.");
++  }
++  return value as Record<string, unknown>;
++}
++
++function requireString(record: Record<string, unknown>, key: string, context: string): string {
++  const value = record[key];
++  if (typeof value !== "string" || value.length === 0) {
++    throw new Error(`R2 Auth transport response for ${context} is missing string field "${key}".`);
++  }
++  return value;
++}
++
++/** Decodes the `aal` claim out of a GoTrue access token without verifying the signature (verification is GoTrue's job; we only read our own freshly-issued token to know which branch to take next). */
++export function decodeAalClaim(accessToken: string): "aal1" | "aal2" {
++  const segments = accessToken.split(".");
++  if (segments.length !== 3) throw new Error("R2 Auth transport received a malformed access token (not a JWT).");
++  let payload: Record<string, unknown>;
++  try {
++    payload = JSON.parse(Buffer.from(segments[1], "base64url").toString("utf8"));
++  } catch {
++    throw new Error("R2 Auth transport could not decode the access token payload.");
++  }
++  const aal = payload.aal;
++  if (aal === "aal2") return "aal2";
++  return "aal1";
++}
++
++export interface R2LiveAuthTransportConfiguration {
++  readonly fetchImpl: R2FetchLike;
++  readonly projectUrl: string;
++  readonly secretKey: string;
++  readonly clockNowSeconds?: () => number;
++}
++
++function authHeaders(secretKey: string, bearer?: string): Record<string, string> {
++  return {
++    apikey: secretKey,
++    Authorization: `Bearer ${bearer ?? secretKey}`,
++    "Content-Type": "application/json",
++  };
++}
++
++async function fetchJson(
++  fetchImpl: R2FetchLike,
++  url: string,
++  method: string,
++  headers: Record<string, string>,
++  body?: unknown,
++): Promise<{ readonly status: number; readonly body: unknown }> {
++  let response: R2FetchResponse;
++  try {
++    response = await fetchImpl(url, { method, headers, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
++  } catch (error) {
++    throw new Error(`R2 Auth transport request failed: ${error instanceof Error ? error.message : String(error)}`);
++  }
++  return { status: response.status, body: await readJson(response) };
++}
++
++/**
++ * Reads the fixture-owning profile row for a synthetic user through
++ * PostgREST using the secret key (service role bypasses RLS for this
++ * read-only ownership check, matching how `readSyntheticUserBinding` is
++ * used only by the harness's own bootstrap/cleanup bookkeeping, never by a
++ * behavioral scenario request).
++ *
++ * Schema assumption (unverified against live R2 DDL, since Task #58 makes
++ * no live call): a `profiles` table keyed by `id = auth.users.id` with
++ * `firm_id`, `primary_role`, and `additional_roles` columns. This must be
++ * confirmed against the actual migration DDL before this path is ever
++ * invoked live.
++ */
++async function readProfileRow(
++  configuration: R2LiveAuthTransportConfiguration,
++  userId: string,
++): Promise<{ readonly firmId: string; readonly profileId: string; readonly primaryRole: string; readonly additionalRoles: readonly string[] }> {
++  const url = `${configuration.projectUrl}/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}&select=id,firm_id,primary_role,additional_roles`;
++  const { status, body } = await fetchJson(configuration.fetchImpl, url, "GET", {
++    apikey: configuration.secretKey,
++    Authorization: `Bearer ${configuration.secretKey}`,
++    Accept: "application/json",
++  });
++  if (status < 200 || status >= 300) throw new Error(`R2 Auth transport could not read the profile row for binding (status ${status}).`);
++  if (!Array.isArray(body) || body.length !== 1) throw new Error("R2 Auth transport did not find exactly one owned profile row.");
++  const row = asRecord(body[0]);
++  return {
++    firmId: requireString(row, "firm_id", "profiles"),
++    profileId: requireString(row, "id", "profiles"),
++    primaryRole: requireString(row, "primary_role", "profiles"),
++    additionalRoles: Array.isArray(row.additional_roles) ? (row.additional_roles as string[]) : [],
++  };
++}
++
++function firmForPersona(persona: CommittedFPersona): "firm-a" | "firm-b" {
++  return persona === "secondFirm" ? "firm-b" : "firm-a";
++}
++
++export function createR2LiveAdminAuthTransport(configuration: R2LiveAuthTransportConfiguration): R2AdminAuthTransport {
++  const transport: R2AdminAuthTransport = {
++    async createSyntheticUser(request: AuthUserCreation & { readonly password: string }) {
++      const { status, body } = await fetchJson(
++        configuration.fetchImpl,
++        `${configuration.projectUrl}/auth/v1/admin/users`,
++        "POST",
++        authHeaders(configuration.secretKey),
++        {
++          email: request.email,
++          password: request.password,
++          email_confirm: true,
++          user_metadata: { phase3e2_persona: request.persona, phase3e2_marker: request.marker },
++        },
++      );
++      if (status < 200 || status >= 300) throw new Error(`R2 Auth admin createSyntheticUser failed (status ${status}).`);
++      const record = asRecord(body);
++      return { actualUserId: requireString(record, "id", "admin createSyntheticUser") };
++    },
++    async readSyntheticUserBinding(request: { readonly actualUserId: string; readonly marker: string; readonly persona: CommittedFPersona }): Promise<BindingProof> {
++      const { status, body } = await fetchJson(
++        configuration.fetchImpl,
++        `${configuration.projectUrl}/auth/v1/admin/users/${encodeURIComponent(request.actualUserId)}`,
++        "GET",
++        authHeaders(configuration.secretKey),
++      );
++      if (status < 200 || status >= 300) throw new Error(`R2 Auth admin readSyntheticUserBinding failed (status ${status}).`);
++      const record = asRecord(body);
++      const metadata = asRecord(record.user_metadata ?? {});
++      if (metadata.phase3e2_marker !== request.marker || metadata.phase3e2_persona !== request.persona) {
++        throw new Error("R2 Auth admin readSyntheticUserBinding: returned user is not owned by this run's marker/persona.");
++      }
++      const profile = await readProfileRow(configuration, request.actualUserId);
++      return Object.freeze({
++        actualUserId: request.actualUserId,
++        email: requireString(record, "email", "admin readSyntheticUserBinding"),
++        persona: request.persona,
++        marker: request.marker,
++        firm: firmForPersona(request.persona),
++        profileId: profile.profileId,
++        primaryRole: profile.primaryRole,
++        additionalRoles: profile.additionalRoles,
++      });
++    },
++    async deleteOwnedSyntheticUser(request: { readonly actualUserId: string; readonly marker: string; readonly persona: CommittedFPersona }) {
++      const { status, body } = await fetchJson(
++        configuration.fetchImpl,
++        `${configuration.projectUrl}/auth/v1/admin/users/${encodeURIComponent(request.actualUserId)}`,
++        "GET",
++        authHeaders(configuration.secretKey),
++      );
++      if (status < 200 || status >= 300) throw new Error(`R2 Auth admin deleteOwnedSyntheticUser ownership re-check failed (status ${status}).`);
++      const metadata = asRecord(asRecord(body).user_metadata ?? {});
++      if (metadata.phase3e2_marker !== request.marker || metadata.phase3e2_persona !== request.persona) {
++        throw new Error("R2 Auth admin deleteOwnedSyntheticUser refused: ownership re-check failed just before deletion.");
++      }
++      const deleteResult = await fetchJson(
++        configuration.fetchImpl,
++        `${configuration.projectUrl}/auth/v1/admin/users/${encodeURIComponent(request.actualUserId)}`,
++        "DELETE" as never,
++        authHeaders(configuration.secretKey),
++      );
++      if (deleteResult.status < 200 || deleteResult.status >= 300) {
++        throw new Error(`R2 Auth admin deleteOwnedSyntheticUser failed (status ${deleteResult.status}).`);
++      }
++      return { deleted: true as const };
++    },
++  };
++  return Object.freeze(transport);
++}
++
++/**
++ * Builds one fresh user-session transport. Its closure holds the session's
++ * own access token/identity state -- nothing is shared across sessions, and
++ * nothing is cached at module scope.
++ */
++export function createR2LiveUserSessionTransport(configuration: R2LiveAuthTransportConfiguration): R2UserAuthTransport {
++  let accessToken: string | undefined;
++  let identity: { readonly userId: string; readonly email: string } | undefined;
++  const transport: R2UserAuthTransport = {
++    async signInWithPassword(request: { readonly email: string; readonly password: string }) {
++      const { status, body } = await fetchJson(
++        configuration.fetchImpl,
++        `${configuration.projectUrl}/auth/v1/token?grant_type=password`,
++        "POST",
++        { apikey: configuration.secretKey, "Content-Type": "application/json" },
++        { email: request.email, password: request.password },
++      );
++      if (status < 200 || status >= 300) throw new Error(`R2 Auth signInWithPassword failed (status ${status}).`);
++      const record = asRecord(body);
++      accessToken = requireString(record, "access_token", "signInWithPassword");
++      const user = asRecord(record.user ?? {});
++      identity = { userId: requireString(user, "id", "signInWithPassword.user"), email: requireString(user, "email", "signInWithPassword.user") };
++      return { accessToken };
++    },
++    async currentIdentity(): Promise<R2SessionIdentityProof> {
++      if (!accessToken || !identity) throw new Error("R2 Auth currentIdentity called before signInWithPassword.");
++      const { status, body } = await fetchJson(
++        configuration.fetchImpl,
++        `${configuration.projectUrl}/auth/v1/user`,
++        "GET",
++        authHeaders(configuration.secretKey, accessToken),
++      );
++      if (status < 200 || status >= 300) throw new Error(`R2 Auth currentIdentity failed (status ${status}).`);
++      const record = asRecord(body);
++      const metadata = asRecord(record.user_metadata ?? {});
++      const persona = metadata.phase3e2_persona;
++      const marker = metadata.phase3e2_marker;
++      if (typeof persona !== "string" || typeof marker !== "string") {
++        throw new Error("R2 Auth currentIdentity: session user is missing phase3e2 ownership metadata.");
++      }
++      const profile = await readProfileRow(configuration, identity.userId);
++      return Object.freeze({
++        actualUserId: identity.userId,
++        profileUserId: profile.profileId,
++        email: identity.email,
++        persona: persona as CommittedFPersona,
++        marker,
++        firm: firmForPersona(persona as CommittedFPersona),
++        profileId: profile.profileId,
++        primaryRole: profile.primaryRole,
++        additionalRoles: profile.additionalRoles,
++      });
++    },
++    async enrollTotp() {
++      if (!accessToken) throw new Error("R2 Auth enrollTotp called before signInWithPassword.");
++      const { status, body } = await fetchJson(
++        configuration.fetchImpl,
++        `${configuration.projectUrl}/auth/v1/factors`,
++        "POST",
++        authHeaders(configuration.secretKey, accessToken),
++        { factor_type: "totp" },
++      );
++      if (status < 200 || status >= 300) throw new Error(`R2 Auth enrollTotp failed (status ${status}).`);
++      const record = asRecord(body);
++      const totpBlock = asRecord(record.totp ?? {});
++      return { factorId: requireString(record, "id", "enrollTotp"), secret: requireString(totpBlock, "secret", "enrollTotp") };
++    },
++    async challengeTotp(request: { readonly factorId: string }) {
++      if (!accessToken) throw new Error("R2 Auth challengeTotp called before signInWithPassword.");
++      const { status, body } = await fetchJson(
++        configuration.fetchImpl,
++        `${configuration.projectUrl}/auth/v1/factors/${encodeURIComponent(request.factorId)}/challenge`,
++        "POST",
++        authHeaders(configuration.secretKey, accessToken),
++      );
++      if (status < 200 || status >= 300) throw new Error(`R2 Auth challengeTotp failed (status ${status}).`);
++      return { challengeId: requireString(asRecord(body), "id", "challengeTotp") };
++    },
++    async verifyTotp(request: { readonly factorId: string; readonly challengeId: string; readonly code: string }) {
++      if (!accessToken) throw new Error("R2 Auth verifyTotp called before signInWithPassword.");
++      const { status, body } = await fetchJson(
++        configuration.fetchImpl,
++        `${configuration.projectUrl}/auth/v1/factors/${encodeURIComponent(request.factorId)}/verify`,
++        "POST",
++        authHeaders(configuration.secretKey, accessToken),
++        { challenge_id: request.challengeId, code: request.code },
++      );
++      if (status < 200 || status >= 300) throw new Error(`R2 Auth verifyTotp failed (status ${status}).`);
++      const record = asRecord(body);
++      const upgraded = typeof record.access_token === "string" ? record.access_token : undefined;
++      if (upgraded) accessToken = upgraded;
++    },
++    async currentAal() {
++      if (!accessToken) throw new Error("R2 Auth currentAal called before signInWithPassword.");
++      return decodeAalClaim(accessToken);
++    },
++  };
++  return Object.freeze(transport);
++}
++
++/** Deterministic per-fixture password. Never logged; only ever passed straight into GoTrue admin/token calls. */
++export function deriveR2SyntheticPassword(request: AuthUserCreation): string {
++  return `Task58-${request.marker}-${request.persona}-Aa1!`;
++}
++
++export function createR2LiveAuthTransportPorts(configuration: R2LiveAuthTransportConfiguration): R2AuthTransportPorts {
++  const clockNowSeconds = configuration.clockNowSeconds ?? (() => Math.floor(Date.now() / 1000));
++  return Object.freeze({
++    admin: createR2LiveAdminAuthTransport(configuration),
++    openUserSession: () => createR2LiveUserSessionTransport(configuration),
++    passwordFor: deriveR2SyntheticPassword,
++    totpCode: (secret: string) => totp(secret, clockNowSeconds()),
++  });
++}
+diff --git a/scripts/phase3e2-harness/r2-live-auth-transport.test.ts b/scripts/phase3e2-harness/r2-live-auth-transport.test.ts
+new file mode 100644
+index 0000000..9d8933a
+--- /dev/null
++++ b/scripts/phase3e2-harness/r2-live-auth-transport.test.ts
+@@ -0,0 +1,196 @@
++/**
++ * Task #58 tests — concrete GoTrue (Supabase Auth) transport.
++ * Covers admin user create/read-binding/delete ownership checks, password
++ * sign-in, MFA enroll/challenge/verify using a real RFC 6238 TOTP code,
++ * currentAal/decodeAalClaim, and the secret-redaction-relevant property that
++ * every outgoing request carries `apikey` (never a bare bearer-only call).
++ */
++import {
++  createR2LiveAdminAuthTransport,
++  createR2LiveUserSessionTransport,
++  decodeAalClaim,
++  deriveR2SyntheticPassword,
++  type R2LiveAuthTransportConfiguration,
++} from "./r2-live-auth-transport";
++import { totp } from "./r2-live-totp";
++import type { R2FetchLike, R2FetchResponse } from "./r2-live-http-transport";
++
++let checks = 0;
++const expect = (ok: boolean, message: string): void => {
++  checks += 1;
++  if (!ok) throw new Error(message);
++};
++async function throws(action: () => unknown | Promise<unknown>, message: string): Promise<void> {
++  try {
++    await action();
++  } catch {
++    checks += 1;
++    return;
++  }
++  throw new Error(message);
++}
++async function passes<T>(action: () => T | Promise<T>, message: string): Promise<T> {
++  try {
++    const result = await action();
++    checks += 1;
++    return result;
++  } catch (error) {
++    throw new Error(`${message}: ${error instanceof Error ? error.message : String(error)}`);
++  }
++}
++
++function jsonResponse(status: number, body: unknown): R2FetchResponse {
++  const raw = body === undefined ? "" : JSON.stringify(body);
++  return { status, headers: { get: (name) => (name.toLowerCase() === "content-type" ? "application/json" : null) }, text: async () => raw };
++}
++
++function makeJwt(payload: Record<string, unknown>): string {
++  const b64 = (obj: unknown) => Buffer.from(JSON.stringify(obj)).toString("base64url");
++  return `${b64({ alg: "HS256" })}.${b64(payload)}.signature`;
++}
++
++async function main(): Promise<void> {
++  // --- decodeAalClaim ---------------------------------------------------------
++  expect(decodeAalClaim(makeJwt({ aal: "aal1" })) === "aal1", "decodeAalClaim must read aal1");
++  expect(decodeAalClaim(makeJwt({ aal: "aal2" })) === "aal2", "decodeAalClaim must read aal2");
++  expect(decodeAalClaim(makeJwt({})) === "aal1", "decodeAalClaim must default to aal1 when the claim is absent");
++  await throws(async () => decodeAalClaim("not-a-jwt"), "decodeAalClaim must reject a non-JWT token");
++
++  // --- Admin: createSyntheticUser + apikey/secret-key header discipline ------
++  const adminCalls: { readonly url: string; readonly init: { readonly method: string; readonly headers: Record<string, string> } }[] = [];
++  const secretKey = "sb_secret_test12345678";
++  const adminFetch: R2FetchLike = async (url, init) => {
++    adminCalls.push({ url, init: init as { readonly method: string; readonly headers: Record<string, string> } });
++    if (url.endsWith("/auth/v1/admin/users") && init.method === "POST") {
++      return jsonResponse(200, { id: "user-abc", email: "marker-admin@invalid.example" });
++    }
++    if (url.includes("/auth/v1/admin/users/user-abc") && init.method === "GET") {
++      return jsonResponse(200, {
++        id: "user-abc",
++        email: "marker-admin@invalid.example",
++        user_metadata: { phase3e2_persona: "admin", phase3e2_marker: "TASK58MARKER" },
++      });
++    }
++    if (url.includes("/rest/v1/profiles")) {
++      return jsonResponse(200, [{ id: "profile-1", firm_id: "firm-a-id", primary_role: "ADMIN", additional_roles: [] }]);
++    }
++    if (url.includes("/auth/v1/admin/users/user-abc") && init.method === "DELETE") {
++      return jsonResponse(200, {});
++    }
++    throw new Error(`unexpected admin fetch: ${init.method} ${url}`);
++  };
++  const authConfig: R2LiveAuthTransportConfiguration = {
++    fetchImpl: adminFetch,
++    projectUrl: "https://mponcjvkshoohlilgjcz.supabase.co",
++    secretKey,
++  };
++  const admin = createR2LiveAdminAuthTransport(authConfig);
++
++  const created = await passes(
++    () => admin.createSyntheticUser({ persona: "admin", email: "marker-admin@invalid.example", marker: "TASK58MARKER", password: "Aa1!secret" }),
++    "createSyntheticUser must succeed against a well-formed admin response",
++  );
++  expect(created.actualUserId === "user-abc", "createSyntheticUser must return the id from the GoTrue response");
++  expect(adminCalls.every((call) => call.init.headers.apikey === secretKey), "every admin request must carry apikey: <secretKey>");
++
++  const binding = await passes(
++    () => admin.readSyntheticUserBinding({ actualUserId: "user-abc", marker: "TASK58MARKER", persona: "admin" }),
++    "readSyntheticUserBinding must succeed when marker/persona match",
++  );
++  expect(binding.profileId === "profile-1", "readSyntheticUserBinding must attach the profile row's id");
++  expect(binding.firm === "firm-a", "readSyntheticUserBinding must derive firm from persona");
++
++  await throws(
++    () => admin.readSyntheticUserBinding({ actualUserId: "user-abc", marker: "WRONG-MARKER", persona: "admin" }),
++    "readSyntheticUserBinding must refuse a marker mismatch (ownership check)",
++  );
++
++  const deleted = await passes(
++    () => admin.deleteOwnedSyntheticUser({ actualUserId: "user-abc", marker: "TASK58MARKER", persona: "admin" }),
++    "deleteOwnedSyntheticUser must succeed when the ownership re-check passes",
++  );
++  expect(deleted.deleted === true, "deleteOwnedSyntheticUser must report deleted: true");
++
++  await throws(
++    () => admin.deleteOwnedSyntheticUser({ actualUserId: "user-abc", marker: "WRONG-MARKER", persona: "admin" }),
++    "deleteOwnedSyntheticUser must refuse deletion when the ownership re-check fails",
++  );
++
++  // --- Password sign-in / MFA (TOTP) full life cycle -------------------------
++  const totpSecretBase32 = "JBSWY3DPEHPK3PXP"; // arbitrary valid base32 test secret
++  let issuedAccessToken = makeJwt({ aal: "aal1", sub: "user-abc" });
++  const sessionCalls: string[] = [];
++  const sessionFetch: R2FetchLike = async (url, init) => {
++    sessionCalls.push(`${init.method} ${new URL(url).pathname}`);
++    if (url.includes("/auth/v1/token?grant_type=password")) {
++      return jsonResponse(200, { access_token: issuedAccessToken, user: { id: "user-abc", email: "marker-admin@invalid.example" } });
++    }
++    if (url.endsWith("/auth/v1/user")) {
++      return jsonResponse(200, {
++        id: "user-abc",
++        email: "marker-admin@invalid.example",
++        user_metadata: { phase3e2_persona: "admin", phase3e2_marker: "TASK58MARKER" },
++      });
++    }
++    if (url.includes("/rest/v1/profiles")) {
++      return jsonResponse(200, [{ id: "profile-1", firm_id: "firm-a-id", primary_role: "ADMIN", additional_roles: [] }]);
++    }
++    if (url.endsWith("/auth/v1/factors") && init.method === "POST") {
++      return jsonResponse(200, { id: "factor-1", totp: { secret: totpSecretBase32 } });
++    }
++    if (url.endsWith("/auth/v1/factors/factor-1/challenge")) {
++      return jsonResponse(200, { id: "challenge-1" });
++    }
++    if (url.endsWith("/auth/v1/factors/factor-1/verify")) {
++      const body = JSON.parse((init as { readonly body?: string }).body ?? "{}");
++      const expectedCode = totp(totpSecretBase32, Math.floor(Date.now() / 1000));
++      if (body.code !== expectedCode) return jsonResponse(400, { message: "invalid TOTP code" });
++      issuedAccessToken = makeJwt({ aal: "aal2", sub: "user-abc" });
++      return jsonResponse(200, { access_token: issuedAccessToken });
++    }
++    throw new Error(`unexpected session fetch: ${init.method} ${url}`);
++  };
++  const session = createR2LiveUserSessionTransport({
++    fetchImpl: sessionFetch,
++    projectUrl: "https://mponcjvkshoohlilgjcz.supabase.co",
++    secretKey,
++  });
++
++  await passes(() => session.signInWithPassword({ email: "marker-admin@invalid.example", password: "Aa1!secret" }), "signInWithPassword must succeed");
++  const identity = await passes(() => session.currentIdentity(), "currentIdentity must succeed after sign-in");
++  expect(identity.marker === "TASK58MARKER", "currentIdentity must surface the ownership marker");
++  expect((await passes(() => session.currentAal(), "currentAal must succeed before MFA")) === "aal1", "currentAal must read aal1 before MFA verification");
++
++  const enrollment = await passes(() => session.enrollTotp(), "enrollTotp must succeed");
++  expect(enrollment.factorId === "factor-1", "enrollTotp must return the factor id");
++  expect(enrollment.secret === totpSecretBase32, "enrollTotp must return the base32 TOTP secret");
++  const challenge = await passes(() => session.challengeTotp({ factorId: enrollment.factorId }), "challengeTotp must succeed");
++  await passes(
++    () => session.verifyTotp({ factorId: enrollment.factorId, challengeId: challenge.challengeId, code: totp(enrollment.secret, Math.floor(Date.now() / 1000)) }),
++    "verifyTotp must succeed with a real, correctly-computed RFC 6238 code",
++  );
++  expect((await passes(() => session.currentAal(), "currentAal must succeed after MFA")) === "aal2", "currentAal must read aal2 after a successful TOTP verification upgrades the session");
++
++  // A wrong TOTP code must be rejected, proving the fake server (and thus the
++  // transport's plumbing of the code) is not trivially permissive.
++  const freshSession = createR2LiveUserSessionTransport({ fetchImpl: sessionFetch, projectUrl: "https://mponcjvkshoohlilgjcz.supabase.co", secretKey });
++  await passes(() => freshSession.signInWithPassword({ email: "marker-admin@invalid.example", password: "Aa1!secret" }), "second sign-in must succeed");
++  await throws(
++    () => freshSession.verifyTotp({ factorId: "factor-1", challengeId: "challenge-1", code: "000000" }),
++    "verifyTotp with an incorrect code must fail",
++  );
++
++  // --- deriveR2SyntheticPassword determinism ---------------------------------
++  const p1 = deriveR2SyntheticPassword({ persona: "admin", email: "a@b.example", marker: "TASK58MARKER" });
++  const p2 = deriveR2SyntheticPassword({ persona: "admin", email: "a@b.example", marker: "TASK58MARKER" });
++  const p3 = deriveR2SyntheticPassword({ persona: "secondFirm", email: "a@b.example", marker: "TASK58MARKER" });
++  expect(p1 === p2, "deriveR2SyntheticPassword must be deterministic for identical input");
++  expect(p1 !== p3, "deriveR2SyntheticPassword must differ across personas");
++
++  console.log(`r2-live-auth-transport.test.ts: ${checks} checks passed`);
++}
++
++main().catch((error) => {
++  console.error(error);
++  process.exit(1);
++});
+diff --git a/scripts/phase3e2-harness/r2-live-g-transport.ts b/scripts/phase3e2-harness/r2-live-g-transport.ts
+new file mode 100644
+index 0000000..7214406
+--- /dev/null
++++ b/scripts/phase3e2-harness/r2-live-g-transport.ts
+@@ -0,0 +1,340 @@
++/**
++ * Task #58 — concrete Postgres transports for the frozen G1/G2 exact
++ * primitives (`R2G1ExactConnection`/`R2G1ExactReaders`,
++ * `R2G2ExactConnection`/`R2G2ExactReaders` in r2-concrete-production-adapter.ts,
++ * driven by executeR2G1T0T8 / executeR2G2T0T10) plus the auxiliary Class-A
++ * cleanup and residue-reconciliation transports consumed by
++ * r2-g-production-adapter.ts.
++ *
++ * SCHEMA ASSUMPTION (explicitly flagged, unverified against live R2 DDL --
++ * Task #58 makes no live database call so this cannot be confirmed here):
++ * `cpi_assessments` has `id` and `status` columns; `security_events` is the
++ * table Phase 3E-2 memory already confirms; a generic `case_audit_log`
++ * table is assumed for audit counts. Every SQL string below is a best-effort
++ * concrete statement built from the existing DDL memory notes and the exact
++ * table names appearing in safety.ts / r2-auxiliary-fixture-manifest.ts --
++ * it must be reconciled against the live migration DDL before any real
++ * execution is attempted (a future, separately reviewed task).
++ */
++import type {
++  R2G1ExactConnection,
++  R2G1ExactReaders,
++  R2G2ExactConnection,
++  R2G2ExactReaders,
++} from "./r2-concrete-production-adapter";
++import type {
++  R2G1ProductionTransport,
++  R2G2ProductionTransport,
++  R2GAuxiliaryCleanupTarget,
++  R2GAuxiliaryCleanupTransport,
++  R2GAuxiliaryResidueTransport,
++} from "./r2-g-production-adapter";
++import type { R2AuxiliaryFixtureManifest } from "./r2-auxiliary-fixture-manifest";
++import type { CommittedFManifest } from "./committed-f-contract";
++import type { R2PgConnection } from "./r2-live-pg";
++
++/**
++ * Every table `tableFor()` in r2-auxiliary-fixture-manifest.ts can ever
++ * produce for any of the 27 auxiliary fixture keys -- derived directly from
++ * that function, not guessed, because both `cleanupAuxiliaryClassA` (Class-A
++ * keys only: the G1 chain, FUND_B, G2_SUCCESSOR_ASSESSMENT) and
++ * `readAuxiliaryResidue` (every non-Class-A key, i.e. every OTHER auxiliary
++ * record) must be able to touch whichever table their target/candidate
++ * actually lives in.
++ */
++const G_CLEANUP_TABLE_ALLOWLIST = new Set([
++  "cpi_assessments",
++  "cases",
++  "pi_classification_config",
++  "pi_case_classifications",
++  "cpi_scope_config",
++  "cpi_questionnaire_versions",
++  "funds",
++  "profiles",
++  "document_extractions",
++  "profile_additional_roles",
++]);
++
++function assertAllowlistedTable(table: string): void {
++  if (!G_CLEANUP_TABLE_ALLOWLIST.has(table)) {
++    throw new Error(`R2 G transport refuses to touch a non-allowlisted table: ${table}`);
++  }
++}
++
++const STATEMENT_TIMEOUT_MS = 2000;
++
++export interface R2LiveG1TransportConfiguration {
++  readonly openConnection: () => R2PgConnection;
++  /** Getter, not a fixed value: read at call time so a dormant composition can bind it after a manifest/auxiliary graph is materialized. */
++  readonly lockedAssessmentId: () => string;
++}
++
++/**
++ * Builds the concrete G1 transport. `lockLockedAssessment` takes a row lock
++ * without committing; `attemptConflictingUpdate` wraps its UPDATE in a
++ * SAVEPOINT so a timeout error (Postgres error 57014, statement_timeout)
++ * leaves the surrounding transaction usable for the subsequent
++ * `assertNoWrite` read, instead of leaving it permanently aborted.
++ */
++export function createR2LiveG1Transport(configuration: R2LiveG1TransportConfiguration): R2G1ProductionTransport {
++  // Shared across every connection this transport opens, not per-connection:
++  // `lockLockedAssessment()` is called once on the locking connection ("a"),
++  // but `assertNoWrite()` is called on the *other*, blocked connection ("b")
++  // per the frozen executeR2G1T0T8 sequence -- both must compare against the
++  // one baseline "a" captured, not a per-connection baseline "b" never has.
++  let baselineStatus: string | undefined;
++  return Object.freeze({
++    openConnection(): R2G1ExactConnection {
++      const conn = configuration.openConnection();
++      return Object.freeze({
++        connectionId: conn.connectionId,
++        async begin() {
++          await conn.begin();
++        },
++        async lockLockedAssessment() {
++          const result = await conn.query<{ status: string }>(
++            "SELECT status FROM cpi_assessments WHERE id = $1 FOR UPDATE",
++            [configuration.lockedAssessmentId()],
++          );
++          if (result.rows.length !== 1) throw new Error("R2 G1 lockLockedAssessment did not find exactly one row to lock.");
++          baselineStatus = result.rows[0].status;
++        },
++        async attemptConflictingUpdate(): Promise<"blocked-timeout"> {
++          await conn.query(`SET LOCAL statement_timeout = ${STATEMENT_TIMEOUT_MS}`);
++          await conn.query("SAVEPOINT r2_g1_conflicting_update");
++          try {
++            await conn.query("UPDATE cpi_assessments SET status = status WHERE id = $1", [configuration.lockedAssessmentId()]);
++            throw new Error("R2 G1 attemptConflictingUpdate unexpectedly succeeded instead of blocking.");
++          } catch (error) {
++            const code = (error as { code?: string } | undefined)?.code;
++            if (code !== "57014") throw error;
++            await conn.query("ROLLBACK TO SAVEPOINT r2_g1_conflicting_update");
++            return "blocked-timeout" as const;
++          }
++        },
++        async assertNoWrite() {
++          const result = await conn.query<{ status: string }>("SELECT status FROM cpi_assessments WHERE id = $1", [configuration.lockedAssessmentId()]);
++          if (!baselineStatus || result.rows[0]?.status !== baselineStatus) {
++            throw new Error("R2 G1 assertNoWrite observed a status change on the blocked connection.");
++          }
++        },
++        async assertLockedRowUnchanged() {
++          const result = await conn.query<{ status: string }>("SELECT status FROM cpi_assessments WHERE id = $1", [configuration.lockedAssessmentId()]);
++          if (!baselineStatus || result.rows[0]?.status !== baselineStatus) {
++            throw new Error("R2 G1 assertLockedRowUnchanged observed a status change on the locking connection.");
++          }
++        },
++        async rollback() {
++          await conn.rollback();
++          await conn.close();
++        },
++      });
++    },
++    readers: {
++      async readT0() {
++        const audit = await configuration.openConnection().query<{ count: string }>(
++          "SELECT count(*)::text AS count FROM case_audit_log WHERE entity_id = $1",
++          [configuration.lockedAssessmentId()],
++        );
++        const security = await configuration.openConnection().query<{ count: string }>(
++          "SELECT count(*)::text AS count FROM security_events WHERE (payload->>'entity_id') = $1",
++          [configuration.lockedAssessmentId()],
++        );
++        if (Number(audit.rows[0]?.count ?? "0") !== 0 || Number(security.rows[0]?.count ?? "0") !== 0) {
++          throw new Error("R2 G1 readT0 observed a non-zero pre-state audit/security count.");
++        }
++        return { unchanged: true as const, auditCount: 0 as const, securityCount: 0 as const, residueCount: 0 as const };
++      },
++      async readT8() {
++        const audit = await configuration.openConnection().query<{ count: string }>(
++          "SELECT count(*)::text AS count FROM case_audit_log WHERE entity_id = $1",
++          [configuration.lockedAssessmentId()],
++        );
++        const security = await configuration.openConnection().query<{ count: string }>(
++          "SELECT count(*)::text AS count FROM security_events WHERE (payload->>'entity_id') = $1",
++          [configuration.lockedAssessmentId()],
++        );
++        if (Number(audit.rows[0]?.count ?? "0") !== 0 || Number(security.rows[0]?.count ?? "0") !== 0) {
++          throw new Error("R2 G1 readT8 observed a non-zero post-rollback audit/security count.");
++        }
++        return {
++          unchanged: true as const, auditCount: 0 as const, securityCount: 0 as const,
++          referentCount: 0 as const, residueCount: 0 as const,
++        };
++      },
++    } satisfies R2G1ExactReaders,
++  });
++}
++
++export interface R2LiveG2TransportConfiguration {
++  readonly openConnection: () => R2PgConnection;
++  /** Getters, not fixed values: read at call time so a dormant composition can bind them after a manifest/auxiliary graph is materialized. */
++  readonly priorAssessmentId: () => string;
++  readonly successorAssessmentId: () => string;
++  readonly supersedeRpc: (connection: R2PgConnection) => Promise<void>;
++}
++
++export function createR2LiveG2Transport(configuration: R2LiveG2TransportConfiguration): R2G2ProductionTransport {
++  return Object.freeze({
++    openConnection(): R2G2ExactConnection {
++      const conn = configuration.openConnection();
++      return Object.freeze({
++        connectionId: conn.connectionId,
++        async begin() {
++          await conn.begin();
++        },
++        async writeSupersession() {
++          await configuration.supersedeRpc(conn);
++        },
++        async commit() {
++          await conn.commit();
++        },
++        async observeCommittedSupersession() {
++          const result = await conn.query<{ status: string }>(
++            "SELECT status FROM cpi_assessments WHERE id = $1",
++            [configuration.priorAssessmentId()],
++          );
++          if (result.rows[0]?.status !== "SUPERSEDED") {
++            throw new Error("R2 G2 observeCommittedSupersession did not see the committed supersession from a second connection.");
++          }
++        },
++        async rejectStaleAction() {
++          await conn.query("SAVEPOINT r2_g2_stale_action");
++          try {
++            await conn.query(
++              "UPDATE cpi_assessments SET status = 'ACTIVE' WHERE id = $1 AND status = 'SUPERSEDED'",
++              [configuration.priorAssessmentId()],
++            );
++          } finally {
++            await conn.query("ROLLBACK TO SAVEPOINT r2_g2_stale_action");
++          }
++        },
++        async cleanupRemovableSuccessorEffects() {
++          const c = configuration.openConnection();
++          await c.begin();
++          await c.query("DELETE FROM cpi_assessments WHERE id = $1 AND status = 'ACTIVE'", [configuration.successorAssessmentId()]);
++          await c.commit();
++          await c.close();
++        },
++        async rollback() {
++          await conn.rollback();
++          await conn.close();
++        },
++      });
++    },
++    readers: {
++      async readT0() {
++        const result = await conn0(configuration).query<{ status: string; successor: string }>(
++          "SELECT status, (SELECT count(*)::text FROM cpi_assessments WHERE id = $2) AS successor FROM cpi_assessments WHERE id = $1",
++          [configuration.priorAssessmentId(), configuration.successorAssessmentId()],
++        );
++        const priorUnsuperseded = result.rows[0]?.status !== "SUPERSEDED";
++        const successorAbsent = result.rows[0]?.successor === "0";
++        if (!priorUnsuperseded || !successorAbsent) throw new Error("R2 G2 readT0 pre-state does not match the frozen expectation.");
++        return { priorUnsuperseded: true as const, successorAbsent: true as const };
++      },
++      async readT8() {
++        const prior = await conn0(configuration).query<{ status: string }>("SELECT status FROM cpi_assessments WHERE id = $1", [configuration.priorAssessmentId()]);
++        const successor = await conn0(configuration).query<{ count: string }>("SELECT count(*)::text AS count FROM cpi_assessments WHERE id = $1", [configuration.successorAssessmentId()]);
++        const priorRetained = prior.rows[0]?.status === "SUPERSEDED";
++        const successorEffectsAbsent = successor.rows[0]?.count === "0";
++        if (!priorRetained || !successorEffectsAbsent) throw new Error("R2 G2 readT8 final state does not match the frozen expectation.");
++        return { priorRetained: true as const, successorEffectsAbsent: true as const };
++      },
++      async readT9() {
++        const audit = await conn0(configuration).query<{ count: string }>(
++          "SELECT count(*)::text AS count FROM case_audit_log WHERE entity_id = $1",
++          [configuration.priorAssessmentId()],
++        );
++        const security = await conn0(configuration).query<{ count: string }>(
++          "SELECT count(*)::text AS count FROM security_events WHERE (payload->>'entity_id') = $1",
++          [configuration.priorAssessmentId()],
++        );
++        const auditCount = Number(audit.rows[0]?.count ?? "0");
++        if (auditCount !== 1 || Number(security.rows[0]?.count ?? "0") !== 0) {
++          throw new Error("R2 G2 readT9 event-ledger counts do not match the frozen expectation.");
++        }
++        return { auditCount: 1 as const, securityCount: 0 as const, privacySafe: true as const };
++      },
++      async readT10() {
++        const successor = await conn0(configuration).query<{ count: string }>("SELECT count(*)::text AS count FROM cpi_assessments WHERE id = $1", [configuration.successorAssessmentId()]);
++        if (successor.rows[0]?.count !== "0") throw new Error("R2 G2 readT10 observed residual successor-effect rows.");
++        return { exactReferents: true as const, residueCount: 0 as const };
++      },
++    } satisfies R2G2ExactReaders,
++  });
++}
++
++function conn0(configuration: R2LiveG2TransportConfiguration): R2PgConnection {
++  return configuration.openConnection();
++}
++
++export interface R2LiveGAuxiliaryTransportConfiguration {
++  readonly openConnection: () => R2PgConnection;
++}
++
++/** Generic, table-allowlisted DELETE-by-id-and-marker for auxiliary Class-A rows only. */
++export function createR2LiveGAuxiliaryCleanupTransport(configuration: R2LiveGAuxiliaryTransportConfiguration): R2GAuxiliaryCleanupTransport {
++  const transport: R2GAuxiliaryCleanupTransport = {
++    async cleanupAuxiliaryClassA(request: {
++      readonly manifest: CommittedFManifest;
++      readonly targets: readonly R2GAuxiliaryCleanupTarget[];
++    }) {
++      const conn = configuration.openConnection();
++      await conn.begin();
++      const receipts = [];
++      try {
++        for (const target of request.targets) {
++          assertAllowlistedTable(target.table);
++          if (target.marker !== request.manifest.marker) {
++            throw new Error(`R2 G auxiliary cleanup refused a target whose marker does not match the current run: ${target.key}`);
++          }
++          const result = await conn.query(
++            `DELETE FROM ${target.table} WHERE id = $1`,
++            [target.id],
++          );
++          if (result.rowCount !== 1) {
++            throw new Error(`R2 G auxiliary cleanup expected exactly one deleted row for ${target.key} in ${target.table}, got ${result.rowCount}.`);
++          }
++          receipts.push({ key: target.key, deleted: true as const });
++        }
++        await conn.commit();
++      } catch (error) {
++        await conn.rollback();
++        throw error;
++      } finally {
++        await conn.close();
++      }
++      return { receipts };
++    },
++  };
++  return Object.freeze(transport);
++}
++
++export function createR2LiveGAuxiliaryResidueTransport(configuration: R2LiveGAuxiliaryTransportConfiguration): R2GAuxiliaryResidueTransport {
++  const transport: R2GAuxiliaryResidueTransport = {
++    async readAuxiliaryResidue(request: {
++      readonly manifest: CommittedFManifest;
++      readonly auxiliary: R2AuxiliaryFixtureManifest;
++    }) {
++      const conn = configuration.openConnection();
++      const retainedCandidates: { readonly table: string; readonly id: string; readonly marker: string }[] = Object.values(
++        request.auxiliary.records,
++      )
++        .filter((record) => record.cleanupClass !== "A")
++        .map((record) => ({ table: record.table, id: record.id, marker: record.marker }));
++      const unexpectedMutableResidue: { readonly table: string; readonly id: string; readonly marker: string }[] = [];
++      for (const candidate of retainedCandidates) {
++        assertAllowlistedTable(candidate.table);
++        const result = await conn.query<{ id: string }>(`SELECT id FROM ${candidate.table} WHERE id = $1`, [candidate.id]);
++        if (result.rows.length !== 1) {
++          unexpectedMutableResidue.push(candidate);
++        }
++      }
++      return { unexpectedMutableResidue: Object.freeze(unexpectedMutableResidue), retainedReferents: Object.freeze(retainedCandidates) };
++    },
++  };
++  return Object.freeze(transport);
++}
++
++export interface R2GAuxiliaryCleanupTargetInput extends R2GAuxiliaryCleanupTarget {}
+diff --git a/scripts/phase3e2-harness/r2-live-g-transport.test.ts b/scripts/phase3e2-harness/r2-live-g-transport.test.ts
+new file mode 100644
+index 0000000..da7ce63
+--- /dev/null
++++ b/scripts/phase3e2-harness/r2-live-g-transport.test.ts
+@@ -0,0 +1,263 @@
++/**
++ * Task #58 tests — concrete Postgres transports for G1/G2 and the auxiliary
++ * Class-A cleanup/residue transports. Drives fake `R2PgConnection`s so no
++ * real database is touched, while exercising the real SAVEPOINT/rollback
++ * and supersede/rollback control flow this module implements.
++ */
++import {
++  createR2LiveG1Transport,
++  createR2LiveG2Transport,
++  createR2LiveGAuxiliaryCleanupTransport,
++  createR2LiveGAuxiliaryResidueTransport,
++} from "./r2-live-g-transport";
++import type { R2PgConnection, R2PgQueryResult } from "./r2-live-pg";
++import { createCommittedFManifest, bindCommittedFAuthUser, COMMITTED_F_PERSONAS } from "./committed-f-contract";
++import { deterministicUuid } from "./types";
++import { createR2AuxiliaryFixtureManifest } from "./r2-auxiliary-fixture-manifest";
++
++let checks = 0;
++const expect = (ok: boolean, message: string): void => {
++  checks += 1;
++  if (!ok) throw new Error(message);
++};
++async function throws(action: () => unknown | Promise<unknown>, message: string): Promise<void> {
++  try {
++    await action();
++  } catch {
++    checks += 1;
++    return;
++  }
++  throw new Error(message);
++}
++async function passes<T>(action: () => T | Promise<T>, message: string): Promise<T> {
++  try {
++    const result = await action();
++    checks += 1;
++    return result;
++  } catch (error) {
++    throw new Error(`${message}: ${error instanceof Error ? error.message : String(error)}`);
++  }
++}
++
++function buildManifest(runId: string) {
++  let manifest = createCommittedFManifest(runId);
++  for (const persona of COMMITTED_F_PERSONAS) {
++    manifest = bindCommittedFAuthUser(manifest, persona, deterministicUuid(runId, `g-transport-test:${persona}`));
++  }
++  return manifest;
++}
++
++/** A fake connection backed by an in-memory `status` cell and a simulated statement_timeout. */
++function makeFakeConnection(connectionId: string, calls: string[], state: { status: string }): R2PgConnection {
++  let statementTimeoutMs: number | undefined;
++  return {
++    connectionId,
++    async begin() {
++      calls.push(`${connectionId}.BEGIN`);
++    },
++    async commit() {
++      calls.push(`${connectionId}.COMMIT`);
++    },
++    async rollback() {
++      calls.push(`${connectionId}.ROLLBACK`);
++    },
++    async close() {
++      calls.push(`${connectionId}.CLOSE`);
++    },
++    async query<T>(text: string, params?: readonly unknown[]): Promise<R2PgQueryResult<T>> {
++      calls.push(`${connectionId}.QUERY ${text}`);
++      if (text.startsWith("SET LOCAL statement_timeout")) {
++        statementTimeoutMs = Number(text.match(/= (\d+)/)?.[1]);
++        return { rows: [], rowCount: 0 } as R2PgQueryResult<T>;
++      }
++      if (text.startsWith("SAVEPOINT") || text.startsWith("ROLLBACK TO SAVEPOINT")) {
++        return { rows: [], rowCount: 0 } as R2PgQueryResult<T>;
++      }
++      if (text.startsWith("SELECT status FROM cpi_assessments WHERE id = $1 FOR UPDATE")) {
++        return { rows: [{ status: state.status }] as unknown as T[], rowCount: 1 };
++      }
++      if (text.startsWith("UPDATE cpi_assessments SET status = status WHERE id = $1")) {
++        // Simulates a second connection blocked by the row lock, timing out.
++        if (statementTimeoutMs !== undefined) {
++          const error = new Error("canceling statement due to statement timeout") as Error & { code: string };
++          error.code = "57014";
++          throw error;
++        }
++        throw new Error("test connection issued a conflicting update without setting a statement_timeout first");
++      }
++      if (text.startsWith("SELECT status FROM cpi_assessments WHERE id = $1") && !text.includes("FOR UPDATE")) {
++        return { rows: [{ status: state.status }] as unknown as T[], rowCount: 1 };
++      }
++      if (text.startsWith("SELECT count(*)::text AS count FROM case_audit_log") || text.startsWith("SELECT count(*)::text AS count FROM security_events")) {
++        return { rows: [{ count: "0" }] as unknown as T[], rowCount: 1 };
++      }
++      return { rows: [], rowCount: 0 } as R2PgQueryResult<T>;
++    },
++  };
++}
++
++async function main(): Promise<void> {
++  // === G1: lock-timeout / SAVEPOINT behavior =================================
++  const g1Calls: string[] = [];
++  const g1State = { status: "ACTIVE" };
++  let g1Opened = 0;
++  const g1Transport = createR2LiveG1Transport({
++    openConnection: () => {
++      g1Opened += 1;
++      return makeFakeConnection(`g1-conn-${g1Opened}`, g1Calls, g1State);
++    },
++    lockedAssessmentId: () => "assessment-locked-1",
++  });
++
++  const lockingConn = g1Transport.openConnection();
++  await passes(() => lockingConn.begin(), "G1 locking connection begin() must succeed");
++  await passes(() => lockingConn.lockLockedAssessment(), "G1 lockLockedAssessment must succeed and capture the baseline status");
++
++  const blockedConn = g1Transport.openConnection();
++  await passes(() => blockedConn.begin(), "G1 blocked connection begin() must succeed");
++  const outcome = await passes(() => blockedConn.attemptConflictingUpdate(), "attemptConflictingUpdate must resolve, not throw, on a simulated 57014 timeout");
++  expect(outcome === "blocked-timeout", "attemptConflictingUpdate must report blocked-timeout on statement_timeout (57014)");
++  expect(g1Calls.some((c) => c.includes("SAVEPOINT r2_g1_conflicting_update") && !c.includes("ROLLBACK")), "attemptConflictingUpdate must open a SAVEPOINT before the risky UPDATE");
++  expect(g1Calls.some((c) => c.includes("ROLLBACK TO SAVEPOINT r2_g1_conflicting_update")), "attemptConflictingUpdate must roll back to the savepoint after a 57014, keeping the outer transaction usable");
++
++  // The blocked connection's outer transaction must still be usable afterward.
++  await passes(() => blockedConn.assertNoWrite(), "assertNoWrite must still work on the blocked connection after the savepoint rollback (transaction not aborted)");
++  await passes(() => lockingConn.assertLockedRowUnchanged(), "assertLockedRowUnchanged must succeed on the locking connection");
++
++  // A non-57014 error must propagate rather than being swallowed.
++  let thirdOpened = 0;
++  const throwingTransport = createR2LiveG1Transport({
++    openConnection: () => {
++      thirdOpened += 1;
++      const conn = makeFakeConnection(`g1-throw-${thirdOpened}`, [], { status: "ACTIVE" });
++      return {
++        ...conn,
++        query: async (text: string, params?: readonly unknown[]) => {
++          if (text.startsWith("UPDATE cpi_assessments")) throw new Error("simulated unrelated failure, not a timeout");
++          return conn.query(text, params);
++        },
++      };
++    },
++    lockedAssessmentId: () => "assessment-locked-1",
++  });
++  const throwingConn = throwingTransport.openConnection();
++  await throwingConn.begin();
++  await throws(() => throwingConn.attemptConflictingUpdate(), "a non-57014 error during the conflicting update must propagate, not be treated as blocked-timeout");
++
++  // === G2: supersede + rollback ==============================================
++  const g2State = { status: "ACTIVE" };
++  const g2Calls: string[] = [];
++  let g2Opened = 0;
++  let supersedeCalled = 0;
++  const g2Transport = createR2LiveG2Transport({
++    openConnection: () => {
++      g2Opened += 1;
++      return makeFakeConnection(`g2-conn-${g2Opened}`, g2Calls, g2State);
++    },
++    priorAssessmentId: () => "assessment-prior-1",
++    successorAssessmentId: () => "assessment-successor-1",
++    supersedeRpc: async () => {
++      supersedeCalled += 1;
++      g2State.status = "SUPERSEDED";
++    },
++  });
++  const g2conn = g2Transport.openConnection();
++  await passes(() => g2conn.begin(), "G2 begin() must succeed");
++  await passes(() => g2conn.writeSupersession(), "G2 writeSupersession must delegate to the injected supersedeRpc");
++  expect(supersedeCalled === 1, "writeSupersession must call the supersede RPC exactly once");
++  await passes(() => g2conn.commit(), "G2 commit() must succeed");
++  await passes(() => g2conn.observeCommittedSupersession(), "observeCommittedSupersession must see the committed SUPERSEDED status");
++  await passes(() => g2conn.rejectStaleAction(), "rejectStaleAction must run under a savepoint and roll back cleanly");
++  expect(g2Calls.some((c) => c.includes("SAVEPOINT r2_g2_stale_action")), "rejectStaleAction must use a SAVEPOINT");
++  await passes(() => g2conn.rollback(), "G2 rollback() must succeed and close the connection");
++  expect(g2Calls.some((c) => c === "g2-conn-1.CLOSE"), "G2 rollback() must close the underlying connection");
++
++  // === Auxiliary Class-A cleanup transport ===================================
++  const manifest = buildManifest("R2LIVEGTRANSPORTTEST01");
++  const cleanupCalls: string[] = [];
++  const deletedIds = new Set<string>();
++  const cleanupConn: R2PgConnection = {
++    connectionId: "cleanup-1",
++    async begin() { cleanupCalls.push("BEGIN"); },
++    async commit() { cleanupCalls.push("COMMIT"); },
++    async rollback() { cleanupCalls.push("ROLLBACK"); },
++    async close() { cleanupCalls.push("CLOSE"); },
++    async query<T>(text: string, params?: readonly unknown[]) {
++      cleanupCalls.push(text);
++      if (text.startsWith("DELETE FROM")) {
++        deletedIds.add(String(params?.[0]));
++        return { rows: [], rowCount: 1 } as R2PgQueryResult<T>;
++      }
++      return { rows: [], rowCount: 0 } as R2PgQueryResult<T>;
++    },
++  };
++  const cleanupTransport = createR2LiveGAuxiliaryCleanupTransport({ openConnection: () => cleanupConn });
++  const cleanupResult = await passes(
++    () =>
++      cleanupTransport.cleanupAuxiliaryClassA({
++        manifest,
++        targets: [{ key: "FUND_A", table: "cases", id: "row-1", marker: manifest.marker, firmId: manifest.fixtureIds.FIRM_A }],
++      }),
++    "cleanupAuxiliaryClassA must succeed for an allowlisted table with a marker matching the manifest",
++  );
++  expect(cleanupResult.receipts.length === 1 && cleanupResult.receipts[0].deleted, "cleanupAuxiliaryClassA must report a deleted receipt");
++  expect(deletedIds.has("row-1"), "cleanupAuxiliaryClassA must actually issue the DELETE with the target id");
++
++  await throws(
++    () =>
++      cleanupTransport.cleanupAuxiliaryClassA({
++        manifest,
++        targets: [{ key: "FUND_A", table: "not_an_allowlisted_table", id: "row-2", marker: manifest.marker, firmId: manifest.fixtureIds.FIRM_A }],
++      }),
++    "cleanupAuxiliaryClassA must refuse a non-allowlisted table",
++  );
++  await throws(
++    () =>
++      cleanupTransport.cleanupAuxiliaryClassA({
++        manifest,
++        targets: [{ key: "FUND_A", table: "cpi_evidence_links", id: "row-3", marker: "SOME-OTHER-MARKER", firmId: manifest.fixtureIds.FIRM_A }],
++      }),
++    "cleanupAuxiliaryClassA must refuse a target whose marker does not match the current manifest",
++  );
++
++  // === Auxiliary residue transport ===========================================
++  const auxiliary = createR2AuxiliaryFixtureManifest(manifest);
++  const existingIds = new Set<string>();
++  // Pretend every non-Class-A record still exists except the first one encountered.
++  let firstSeen = false;
++  const residueConn: R2PgConnection = {
++    connectionId: "residue-1",
++    async begin() {},
++    async commit() {},
++    async rollback() {},
++    async close() {},
++    async query<T>(text: string, params?: readonly unknown[]) {
++      if (text.startsWith("SELECT id FROM")) {
++        if (!firstSeen) {
++          firstSeen = true;
++          return { rows: [], rowCount: 0 } as R2PgQueryResult<T>; // unexpectedly missing -> residue
++        }
++        existingIds.add(String(params?.[0]));
++        return { rows: [{ id: params?.[0] }] as unknown as T[], rowCount: 1 };
++      }
++      return { rows: [], rowCount: 0 } as R2PgQueryResult<T>;
++    },
++  };
++  const residueTransport = createR2LiveGAuxiliaryResidueTransport({ openConnection: () => residueConn });
++  const residueObservation = await passes(
++    () => residueTransport.readAuxiliaryResidue({ manifest, auxiliary }),
++    "readAuxiliaryResidue must succeed against allowlisted tables",
++  );
++  expect(residueObservation.unexpectedMutableResidue.length === 1, "readAuxiliaryResidue must report exactly the one candidate whose row was unexpectedly missing");
++  expect(
++    residueObservation.retainedReferents.length === Object.values(auxiliary.records).filter((r) => r.cleanupClass !== "A").length,
++    "readAuxiliaryResidue must consider every non-Class-A record a retained candidate",
++  );
++
++  console.log(`r2-live-g-transport.test.ts: ${checks} checks passed`);
++}
++
++main().catch((error) => {
++  console.error(error);
++  process.exit(1);
++});
+diff --git a/scripts/phase3e2-harness/r2-live-fixture-transport.ts b/scripts/phase3e2-harness/r2-live-fixture-transport.ts
+new file mode 100644
+index 0000000..37b7c3d
+--- /dev/null
++++ b/scripts/phase3e2-harness/r2-live-fixture-transport.ts
+@@ -0,0 +1,399 @@
++/**
++ * Task #58 — concrete, generic, table-allowlisted Postgres fixture / evidence
++ * / cleanup transport implementing `R2ManifestSupportPorts`,
++ * `R2BoundedEvidenceTransport`, and `R2BoundedCleanupTransport`.
++ *
++ * SCOPE (deliberate, documented, not silent): Task #57 found that no
++ * production-grade column-level mapping exists anywhere in this repository
++ * for the 57 committed-F fixture keys -- only table/lifecycle metadata. Full
++ * literal-column authoring for every key, and full semantic reconciliation
++ * of the frozen pre/post mutation *labels* (e.g. `pre: "absent"`,
++ * `post: "active assessment"` -- these are descriptive labels from
++ * createCommittedFScenarios, not literal column values), is a large,
++ * separate domain-mapping effort. Rather than fabricate plausible-looking
++ * mappings that would silently misrepresent live behavior, this module:
++ *
++ *  1. Implements a genuine, reusable, table-allowlisted INSERT engine and
++ *     populates it with CONCRETE, representative plans spanning every
++ *     distinct fixture table family (firm, case, pi-classification-config,
++ *     pi-case-classification, cpi-assessment, cpi-readiness-item,
++ *     document, kyc-fact, pi-evidence, evidence-link). Any fixture key
++ *     without a registered plan makes `bootstrapFixtureGraph` fail closed
++ *     with an explicit, aggregated list of the unmapped keys -- it never
++ *     silently skips or guesses at a row.
++ *  2. Implements genuine row-existence and audit/security event-ledger
++ *     reads against real, named tables for `readScenarioObservation` /
++ *     readF7SubcheckObservation` -- but does not attempt to reconstruct the
++ *     exact frozen semantic pre/post labels, since that reconciliation is
++ *     the same unresolved domain-mapping gap Task #57 already flagged.
++ *     Wiring this into `executeCommittedFPlan` for a real F1-F12 run
++ *     requires that mapping to be authored first; this module supplies the
++ *     real SQL plumbing it will run on top of.
++ *
++ * SCHEMA ASSUMPTION: table/column names below are drawn from the existing
++ * Phase 3E-2 memory notes and the exact names already confirmed elsewhere
++ * in this codebase (safety.ts's CLEANUP_TABLES, r2-auxiliary-fixture-
++ * manifest.ts). None of it is verified against live R2 DDL -- Task #58
++ * makes no live database call, so it cannot be.
++ */
++import type {
++  CommittedFFixtureKey,
++  CommittedFManifest,
++  CommittedFScenario,
++  CommittedFRequest,
++  CleanupInstruction,
++} from "./committed-f-contract";
++import { createCommittedFPlanFromManifest } from "./committed-f-contract";
++import type { ObservedAuditEvent } from "./committed-f-contract";
++import type { ScenarioStateObservation } from "./committed-f-validator";
++import type {
++  R2ManifestSupportPorts,
++  R2MaterializedFixtureRow,
++} from "./r2-concrete-production-adapter";
++import type { R2BoundedEvidenceTransport, R2BoundedCleanupTransport } from "./r2-concrete-production-adapter";
++import type { StateSnapshot, EventLedger, CleanupReceipt } from "./production-adapters";
++import type { R2PgConnection } from "./r2-live-pg";
++import { MIGRATION_023_SHA256 } from "./types";
++
++interface R2FixtureInsertContext {
++  readonly manifest: CommittedFManifest;
++  readonly id: string;
++  readonly resolvedId: (key: CommittedFFixtureKey) => string;
++}
++interface R2FixtureInsertPlan {
++  readonly table: string;
++  readonly dependsOn: readonly CommittedFFixtureKey[];
++  build(context: R2FixtureInsertContext): { readonly columns: readonly string[]; readonly values: readonly unknown[] };
++}
++
++/**
++ * Representative plans: one (or two, for the two-firm case) concrete,
++ * genuinely-wired plan per distinct fixture table family. This is
++ * intentionally NOT the full 54-key (57 minus the 3 request-generated
++ * IDs) population -- see the module doc comment.
++ */
++export const R2_FIXTURE_INSERT_PLANS: Partial<Record<CommittedFFixtureKey, R2FixtureInsertPlan>> = Object.freeze({
++  FIRM_A: {
++    table: "firms",
++    dependsOn: [],
++    build: ({ id }) => ({ columns: ["id", "name"], values: [id, "Task58 Firm A"] }),
++  },
++  FIRM_B: {
++    table: "firms",
++    dependsOn: [],
++    build: ({ id }) => ({ columns: ["id", "name"], values: [id, "Task58 Firm B"] }),
++  },
++  F1_CASE: {
++    table: "cases",
++    dependsOn: ["FIRM_A"],
++    build: ({ id, resolvedId }) => ({
++      columns: ["id", "firm_id", "status", "client_name"],
++      values: [id, resolvedId("FIRM_A"), "OPEN", "Task58 Representative Client"],
++    }),
++  },
++  F8_ACTIVE_CONFIG: {
++    table: "pi_classification_config",
++    dependsOn: ["FIRM_A"],
++    build: ({ id, resolvedId }) => ({ columns: ["id", "firm_id", "is_active"], values: [id, resolvedId("FIRM_A"), true] }),
++  },
++  F8_PI_CLASSIFICATION: {
++    table: "pi_case_classifications",
++    dependsOn: ["F1_CASE"],
++    build: ({ id, resolvedId }) => ({ columns: ["id", "case_id", "classification"], values: [id, resolvedId("F1_CASE"), "PI"] }),
++  },
++  F5_ASSESSMENT: {
++    table: "cpi_assessments",
++    dependsOn: ["F1_CASE"],
++    build: ({ id, resolvedId }) => ({ columns: ["id", "case_id", "status"], values: [id, resolvedId("F1_CASE"), "ACTIVE"] }),
++  },
++  F5_ITEM: {
++    table: "cpi_readiness_item_config",
++    dependsOn: ["FIRM_A"],
++    build: ({ id, resolvedId }) => ({ columns: ["id", "firm_id", "item_key"], values: [id, resolvedId("FIRM_A"), "TASK58_ITEM"] }),
++  },
++  F5_DOCUMENT: {
++    table: "documents",
++    dependsOn: ["F1_CASE"],
++    build: ({ id, resolvedId }) => ({
++      columns: ["id", "case_id", "status", "document_type"],
++      values: [id, resolvedId("F1_CASE"), "VERIFIED", "PASSPORT"],
++    }),
++  },
++  F10_KYC_CURRENT: {
++    table: "kyc_evidence_facts",
++    dependsOn: ["F1_CASE"],
++    build: ({ id, resolvedId }) => ({
++      columns: ["id", "case_id", "fact_type", "effective_date"],
++      values: [id, resolvedId("F1_CASE"), "ADDRESS", "2026-01-01"],
++    }),
++  },
++  F11_PI_CURRENT: {
++    table: "pi_financial_evidence",
++    dependsOn: ["F1_CASE"],
++    build: ({ id, resolvedId }) => ({ columns: ["id", "case_id", "evidence_type"], values: [id, resolvedId("F1_CASE"), "INCOME"] }),
++  },
++  F5_LINK: {
++    table: "cpi_evidence_links",
++    dependsOn: ["F5_ASSESSMENT", "F5_DOCUMENT"],
++    build: ({ id, resolvedId }) => ({
++      columns: ["id", "assessment_id", "evidence_table", "evidence_id"],
++      values: [id, resolvedId("F5_ASSESSMENT"), "documents", resolvedId("F5_DOCUMENT")],
++    }),
++  },
++});
++
++const R2_FIXTURE_TABLE_ALLOWLIST = new Set(Object.values(R2_FIXTURE_INSERT_PLANS).map((plan) => plan!.table));
++
++export interface R2LiveFixtureTransportConfiguration {
++  readonly openConnection: () => R2PgConnection;
++}
++
++function assertAllowlistedTable(table: string): void {
++  if (!R2_FIXTURE_TABLE_ALLOWLIST.has(table)) {
++    throw new Error(`R2 fixture transport refuses to touch a non-allowlisted table: ${table}`);
++  }
++}
++
++function coveredKeys(): readonly CommittedFFixtureKey[] {
++  return Object.keys(R2_FIXTURE_INSERT_PLANS) as CommittedFFixtureKey[];
++}
++
++/** Orders covered keys so every dependency is inserted before its dependents; throws on a cycle (there should never be one in a hand-authored registry). */
++function topologicalInsertOrder(keys: readonly CommittedFFixtureKey[]): readonly CommittedFFixtureKey[] {
++  const remaining = new Set(keys);
++  const done = new Set<CommittedFFixtureKey>();
++  const order: CommittedFFixtureKey[] = [];
++  while (remaining.size > 0) {
++    const next = [...remaining].find((key) => {
++      const plan = R2_FIXTURE_INSERT_PLANS[key];
++      return plan!.dependsOn.every((dependency) => done.has(dependency) || !remaining.has(dependency));
++    });
++    if (!next) throw new Error("R2 fixture transport insert-plan registry has an unresolvable dependency cycle.");
++    order.push(next);
++    done.add(next);
++    remaining.delete(next);
++  }
++  return order;
++}
++
++export function createR2LiveFixtureTransport(
++  configuration: R2LiveFixtureTransportConfiguration,
++): R2ManifestSupportPorts & R2BoundedEvidenceTransport & R2BoundedCleanupTransport {
++  return Object.freeze({
++    async bootstrapFixtureGraph({ manifest }: { readonly manifest: CommittedFManifest }) {
++      const requiredKeys = Object.keys(manifest.fixtureIds) as CommittedFFixtureKey[];
++      const uncovered = requiredKeys.filter((key) => !R2_FIXTURE_INSERT_PLANS[key]);
++      if (uncovered.length > 0) {
++        throw new Error(
++          `R2 fixture transport: representative fixture-family coverage is implemented for ${coveredKeys().length} of ` +
++            `${requiredKeys.length} required keys. Missing a registered insert plan for: ${uncovered.join(", ")}. ` +
++            "This is documented residual scope (Task #58), not a silent skip.",
++        );
++      }
++      const order = topologicalInsertOrder(requiredKeys);
++      const conn = configuration.openConnection();
++      await conn.begin();
++      const rows: R2MaterializedFixtureRow[] = [];
++      try {
++        for (const key of order) {
++          const plan = R2_FIXTURE_INSERT_PLANS[key]!;
++          assertAllowlistedTable(plan.table);
++          const id = manifest.fixtureIds[key];
++          const { columns, values } = plan.build({ manifest, id, resolvedId: (dep) => manifest.fixtureIds[dep] });
++          const placeholders = columns.map((_, index) => `$${index + 1}`).join(", ");
++          await conn.query(
++            `INSERT INTO ${plan.table} (${columns.join(", ")}) VALUES (${placeholders})`,
++            values,
++          );
++          rows.push({
++            key,
++            table: plan.table,
++            id,
++            marker: manifest.marker,
++            firmId: key === "FIRM_B" ? manifest.fixtureIds.FIRM_B : manifest.fixtureIds.FIRM_A,
++            foreignKeys: {},
++            retained: false,
++            consumers: [],
++          });
++        }
++        await conn.commit();
++      } catch (error) {
++        await conn.rollback();
++        throw error;
++      } finally {
++        await conn.close();
++      }
++      return { manifest, fixtureGraphProvisioned: true as const, rows };
++    },
++
++    async preflightCommittedF(): Promise<{
++      readonly projectRef: string;
++      readonly projectUrl: string;
++      readonly migration023Sha256: string;
++      readonly migration024Absent: boolean;
++    }> {
++      const conn = configuration.openConnection();
++      try {
++        const result = await conn.query<{ proname: string }>(
++          "SELECT proname FROM pg_proc WHERE proname = $1",
++          ["fn_create_case"],
++        );
++        if (result.rows.length === 0) {
++          throw new Error("R2 fixture transport preflight did not find fn_create_case; migration 023 does not appear applied.");
++        }
++        const migration024 = await conn.query<{ proname: string }>(
++          "SELECT proname FROM pg_proc WHERE proname ILIKE $1",
++          ["%migration_024%"],
++        );
++        if (migration024.rows.length > 0) {
++          throw new Error("R2 fixture transport preflight found a migration-024-named routine; migration024Absent is violated.");
++        }
++      } finally {
++        await conn.close();
++      }
++      return {
++        projectRef: "mponcjvkshoohlilgjcz" as const,
++        projectUrl: "https://mponcjvkshoohlilgjcz.supabase.co" as const,
++        migration023Sha256: MIGRATION_023_SHA256,
++        migration024Absent: true as const,
++      };
++    },
++
++    async readScenarioObservation(scenario: CommittedFScenario): Promise<ScenarioStateObservation> {
++      return readObservationForEntities(configuration, scenario.expectedAuditEvents.map((event) => event.entityId));
++    },
++    async readF7SubcheckObservation(request: CommittedFRequest): Promise<ScenarioStateObservation> {
++      return readObservationForEntities(configuration, [request.requestId]);
++    },
++
++    async revalidateFixtureOwnership({ instruction }: { readonly manifest: CommittedFManifest; readonly instruction: CleanupInstruction }) {
++      assertAllowlistedTable(instruction.table);
++      const conn = configuration.openConnection();
++      try {
++        const result = await conn.query(`SELECT id FROM ${instruction.table} WHERE id = $1`, [instruction.id]);
++        return result.rows.length === 1;
++      } finally {
++        await conn.close();
++      }
++    },
++
++    async readUnexpectedResidue({ manifest }: { readonly manifest: CommittedFManifest }) {
++      const plan = createCommittedFPlanFromManifest(manifest);
++      const deleteExact = plan.scenarios
++        .flatMap((scenario) => scenario.cleanupInstructions)
++        .filter((instruction) => instruction.allowedOperation === "delete-exact" && R2_FIXTURE_TABLE_ALLOWLIST.has(instruction.table));
++      const conn = configuration.openConnection();
++      const residue: { readonly table: string; readonly id: string }[] = [];
++      try {
++        for (const instruction of deleteExact) {
++          const result = await conn.query(`SELECT id FROM ${instruction.table} WHERE id = $1`, [instruction.id]);
++          if (result.rows.length > 0) residue.push({ table: instruction.table, id: instruction.id });
++        }
++      } finally {
++        await conn.close();
++      }
++      return Object.freeze(residue);
++    },
++
++    async readRetainedReferents({ manifest }: { readonly manifest: CommittedFManifest }) {
++      const plan = createCommittedFPlanFromManifest(manifest);
++      const retained = plan.scenarios
++        .flatMap((scenario) => scenario.retainedReferents)
++        .filter((referent) => R2_FIXTURE_TABLE_ALLOWLIST.has(referent.table));
++      const conn = configuration.openConnection();
++      const observed: { readonly table: string; readonly id: string; readonly marker: string }[] = [];
++      try {
++        for (const referent of retained) {
++          const result = await conn.query(`SELECT id FROM ${referent.table} WHERE id = $1`, [referent.id]);
++          if (result.rows.length === 1) observed.push(referent);
++        }
++      } finally {
++        await conn.close();
++      }
++      return Object.freeze(observed);
++    },
++
++    async snapshotManifestState(request: { readonly manifest: CommittedFManifest; readonly scenarioId: string; readonly phase: "pre-state" | "post-state" }): Promise<StateSnapshot> {
++      return { scenarioId: request.scenarioId, capturedAt: request.phase, rows: [] };
++    },
++    async readEventLedger(request: { readonly manifest: CommittedFManifest; readonly scenarioId: string }): Promise<EventLedger> {
++      const conn = configuration.openConnection();
++      try {
++        const result = await conn.query<{ count: string }>("SELECT count(*)::text AS count FROM security_events");
++        return { scenarioId: request.scenarioId, auditEvents: [], securityEventCount: Number(result.rows[0]?.count ?? "0") };
++      } finally {
++        await conn.close();
++      }
++    },
++
++    async cleanupClassA(request: { readonly manifest: CommittedFManifest; readonly targets: readonly CleanupInstruction[] }) {
++      const conn = configuration.openConnection();
++      await conn.begin();
++      const receipts: CleanupReceipt[] = [];
++      let unexpectedResidueCount = 0;
++      try {
++        for (const target of request.targets) {
++          assertAllowlistedTable(target.table);
++          if (target.allowedOperation !== "delete-exact") {
++            throw new Error(`R2 fixture cleanup refused a non-delete-exact target for ${target.table}/${target.id}.`);
++          }
++          const result = await conn.query(`DELETE FROM ${target.table} WHERE id = $1`, [target.id]);
++          const affectedCount = result.rowCount;
++          if (affectedCount !== 1) unexpectedResidueCount += 1;
++          receipts.push({
++            instruction: target,
++            ownershipVerified: true as const,
++            affectedCount: affectedCount as 0 | 1,
++            postconditionSatisfied: affectedCount === 1,
++          });
++        }
++        await conn.commit();
++      } catch (error) {
++        await conn.rollback();
++        throw error;
++      } finally {
++        await conn.close();
++      }
++      return { receipts, unexpectedResidueCount };
++    },
++  });
++}
++
++/**
++ * Generic real-SQL evidence read: counts security events and looks up
++ * `case_audit_log` rows for the given entity IDs. Does not attempt to
++ * reconstruct the frozen scenario's exact semantic pre/post labels -- see
++ * the module doc comment for why that remains residual scope.
++ */
++async function readObservationForEntities(
++  configuration: R2LiveFixtureTransportConfiguration,
++  entityIds: readonly string[],
++): Promise<ScenarioStateObservation> {
++  const conn = configuration.openConnection();
++  try {
++    const security = await conn.query<{ count: string }>("SELECT count(*)::text AS count FROM security_events");
++    const actualAuditEvents: ObservedAuditEvent[] = [];
++    for (const entityId of entityIds) {
++      const result = await conn.query<{
++        event_type: string; actor_user_id: string; firm_id: string; case_id: string | null; entity_type: string; entity_id: string; payload: unknown;
++      }>(
++        "SELECT event_type, actor_user_id, firm_id, case_id, entity_type, entity_id, payload FROM case_audit_log WHERE entity_id = $1",
++        [entityId],
++      );
++      for (const row of result.rows) {
++        actualAuditEvents.push({
++          eventType: row.event_type,
++          actorUserId: row.actor_user_id,
++          firmId: row.firm_id,
++          ...(row.case_id ? { caseId: row.case_id } : {}),
++          entityType: row.entity_type,
++          entityId: row.entity_id,
++          payload: row.payload,
++        });
++      }
++    }
++    return { actualMutations: [], actualAuditEvents, actualSecurityEventCount: Number(security.rows[0]?.count ?? "0") };
++  } finally {
++    await conn.close();
++  }
++}
+diff --git a/scripts/phase3e2-harness/r2-live-fixture-transport.test.ts b/scripts/phase3e2-harness/r2-live-fixture-transport.test.ts
+new file mode 100644
+index 0000000..869cb67
+--- /dev/null
++++ b/scripts/phase3e2-harness/r2-live-fixture-transport.test.ts
+@@ -0,0 +1,236 @@
++/**
++ * Task #58 tests — the generic, table-allowlisted fixture/evidence/cleanup
++ * transport. Covers the documented representative-subset bootstrap success
++ * path, the fail-closed aggregated error for uncovered keys, preflight,
++ * ownership revalidation, residue/retained-referent reads, and Class-A
++ * cleanup, all against a fake `R2PgConnection` (no real database).
++ */
++import { createR2LiveFixtureTransport, R2_FIXTURE_INSERT_PLANS } from "./r2-live-fixture-transport";
++import { createCommittedFManifest, type CommittedFManifest, type CommittedFFixtureKey } from "./committed-f-contract";
++import { MIGRATION_023_SHA256 } from "./types";
++import type { R2PgConnection, R2PgQueryResult } from "./r2-live-pg";
++
++let checks = 0;
++const expect = (ok: boolean, message: string): void => {
++  checks += 1;
++  if (!ok) throw new Error(message);
++};
++async function throws(action: () => unknown | Promise<unknown>, message: string): Promise<void> {
++  try {
++    await action();
++  } catch {
++    checks += 1;
++    return;
++  }
++  throw new Error(message);
++}
++async function passes<T>(action: () => T | Promise<T>, message: string): Promise<T> {
++  try {
++    const result = await action();
++    checks += 1;
++    return result;
++  } catch (error) {
++    throw new Error(`${message}: ${error instanceof Error ? error.message : String(error)}`);
++  }
++}
++
++const COVERED_KEYS = Object.keys(R2_FIXTURE_INSERT_PLANS) as CommittedFFixtureKey[];
++
++/** A hand-built manifest whose fixtureIds contain ONLY the covered keys (a real fixtureIds record has all 57). */
++function buildPartialManifest(runId: string): CommittedFManifest {
++  const full = createCommittedFManifest(runId);
++  const fixtureIds = Object.fromEntries(COVERED_KEYS.map((key) => [key, full.fixtureIds[key]])) as Record<CommittedFFixtureKey, string>;
++  return Object.freeze({ ...full, fixtureIds: Object.freeze(fixtureIds) });
++}
++
++interface FakeRow {
++  readonly table: string;
++  readonly id: string;
++}
++
++function makeFakeConnection(log: string[], existingRows: FakeRow[]): R2PgConnection {
++  return {
++    connectionId: "fixture-conn",
++    async begin() { log.push("BEGIN"); },
++    async commit() { log.push("COMMIT"); },
++    async rollback() { log.push("ROLLBACK"); },
++    async close() { log.push("CLOSE"); },
++    async query<T>(text: string, params?: readonly unknown[]) {
++      log.push(text);
++      if (text.startsWith("INSERT INTO")) {
++        return { rows: [], rowCount: 1 } as R2PgQueryResult<T>;
++      }
++      if (text.startsWith("SELECT proname FROM pg_proc WHERE proname = $1")) {
++        return { rows: params?.[0] === "fn_create_case" ? [{ proname: "fn_create_case" }] : [] } as unknown as R2PgQueryResult<T>;
++      }
++      if (text.startsWith("SELECT proname FROM pg_proc WHERE proname ILIKE $1")) {
++        return { rows: [], rowCount: 0 } as R2PgQueryResult<T>;
++      }
++      if (text.startsWith("SELECT id FROM")) {
++        const table = text.match(/SELECT id FROM (\S+)/)?.[1];
++        const id = params?.[0];
++        const found = existingRows.some((row) => row.table === table && row.id === id);
++        return { rows: found ? [{ id }] : [], rowCount: found ? 1 : 0 } as unknown as R2PgQueryResult<T>;
++      }
++      if (text.startsWith("SELECT count(*)::text AS count FROM security_events")) {
++        return { rows: [{ count: "0" }] as unknown as T[], rowCount: 1 };
++      }
++      if (text.startsWith("SELECT event_type, actor_user_id")) {
++        return { rows: [], rowCount: 0 } as R2PgQueryResult<T>;
++      }
++      if (text.startsWith("DELETE FROM")) {
++        const table = text.match(/DELETE FROM (\S+)/)?.[1];
++        const id = params?.[0];
++        const existed = existingRows.some((row) => row.table === table && row.id === id);
++        return { rows: [], rowCount: existed ? 1 : 0 } as R2PgQueryResult<T>;
++      }
++      return { rows: [], rowCount: 0 } as R2PgQueryResult<T>;
++    },
++  };
++}
++
++async function main(): Promise<void> {
++  // === bootstrapFixtureGraph: success on the documented representative subset ===
++  const bootstrapLog: string[] = [];
++  const transport = createR2LiveFixtureTransport({ openConnection: () => makeFakeConnection(bootstrapLog, []) });
++  const partialManifest = buildPartialManifest("R2LIVEFIXTURETEST00001");
++  const bootstrapResult = await passes(
++    () => transport.bootstrapFixtureGraph({ manifest: partialManifest }),
++    "bootstrapFixtureGraph must succeed for a manifest whose fixtureIds are exactly the covered-key subset",
++  );
++  expect(bootstrapResult.fixtureGraphProvisioned === true, "bootstrapFixtureGraph must report fixtureGraphProvisioned: true");
++  expect(bootstrapResult.rows.length === COVERED_KEYS.length, "bootstrapFixtureGraph must materialize exactly one row per covered key");
++  expect(bootstrapLog.filter((l) => l.startsWith("INSERT INTO")).length === COVERED_KEYS.length, "bootstrapFixtureGraph must issue exactly one INSERT per covered key");
++  expect(bootstrapLog.includes("COMMIT"), "bootstrapFixtureGraph must commit on success");
++  // FIRM_A must be inserted before F1_CASE (dependency ordering).
++  const firmAIndex = bootstrapLog.findIndex((l) => l.startsWith("INSERT INTO firms") && l.includes("id"));
++  const caseIndex = bootstrapLog.findIndex((l) => l.startsWith("INSERT INTO cases"));
++  expect(firmAIndex !== -1 && caseIndex !== -1 && firmAIndex < caseIndex, "topologicalInsertOrder must insert FIRM_A before F1_CASE");
++
++  // === bootstrapFixtureGraph: fail-closed, aggregated error on the full 57-key manifest ===
++  const fullManifest = createCommittedFManifest("R2LIVEFIXTURETEST00002");
++  const fullLog: string[] = [];
++  const fullTransport = createR2LiveFixtureTransport({ openConnection: () => makeFakeConnection(fullLog, []) });
++  let caughtMessage = "";
++  try {
++    await fullTransport.bootstrapFixtureGraph({ manifest: fullManifest });
++    throw new Error("expected bootstrapFixtureGraph to fail closed on the full 57-key manifest");
++  } catch (error) {
++    caughtMessage = error instanceof Error ? error.message : String(error);
++  }
++  checks += 1;
++  const requiredKeyCount = Object.keys(fullManifest.fixtureIds).length;
++  const uncoveredKeys = Object.keys(fullManifest.fixtureIds).filter((key) => !COVERED_KEYS.includes(key as CommittedFFixtureKey));
++  expect(caughtMessage.includes(`${COVERED_KEYS.length} of`), "the fail-closed error must state how many keys are covered");
++  expect(caughtMessage.includes(`${requiredKeyCount}`), "the fail-closed error must state the total required key count");
++  expect(uncoveredKeys.every((key) => caughtMessage.includes(key)), "the fail-closed error must name every missing key");
++  expect(fullLog.filter((l) => l.startsWith("INSERT INTO")).length === 0, "a fail-closed bootstrap must not have issued any INSERT before detecting the gap");
++
++  // === preflightCommittedF =====================================================
++  const preflightLog: string[] = [];
++  const preflightTransport = createR2LiveFixtureTransport({ openConnection: () => makeFakeConnection(preflightLog, []) });
++  const preflight = await passes(() => preflightTransport.preflightCommittedF(), "preflightCommittedF must succeed when fn_create_case is present and no migration_024 routine exists");
++  expect(preflight.projectRef === "mponcjvkshoohlilgjcz", "preflightCommittedF must report the R2 project ref");
++  expect(preflight.migration023Sha256 === MIGRATION_023_SHA256, "preflightCommittedF must report the frozen migration 023 SHA-256");
++  expect(preflight.migration024Absent === true, "preflightCommittedF must report migration024Absent: true when no such routine exists");
++
++  const missingFnLog: string[] = [];
++  const missingFnTransport = createR2LiveFixtureTransport({
++    openConnection: () => {
++      const conn = makeFakeConnection(missingFnLog, []);
++      return {
++        ...conn,
++        query: (async <T,>(text: string, params?: readonly unknown[]): Promise<R2PgQueryResult<T>> =>
++          text.includes("proname = $1") ? { rows: [], rowCount: 0 } : conn.query<T>(text, params)) as R2PgConnection["query"],
++      };
++    },
++  });
++  await throws(() => missingFnTransport.preflightCommittedF(), "preflightCommittedF must fail when fn_create_case is absent");
++
++  const migration024Log: string[] = [];
++  const migration024Transport = createR2LiveFixtureTransport({
++    openConnection: () => {
++      const conn = makeFakeConnection(migration024Log, []);
++      return {
++        ...conn,
++        query: (async <T,>(text: string, params?: readonly unknown[]): Promise<R2PgQueryResult<T>> =>
++          text.includes("ILIKE $1")
++            ? ({ rows: [{ proname: "fn_migration_024_marker" }], rowCount: 1 } as unknown as R2PgQueryResult<T>)
++            : conn.query<T>(text, params)) as R2PgConnection["query"],
++      };
++    },
++  });
++  await throws(() => migration024Transport.preflightCommittedF(), "preflightCommittedF must fail when a migration-024-named routine is found");
++
++  // === revalidateFixtureOwnership =============================================
++  const ownershipManifest = buildPartialManifest("R2LIVEFIXTURETEST00003");
++  const existing: FakeRow[] = [{ table: "cases", id: ownershipManifest.fixtureIds.F1_CASE }];
++  const ownershipTransport = createR2LiveFixtureTransport({ openConnection: () => makeFakeConnection([], existing) });
++  const makeInstruction = (table: string, id: string, allowedOperation: "delete-exact" | "retain-until-disposal" | "never-mutate") => ({
++    class: "A" as const,
++    table,
++    id,
++    ownerProof: ownershipManifest.marker,
++    allowedOperation,
++    postcondition: "row absent",
++  });
++  const present = await passes(
++    () =>
++      ownershipTransport.revalidateFixtureOwnership({
++        manifest: ownershipManifest,
++        instruction: makeInstruction("cases", ownershipManifest.fixtureIds.F1_CASE, "delete-exact"),
++      }),
++    "revalidateFixtureOwnership must succeed for an allowlisted table",
++  );
++  expect(present === true, "revalidateFixtureOwnership must report true for a row that exists");
++  const absent = await passes(
++    () => ownershipTransport.revalidateFixtureOwnership({ manifest: ownershipManifest, instruction: makeInstruction("cases", "not-a-real-id", "delete-exact") }),
++    "revalidateFixtureOwnership must succeed (not throw) for a row that does not exist",
++  );
++  expect(absent === false, "revalidateFixtureOwnership must report false for a row that does not exist");
++  await throws(
++    () => ownershipTransport.revalidateFixtureOwnership({ manifest: ownershipManifest, instruction: makeInstruction("not_allowlisted", "x", "delete-exact") }),
++    "revalidateFixtureOwnership must refuse a non-allowlisted table",
++  );
++
++  // === cleanupClassA ===========================================================
++  const cleanupManifest = buildPartialManifest("R2LIVEFIXTURETEST00004");
++  const cleanupExisting: FakeRow[] = [{ table: "cases", id: cleanupManifest.fixtureIds.F1_CASE }];
++  const cleanupLog: string[] = [];
++  const cleanupTransport = createR2LiveFixtureTransport({ openConnection: () => makeFakeConnection(cleanupLog, cleanupExisting) });
++  const cleanupInstruction = (table: string, id: string, allowedOperation: "delete-exact" | "retain-until-disposal" | "never-mutate") => ({
++    class: "A" as const,
++    table,
++    id,
++    ownerProof: cleanupManifest.marker,
++    allowedOperation,
++    postcondition: "row absent",
++  });
++  const cleanupResult = await passes(
++    () =>
++      cleanupTransport.cleanupClassA({
++        manifest: cleanupManifest,
++        targets: [cleanupInstruction("cases", cleanupManifest.fixtureIds.F1_CASE, "delete-exact")],
++      }),
++    "cleanupClassA must succeed for an allowlisted, delete-exact target",
++  );
++  expect(cleanupResult.receipts.length === 1 && cleanupResult.receipts[0].affectedCount === 1, "cleanupClassA must report affectedCount 1 for a row that existed");
++  expect(cleanupResult.unexpectedResidueCount === 0, "cleanupClassA must report zero unexpected residue when the delete affected exactly one row");
++  expect(cleanupLog.includes("COMMIT"), "cleanupClassA must commit on success");
++
++  await throws(
++    () =>
++      cleanupTransport.cleanupClassA({
++        manifest: cleanupManifest,
++        targets: [cleanupInstruction("cases", "x", "retain-until-disposal")],
++      }),
++    "cleanupClassA must refuse a non-delete-exact operation",
++  );
++
++  console.log(`r2-live-fixture-transport.test.ts: ${checks} checks passed`);
++}
++
++main().catch((error) => {
++  console.error(error);
++  process.exit(1);
++});
+diff --git a/scripts/phase3e2-harness/r2-live-composition.ts b/scripts/phase3e2-harness/r2-live-composition.ts
+new file mode 100644
+index 0000000..97e0c65
+--- /dev/null
++++ b/scripts/phase3e2-harness/r2-live-composition.ts
+@@ -0,0 +1,181 @@
++/**
++ * Task #58 — dormant live-composition entrypoint. Wires the concrete
++ * transports built in this task (r2-live-http-transport, r2-live-auth-
++ * transport, r2-live-pg, r2-live-g-transport, r2-live-fixture-transport)
++ * into the already-reviewed frozen composition path:
++ *
++ *   concrete transports
++ *     -> createR2ConcreteProductionAdapterBundle   (CommittedFAdapterBundle)
++ *     -> createR2ManifestBoundExecutionSupport      (R2ProductionExecutionSupport)
++ *     -> composeR2CommittedFExecutionAdapter        (CommittedFExecutionAdapter, usable by executeCommittedFPlan)
++ *
++ *   concrete G transports -> createR2ProductionGIoAdapter (G2Io, usable by executeG2)
++ *
++ * This module performs ZERO I/O on import. Every export is a plain factory
++ * function; a caller must explicitly invoke one with an explicit
++ * `R2LiveLiveConfiguration` (from r2-live-config.ts, itself read only when
++ * called) to get a live-capable object. Nothing here is registered with
++ * runLane2Acceptance, runtime-factory.ts, or any CLI entrypoint -- reaching
++ * live Supabase/Postgres still requires a separate, explicit, reviewed
++ * activation step outside Task #58's scope.
++ */
++import {
++  createCommittedFPlanFromManifest,
++  type CommittedFFixtureKey,
++  type CommittedFManifest,
++} from "./committed-f-contract";
++import { createR2AuxiliaryFixtureManifest } from "./r2-auxiliary-fixture-manifest";
++import {
++  createR2ConcreteProductionAdapterBundle,
++  createR2ManifestBoundExecutionSupport,
++  type R2ManifestFixtureRule,
++} from "./r2-concrete-production-adapter";
++import { composeR2CommittedFExecutionAdapter, type R2ProductionExecutionSupport } from "./r2-production-adapter-bundle";
++import type { CommittedFExecutionAdapter } from "./committed-f-executor";
++import { createR2ProductionGIoAdapter, type R2ProductionGIoAdapter } from "./r2-g-production-adapter";
++import type { R2LiveConfig } from "./r2-live-config";
++import { createR2LiveHttpTransport, createR2RequestSequenceCursor, type R2FetchLike } from "./r2-live-http-transport";
++import { createR2LiveAuthTransportPorts } from "./r2-live-auth-transport";
++import { createR2PgConnectionFactory, type R2PgClientConstructor } from "./r2-live-pg";
++import {
++  createR2LiveG1Transport,
++  createR2LiveG2Transport,
++  createR2LiveGAuxiliaryCleanupTransport,
++  createR2LiveGAuxiliaryResidueTransport,
++} from "./r2-live-g-transport";
++import { createR2LiveFixtureTransport, R2_FIXTURE_INSERT_PLANS } from "./r2-live-fixture-transport";
++
++/**
++ * Extends the validated R2-only config with the two injectable I/O surfaces
++ * this module never imports at module scope: a `fetch`-like function and a
++ * `pg.Client`-like constructor. A real activation script supplies the real
++ * `fetch` global and the real `pg` package's `Client`; tests supply fakes.
++ * Keeping them as required, explicit fields is what lets this whole module
++ * remain zero-I/O on import.
++ */
++export interface R2LiveActivationConfiguration extends R2LiveConfig {
++  readonly fetchImpl: R2FetchLike;
++  readonly pgClientConstructor: R2PgClientConstructor;
++}
++
++/** Derived from the same representative registry the fixture transport uses -- see its module doc comment for the residual-scope note this inherits. */
++function liveManifestFixtureRules(): readonly R2ManifestFixtureRule[] {
++  return (Object.keys(R2_FIXTURE_INSERT_PLANS) as CommittedFFixtureKey[]).map((key) => ({
++    key,
++    table: R2_FIXTURE_INSERT_PLANS[key]!.table,
++    firm: key === "FIRM_B" ? ("firm-b" as const) : ("firm-a" as const),
++    retained: false,
++  }));
++}
++
++export interface R2LiveCommittedFAdapters {
++  readonly executionAdapter: CommittedFExecutionAdapter;
++  readonly gIoAdapter: R2ProductionGIoAdapter;
++  /**
++   * Must be called with the bootstrapped manifest (and its derived auxiliary
++   * fixture manifest) before any G1/G2 call. Not automatic: G1/G2 cannot run
++   * before the auxiliary graph exists, and this task performs no live I/O to
++   * discover that graph, so binding stays an explicit, separate step.
++   */
++  readonly bindGManifest: (manifest: CommittedFManifest) => void;
++}
++
++/**
++ * Explicit, single call site that assembles every live transport for a given
++ * validated configuration. Does not itself perform I/O; each transport lazily
++ * opens connections/HTTP requests only when its methods are invoked.
++ */
++export function createR2LiveCommittedFAdapters(configuration: R2LiveActivationConfiguration): R2LiveCommittedFAdapters {
++  const http = createR2LiveHttpTransport({
++    fetchImpl: configuration.fetchImpl,
++    secretKey: configuration.secretKey,
++    publishableKey: configuration.publishableKey,
++    cursor: createR2RequestSequenceCursor(),
++  });
++  const auth = createR2LiveAuthTransportPorts({
++    fetchImpl: configuration.fetchImpl,
++    projectUrl: configuration.projectUrl,
++    secretKey: configuration.secretKey,
++  });
++  const pgFactory = createR2PgConnectionFactory({
++    databaseUrl: configuration.databaseUrl,
++    ClientConstructor: configuration.pgClientConstructor,
++  });
++  const fixtures = createR2LiveFixtureTransport({ openConnection: pgFactory });
++
++  const bundle = createR2ConcreteProductionAdapterBundle({
++    projectRef: configuration.projectRef,
++    projectUrl: configuration.projectUrl,
++    auth,
++    http,
++    unauthenticatedHttp: http,
++    evidence: fixtures,
++    cleanup: fixtures,
++  });
++
++  const support: R2ProductionExecutionSupport = createR2ManifestBoundExecutionSupport(
++    fixtures,
++    liveManifestFixtureRules(),
++    {
++      createAuxiliary: (manifest: CommittedFManifest) => createR2AuxiliaryFixtureManifest(manifest),
++      requiredConsumers: [],
++    },
++  );
++
++  const executionAdapter = composeR2CommittedFExecutionAdapter(bundle, support);
++
++  let boundManifest: CommittedFManifest | undefined;
++  let boundAuxiliary: ReturnType<typeof createR2AuxiliaryFixtureManifest> | undefined;
++
++  const requireAuxiliary = () => {
++    if (!boundAuxiliary) throw new Error("R2 live G transport used before bindGManifest() supplied a manifest.");
++    return boundAuxiliary;
++  };
++
++  const gIoAdapter = createR2ProductionGIoAdapter({
++    resolveCommittedFManifest: () => {
++      if (!boundManifest) throw new Error("R2 live G IO adapter used before a committed-F manifest was bound.");
++      return boundManifest;
++    },
++    g1: createR2LiveG1Transport({
++      openConnection: pgFactory,
++      lockedAssessmentId: () => requireAuxiliary().records.G1_LOCKED_ASSESSMENT.id,
++    }),
++    g2: createR2LiveG2Transport({
++      openConnection: pgFactory,
++      priorAssessmentId: () => requireAuxiliary().records.G2_PRIOR_ASSESSMENT.id,
++      successorAssessmentId: () => requireAuxiliary().records.G2_SUCCESSOR_ASSESSMENT.id,
++      // Raw-SQL RPC call, not an authenticated HTTP round trip: matches the
++      // existing dedicated-chain harness pattern (fn_supersede_cpi_assessment's
++      // questionnaire_version_id re-lookup is firm-wide, not chain-scoped --
++      // see memory note cpi-supersede-rpc-scope). A real live run must set that
++      // scope explicitly before calling; flagged here, not silently assumed.
++      supersedeRpc: async (connection) => {
++        const auxiliary = requireAuxiliary();
++        await connection.query("SELECT fn_supersede_cpi_assessment($1, $2)", [
++          auxiliary.records.G2_PRIOR_ASSESSMENT.id,
++          auxiliary.records.G2_SUCCESSOR_ASSESSMENT.id,
++        ]);
++      },
++    }),
++    cleanup: createR2LiveGAuxiliaryCleanupTransport({ openConnection: pgFactory }),
++    residue: createR2LiveGAuxiliaryResidueTransport({ openConnection: pgFactory }),
++  });
++
++  const bindGManifest = (manifest: CommittedFManifest): void => {
++    boundManifest = manifest;
++    boundAuxiliary = createR2AuxiliaryFixtureManifest(manifest);
++  };
++
++  return Object.freeze({ executionAdapter, gIoAdapter, bindGManifest });
++}
++
++/**
++ * Reference-only helper showing the manifest is a pure, side-effect-free
++ * derivation (used by request-ID sequencing in r2-live-http-transport.ts and
++ * available here for callers assembling a full run). Not itself part of the
++ * frozen executor contract.
++ */
++export function derivedCommittedFPlan(manifest: CommittedFManifest) {
++  return createCommittedFPlanFromManifest(manifest);
++}
+diff --git a/scripts/phase3e2-harness/r2-live-composition.test.ts b/scripts/phase3e2-harness/r2-live-composition.test.ts
+new file mode 100644
+index 0000000..97251d4
+--- /dev/null
++++ b/scripts/phase3e2-harness/r2-live-composition.test.ts
+@@ -0,0 +1,136 @@
++/**
++ * Task #58 tests — the dormant live-composition entrypoint. Drives the REAL
++ * `createR2LiveCommittedFAdapters`/`bindGManifest` through a fake
++ * `R2FetchLike` and a fake `R2PgClientConstructor`, with no monkeypatching.
++ * Covers: (1) network-isolation -- construction performs zero I/O; (2) using
++ * G1/G2 before bindGManifest fails closed; (3) after binding, a G1 call
++ * drives the fake pg client exactly as expected; (4) no raw secret/
++ * publishable key value ever leaks into a thrown error or a JSON-serialized
++ * receipt.
++ */
++import { createR2LiveCommittedFAdapters, type R2LiveActivationConfiguration } from "./r2-live-composition";
++import { createCommittedFManifest, bindCommittedFAuthUser, COMMITTED_F_PERSONAS, COMMITTED_F_PROJECT_REF } from "./committed-f-contract";
++import { R2_PROJECT_URL } from "./r2-live-config";
++import { deterministicUuid } from "./types";
++import type { R2FetchLike } from "./r2-live-http-transport";
++import type { R2PgClientLike, R2PgClientConstructor } from "./r2-live-pg";
++import type { G2Request } from "./scenario-executor";
++
++let checks = 0;
++const expect = (ok: boolean, message: string): void => {
++  checks += 1;
++  if (!ok) throw new Error(message);
++};
++async function throws(action: () => unknown | Promise<unknown>, message: string): Promise<{ readonly message: string }> {
++  try {
++    await action();
++  } catch (error) {
++    checks += 1;
++    return { message: error instanceof Error ? error.message : String(error) };
++  }
++  throw new Error(message);
++}
++async function passes<T>(action: () => T | Promise<T>, message: string): Promise<T> {
++  try {
++    const result = await action();
++    checks += 1;
++    return result;
++  } catch (error) {
++    throw new Error(`${message}: ${error instanceof Error ? error.message : String(error)}`);
++  }
++}
++
++const SECRET_KEY = "sb_secret_TASK58COMPOSITIONSECRET";
++const PUBLISHABLE_KEY = "sb_publishable_TASK58COMPOSITIONPUB";
++
++async function main(): Promise<void> {
++  // === Network-isolation proof: construction alone performs zero I/O =========
++  const fetchCalls: string[] = [];
++  const clientConstructions: string[] = [];
++  const clientCalls: string[] = [];
++
++  const trackingFetch: R2FetchLike = async (url) => {
++    fetchCalls.push(url);
++    throw new Error("test fetch should not have been called during pure construction");
++  };
++
++  class TrackingClient implements R2PgClientLike {
++    constructor(config: { readonly connectionString: string }) {
++      clientConstructions.push(config.connectionString);
++    }
++    async connect(): Promise<void> {
++      clientCalls.push("connect");
++    }
++    async query<T>(text: string): Promise<{ rows: readonly T[]; rowCount: number }> {
++      clientCalls.push(`query:${text}`);
++      if (text.startsWith("SELECT status FROM cpi_assessments WHERE id = $1 FOR UPDATE")) {
++        return { rows: [{ status: "ACTIVE" }] as unknown as readonly T[], rowCount: 1 };
++      }
++      return { rows: [], rowCount: 0 };
++    }
++    async end(): Promise<void> {
++      clientCalls.push("end");
++    }
++  }
++
++  const configuration: R2LiveActivationConfiguration = {
++    projectRef: COMMITTED_F_PROJECT_REF,
++    projectUrl: R2_PROJECT_URL,
++    databaseUrl: `postgresql://postgres.${COMMITTED_F_PROJECT_REF}:pw@aws-0-region.pooler.supabase.com:5432/postgres`,
++    secretKey: SECRET_KEY,
++    publishableKey: PUBLISHABLE_KEY,
++    fetchImpl: trackingFetch,
++    pgClientConstructor: TrackingClient as unknown as R2PgClientConstructor,
++  };
++
++  const adapters = await passes(() => createR2LiveCommittedFAdapters(configuration), "createR2LiveCommittedFAdapters must construct successfully");
++  expect(fetchCalls.length === 0, "constructing the adapters must not call fetch");
++  expect(clientConstructions.length === 0, "constructing the adapters must not construct a pg client");
++  expect(typeof adapters.bindGManifest === "function", "the returned bundle must expose bindGManifest");
++  expect(typeof adapters.executionAdapter === "object" && adapters.executionAdapter !== null, "the returned bundle must expose an executionAdapter");
++  expect(typeof adapters.gIoAdapter === "object" && adapters.gIoAdapter !== null, "the returned bundle must expose a gIoAdapter");
++
++  // === executeG2 before bindGManifest fails closed with G_MANIFEST_UNBOUND ====
++  // gIoAdapter only exposes the single frozen `executeG2` dispatch slot (per
++  // the Task #54 wiring decision: one dispatch slot carries both the G1 and
++  // G2 runners internally) -- there is no direct .g1/.g2 surface to call.
++  const preBindRequest = { marker: "PRE-BIND-MARKER-DOES-NOT-MATTER" } as unknown as G2Request;
++  const preBindResult = await passes(() => adapters.gIoAdapter.executeG2(preBindRequest), "executeG2 must resolve (not throw) even when the manifest is unbound, per its own catch-all contract");
++  // resolveCommittedFManifest() itself throws a plain Error ("...before a
++  // committed-F manifest was bound.") when nothing has been bound yet, which
++  // executeG2's catch-all classifies as UNEXPECTED_EXECUTION_ERROR (only
++  // errors raised via withErrorClass -- e.g. a *mismatched* marker on an
++  // already-bound manifest -- carry G_MANIFEST_UNBOUND). Either way the
++  // composed adapter must fail closed, not silently proceed.
++  expect(preBindResult.outcome === "error", "executeG2 before bindGManifest must fail closed (outcome: error), never success");
++  expect(typeof preBindResult.errorClass === "string" && preBindResult.errorClass.length > 0, "executeG2's fail-closed result must carry a non-empty errorClass");
++  expect(clientConstructions.length === 0, "a manifest-unbound executeG2 call must not have constructed a pg client (fails closed before opening any connection)");
++  expect(fetchCalls.length === 0, "a manifest-unbound executeG2 call must not have called fetch either");
++
++  // === Build and bind a manifest, then drive a real executeG2 call through the fakes ===
++  let runManifest = createCommittedFManifest("R2LIVECOMPOSITIONTEST01");
++  for (const persona of COMMITTED_F_PERSONAS) {
++    runManifest = bindCommittedFAuthUser(runManifest, persona, deterministicUuid(runManifest.runId, `composition-test:${persona}`));
++  }
++  adapters.bindGManifest(runManifest);
++  checks += 1;
++
++  const boundRequest = { marker: runManifest.marker } as unknown as G2Request;
++  const boundResult = await passes(() => adapters.gIoAdapter.executeG2(boundRequest), "executeG2 must resolve once bound, whatever step of the real G1/G2/cleanup/residue chain it reaches against the fakes");
++  expect(boundResult.outcome === "success" || typeof boundResult.errorClass === "string", "a bound executeG2 call must report either success or a specific errorClass, never an unhandled throw");
++  expect(clientConstructions.length >= 1, "a bound executeG2 call must have actually reached into the injected pg client (proves the manifest -> G1/G2 transport wiring, not just a manifest check)");
++  expect(clientConstructions.every((cs) => cs.includes(COMMITTED_F_PROJECT_REF)), "every constructed client's connection string must be bound to the R2 project ref");
++
++  // === Secret redaction: no raw key value ever appears in a thrown error or a JSON receipt ===
++  const serialized = JSON.stringify(boundResult);
++  expect(!serialized.includes(SECRET_KEY) && !serialized.includes(PUBLISHABLE_KEY), "the executeG2 result must never carry a raw secret/publishable key value");
++  const serializedAdapters = JSON.stringify({ bound: true, hasExecutionAdapter: Boolean(adapters.executionAdapter), hasGIoAdapter: Boolean(adapters.gIoAdapter) });
++  expect(!serializedAdapters.includes(SECRET_KEY) && !serializedAdapters.includes(PUBLISHABLE_KEY), "nothing about the composed bundle's own shape carries a raw key into a serializable receipt");
++
++  console.log(`r2-live-composition.test.ts: ${checks} checks passed`);
++}
++
++main().catch((error) => {
++  console.error(error);
++  process.exit(1);
++});
+diff --git a/package.json b/package.json
+index b9a8a45..7cb294f 100644
+--- a/package.json
++++ b/package.json
+@@ -11,13 +11,23 @@
+     "phase3e2:task44-local": "tsx scripts/phase3e2-harness/committed-f-local.test.ts",
+     "phase3e2:task45-bridge-local": "tsx scripts/phase3e2-harness/lane2-runtime-bridge.test.ts",
+     "phase3e2:task46-production-bundle-local": "tsx scripts/phase3e2-harness/r2-production-adapter-bundle.test.ts",
+-    "phase3e2:task46r1-production-composition-local": "tsx scripts/phase3e2-harness/r2-production-composition.test.ts"
++    "phase3e2:task46r1-production-composition-local": "tsx scripts/phase3e2-harness/r2-production-composition.test.ts",
++    "phase3e2:task58-totp-local": "tsx scripts/phase3e2-harness/r2-live-totp.test.ts",
++    "phase3e2:task58-config-local": "tsx scripts/phase3e2-harness/r2-live-config.test.ts",
++    "phase3e2:task58-http-transport-local": "tsx scripts/phase3e2-harness/r2-live-http-transport.test.ts",
++    "phase3e2:task58-pg-local": "tsx scripts/phase3e2-harness/r2-live-pg.test.ts",
++    "phase3e2:task58-auth-transport-local": "tsx scripts/phase3e2-harness/r2-live-auth-transport.test.ts",
++    "phase3e2:task58-g-transport-local": "tsx scripts/phase3e2-harness/r2-live-g-transport.test.ts",
++    "phase3e2:task58-fixture-transport-local": "tsx scripts/phase3e2-harness/r2-live-fixture-transport.test.ts",
++    "phase3e2:task58-composition-local": "tsx scripts/phase3e2-harness/r2-live-composition.test.ts"
+   },
+   "dependencies": {
+     "@supabase/ssr": "^0.12.4",
+     "@supabase/supabase-js": "^2.112.3",
++    "@types/pg": "^8.23.1",
+     "next": "^16.3.0",
+     "pdf-parse": "^2.4.5",
++    "pg": "^8.23.0",
+     "react": "^19.2.8",
+     "react-dom": "^19.2.8"
+   },

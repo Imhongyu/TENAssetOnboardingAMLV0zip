@@ -19,3 +19,4 @@
 - [fn_supersede_cpi_assessment firm-wide version lookup](cpi-supersede-rpc-scope.md) — its questionnaire_version_id re-lookup is firm-wide, not chain-scoped; raw-SQL harnesses must set it themselves for a truly dedicated chain.
 - [Phase 3E-2 Task #54 — production G1/G2 wiring](phase3e2-task54-g-production-wiring.md) — single "G2" dispatch slot carries both runners; never tighten the shared runtime-factory validator, wrap it instead.
 - [Phase 3E-2 object-reconciliation traps](phase3e2-object-reconciliation-traps.md) — G-ancestry fixture split isn't by name prefix; function-count baseline needs schema-prefix-free grep + DROP/CREATE pair handling.
+- [Phase 3E-2 Task #58 — live transport lessons](phase3e2-task58-live-transport-lessons.md) — connection-lifetime state must match frozen caller's multi-connection sequence; derive allowlists from the manifest's own table function; Object.freeze contextual-typing fix pattern.

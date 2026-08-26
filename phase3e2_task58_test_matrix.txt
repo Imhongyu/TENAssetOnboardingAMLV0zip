@@ -1,0 +1,124 @@
+PHASE 3E-2 — TASK #58: EXHAUSTIVE LOCAL TEST MATRIX
+======================================================
+All tests run with `tsx` directly (no live network/DB reachable from this
+sandbox by design); every "live" call in every test below is served by an
+in-process fake (fetch spy, fake pg.Client, fake GoTrue HTTP server).
+
+NEW TEST FILES (this task) — 185 checks total
+------------------------------------------------
+ r2-live-totp.test.ts                 15 checks  PASS
+   - All 6 RFC 6238 Appendix B SHA-1 test vectors (59s..1111111109s..
+     20000000000s) reproduce the documented 8-digit codes.
+   - base32 encode/decode round-trip, case-insensitivity, padding
+     handling.
+   - hotp() fail-closed: rejects empty/invalid base32 secret, out-of-
+     range digit count, empty key material, negative/NaN counter/time.
+
+ r2-live-config.test.ts               20 checks  PASS
+   - Accepts a fully-correct R2 config (matching ref/URL/DB-URL/valid
+     key shapes).
+   - Rejects: forbidden project ref, project-URL/projectRef mismatch,
+     DB-URL with no R2 ref anchor, localhost/127.0.0.1 DB URL, malformed
+     secret-key shape, malformed/missing publishable key, and the
+     "generic SUPABASE_URL/SERVICE_ROLE_KEY present but no R2-prefixed
+     vars" scenario (never silently substituted).
+
+ r2-live-http-transport.test.ts       26 checks  PASS
+   - mapR2ResponseToOperationResult: 2xx single row, 2xx empty array,
+     2xx ambiguous multi-row (rejected), 4xx, 5xx, non-JSON body,
+     invalid-JSON body.
+   - dispatchAuthenticated: correct method/URL/apikey/Authorization
+     header construction; secret key never appears in the URL.
+   - dispatchUnauthenticated: uses publishable key when present; REFUSES
+     (and never calls fetch) when no publishable key configured.
+   - COMMITTED_F_REQUEST_ORDER / createR2RequestSequenceCursor:
+     monotonic advance, exhaustion error, no duplicate/skipped IDs
+     across a full manifest-shaped run, immutability of the exported
+     order array.
+
+ r2-live-pg.test.ts                   22 checks  PASS
+   - Network isolation: constructing the factory or a connection handle
+     performs zero calls into the injected client constructor.
+   - Lazy connect: the underlying client is constructed only on first
+     query()/begin().
+   - Distinct connectionId per openConnection() call.
+   - begin/commit/rollback state machine: double-begin rejected,
+     commit-without-begin rejected, rollback-with-no-active-transaction
+     is a documented no-op, close() always calls end().
+
+ r2-live-auth-transport.test.ts       30 checks  PASS
+   - decodeAalClaim: aal1/aal2 extraction from a real (unsigned-payload-
+     decodable) JWT-shaped string, malformed-JWT rejection.
+   - Admin transport: createSyntheticUser happy path; readSyntheticUser-
+     Binding and deleteOwnedSyntheticUser both REFUSE when the target's
+     ownership marker does not match the caller-supplied marker/persona.
+   - Full life cycle against a fake GoTrue server: password sign-in ->
+     TOTP enroll -> TOTP challenge -> TOTP verify with a REAL RFC 6238
+     code computed independently of the transport under test -> aal1 ->
+     aal2 transition observed via currentAal().
+   - Wrong-TOTP-code rejection (does not upgrade AAL).
+   - deriveR2SyntheticPassword: deterministic for the same
+     (runId, persona), differs across personas and across runIds.
+
+ r2-live-g-transport.test.ts          27 checks  PASS
+   - G1: lock-then-hold flow, second connection's blocked-write
+     correctly hits the expected 57014 lock-timeout, SAVEPOINT/ROLLBACK
+     TO SAVEPOINT restores the outer transaction to usable state
+     afterward, a non-57014 error on the blocked connection propagates
+     unmodified (regression test for the "swallow all errors" trap).
+   - G2: supersede -> commit -> observe committed-timeline flow; a stale
+     action (issued against an already-superseded assessment) is
+     rejected; rollback leaves no partial state.
+   - Auxiliary Class-A cleanup transport: allowlist refusal for a
+     non-allowlisted table, marker-mismatch refusal on an otherwise
+     allowlisted delete.
+   - Auxiliary residue transport: unexpected-missing-row detection,
+     retained-candidate counting — built against a REAL manifest via
+     createCommittedFManifest / createR2AuxiliaryFixtureManifest, not
+     hand-rolled fixtures (this is what surfaced the allowlist-too-
+     narrow bug fixed this task).
+
+ r2-live-fixture-transport.test.ts    27 checks  PASS
+   - bootstrapFixtureGraph success against a hand-built partial manifest
+     containing exactly the 11 covered keys, with a topological-order
+     proof (FIRM_A insert precedes F1_CASE insert).
+   - Fail-closed aggregated-error test against the FULL 57-key manifest:
+     asserts the thrown message states covered/total counts and names
+     every missing key by name, AND that zero INSERT statements were
+     issued before the gap was detected (no partial writes on a doomed
+     run).
+   - preflightCommittedF: success path, fn_create_case-absent failure,
+     migration-024-routine-found failure (each a distinct, named
+     rejection reason).
+   - revalidateFixtureOwnership: present/absent/non-allowlisted-table
+     refusal.
+   - cleanupClassA: successful delete-exact with zero residue reported;
+     refusal of a non-delete-exact operation (defense against a caller
+     accidentally requesting a broader delete).
+
+ r2-live-composition.test.ts          18 checks  PASS
+   - Network isolation at the composition root: constructing the full
+     adapter bundle performs zero fetch calls and zero pg-client
+     constructions.
+   - executeG2 before bindGManifest() fails closed (outcome: "error",
+     non-empty errorClass), without constructing any client or calling
+     fetch.
+   - After bindGManifest(), executeG2 reaches into the injected fake pg
+     client (client-construction count transitions 0 -> >=1), and every
+     constructed connection string is anchored to the R2 project ref.
+   - executeG2's result and a JSON summary of the adapter bundle's own
+     shape never contain either raw test key value (secret/publishable).
+
+REGRESSION SUITES RE-RUN (unchanged from before this task; confirms no
+breakage from the two in-task bug fixes or the tableIdParamsFor cleanup)
+--------------------------------------------------------------------------
+ r2-g-production-wiring.test.ts   (Task 54)        42 / 42  PASS
+ committed-f-local.test.ts        (committed-F)    57 / 57  PASS
+ r2-auxiliary-fixture-manifest.test.ts (auxiliary) 80 / 80  PASS
+ scripts/static-check-023.ts      (static-check-023) 455 / 455  PASS
+ r2-g1-g2-exact.test.ts                              4 / 4   PASS
+ r2-concrete-production-adapter.test.ts             15 / 15  PASS
+ r2-concrete-production-normal-path.test.ts          5 / 5   PASS
+ r2-g-ancestry-support.test.ts                       6 / 6   PASS
+
+GRAND TOTAL: 185 new checks + 664 regression checks = 849 checks, all PASS.

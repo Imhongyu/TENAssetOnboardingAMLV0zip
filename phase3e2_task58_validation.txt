@@ -1,0 +1,67 @@
+PHASE 3E-2 — TASK #58: STATIC VALIDATION RECORD
+===================================================
+
+1. TYPE CHECK
+--------------
+Command: npx tsc --noEmit -p .
+Result: clean, zero errors, across the whole project (not just the new
+files) — includes the new r2-live-*.ts / r2-live-*.test.ts modules plus
+every pre-existing file.
+
+2. PRODUCTION BUILD
+---------------------
+Command: npm run build  (next build)
+Result: succeeded. TypeScript pass finished in 829ms; all 17 app routes
+compiled/collected/prerendered without error; no new build warnings
+attributable to this task's files (none of the new r2-live-*.ts files are
+imported by any app route — they are standalone harness scripts, so the
+build's route graph is unaffected; the build was run purely to prove the
+whole-project tsconfig/build pipeline still succeeds with the new files
+present on disk).
+
+3. GIT DIFF WHITESPACE CHECK
+-------------------------------
+Command: git diff --check   (after `git add -N` on all new files so they
+are visible to diff)
+Result: clean, zero output — no trailing-whitespace or "no newline at end
+of file" conflicts flagged in any new or changed file.
+
+4. TRAILING WHITESPACE SWEEP
+--------------------------------
+Command: grep -rnP '[ \t]+$' scripts/phase3e2-harness/r2-live-*.ts
+          package.json
+Result: zero matches.
+
+5. SECRET SCAN
+----------------
+Command: grep -rnE "sb_(secret|publishable)_[A-Za-z0-9]{10,}|
+          eyJhbGciOi[A-Za-z0-9_-]{20,}" on every new non-test module
+          (r2-live-*.ts excluding *.test.ts)
+Result: zero matches — no real-looking key material hardcoded in any
+implementation file. (Test files intentionally contain clearly-fake,
+distinctively-named placeholder key strings such as
+"sb_secret_TASK58COMPOSITIONSECRET" for the redaction assertions
+themselves; these are test fixtures, not credentials, and do not match
+any real provider's key format.)
+
+6. WORKFLOW HEALTH
+---------------------
+The "Start application" (Next.js dev) workflow was left running throughout
+this task and was confirmed still serving cleanly after the production
+build step (GET /, /dashboard, /api/auth/me, /api/cases all returned
+expected 200/307 responses; no new server-side errors in the workflow
+log; browser console shows only expected HMR/Fast-Refresh messages). None
+of this task's files are imported by the running app, so this check
+exists only to confirm the task's file changes and the `npm run build`
+invocation did not disturb the live dev environment.
+
+7. NO LIVE CALLS PERFORMED BY THIS TASK
+-------------------------------------------
+This sandbox has no route to the live R2 Supabase project. Every test in
+this task's 8 new *.test.ts files supplies its own in-process fake for
+fetch and for the pg.Client constructor; none of the new production
+modules (r2-live-*.ts, excluding *.test.ts) call the global `fetch` or
+construct a real `pg.Client` anywhere except through the caller-injected
+seam (R2FetchLike / R2PgClientConstructor). Confirmed by inspection during
+this task and structurally guaranteed by the network-isolation tests
+enumerated in phase3e2_task58_wrong_project_safety.txt section 3.

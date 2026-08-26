@@ -1,0 +1,98 @@
+PHASE 3E-2 — TASK #58: WRONG-PROJECT / NETWORK-ISOLATION SAFETY EVIDENCE
+===========================================================================
+
+REQUIREMENT
+-----------
+The live transport clients built by this task must never be reachable
+against any project other than the disposable R2 project
+(mponcjvkshoohlilgjcz), must never fall back to generic env vars, and must
+perform zero network/DB I/O until a caller explicitly injects live
+fetch/pg implementations bound to that project. This file records the
+concrete tests proving each guarantee, all executed with no live network
+access (see phase3e2_task58_validation.txt for the "no live calls" audit).
+
+1. HARD-BOUND PROJECT REF (r2-live-config.test.ts)
+----------------------------------------------------
+ - readR2LiveConfig ACCEPTS only when projectRef === "mponcjvkshoohlilgjcz"
+   and the project URL / database URL both anchor on that same ref.
+ - readR2LiveConfig REJECTS: a forbidden/production-shaped ref, a project
+   URL for a different ref than the configured projectRef, a database URL
+   with no R2 ref anchor at all, and a database URL pointing at
+   localhost/127.0.0.1.
+ - readR2LiveConfig REJECTS even when SUPABASE_URL / 
+   SUPABASE_SERVICE_ROLE_KEY (the generic, already-installed Supabase
+   integration's credentials) are the only R2-shaped values present in
+   the environment — the function only ever reads the R2-prefixed
+   variable names, never the generic ones, so there is no code path by
+   which the generic integration's credentials could be silently reused
+   for R2 live calls.
+ - Malformed secret-key / publishable-key shapes (missing prefix, empty
+   string) are rejected before any transport is constructed.
+
+2. NO GENERIC-KEY FALLBACK ON HTTP DISPATCH (r2-live-http-transport.test.ts)
+-------------------------------------------------------------------------------
+ - dispatchUnauthenticated REFUSES to run (and does not call fetch at all)
+   when no genuine publishable key is configured, rather than silently
+   reusing the secret key. This is proven as a network-isolation fact,
+   not just a thrown-error fact: the test asserts the injected fetch spy
+   was never invoked.
+
+3. NETWORK ISOLATION AT CONSTRUCTION TIME (all *.test.ts files)
+--------------------------------------------------------------------
+ - r2-live-pg.test.ts: constructing the connection factory, and obtaining
+   a connection handle from it, performs zero calls into the injected
+   pg.Client constructor; the client is only constructed on the first
+   real begin()/query() call.
+ - r2-live-auth-transport.test.ts, r2-live-g-transport.test.ts,
+   r2-live-fixture-transport.test.ts: every transport factory
+   (createR2Live*Transport) is a pure closure over its injected
+   fetch/connection-factory; none call fetch or open a connection during
+   construction — only when an operation method is actually invoked.
+ - r2-live-composition.test.ts: constructing the full
+   createR2LiveCommittedFAdapters bundle (wiring all 9 transports plus
+   the frozen executor path together) performs ZERO fetch calls and ZERO
+   pg-client constructions. This is the strongest isolation proof in the
+   suite because it exercises the actual composition root, not an
+   individual transport in isolation.
+
+4. FAIL-CLOSED BEFORE BINDING (r2-live-composition.test.ts)
+-----------------------------------------------------------------
+ - Calling gIoAdapter.executeG2 before bindGManifest() has supplied a
+   manifest resolves to {outcome: "error", errorClass: <non-empty>} — it
+   never throws unhandled, and critically it never constructs a pg
+   client or calls fetch first. The manifest-unbound check runs strictly
+   before any transport is touched.
+ - Only after bindGManifest(runManifest) is called does the very same
+   executeG2 request reach into the injected fake pg client at all
+   (proven by asserting the client-construction count transitions from 0
+   to >=1 only after binding), and every constructed connection string is
+   asserted to contain the R2 project ref literal.
+
+5. WRONG-PROJECT TRIPWIRE — WHAT IS AND ISN'T COVERED
+-----------------------------------------------------------
+ - Covered: rejecting a config object that names a non-R2 project ref, a
+   mismatched project URL, or a mismatched database URL host (item 1
+   above) — this is the tripwire that actually matters, because it is
+   the only point in the real code path where a project identity is
+   read and validated before any transport is constructed.
+ - Not applicable / not fabricated: there is no live network call in this
+   task to "discover" a wrong project by actually connecting to it and
+   inspecting a response (e.g. a live SELECT current_database()) — doing
+   that would itself be a live call, which this task is prohibited from
+   making. The tripwire is therefore proven at the configuration-
+   validation boundary, which is the only boundary this task's frozen
+   scope allows it to exercise.
+
+6. SECRET REDACTION (r2-live-composition.test.ts, spot-checked elsewhere)
+--------------------------------------------------------------------------
+ - The raw secret key and raw publishable key values used in tests are
+   distinctive, never-otherwise-occurring strings
+   (sb_secret_TASK58COMPOSITIONSECRET / sb_publishable_TASK58COMPOSITIONPUB).
+ - Asserted absent from: every thrown-error message surfaced by a
+   pre-bind or post-bind executeG2 call, the JSON-serialized executeG2
+   result, and a JSON-serialized summary of the composed adapter bundle's
+   own shape.
+ - A `grep -rnE "sb_(secret|publishable)_[A-Za-z0-9]{10,}|eyJhbGciOi..."`
+   sweep of every new non-test module (r2-live-*.ts excluding *.test.ts)
+   found zero matches — no real-looking key material is hardcoded
+   anywhere in the implementation.
