@@ -1,0 +1,98 @@
+PHASE 3E-2 — TASK #39R1
+R2 READ-ONLY COMPLETION EVIDENCE
+
+TARGET AND SAFETY
+
+- Target: approved disposable R2 only (mponcjvkshoohlilgjcz).
+- Route: approved Session Pooler hostname and tenant-routed pooler username.
+- Connection count: 1.
+- Envelope: BEGIN READ ONLY; five catalog SELECTs; COMMIT.
+- Query errors: 0.
+- DML / DDL / GRANT / REVOKE / ALTER / CREATE / DROP: 0.
+- Function/RPC execution: 0.
+- Business/client data read: none.
+
+Q01 — EFFECTIVE public.cases DML PRIVILEGES
+
+Relation ACL:
+
+  {postgres=arwdDxtm/postgres,anon=Dxtm/postgres,
+   authenticated=rDxtm/postgres,service_role=Dxtm/postgres}
+
+Effective privilege result:
+
+| Role surface | SELECT | INSERT | UPDATE | DELETE |
+| --- | ---: | ---: | ---: | ---: |
+| PUBLIC ACL entries | false | false | false | false |
+| anon | false | false | false | false |
+| authenticated | true | false | false | false |
+| service_role | false | false | false | false |
+
+Result: PASS. The accepted direct-DML hardening is present: no effective
+INSERT, UPDATE, or DELETE for PUBLIC, anon, authenticated, or service_role;
+authenticated SELECT is retained.
+
+Q02 — public.cases TRIGGERS
+
+The catalog returned exactly four non-internal, enabled bindings:
+
+| Trigger | Enabled | Timing/events | Bound function |
+| --- | --- | --- | --- |
+| audit_case_changes | O | AFTER INSERT, UPDATE | fn_audit_case_changes() |
+| cases_updated_at | O | BEFORE UPDATE | update_updated_at() |
+| set_case_number | O | BEFORE INSERT | generate_case_number() |
+| trg_enforce_hold_on_case_status | O | BEFORE UPDATE | fn_trg_enforce_hold_on_case_status() |
+
+Result: PASS. Count, enabled state, timing/events, and function bindings match
+the frozen baseline and source-derived critical manifest.
+
+Q03 — ensure_rls / rls_auto_enable AUTOMATION
+
+The catalog query for the exact expected baseline:
+
+  event trigger: ensure_rls
+  function: public.rls_auto_enable()
+  identity arguments: empty
+
+returned:
+
+  count: 0
+  items: []
+
+Result: MATERIAL STRUCTURAL MISMATCH OBSERVED. The frozen Task #29R2 baseline
+and the Task #39 critical manifest require an enabled ddl_command_end event
+trigger ensure_rls bound to public.rls_auto_enable(), with the reviewed tag and
+body-safety properties. No matching R2 object was available to inspect.
+
+Q04 — REMAINING TRIGGER HELPER DEPENDENCIES
+
+| Helper | Identity/result | Security/search path | Execute surface | Body fingerprint | Result |
+| --- | --- | --- | --- | --- | --- |
+| public.fn_trg_enforce_hold_on_case_status() | found / trigger | postgres, plpgsql, VOLATILE, SECURITY DEFINER, empty search_path | PUBLIC/anon/authenticated/service_role false | 7e34877befa34705614732662144050c / 567, exact source match | PASS |
+| public.update_updated_at() | found / trigger | postgres, plpgsql, VOLATILE, non-SECURITY DEFINER, no function search_path setting | effective PUBLIC/anon/authenticated/service_role EXECUTE true, consistent with empty ACL/default function EXECUTE | 976aa1a9d8a76703090d1a9459f8e6c2 / 40, exact source match | PASS |
+
+The update_updated_at() default EXECUTE surface is recorded as observed; it is
+not a Migration-023 RPC surface and Migration 023 neither grants nor revokes
+it. The restrictive trigger helper remains fully revoked as required.
+
+Q05 — SOURCE-DERIVED MIGRATION-024 ABSENCE SCAN
+
+Schema checked: acceptance_control.
+
+Exact expected named objects checked: 27:
+
+- 3 tables: runs, fixture_ownership, immutable_evidence;
+- 5 indexes: runs_marker_uq, fixture_ownership_run_key_uq,
+  fixture_ownership_resource_object_uq, fixture_ownership_run_cleanup_idx,
+  immutable_evidence_run_key_uq;
+- 19 listed acceptance_control functions from ac_plan_run through
+  ac_finalize_run, including ac_record_g2_evidence.
+
+Observed:
+
+  schema_present: false
+  present_count: 0
+  present_objects: []
+
+Result: PASS. The exact historical Migration-024 design allowlist is absent
+from R2, consistent with the local absence of any Migration 024 source file.

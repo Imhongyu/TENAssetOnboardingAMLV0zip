@@ -1,0 +1,58 @@
+PHASE 3E-2 — TASK #39R1
+STRUCTURAL EQUIVALENCE CLOSURE
+
+AUTHORITIES
+
+- Canonical Migration 023 SHA-256:
+  810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+- Frozen accepted structural baseline: Task #29R2 evidence only.
+- R2 completed observations: Task #39 PASS rows plus the single Task #39R1
+  read-only completion transaction.
+- Migration 024: absent locally; exact historical design allowlist used only
+  for the bounded R2 absence scan.
+
+REUSED TASK #39 PASS OBSERVATIONS
+
+The following Task #39 R2 observations remain accepted and were not repeated:
+
+- approved R2 target identity and transaction-read-only session;
+- canonical Migration 023 local SHA-256;
+- one public.cases relation with RLS enabled and recorded non-forced state;
+- cases_aal2 policy identity, restrictive ALL/authenticated surface, and
+  semantic AAL2 USING meaning;
+- all nine Migration-023 critical function identities, results, language,
+  volatility, SECURITY DEFINER status, owner, empty search path, body
+  fingerprints, and RPC execute surfaces;
+- fn_profile_has_effective_role and generate_case_number helper observations.
+
+COMPLETION MATRIX
+
+| Check | Required R2 observation | Task #39R1 result |
+| --- | --- | --- |
+| DML-01 | effective public.cases DML surface | PASS |
+| TR-01 | four enabled public.cases trigger bindings | PASS |
+| DEP-01 | uncompleted trigger-helper dependency properties | PASS |
+| M024-01 | no exact allowlisted Migration-024 objects | PASS |
+| AUT-01 | enabled ensure_rls -> public.rls_auto_enable() automation | MATERIAL MISMATCH OBSERVED |
+
+AUT-01 CLOSURE
+
+The R2 catalog query for the exact frozen baseline returned zero matching
+objects. Consequently the expected event-trigger enabled state, ddl_command_end
+event, CREATE TABLE / CREATE TABLE AS / SELECT INTO tag set, SECURITY DEFINER
+posture, and function-body safety predicates cannot be established for R2.
+
+This is not a verifier construction failure: the Task #39R1 statement
+completed successfully in the one authorized read-only R2 transaction and
+returned a zero count for the exact expected object pair.
+
+OVERALL CLOSURE
+
+All prior Task #39 gaps except AUT-01 are now resolved by direct R2 observation.
+However, critical structural equivalence cannot pass while the expected RLS
+automation baseline is absent or uninspectable in R2.
+
+TASK #39R1 CRITICAL STRUCTURAL EQUIVALENCE NOT PROVABLE —
+ACCEPTANCE REMAINS BLOCKED
+
+No remediation is implied or authorized by this conclusion.

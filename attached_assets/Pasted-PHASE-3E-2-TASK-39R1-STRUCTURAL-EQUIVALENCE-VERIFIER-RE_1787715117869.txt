@@ -1,0 +1,920 @@
+PHASE 3E-2 — TASK #39R1
+STRUCTURAL-EQUIVALENCE VERIFIER REPAIR + COMPLETION
+
+READ-ONLY LIVE VALIDATION ONLY
+
+NO MAIN-POC CONNECTION
+NO OLD-DISPOSABLE CONNECTION
+NO DATABASE MUTATION
+NO MIGRATION APPLICATION
+NO AUTH/MFA/STORAGE
+NO ROLLBACK PROBE
+NO BEHAVIORAL ACCEPTANCE
+NO TASK #33 MODIFICATION
+NO DEPLOYMENT
+
+============================================================
+0. EXPLICIT AUTHORIZATION
+============================================================
+
+The project owner explicitly authorizes:
+
+TASK #39R1 —
+STRUCTURAL-EQUIVALENCE VERIFIER REPAIR + COMPLETION
+
+against ONE target only:
+
+SupraCortex Phase3E2 Acceptance R2
+
+Project ref:
+
+mponcjvkshoohlilgjcz
+
+Database secret:
+
+PHASE3E2_ACCEPTANCE_R2_DATABASE_URL
+
+This task authorizes:
+
+1. local review of Task #39 evidence;
+2. local repair of the malformed READ-ONLY validation query;
+3. exactly ONE new R2 read-only database connection;
+4. completion only of the Task #39 checks that remain NOT PROVABLE;
+5. equivalence closure artifacts.
+
+NO database mutation is authorized.
+
+============================================================
+1. TASK #39 HISTORICAL RESULT
+============================================================
+
+Task #39 final classification was:
+
+TASK #39 CRITICAL STRUCTURAL EQUIVALENCE NOT PROVABLE —
+ACCEPTANCE REMAINS BLOCKED
+
+The cause was a verifier SQL construction defect:
+
+ERROR:
+missing FROM-clause entry for table "c"
+
+The failure occurred in the fifth catalog statement during table privilege
+validation.
+
+This was NOT an observed schema mismatch.
+
+Task #39 correctly stopped with:
+
+R2 connections:
+1
+
+read-only SELECTs completed:
+4
+
+read-only SELECTs attempted:
+5
+
+retries:
+0
+
+database mutations:
+0
+
+============================================================
+2. ACCEPTED TASK #39 PASS RESULTS
+============================================================
+
+Preserve and reuse these already-observed PASS results.
+
+Do NOT re-query them merely for repetition.
+
+Task #39 established:
+
+A. R2 identity:
+
+mponcjvkshoohlilgjcz
+
+PASS
+
+B. PostgreSQL:
+
+17.6
+
+PASS
+
+C. public.cases:
+
+exists exactly once
+
+PASS
+
+D. public.cases relrowsecurity:
+
+true
+
+PASS
+
+E. public.cases relforcerowsecurity:
+
+false
+
+OBSERVED / ACCEPTED
+
+F. cases_aal2 policy:
+
+canonical and semantic match
+
+PASS
+
+G. Migration-023 critical function identities:
+
+9 / 9 matched
+
+PASS
+
+H. Migration-023 critical function body fingerprints:
+
+9 / 9 matched
+
+PASS
+
+I. helper fingerprints already queried by Task #39:
+
+matched
+
+PASS
+
+J. SECURITY DEFINER properties:
+
+matched
+
+PASS
+
+K. empty search_path semantics:
+
+matched
+
+PASS
+
+Do not alter these observations.
+
+============================================================
+3. OUTSTANDING TASK #39 ITEMS ONLY
+============================================================
+
+Task #39R1 must resolve only:
+
+1. effective table DML privileges;
+
+2. R2 trigger state relevant to Migration 023;
+
+3. RLS automation state relevant to the canonical/main-POC structural baseline;
+
+4. remaining helper dependency validation not completed by Task #39;
+
+5. R2 Migration-024 acceptance-control object scan.
+
+No other live validation is required unless one of these checks has a direct
+catalog dependency needed to interpret its result.
+
+============================================================
+4. AUTHORITATIVE LOCAL SOURCES
+============================================================
+
+Read locally:
+
+phase3e2_task39_critical_object_manifest.txt
+
+phase3e2_task39_r2_catalog_evidence.txt
+
+phase3e2_task39_equivalence_matrix.txt
+
+phase3e2_task39_privilege_rls_review.txt
+
+phase3e2_task39_result.txt
+
+Also read frozen main-POC evidence:
+
+phase3e2_023_task29R2_interpretation_closure.txt
+
+phase3e2_023_task29R2_query_manifest.txt
+
+phase3e2_023_task29R2_live_rls_evidence.txt
+
+phase3e2_023_task29R2_result.txt
+
+Canonical Migration 023:
+
+supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+
+Require SHA-256:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024:
+
+must remain absent locally.
+
+Do NOT modify historical Task #29 or Task #39 evidence.
+
+============================================================
+5. TARGET IDENTITY
+============================================================
+
+Use only:
+
+PHASE3E2_ACCEPTANCE_R2_DATABASE_URL
+
+Positive allow-list:
+
+mponcjvkshoohlilgjcz
+
+Expected client/pooler username:
+
+postgres.mponcjvkshoohlilgjcz
+
+Accepted underlying PostgreSQL current_user:
+
+postgres
+
+Do NOT require current_user to contain the project ref.
+
+============================================================
+6. ABSOLUTE DENY LIST
+============================================================
+
+MAIN POC — FORBIDDEN:
+
+vwfrvxjiaoqhjaerbwau
+
+OLD FAILED/DELETED DISPOSABLE — FORBIDDEN:
+
+tllpcjwhqmvfkietzghq
+
+Do not use:
+
+PHASE3E2_ACCEPTANCE_DATABASE_URL
+
+PHASE3E2_DATABASE_URL
+
+Do not contact either deny-listed target.
+
+============================================================
+7. VERIFIER DEFECT REPAIR — LOCAL FIRST
+============================================================
+
+Before the new R2 connection:
+
+identify the exact malformed Task #39 table-privilege SQL from the Task #39
+evidence.
+
+Determine why alias:
+
+c
+
+was referenced outside its valid FROM/JOIN scope.
+
+Create a corrected READ-ONLY privilege query.
+
+Requirements:
+
+- every table alias referenced in SELECT/WHERE/JOIN expressions must be
+  declared in the same query scope;
+
+- no dynamic SQL execution;
+
+- no temporary tables;
+
+- no CREATE VIEW;
+
+- no database mutation;
+
+- no privilege changes;
+
+- no GRANT/REVOKE;
+
+- use pg_catalog / information_schema / has_table_privilege or equivalent
+  read-only mechanisms;
+
+- produce deterministic privilege evidence.
+
+Do NOT execute the old malformed query again.
+
+============================================================
+8. TABLE DML PRIVILEGE CHECK
+============================================================
+
+Derive the expected direct-DML privilege surface from canonical Migration 023.
+
+For every table whose privileges Migration 023 changes or relies upon for the
+Phase 3E-2 mutation-hardening boundary, determine effective:
+
+SELECT
+INSERT
+UPDATE
+DELETE
+
+for each relevant role proven by source, including where applicable:
+
+PUBLIC
+anon
+authenticated
+service_role
+
+and any specifically referenced application roles.
+
+Use effective privilege checks rather than relying only on raw ACL text.
+
+Compare:
+
+CANONICAL EXPECTATION
+vs
+R2 OBSERVED EFFECTIVE PRIVILEGE
+
+Any material privilege expansion relative to canonical source:
+
+FAIL.
+
+Any material missing privilege required by canonical source:
+
+FAIL.
+
+============================================================
+9. TRIGGER STATE
+============================================================
+
+Derive the exact trigger expectation from:
+
+canonical migrations
++
+Task #29R2 baseline
++
+Task #39 critical-object manifest.
+
+Validate only relevant triggers.
+
+Collect read-only evidence including as applicable:
+
+schema
+table
+trigger name
+enabled state
+timing
+events
+trigger function identity
+
+Do not require irrelevant Supabase internal/system triggers to match.
+
+Any Migration-023-relevant trigger difference:
+
+FAIL.
+
+============================================================
+10. RLS AUTOMATION STATE
+============================================================
+
+Historical accepted analysis identified:
+
+public.rls_auto_enable()
+
+and its associated event-trigger behavior as benign security automation.
+
+Task #39R1 must determine the R2 state relevant to structural equivalence.
+
+Validate read-only:
+
+- whether the expected RLS automation function exists;
+- whether its expected event trigger exists;
+- event type/tags where applicable;
+- enabled state;
+- materially relevant function definition/fingerprint where required.
+
+Compare to the accepted canonical/main-POC interpretation.
+
+Do not execute the event trigger.
+
+Do not create a test table.
+
+Do not perform DDL.
+
+============================================================
+11. REMAINING HELPER DEPENDENCY VALIDATION
+============================================================
+
+Task #39 already matched helper fingerprints for helpers it actually queried.
+
+Do not repeat those unnecessarily.
+
+Identify from the Task #39 matrix which helper dependency checks remain
+NOT PROVABLE.
+
+For each remaining critical helper validate:
+
+schema
+name
+argument signature
+return type
+SECURITY DEFINER/INVOKER
+search_path if security relevant
+function body/fingerprint where required
+execute privilege where required
+
+Every Migration-023-critical helper dependency must end:
+
+PASS
+
+for overall equivalence PASS.
+
+============================================================
+12. MIGRATION 024 SCAN
+============================================================
+
+Migration 024 remains:
+
+ABSENT / NOT REQUIRED FOR CURRENT ACCEPTANCE PATH
+
+Locally confirm there is no canonical Migration 024 file.
+
+In R2, perform a source-derived scan for the acceptance-control objects that
+the rejected Migration-024 design would have introduced.
+
+Use the historical Task #34 / #34R1 design evidence if needed to identify
+specific proposed object names.
+
+Do NOT invent arbitrary names.
+
+Expected:
+
+Migration-024 acceptance-control objects:
+0
+
+Do not create any such object.
+
+============================================================
+13. ONE NEW READ-ONLY R2 CONNECTION
+============================================================
+
+After local verifier repair is complete, authorize exactly ONE new R2 psql
+invocation.
+
+Use:
+
+-X
+-qAt
+-v ON_ERROR_STOP=1
+
+Use one:
+
+BEGIN READ ONLY;
+
+transaction.
+
+Within this connection execute only the corrected outstanding catalog checks.
+
+No retry.
+
+No reconnect.
+
+COMMIT;
+
+============================================================
+14. QUERY FAILURE CONTRACT
+============================================================
+
+If any R1 catalog statement fails due to SQL/verifier construction:
+
+STOP.
+
+Do NOT repair and retry live.
+
+Return:
+
+TASK #39R1 VERIFIER COMPLETION NOT PROVABLE —
+ACCEPTANCE REMAINS BLOCKED
+
+Preserve sanitized diagnostic evidence.
+
+If a query succeeds but reveals a structural mismatch:
+
+STOP.
+
+Return:
+
+TASK #39 CRITICAL STRUCTURAL EQUIVALENCE FAIL —
+R2 ACCEPTANCE SCHEMA NOT EQUIVALENT
+
+Do not remediate.
+
+============================================================
+15. OFFLINE EQUIVALENCE CLOSURE
+============================================================
+
+After successful completion of all outstanding live checks:
+
+combine:
+
+A. Task #39 accepted PASS evidence;
+
+B. Task #39R1 new evidence;
+
+C. canonical Migration 023 source;
+
+D. frozen Task #29R2 main-POC evidence.
+
+Produce one final equivalence closure.
+
+Historical Task #39 artifacts remain unchanged.
+
+Task #39R1 may supersede only:
+
+- Task #39 NOT PROVABLE status caused by the malformed privilege query;
+- individual outstanding NOT PROVABLE matrix items that R1 actually closes.
+
+Do NOT rewrite historical observations.
+
+============================================================
+16. FINAL CRITICAL MATRIX REQUIREMENT
+============================================================
+
+Produce a closure matrix containing all Task #39 critical checks.
+
+For each check record:
+
+CHECK ID
+OBJECT
+PROPERTY
+SOURCE EXPECTATION
+MAIN-POC/TASK29R2 EVIDENCE
+TASK39 EVIDENCE
+TASK39R1 EVIDENCE
+FINAL RESULT
+
+Allowed final results:
+
+PASS
+FAIL
+NOT PROVABLE
+
+Overall PASS requires:
+
+NO FAIL
+
+and
+
+NO critical NOT PROVABLE.
+
+============================================================
+17. NO REPEAT BEHAVIORAL VALIDATION
+============================================================
+
+Do NOT:
+
+invoke any mutation RPC
+
+INSERT
+UPDATE
+DELETE
+
+create cases
+
+create users
+
+enroll MFA
+
+send Prefer: tx=rollback
+
+run F3–F12
+
+run G1
+
+run G2
+
+Task #39R1 is catalog/read-only only.
+
+============================================================
+18. NO DATABASE MUTATION
+============================================================
+
+Expected:
+
+DDL:
+0
+
+INSERT:
+0
+
+UPDATE:
+0
+
+DELETE:
+0
+
+GRANT:
+0
+
+REVOKE:
+0
+
+ALTER:
+0
+
+CREATE:
+0
+
+DROP:
+0
+
+MIGRATION APPLICATIONS:
+0
+
+============================================================
+19. MIGRATION 024
+============================================================
+
+Expected final state:
+
+LOCAL MIGRATION 024:
+ABSENT
+
+R2 MIGRATION-024 ACCEPTANCE-CONTROL OBJECTS:
+0
+
+Do not create Migration 024.
+
+============================================================
+20. TASK #33
+============================================================
+
+Task #33 remains:
+
+OPEN / UNMODIFIED
+
+No live runtime binding.
+
+No source modification.
+
+============================================================
+21. REQUIRED TASK #39R1 ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task39R1_verifier_repair.txt
+
+phase3e2_task39R1_completion_evidence.txt
+
+phase3e2_task39R1_equivalence_closure.txt
+
+phase3e2_task39R1_result.txt
+
+Do NOT modify:
+
+phase3e2_task39_critical_object_manifest.txt
+phase3e2_task39_r2_catalog_evidence.txt
+phase3e2_task39_equivalence_matrix.txt
+phase3e2_task39_privilege_rls_review.txt
+phase3e2_task39_result.txt
+
+============================================================
+22. REPOSITORY HYGIENE
+============================================================
+
+Do not modify:
+
+supabase/migrations/001–023
+supabase/seed.sql
+application source
+harness source
+Task #33
+package.json
+package-lock.json
+.replit
+replit.nix
+.agents/memory
+historical Task #29 / #38 / #39 evidence
+
+Only four Task #39R1 evidence files may be added.
+
+Do not manually:
+
+git add
+git commit
+git push
+
+Do not contact Git remotes.
+
+If Replit auto-creates a local checkpoint:
+report it honestly.
+
+============================================================
+23. LIVE ACTION ACCOUNTING
+============================================================
+
+Report:
+
+MAIN POC CONNECTIONS:
+0
+
+OLD DISPOSABLE CONNECTIONS:
+0
+
+R2 CONNECTIONS:
+1 maximum
+
+R2 READ-ONLY STATEMENTS:
+exact count
+
+R2 MUTATIONS:
+0
+
+MIGRATION APPLICATIONS:
+0
+
+AUTH:
+0
+
+MFA:
+0
+
+STORAGE:
+0
+
+ROLLBACK PROBES:
+0
+
+BEHAVIORAL ACCEPTANCE:
+0
+
+TASK #33 LIVE EXECUTION:
+0
+
+DEPLOYMENTS:
+0
+
+RETRIES:
+0
+
+============================================================
+24. PASS REQUIREMENTS
+============================================================
+
+Overall PASS requires all original Task #39 critical requirements plus R1
+closure of every outstanding item.
+
+Specifically:
+
+1. canonical Migration 023 SHA exact;
+
+2. Task #29R2 baseline intact;
+
+3. previously accepted Task #39 RLS/policy/function/body/security/search_path
+   checks retained as PASS;
+
+4. effective table DML privileges PASS;
+
+5. relevant trigger state PASS;
+
+6. relevant RLS automation state PASS;
+
+7. all remaining critical helper dependencies PASS;
+
+8. Migration-024 scan PASS / zero objects;
+
+9. no critical NOT PROVABLE remains;
+
+10. database mutations = 0.
+
+============================================================
+25. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #39 CRITICAL STRUCTURAL EQUIVALENCE PASS —
+R2 ACCEPTANCE SCHEMA EQUIVALENT —
+READY FOR ROLLBACK-SUPPORT PROBE AUTHORIZATION
+
+B.
+
+TASK #39 CRITICAL STRUCTURAL EQUIVALENCE FAIL —
+R2 ACCEPTANCE SCHEMA NOT EQUIVALENT
+
+C.
+
+TASK #39R1 VERIFIER COMPLETION NOT PROVABLE —
+ACCEPTANCE REMAINS BLOCKED
+
+D.
+
+TASK #39R1 BLOCKED BEFORE LIVE READ-ONLY VALIDATION
+
+============================================================
+26. FINAL REPORT
+============================================================
+
+Report:
+
+A. AUTHORIZATION BOUNDARY
+
+B. HISTORICAL TASK #39 RESULT
+
+C. VERIFIER DEFECT ROOT CAUSE
+
+D. CORRECTED PRIVILEGE QUERY DESIGN
+
+E. R2 TARGET IDENTITY
+
+Expected:
+mponcjvkshoohlilgjcz
+
+F. DENY-LIST
+
+Expected:
+
+vwfrvxjiaoqhjaerbwau NOT CONTACTED
+
+tllpcjwhqmvfkietzghq NOT CONTACTED
+
+G. PREVIOUSLY ACCEPTED TASK #39 PASS ITEMS
+
+H. EFFECTIVE TABLE DML PRIVILEGES
+
+I. TRIGGER STATE
+
+J. RLS AUTOMATION STATE
+
+K. REMAINING HELPER DEPENDENCIES
+
+L. MIGRATION-024 SCAN
+
+M. FINAL CRITICAL EQUIVALENCE MATRIX
+
+N. FAIL / NOT-PROVABLE ITEMS
+
+Expected for PASS:
+NONE
+
+O. DATABASE MUTATIONS
+
+Expected:
+0
+
+P. MIGRATION APPLICATIONS
+
+Expected:
+0
+
+Q. AUTH/MFA/STORAGE
+
+Expected:
+0
+
+R. ROLLBACK / BEHAVIORAL ACCEPTANCE
+
+Expected:
+0
+
+S. TASK #33
+
+Expected:
+OPEN / UNMODIFIED
+
+T. TASK #39R1 ARTIFACTS
+
+path
+lines
+bytes
+SHA-256
+
+U. GIT PROVENANCE
+
+V. LIVE ACTION ACCOUNTING
+
+W. FINAL CLASSIFICATION
+
+If PASS:
+
+TASK #39 CRITICAL STRUCTURAL EQUIVALENCE PASS —
+R2 ACCEPTANCE SCHEMA EQUIVALENT —
+READY FOR ROLLBACK-SUPPORT PROBE AUTHORIZATION
+
+X. NEXT GATE
+
+If PASS:
+
+DO NOT RUN THE ROLLBACK-SUPPORT PROBE YET.
+
+The rollback-support probe requires separate explicit authorization.
+
+DO NOT:
+
+create Auth users
+run MFA
+run F3–F12
+run G1
+run G2
+modify Task #33
+
+STOP.

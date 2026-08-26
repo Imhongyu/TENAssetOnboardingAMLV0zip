@@ -72,3 +72,17 @@ gate boolean only from PASS, then require every rollback-isolated F3–F12
 behavioral request to send and receive an exact rollback acknowledgement plus
 its own final-state proof. Block F3–F12 for every other state. G1 keeps its
 explicit database transaction proof; G2 stays committed and independent.
+
+The current R2 disposable target is not structurally equivalent enough for any
+live acceptance step: its catalog has no match for the accepted `ensure_rls`
+event trigger bound to `public.rls_auto_enable()`.
+
+**Why:** Direct R2 catalog validation confirmed the case-DML, trigger-helper,
+and Migration-024-absence requirements, but returned zero matching RLS
+automation objects. This is a material collateral-security mismatch from the
+accepted baseline, not a query-construction failure.
+
+**How to apply:** Keep all Lane 2 runtime integration and behavioral acceptance
+blocked for this target. Do not recreate or alter the automation without a
+separate authorization; any investigation or remediation requires a new,
+explicitly scoped live-validation plan.

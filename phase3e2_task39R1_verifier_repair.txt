@@ -1,0 +1,66 @@
+PHASE 3E-2 — TASK #39R1
+LOCAL VERIFIER REPAIR RECORD
+
+PURPOSE
+
+Complete only the catalog checks that Task #39 did not reach after its malformed
+effective-table-privilege statement stopped the prior R2 validation pass.
+
+LOCAL REPAIR
+
+The prior DML statement referenced outer alias c from an unbound ACL subquery,
+which produced:
+
+  ERROR: missing FROM-clause entry for table "c"
+
+The corrected statement binds pg_catalog.pg_class c and
+pg_catalog.pg_namespace n in the outer query and correlates every
+aclexplode(COALESCE(c.relacl, acldefault(...))) subquery to that bound relation.
+It reports:
+
+- effective PUBLIC SELECT / INSERT / UPDATE / DELETE from ACL entries;
+- effective anon, authenticated, and service_role table privileges via
+  has_table_privilege;
+- the relation ACL as a corroborating catalog value.
+
+The completion pass was limited to five catalog-only SELECT statements within
+one BEGIN READ ONLY / COMMIT transaction:
+
+1. effective public.cases DML privileges;
+2. non-internal public.cases trigger bindings;
+3. ensure_rls / public.rls_auto_enable() event-trigger state;
+4. only the two previously uncompleted trigger helper dependencies;
+5. exact source-derived Migration-024 allowlist absence scan.
+
+No Task #39 completed observation was repeated as a new R2 check.
+
+ROUTE PRECHECK REPAIR
+
+An initial local shell pattern precheck rejected the approved URI before psql
+was invoked because it assumed the username was directly adjacent to the host.
+PostgreSQL URIs contain a password segment between those values. The precheck
+was replaced locally with a parsed-URI comparison of:
+
+- hostname: aws-0-ap-southeast-1.pooler.supabase.com
+- decoded username: postgres.mponcjvkshoohlilgjcz
+- forbidden project references absent from both values.
+
+The parsed precheck passed. Neither the rejected shell guard nor the parsed
+precheck opened a database connection.
+
+LIVE EXECUTION ENVELOPE
+
+- Approved secret only: PHASE3E2_ACCEPTANCE_R2_DATABASE_URL.
+- Approved R2 project only: mponcjvkshoohlilgjcz.
+- Main POC contacts: 0.
+- Old disposable contacts: 0.
+- New R2 connections: exactly 1.
+- Transaction mode: BEGIN READ ONLY.
+- Completed catalog SELECT statements: 5.
+- Retries/reconnects: 0.
+- Function or RPC invocations: 0.
+- Business/client rows read: 0.
+- Database mutations and all privileged operations: 0.
+
+The five SELECT statements completed without SQL errors. Their observations are
+recorded in phase3e2_task39R1_completion_evidence.txt.

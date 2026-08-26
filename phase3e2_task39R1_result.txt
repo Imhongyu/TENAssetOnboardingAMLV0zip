@@ -1,0 +1,70 @@
+PHASE 3E-2 — TASK #39R1 RESULT
+
+FINAL CLASSIFICATION
+
+TASK #39R1 CRITICAL STRUCTURAL EQUIVALENCE NOT PROVABLE —
+ACCEPTANCE REMAINS BLOCKED
+
+SCOPE
+
+This was a narrow verifier-repair completion only. It preserved the accepted
+Task #39 observations and issued exactly one new R2 connection to run five
+previously outstanding catalog-only checks. It did not modify Task #33 or
+authorize live runtime integration, behavioral acceptance, or remediation.
+
+RESULT SUMMARY
+
+PASS:
+
+- effective public.cases DML hardening;
+- all four expected enabled public.cases trigger bindings;
+- fn_trg_enforce_hold_on_case_status() exact security and body fingerprint;
+- update_updated_at() exact identity and body fingerprint;
+- absence of the exact 27-name Migration-024 acceptance-control allowlist.
+
+BLOCKING OBSERVATION:
+
+- R2 has zero catalog matches for the frozen RLS automation baseline
+  ensure_rls -> public.rls_auto_enable(). This is a material structural
+  mismatch from the accepted baseline, so the automation state cannot be
+  reconciled and critical structural equivalence cannot be established.
+
+LIVE ACTION ACCOUNTING
+
+- Main POC connections: 0.
+- Old disposable connections: 0.
+- R2 connections: 1.
+- R2 catalog SELECTs completed: 5.
+- R2 read-only transaction commits: 1.
+- R2 query errors: 0.
+- R2 retries/reconnects: 0.
+- INSERT / UPDATE / DELETE: 0.
+- DDL / GRANT / REVOKE / ALTER / CREATE / DROP: 0.
+- Migration applications: 0.
+- Function/RPC invocation: 0.
+- Auth/MFA: 0.
+- Storage: 0.
+- Rollback probes: 0.
+- F3–F12 / G1 / G2 / behavioral acceptance: 0.
+- Deployment: 0.
+- Task #33 live runtime bundle registration or invocation: 0.
+
+PRESERVATION
+
+Historical Task #29, Task #38, and Task #39 evidence remains unchanged.
+Migration 023 and every earlier migration remain unchanged. Migration 024
+remains absent; no new migration was created. The only new workspace files are
+the four Task #39R1 artifacts listed below.
+
+TASK #39R1 ARTIFACTS
+
+- phase3e2_task39R1_verifier_repair.txt
+- phase3e2_task39R1_completion_evidence.txt
+- phase3e2_task39R1_equivalence_closure.txt
+- phase3e2_task39R1_result.txt
+
+NEXT GATE
+
+Do not treat this as an authorization to alter R2, recreate the RLS automation,
+run behavioral acceptance, or change Task #33. Any investigation, remediation,
+or further live validation requires separate explicit authorization.
