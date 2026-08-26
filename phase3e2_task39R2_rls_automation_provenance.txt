@@ -1,0 +1,83 @@
+PHASE 3E-2 — TASK #39R2
+RLS AUTOMATION PROVENANCE AND SCOPE EVIDENCE
+
+LOCAL-ONLY REVIEW
+
+- Database connection: 0.
+- Database queries: 0.
+- Database mutations: 0.
+- Migration applications: 0.
+- Source modification: 0.
+- Task #33 live execution: 0.
+
+HISTORICAL MAIN-POC OBSERVATION
+
+The accepted Task #25 artifacts record the following live main-POC binding:
+
+- event trigger: ensure_rls
+- event: ddl_command_end
+- enabled state: O
+- command tags: CREATE TABLE, CREATE TABLE AS, SELECT INTO
+- bound routine: public.rls_auto_enable()
+- owner: postgres
+
+Task #25 was performed before Migration 023 was applied in that historical
+environment. Its result records Migration 023 as DRAFT / UNACCEPTED / NOT
+APPLIED while this binding was observed. Therefore the binding existed
+independently of Migration 023 in the historical main POC.
+
+CANONICAL SOURCE PROVENANCE
+
+A local search of every canonical migration from 001 through 023 for:
+
+- ensure_rls
+- rls_auto_enable
+- CREATE EVENT TRIGGER
+- ddl_command_end
+
+returned zero occurrences.
+
+The Task #25 review also records that the routine was not repository-defined in
+Migrations 001–022. No canonical migration creates the function or event
+trigger, invokes either object, or declares either object as a dependency.
+
+TASK #25 BODY AND SECURITY INTERPRETATION
+
+The accepted Task #25 body review establishes that the historical routine:
+
+- enumerates pg_event_trigger_ddl_commands();
+- accepts only the three bound command tags;
+- accepts only table or partitioned-table objects in public;
+- excludes pg_catalog, information_schema, pg_toast%, and pg_temp%;
+- executes only ALTER TABLE IF EXISTS <event-supplied object identity>
+  ENABLE ROW LEVEL SECURITY;
+- does not FORCE ROW LEVEL SECURITY;
+- does not create, alter, or drop policies;
+- does not grant or revoke privileges;
+- does not call application RPCs or read application rows.
+
+Task #25 records SECURITY DEFINER, owner postgres, volatile plpgsql, fixed
+search_path=pg_catalog, and an empty EXECUTE ACL. It classifies the automation
+as:
+
+  BENIGN EXTRA SECURITY AUTOMATION
+
+That classification is explicitly scoped to compatibility with Migration 023;
+it is not a blanket approval of future CREATE TABLE behavior.
+
+PRE-EXISTING STATUS
+
+The historical evidence proves:
+
+1. ensure_rls and public.rls_auto_enable() were present before Migration 023
+   application in the main POC;
+2. neither object is created by canonical Migrations 001–023;
+3. the automation is an environmental/main-POC extra rather than canonical
+   Migration-023 schema;
+4. Task #25 classified it as benign for Migration-023 application.
+
+PROVENANCE CONCLUSION
+
+The historical RLS automation is an environment-specific main-POC extra. It is
+not part of the canonical 001–023 clean-bootstrap surface and must not be added
+to R2 merely to reproduce historical drift.

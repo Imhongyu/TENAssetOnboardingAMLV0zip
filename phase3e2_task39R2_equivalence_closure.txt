@@ -1,0 +1,69 @@
+PHASE 3E-2 — TASK #39R2
+STRUCTURAL EQUIVALENCE CLOSURE
+
+AUTHORITY
+
+- Canonical Migration 023 SHA-256:
+  810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+- Clean-bootstrap basis: canonical Migrations 001–023 plus the accepted
+  synthetic firm prerequisite.
+- Historical extra interpretation: accepted Task #25 artifacts.
+- R2 live observations: Task #39 and Task #39R1 artifacts.
+- No new live access was used for Task #39R2.
+
+INHERITED AND COMPLETED PASS ITEMS
+
+All critical items carried forward from Task #39 and Task #39R1 remain PASS:
+
+- approved R2 target and session identity;
+- exact canonical Migration 023 hash;
+- public.cases existence and RLS state;
+- cases_aal2 policy identity and semantic AAL2 gate;
+- all nine Migration-023 function identities, results, security metadata,
+  empty search paths, and source body fingerprints;
+- effective public.cases DML hardening with authenticated SELECT retained;
+- all four enabled cases triggers and exact function bindings;
+- fn_profile_has_effective_role and generate_case_number accepted helper
+  observations;
+- remaining trigger-helper security and body fingerprints;
+- absence of all 27 exact Migration-024 allowlist objects.
+
+AUT-01 RECONCILIATION
+
+| Field | Closure |
+| --- | --- |
+| Main-POC observation | ensure_rls -> public.rls_auto_enable(), enabled ddl_command_end trigger |
+| Canonical source status | No occurrence or creation in Migrations 001–023 |
+| Migration-023 dependency status | Not required; no matching CREATE TABLE / CREATE TABLE AS / SELECT INTO tag |
+| Task #25 interpretation | BENIGN EXTRA SECURITY AUTOMATION for Migration-023 compatibility |
+| R2 observation | Absent from clean canonical bootstrap |
+| Scope classification | ENVIRONMENT-SPECIFIC MAIN-POC EXTRA — OUTSIDE CRITICAL STRUCTURAL EQUIVALENCE SCOPE |
+| Final result | N/A — ENVIRONMENT-SPECIFIC MAIN-POC EXTRA |
+
+The R2 absence is expected under the canonical reproducibility boundary. It is
+not a security regression because the explicit Migration-023 controls listed
+above are independently present and the historical automation could not fire
+during Migration 023.
+
+FINAL MATRIX
+
+| Check | Result |
+| --- | --- |
+| Public cases RLS and cases_aal2 | PASS |
+| Migration-023 critical functions and security | PASS |
+| Effective cases DML hardening | PASS |
+| Cases trigger bindings and helper dependencies | PASS |
+| Migration-024 exact allowlist absence | PASS |
+| Historical ensure_rls / rls_auto_enable automation | N/A — environment-specific main-POC extra |
+
+No critical PASS item remains unresolved, and no FAIL or NOT PROVABLE item
+remains after the local Task #39R2 scope reconciliation.
+
+TASK #39 CRITICAL STRUCTURAL EQUIVALENCE PASS —
+R2 ACCEPTANCE SCHEMA EQUIVALENT —
+HISTORICAL RLS AUTOMATION CLASSIFIED OUT-OF-SCOPE —
+READY FOR ROLLBACK-SUPPORT PROBE AUTHORIZATION
+
+This is a structural-equivalence result only. It does not authorize the
+rollback-support probe, Auth/MFA, F3–F12, G1, G2, deployment, or Task #33 live
+runtime execution.

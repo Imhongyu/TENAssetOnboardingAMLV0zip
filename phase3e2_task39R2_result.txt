@@ -1,0 +1,71 @@
+PHASE 3E-2 — TASK #39R2 RESULT
+
+FINAL CLASSIFICATION
+
+TASK #39 CRITICAL STRUCTURAL EQUIVALENCE PASS —
+R2 ACCEPTANCE SCHEMA EQUIVALENT —
+HISTORICAL RLS AUTOMATION CLASSIFIED OUT-OF-SCOPE —
+READY FOR ROLLBACK-SUPPORT PROBE AUTHORIZATION
+
+SCOPE
+
+Task #39R2 was local evidence reconciliation only. No database connection,
+database query, migration application, source modification, R2 patch, main-POC
+contact, behavioral test, rollback probe, or Task #33 live execution occurred.
+
+RESOLUTION OF THE R2 DIFFERENCE
+
+Task #39R1 observed zero R2 catalog matches for ensure_rls ->
+public.rls_auto_enable(). Task #25's accepted historical evidence proves that:
+
+1. the binding existed before Migration 023 was applied in the main POC;
+2. the function and event trigger are not defined by Migrations 001–023;
+3. the automation is narrowly scoped to future CREATE TABLE-family commands;
+4. Migration 023 issues no matching command tag;
+5. the automation cannot alter Migration 023's expected security result; and
+6. Task #25 classified it as benign extra security automation for Migration-023
+   compatibility.
+
+The clean-bootstrap rule therefore classifies the historical automation as an
+environment-specific main-POC extra outside critical structural-equivalence
+scope. Its absence from R2 is expected and does not require remediation.
+
+SECURITY REGRESSION RESULT
+
+R2 independently satisfies every required canonical Migration-023 control:
+
+- public.cases RLS is enabled;
+- cases_aal2 has the required restrictive authenticated AAL2 semantics;
+- direct case DML hardening is present;
+- all nine critical routines match identity, security, search path, and body;
+- all four cases triggers and trigger helpers match;
+- the exact Migration-024 allowlist is absent.
+
+No canonical or Migration-023-required security control depends on the
+environment-specific automation.
+
+LIVE ACTION ACCOUNTING
+
+- Main POC connections: 0.
+- R2 connections: 0.
+- Database queries: 0.
+- Database mutations: 0.
+- Migration applications: 0.
+- Auth/MFA/Storage: 0.
+- Rollback probes: 0.
+- Behavioral acceptance: 0.
+- Task #33 live execution: 0.
+- Deployments: 0.
+
+PRESERVATION
+
+Historical Task #25, Task #29, Task #38, Task #39, and Task #39R1 artifacts
+remain unchanged. Migrations 001–023 remain unchanged. Migration 024 remains
+absent. Task #33 remains open and unmodified.
+
+NEXT GATE
+
+This PASS only establishes structural equivalence for the canonical
+Migration-023 acceptance surface. It does not execute or authorize the
+rollback-support probe. That probe, Auth/MFA, F3–F12, G1, G2, deployment, and
+Task #33 live runtime integration require their separate explicit gates.

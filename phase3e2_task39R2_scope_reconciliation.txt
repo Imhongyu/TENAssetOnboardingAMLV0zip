@@ -1,0 +1,86 @@
+PHASE 3E-2 — TASK #39R2
+RLS AUTOMATION SCOPE RECONCILIATION
+
+CANONICAL MIGRATION SEARCH
+
+Local source review of Migrations 001–023 found:
+
+- no ensure_rls occurrence;
+- no rls_auto_enable occurrence;
+- no CREATE EVENT TRIGGER occurrence;
+- no ddl_command_end occurrence;
+- no canonical creation or alteration of this automation.
+
+Migration 023 specifically contains no CREATE TABLE, CREATE TABLE AS, or
+SELECT INTO top-level statement. Its relevant top-level categories are:
+
+- CREATE OR REPLACE FUNCTION: 9;
+- CREATE POLICY: 1;
+- REVOKE ON TABLE: 1;
+- REVOKE EXECUTE ON FUNCTION: 9;
+- GRANT EXECUTE ON FUNCTION: 8.
+
+SQL inside its dollar-quoted function definitions is not executed as DDL while
+the definitions are applied.
+
+MIGRATION-023 DEPENDENCY REVIEW
+
+Migration 023:
+
+- operates on the already-existing public.cases relation;
+- creates the cases_aal2 policy explicitly;
+- revokes direct public.cases INSERT, UPDATE, and DELETE explicitly;
+- preserves authenticated SELECT through the resulting privilege surface;
+- explicitly defines its nine reviewed SECURITY DEFINER routines;
+- does not create or require ensure_rls;
+- does not create or require public.rls_auto_enable();
+- does not issue a command tag accepted by the historical event trigger.
+
+Task #25's interaction matrix independently concludes:
+
+  RLS_AUTO_ENABLE DOES NOT FIRE DURING MIGRATION 023
+
+The historical automation therefore cannot alter Migration 023's expected
+policy, grant, revoke, routine, or security-result state during application.
+
+R2 SECURITY REGRESSION CHECK
+
+The accepted Task #39 and Task #39R1 observations independently prove the
+required Migration-023 security surface in clean R2:
+
+- public.cases exists with relrowsecurity=true;
+- cases_aal2 has the required restrictive authenticated AAL2 semantics;
+- direct public.cases DML hardening matches;
+- all nine Migration-023 function identities, bodies, SECURITY DEFINER
+  properties, and empty search paths match;
+- all four expected cases triggers and bindings match;
+- trigger helper fingerprints match;
+- all exact Migration-024 allowlist objects are absent.
+
+The missing historical automation is not required to establish any of those
+explicit Migration-023 controls.
+
+CLEAN-BOOTSTRAP PRINCIPLE
+
+R8 bootstrapped R2 from canonical Migrations 001–023 plus the one accepted
+synthetic firm prerequisite. Because the automation is not created or required
+by those migrations, requiring it for equivalence would make a clean canonical
+bootstrap fail on an environmental extra.
+
+SCOPE CLASSIFICATION
+
+  ENVIRONMENT-SPECIFIC MAIN-POC EXTRA —
+  OUTSIDE CRITICAL STRUCTURAL EQUIVALENCE SCOPE
+
+For the RLS automation matrix row:
+
+- Main-POC observation: present and enabled;
+- Canonical source status: not created or required;
+- Migration-023 dependency status: not required and cannot fire during 023;
+- Task #25 interpretation: benign extra for Migration-023 compatibility;
+- R2 observation: absent from clean canonical bootstrap;
+- Scope classification: environment-specific extra;
+- Final result: N/A — ENVIRONMENT-SPECIFIC MAIN-POC EXTRA.
+
+This N/A is not a NOT PROVABLE result and does not require adding the
+automation to R2.

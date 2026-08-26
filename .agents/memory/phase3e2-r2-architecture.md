@@ -86,3 +86,17 @@ accepted baseline, not a query-construction failure.
 blocked for this target. Do not recreate or alter the automation without a
 separate authorization; any investigation or remediation requires a new,
 explicitly scoped live-validation plan.
+
+Superseding local scope reconciliation classified the historical
+`ensure_rls`/`public.rls_auto_enable()` binding as an environment-specific
+main-POC extra outside canonical Migration-023 equivalence. Clean R2 is
+structurally equivalent for the canonical surface.
+
+**Why:** Historical Task #25 evidence proves the binding predates Migration 023,
+is not created or required by Migrations 001–023, cannot fire during Migration
+023, and was classified benign for that migration. R2 independently has all
+explicit Migration-023 RLS and security controls.
+
+**How to apply:** Do not add or recreate this automation in R2. Structural PASS
+does not authorize rollback probes, behavioral acceptance, deployment, or Lane
+2 runtime execution; those remain separate explicit gates.

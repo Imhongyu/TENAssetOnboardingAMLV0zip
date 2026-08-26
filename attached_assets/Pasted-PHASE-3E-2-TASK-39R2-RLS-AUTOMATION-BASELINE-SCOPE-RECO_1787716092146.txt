@@ -1,0 +1,480 @@
+PHASE 3E-2 — TASK #39R2
+RLS AUTOMATION BASELINE SCOPE RECONCILIATION
++ STRUCTURAL EQUIVALENCE CLOSURE
+
+LOCAL EVIDENCE REVIEW ONLY
+
+NO DATABASE CONNECTION
+NO DATABASE QUERY
+NO DATABASE MUTATION
+NO MIGRATION APPLICATION
+NO SOURCE MODIFICATION
+NO AUTH/MFA/STORAGE
+NO ROLLBACK PROBE
+NO BEHAVIORAL ACCEPTANCE
+NO TASK #33 LIVE EXECUTION
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #39R1 completed all outstanding live catalog checks successfully except
+for one structural-baseline mismatch:
+
+Expected from historical main-POC baseline:
+
+event trigger:
+ensure_rls
+
+function:
+public.rls_auto_enable()
+
+Observed in clean R2:
+
+0 matching objects
+
+All other completed Task #39 / #39R1 critical checks passed.
+
+Task #39R2 must determine whether this difference is:
+
+A. a genuine Phase-3E-2 structural-equivalence failure;
+
+or
+
+B. an environment-specific historical main-POC extra that is outside the
+canonical Migration-023 acceptance surface.
+
+Task #39R2 must resolve this from LOCAL SOURCE + FROZEN EVIDENCE ONLY.
+
+No new database connection is authorized.
+
+============================================================
+1. CURRENT R2 STATE
+============================================================
+
+R2 project:
+
+mponcjvkshoohlilgjcz
+
+R8 bootstrap:
+
+001–009
+→ exact synthetic firm prerequisite
+→ 010–023
+
+PASS
+
+Canonical migration hashes:
+
+23/23 matched frozen manifest
+
+Migration 023 SHA:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024:
+
+ABSENT
+
+Task #33:
+
+OPEN / UNMODIFIED
+
+============================================================
+2. TASK #39 / #39R1 ACCEPTED OBSERVATIONS
+============================================================
+
+Preserve all historical evidence unchanged.
+
+Accepted PASS observations include:
+
+- public.cases exists
+- relrowsecurity = true
+- relforcerowsecurity = false
+- cases_aal2 policy semantic match
+- all 9 Migration-023 critical function identities match
+- all 9 function body fingerprints match
+- SECURITY DEFINER properties match
+- empty search_path semantics match
+- effective cases DML privilege hardening matches
+- authenticated retains required SELECT
+- all 4 expected cases triggers/bindings match
+- trigger helper fingerprints match
+- all 27 Migration-024 allowlist objects absent
+
+The only unresolved difference is:
+
+ensure_rls / public.rls_auto_enable()
+
+============================================================
+3. HISTORICAL TASK #25 EVIDENCE
+============================================================
+
+Locate and read the accepted Task #25 artifacts concerning:
+
+public.rls_auto_enable()
+
+and:
+
+ensure_rls
+
+Reconstruct exactly what Task #25 established.
+
+At minimum determine whether Task #25 concluded:
+
+- these objects already existed independently of Migration 023;
+- they were unexpected/noncanonical environmental automation;
+- ensure_rls is a ddl_command_end event trigger;
+- it applies to CREATE TABLE / CREATE TABLE AS / SELECT INTO or equivalent
+  source-proven tags;
+- its function automatically enables RLS on newly created public tables;
+- it does not alter existing public.cases merely by Migration 023 being applied;
+- Migration 023 does not create this function/event trigger;
+- the automation was classified benign for Migration-023 application.
+
+Do not rely on chat summary if actual Task #25 artifacts are available.
+
+Use actual evidence.
+
+============================================================
+4. CANONICAL MIGRATION SEARCH
+============================================================
+
+Search canonical migrations 001–023 byte-for-byte/local source for:
+
+ensure_rls
+
+rls_auto_enable
+
+CREATE EVENT TRIGGER
+
+ddl_command_end
+
+and any equivalent creation/alteration of this automation.
+
+Return every occurrence.
+
+Determine exactly whether any canonical migration:
+
+- creates ensure_rls;
+- creates public.rls_auto_enable();
+- requires either object to exist;
+- invokes either object;
+- depends on either object's behavior.
+
+Return one:
+
+A.
+
+RLS AUTOMATION IS PART OF CANONICAL 001–023
+
+B.
+
+RLS AUTOMATION IS NOT CREATED OR REQUIRED BY CANONICAL 001–023
+
+C.
+
+NOT PROVABLE
+
+============================================================
+5. MIGRATION 023 DIRECT DEPENDENCY REVIEW
+============================================================
+
+Inspect canonical Migration 023 specifically.
+
+Determine whether Migration 023 performs any DDL event that would require
+ensure_rls / rls_auto_enable for the intended security result.
+
+Determine whether Migration 023's critical guarantees depend on those objects.
+
+At minimum consider:
+
+- public.cases already exists before Migration 023;
+- whether Migration 023 creates any new public table;
+- whether it explicitly enables RLS itself;
+- whether cases_aal2 or other critical policy/RPC controls depend on the event
+  trigger.
+
+Return one:
+
+A.
+
+MIGRATION 023 CRITICAL SECURITY DEPENDS ON RLS AUTOMATION
+
+B.
+
+MIGRATION 023 CRITICAL SECURITY DOES NOT DEPEND ON RLS AUTOMATION
+
+C.
+
+NOT PROVABLE
+
+============================================================
+6. CLEAN-BOOTSTRAP REPRODUCIBILITY PRINCIPLE
+============================================================
+
+Task #38R8 established a clean environment from:
+
+canonical migrations 001–023
+
+plus exactly one accepted synthetic data prerequisite.
+
+The structural-equivalence gate must not require an historical main-POC object
+that:
+
+1. is not created by canonical migrations;
+2. is not required by canonical migrations;
+3. is not part of Migration-023 critical semantics;
+4. was previously classified as benign environment-specific automation.
+
+If all four are proven, classify the object as:
+
+ENVIRONMENT-SPECIFIC MAIN-POC EXTRA —
+OUTSIDE CRITICAL STRUCTURAL EQUIVALENCE SCOPE
+
+Do NOT add it to R2.
+
+============================================================
+7. MAIN-POC VS CANONICAL BASELINE DISTINCTION
+============================================================
+
+Clarify the authority model.
+
+For Phase-3E-2 structural equivalence:
+
+CANONICAL REQUIRED SURFACE:
+
+objects/properties required by immutable migrations and Migration-023 security
+semantics.
+
+HISTORICAL MAIN-POC EXTRA:
+
+an object present in main POC but absent from canonical migration history and
+not required for Migration-023 semantics.
+
+Historical extras must NOT automatically become mandatory canonical acceptance
+requirements.
+
+Otherwise a fresh clean bootstrap could never prove reproducibility.
+
+============================================================
+8. SECURITY REGRESSION CHECK
+============================================================
+
+Before excluding ensure_rls / rls_auto_enable from equivalence scope, prove
+from existing Task #39/R1 evidence that R2 independently has the security
+properties required for Phase 3E-2.
+
+At minimum:
+
+public.cases relrowsecurity = true
+
+cases_aal2 policy correct
+
+Migration-023 direct-DML hardening correct
+
+Migration-023 functions/security/search_path correct
+
+expected cases triggers correct
+
+No Migration-024 acceptance-control objects
+
+If R2's required RLS security depended on the missing automation rather than
+explicit canonical schema state:
+
+DO NOT EXCLUDE IT.
+
+============================================================
+9. NO REMEDIATION
+============================================================
+
+Do NOT propose or perform:
+
+CREATE FUNCTION public.rls_auto_enable()
+
+CREATE EVENT TRIGGER ensure_rls
+
+Migration 024
+
+editing migrations 001–023
+
+manual R2 schema patching
+
+main-POC changes
+
+The purpose is scope reconciliation, not forcing historical drift into the
+clean environment.
+
+============================================================
+10. EQUIVALENCE MATRIX RECONCILIATION
+============================================================
+
+Read:
+
+phase3e2_task39_equivalence_matrix.txt
+
+phase3e2_task39R1_equivalence_closure.txt
+
+Do not modify them.
+
+Create a new R2 closure matrix that carries forward all proven PASS items.
+
+For the RLS automation item record:
+
+MAIN-POC OBSERVATION
+
+CANONICAL SOURCE STATUS
+
+MIGRATION-023 DEPENDENCY STATUS
+
+TASK25 INTERPRETATION
+
+R2 OBSERVATION
+
+SCOPE CLASSIFICATION
+
+FINAL RESULT
+
+If proven noncanonical/nonrequired:
+
+FINAL RESULT:
+N/A — ENVIRONMENT-SPECIFIC MAIN-POC EXTRA
+
+This N/A does not count as NOT PROVABLE.
+
+============================================================
+11. PASS CONTRACT
+============================================================
+
+Task #39 overall structural equivalence may be closed PASS only if ALL are
+proven:
+
+1. ensure_rls / public.rls_auto_enable() existed as historical main-POC
+   automation;
+
+2. canonical migrations 001–023 do not create or require it;
+
+3. Migration 023 security semantics do not depend on it;
+
+4. Task #25 previously classified it as benign/nonblocking automation;
+
+5. R2 independently satisfies all required Migration-023 RLS/security controls;
+
+6. every other Task #39/R1 critical item is PASS;
+
+7. no other FAIL or NOT PROVABLE item remains.
+
+If any of 1–7 cannot be proven:
+
+acceptance remains blocked.
+
+============================================================
+12. PROJECT-MEMORY NOTE
+============================================================
+
+Task #39R1 added a project-memory gate note stating that R2 cannot be used for
+live acceptance until the automation mismatch is resolved.
+
+Do NOT modify that historical note unless the repository's established
+governance permits an append-only/superseding gate note.
+
+If a memory update is necessary, add only a clearly superseding statement after
+R2 closure, without deleting/rewording historical evidence.
+
+Do not modify unrelated project memory.
+
+============================================================
+13. REQUIRED ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task39R2_rls_automation_provenance.txt
+
+phase3e2_task39R2_scope_reconciliation.txt
+
+phase3e2_task39R2_equivalence_closure.txt
+
+phase3e2_task39R2_result.txt
+
+No source changes.
+
+============================================================
+14. LIVE ACTION ACCOUNTING
+============================================================
+
+MAIN POC CONNECTIONS:
+0
+
+R2 CONNECTIONS:
+0
+
+DATABASE QUERIES:
+0
+
+DATABASE MUTATIONS:
+0
+
+MIGRATION APPLICATIONS:
+0
+
+AUTH/MFA/STORAGE:
+0
+
+ROLLBACK PROBES:
+0
+
+BEHAVIORAL ACCEPTANCE:
+0
+
+TASK #33 LIVE EXECUTION:
+0
+
+DEPLOYMENTS:
+0
+
+============================================================
+15. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #39 CRITICAL STRUCTURAL EQUIVALENCE PASS —
+R2 ACCEPTANCE SCHEMA EQUIVALENT —
+HISTORICAL RLS AUTOMATION CLASSIFIED OUT-OF-SCOPE —
+READY FOR ROLLBACK-SUPPORT PROBE AUTHORIZATION
+
+B.
+
+TASK #39 CRITICAL STRUCTURAL EQUIVALENCE FAIL —
+RLS AUTOMATION REQUIRED BUT ABSENT FROM R2
+
+C.
+
+TASK #39R2 RLS AUTOMATION SCOPE NOT PROVABLE —
+ACCEPTANCE REMAINS BLOCKED
+
+============================================================
+16. NEXT GATE
+============================================================
+
+If PASS:
+
+DO NOT RUN ROLLBACK-SUPPORT PROBE.
+
+It requires separate explicit authorization.
+
+Do NOT:
+
+create Auth users
+run MFA
+run F3–F12
+run G1
+run G2
+modify Task #33 live integration
+add RLS automation to R2
+create Migration 024
+
+STOP.
