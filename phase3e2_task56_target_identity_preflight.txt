@@ -1,0 +1,80 @@
+PHASE 3E-2 — TASK #56
+CONTROLLED LIVE R2 PRE-FLIGHT
+ARTIFACT 1 OF 6 — TARGET IDENTITY PRE-FLIGHT
+
+SCOPE
+-----
+This artifact covers Sections 1–2 of the Task #56 spec: local pre-connection
+identity gating, followed by the single set of live identity-confirming reads
+actually issued against the authorized disposable target.
+
+AUTHORIZED TARGET
+------------------
+Project ref  : mponcjvkshoohlilgjcz  ("R2")
+API host     : https://mponcjvkshoohlilgjcz.supabase.co
+DB host      : aws-0-ap-southeast-1.pooler.supabase.com (Session/Transaction pooler)
+DB port      : 5432
+DB name      : postgres
+DB username  : postgres.mponcjvkshoohlilgjcz  (Supavisor routing prefix — expected)
+
+FORBIDDEN TARGETS (must never be touched)
+------------------------------------------
+- vwfrvxjiaoqhjaerbwau  (main POC)
+- tllpcjwhqmvfkietzghq  (earlier partial disposable project, superseded per
+  Task #38R6 clean-start decision — Option A, new project)
+
+STAGE 0 — LOCAL PRE-CONNECTION GATE (no network access)
+--------------------------------------------------------
+Performed entirely by parsing PHASE3E2_ACCEPTANCE_R2_DATABASE_URL locally.
+The raw value was never printed, logged, or transmitted anywhere other than
+as the connection argument to `psql` itself.
+
+| Check                                             | Result |
+|----------------------------------------------------|--------|
+| Secret present                                      | true   |
+| URL structurally parseable                          | true   |
+| Contains forbidden ref vwfrvxjiaoqhjaerbwau          | false  |
+| Contains forbidden ref tllpcjwhqmvfkietzghq          | false  |
+| Contains approved ref mponcjvkshoohlilgjcz           | true   |
+| Parsed hostname                                     | aws-0-ap-southeast-1.pooler.supabase.com |
+| Parsed port                                         | 5432   |
+| Parsed username prefix                              | postgres.mponcjvkshoohlilgjcz |
+| Parsed protocol                                     | postgresql: |
+
+This matches the pooler identity semantics established in Task #38R7R2: the
+connection username carries the Supavisor routing prefix
+`postgres.<PROJECT_REF>`; the underlying Postgres `current_user` is expected
+to read back as plain `postgres` (confirmed live below). This is NOT an
+identity mismatch — it is correct pooler behavior, per established precedent.
+
+Gate result: PASS. Live connection was authorized to proceed only after this
+check passed with zero ambiguity.
+
+LIVE IDENTITY CONFIRMATION (Connection 1, statement 1 of 11)
+---------------------------------------------------------------
+One read-only transaction (`BEGIN READ ONLY; ... COMMIT;`) was opened via
+`psql` against PHASE3E2_ACCEPTANCE_R2_DATABASE_URL with
+`default_transaction_read_only=on` set as defense in depth. The first
+statement returned:
+
+| current_database | current_user | pg_backend_pid | server version |
+|---|---|---|---|
+| postgres | postgres | 56117 | PostgreSQL 17.6 on x86_64-pc-linux-gnu |
+
+- `current_database = postgres` — expected Supabase default database name.
+- `current_user = postgres` — expected plain role name under pooler routing;
+  matches the routing-prefix-vs-current_user semantics above.
+- Server identity is internally consistent with a live Supabase-managed
+  Postgres 17 instance (matches R2's previously observed server version).
+
+HOST-LEVEL API IDENTITY CONFIRMATION
+--------------------------------------
+The three HTTP probes described in artifact 2 (settings, admin/users,
+rest root) were all issued against the literal, hardcoded host
+`https://mponcjvkshoohlilgjcz.supabase.co` — the same authorized ref as the
+DB connection. No other host was contacted at any point in this task.
+
+CLASSIFICATION FOR THIS ARTIFACT
+-----------------------------------
+TARGET IDENTITY: CONFIRMED — R2 (mponcjvkshoohlilgjcz) ONLY.
+No forbidden project was referenced, connected to, or contacted.

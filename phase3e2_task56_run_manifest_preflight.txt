@@ -1,0 +1,152 @@
+PHASE 3E-2 — TASK #56
+CONTROLLED LIVE R2 PRE-FLIGHT
+ARTIFACT 4 OF 6 — RUN MANIFEST PRE-FLIGHT
+
+SCOPE
+-----
+Covers Sections 10, 11, 17, 18, 19 of the Task #56 spec. Sections 10 and 11
+are LOCAL-ONLY verifications (no live DB/HTTP access — they check the
+already-reviewed manifest-generation code, not R2 itself). Sections 17–19
+are descriptive planning artifacts for a possible future task (#57); nothing
+in this section causes or authorizes any execution.
+
+SECTION 10 — FROZEN MANIFEST INTEGRITY (LOCAL ONLY)
+-------------------------------------------------------
+Re-derived directly from the live module exports, not from memory:
+
+| Manifest                         | Key count | Expected |
+|------------------------------------|-----------|----------|
+| COMMITTED_F_FIXTURE_KEYS            | 57        | 57       |
+| R2_AUXILIARY_FIXTURE_KEYS (total)   | 27        | 27       |
+
+R2 auxiliary manifest breakdown (recomputed by key-name inspection):
+- Task #51 base fixtures: 17 keys — FUND_A, FUND_B, PROFILE_ADMIN,
+  PROFILE_COMPLIANCE_OFFICER, PROFILE_RELATIONSHIP_MANAGER, PROFILE_VIEWER,
+  PROFILE_EFFECTIVE_ROLE, PROFILE_SECOND_FIRM, QUESTIONNAIRE_A_ACTIVE,
+  QUESTIONNAIRE_A_INACTIVE, QUESTIONNAIRE_B_ACTIVE,
+  DOCUMENT_EXTRACTION_CURRENT, DOCUMENT_EXTRACTION_STALE,
+  EFFECTIVE_ROLE_GRANT, plus the three assessment-leaf fixtures
+  G1_LOCKED_ASSESSMENT, G2_PRIOR_ASSESSMENT, G2_SUCCESSOR_ASSESSMENT
+  (these three are the concrete assessment rows the G-scenarios exercise,
+  and were introduced as part of the Task #51 base set even though their
+  names are G-prefixed).
+- Task #52 G-ancestry (parent-chain) fixtures: 10 keys — the five-step
+  dedicated parent chain feeding each of G1/G2 independently:
+  G1_CASE, G1_PI_CLASSIFICATION_CONFIG, G1_CPI_SCOPE_CONFIG,
+  G1_QUESTIONNAIRE_VERSION, G1_PI_CASE_CLASSIFICATION;
+  G2_CASE, G2_PI_CLASSIFICATION_CONFIG, G2_CPI_SCOPE_CONFIG,
+  G2_QUESTIONNAIRE_VERSION, G2_PI_CASE_CLASSIFICATION.
+17 + 10 = 27, matching the total exactly with zero unaccounted keys.
+
+Key-collision check: COMMITTED_F_FIXTURE_KEYS (57) and R2_AUXILIARY_FIXTURE_
+KEYS (27) are two disjoint key sets used by two disjoint fixture manifests;
+zero shared key names were found between them. This reconfirms the zero-
+collision result already established and re-verified via the project's own
+test suites in this task:
+- r2-auxiliary-fixture-manifest.test.ts: 80 / 80 PASS (re-run this task)
+- committed-f-local.test.ts: 57 / 57 PASS (re-run this task; live
+  connectivity intentionally not attempted by that suite)
+
+SECTION 11 — TASK #52 G-ANCESTRY LOCAL VERIFICATION (LOCAL ONLY)
+---------------------------------------------------------------------
+Re-run this task: r2-g-ancestry-support.test.ts — 6 / 6 PASS. This suite
+covers exactly the required invariants: G1 has its own dedicated parent
+chain, G2 has its own dedicated parent chain, each has a dedicated
+questionnaire version, no fixture is silently substituted from the
+committed-F manifest, G1 and G2 chains cannot cross-share a parent object,
+and every chain is owned by the correct firm. No live DB access was used or
+needed for this section.
+
+SECTION 12 — PRODUCTION BUNDLE CONSTRUCTION INERT-CHECK (LOCAL ONLY)
+--------------------------------------------------------------------------
+`createR2ConcreteProductionAdapterBundle` was constructed fresh in this task
+using the REAL, live-confirmed R2 identity
+(`projectRef: "mponcjvkshoohlilgjcz"`,
+`projectUrl: "https://mponcjvkshoohlilgjcz.supabase.co"`) and deliberately
+throwing stub transports for every injected dependency (auth admin, user
+session, HTTP dispatch, evidence, cleanup). Every stub records a call before
+throwing, so any unexpected invocation during construction would be caught
+immediately.
+
+| Check                                                      | Result |
+|---------------------------------------------------------------|--------|
+| Construction threw                                              | false  |
+| I/O calls recorded during construction                          | 0      |
+| Bundle exposes auth/behavioral/evidence/cleanup adapters         | all present |
+| Bundle's bound projectRef                                        | mponcjvkshoohlilgjcz (matches input exactly) |
+| Constructing the SAME bundle with a forbidden ref (vwfrvxjiaoqhjaerbwau) | correctly rejected at construction, before any transport touched |
+| createInertR2GTransportBoundary("G1").execute()                  | threw "R2 G1 transport boundary is inert." without running |
+
+This reconfirms, with this task's own real identity values rather than only
+citing prior review evidence, that constructing the production bundle is
+pure object assembly: zero business mutations, zero Auth user creation,
+zero MFA enrollment, zero fixture creation, and zero G1/G2 execution occur
+merely by building it. G1/G2 remain wired only to the inert boundary in this
+task; no transport was bound to either lane.
+
+SECTION 17 — PLANNED RUN MARKER FOR A POSSIBLE FUTURE TASK #57
+--------------------------------------------------------------------
+Generated per the existing PHASE3E2_MARKER_PREFIX + assertRunId convention.
+This is a PLAN only: no row, connection, or object was created using it in
+Task #56.
+
+  Planned runId : R2LIVEACCEPT01
+  Planned marker: PHASE3E2_TEST_R2LIVEACCEPT01
+
+Validity: matches assertRunId's required pattern
+(`^[A-Z0-9][A-Z0-9_-]{7,48}$`). Collision check: the Section 9 residue
+precheck in artifact 3 already confirms R2 currently contains zero rows of
+any synthetic acceptance kind (only the external bootstrap firm anchor), so
+this marker cannot collide with anything live today. A future task must
+re-check this immediately before first use, since time may pass between
+tasks.
+
+SECTION 18 — PLANNED SYNTHETIC AUTH PERSONAS (DESCRIPTIVE ONLY)
+---------------------------------------------------------------------
+Eight persona keys are defined in the harness's PersonaKey type. No real
+email addresses are listed — only persona key, intended firm, and intended
+purpose:
+
+| Persona key           | Firm            | Required AAL | Purpose                                             |
+|------------------------|------------------|--------------|------------------------------------------------------|
+| admin                   | bootstrap/primary | aal2        | Full-privilege baseline actor for F-path coverage   |
+| complianceOfficer       | bootstrap/primary | aal2        | Compliance-role-scoped F-path coverage              |
+| relationshipManager     | bootstrap/primary | aal2        | RM-role-scoped F-path coverage                      |
+| viewer                  | bootstrap/primary | aal1 then aal2 | Read-only-role-scoped F-path coverage, including the AAL1-denied/AAL2-allowed read-boundary scenario |
+| effectiveRole           | bootstrap/primary | aal2        | Effective-role-grant override coverage              |
+| secondFirm              | distinct second firm | aal2    | Cross-firm isolation / RLS negative-path coverage |
+| concurrencyA            | bootstrap/primary | aal2        | Dedicated first session for the G1 exact-connection lane |
+| concurrencyB            | bootstrap/primary | aal2        | Dedicated first/second session for the G2 bounded-concurrency lane |
+
+Required-AAL values are derived from the already-reviewed committed-F
+scenario definitions (each scenario's `requiredAal` field), not invented for
+this task. No AAL/MFA enrollment state is assigned yet; that would happen
+only during an actually-authorized Auth lifecycle step, which did not occur
+in Task #56.
+
+SECTION 19 — DRY NEXT-RUN OPERATION MANIFEST (DESCRIPTIVE ONLY, NOT EXECUTED)
+-------------------------------------------------------------------------------
+Sequence only — nothing below was run in Task #56:
+
+  1. PRECHECK        — re-run this task's identity/structural/residue checks
+                        fresh, immediately before first mutation.
+  2. AUTH lifecycle   — create the 8 synthetic personas above via Admin API;
+                        enroll MFA where a persona's scenario requires AAL2.
+  3. F1–F12           — authenticated-user behavioral acceptance lane
+                        (rollback-isolated per Task #18 architecture).
+  4. G1               — single-exact-connection mutation-hardening lane.
+  5. G2               — bounded, two-independent-connection concurrency
+                        lane.
+  6. Cleanup          — compensating cleanup of everything created in
+                        steps 2–5, marker-scoped only.
+  7. Retained-evidence reconciliation — confirm exactly the evidence
+                        intended to survive cleanup still exists, and
+                        nothing else does.
+  8. Auth closure      — remove all synthetic Auth users created in step 2.
+  9. Final residue reconciliation — re-run the Section 9-style clean-start
+                        check and confirm R2 has returned to the single-
+                        bootstrap-row baseline.
+
+This sequence requires its own separate, explicit "controlled live synthetic
+acceptance" task authorization before any step may run. Task #56 does not
+grant it.

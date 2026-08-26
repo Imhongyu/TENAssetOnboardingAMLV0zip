@@ -1,0 +1,92 @@
+PHASE 3E-2 — TASK #56
+CONTROLLED LIVE R2 PRE-FLIGHT
+ARTIFACT 3 OF 6 — R2 STRUCTURAL PRE-FLIGHT
+
+SCOPE
+-----
+Covers Sections 6–9 of the Task #56 spec: confirming the accepted Migration
+001–023 structural baseline is still live and unchanged on R2, that no later
+migration (e.g. a hypothetical "024") has been applied, that the bootstrap
+synthetic firm anchor exists exactly once, and that the project is otherwise
+free of residue from any earlier partial run.
+
+LOCAL BASELINE (computed from the committed migration files, not live)
+---------------------------------------------------------------------------
+- Migration 023 file SHA-256:
+  810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+  Matches MIGRATION_023_SHA256 already frozen in
+  scripts/phase3e2-harness/types.ts. Migrations 001–023 are byte-for-byte
+  unchanged since the last accepted review. No migration was reapplied,
+  edited, or added in this task.
+- Expected `public` schema base table count (derived from all CREATE TABLE
+  statements across 001–023, zero DROP TABLE anywhere): 58.
+- Expected `public` schema function count (derived from all CREATE [OR
+  REPLACE] FUNCTION statements across 001–023, including four functions in
+  Migration 005 that use a defensive `DROP FUNCTION IF EXISTS` immediately
+  followed by `CREATE FUNCTION` of the same name — net effect: present, not
+  removed — and four functions declared without an explicit `public.`
+  schema qualifier that still resolve into `public` under the default
+  search_path): 76.
+- `public.cases` triggers expected present: `set_case_number` (001),
+  `cases_updated_at` (001), `audit_case_changes` (002),
+  `trg_enforce_hold_on_case_status` (022). No trigger introduced by 023
+  itself; 023's changes are RLS policy, function, and privilege changes.
+
+LIVE STRUCTURAL READS (single read-only transaction, Connection 1)
+------------------------------------------------------------------------
+| Check                                                    | Live result | Expected | Match |
+|------------------------------------------------------------|-------------|----------|-------|
+| base_table_count                                            | 58          | 58       | YES   |
+| public_function_count                                       | 76          | 76       | YES   |
+| public.cases exists                                          | true        | true     | YES   |
+| public.cases relrowsecurity (RLS enabled)                    | true        | true     | YES   |
+| public.cases relforcerowsecurity                             | false       | false    | YES   |
+| cases_aal2 RESTRICTIVE policy count                          | 1           | 1        | YES   |
+| public.cases trigger set                                     | {audit_case_changes, cases_updated_at, set_case_number, trg_enforce_hold_on_case_status} | same 4 | YES |
+
+Nine Migration-023 hardened function identities — all nine present live with
+argument signatures matching the committed migration text exactly:
+fn_create_case, fn_update_case_details, fn_transition_case_workflow_status,
+fn_audit_case_changes, fn_set_pi_case_classification,
+fn_record_cpi_readiness_response, fn_manage_cpi_decision_maker,
+fn_link_cpi_evidence, fn_remove_cpi_evidence_link.
+
+MIGRATION 024 ABSENCE (Section 6)
+------------------------------------
+No local Migration 024 file exists in the repository. The exact-match live
+table count (58/58) and live function count (76/76) — both derived from an
+independent, from-scratch local count of every CREATE across 001–023 with
+zero slack — is the object-count reconciliation evidence that no additional,
+unaccepted migration has been applied to R2. This mirrors the object-
+reconciliation methodology established in Task #24C/#38R5 (exact expected-
+vs-observed count, zero tolerance for drift).
+
+BOOTSTRAP SYNTHETIC FIRM ANCHOR (Section 8)
+-----------------------------------------------
+| id | name | short_name |
+|----|------|------------|
+| f1000000-0000-0000-0000-000000000001 | PHASE3E2 Acceptance Synthetic Firm | P3E2SYN |
+
+Exactly one row found for the committed bootstrap firm ID, with name and
+short_name matching COMMITTED_F_BOOTSTRAP_FIRM_ID's expected literal values
+exactly. No duplicate, no drift.
+
+CLEAN-START / RESIDUE PRECHECK (Section 9)
+------------------------------------------------
+| Check                          | Live result |
+|----------------------------------|-------------|
+| public.firms total row count      | 1 (bootstrap anchor only) |
+| public.cases total row count      | 0 |
+| Auth users (via admin listing)    | 0 |
+
+No synthetic acceptance fixture rows of any kind (case, second firm, fund,
+questionnaire version, assessment, document, etc.) exist beyond the single
+external bootstrap anchor row. No Auth user of any kind exists. This
+confirms R2 is in the same clean, single-anchor-row state it was left in
+after the Option-A clean-bootstrap decision (Task #38R6) — there is no
+leftover residue from any earlier attempted or partial run that a future
+run-marker or fixture-ID choice would need to avoid colliding with.
+
+CLASSIFICATION FOR THIS ARTIFACT
+------------------------------------
+R2 STRUCTURAL BASELINE: CONFIRMED PRESENT, UNCHANGED, AND RESIDUE-FREE.

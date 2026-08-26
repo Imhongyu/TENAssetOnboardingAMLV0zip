@@ -1,0 +1,72 @@
+PHASE 3E-2 — TASK #56
+CONTROLLED LIVE R2 PRE-FLIGHT
+ARTIFACT 5 OF 6 — LIVE ACTION AUDIT (SECTION 21 ACCOUNTING)
+
+This is the exhaustive count of every live network action performed anywhere
+in Task #56. Nothing outside this list occurred.
+
+DATABASE (direct Postgres, via psql, pooler host, PHASE3E2_ACCEPTANCE_R2_DATABASE_URL only)
+---------------------------------------------------------------------------------------------
+| Metric                                              | Count |
+|-------------------------------------------------------|-------|
+| Connections opened                                     | 3     |
+| Connections to any forbidden or non-R2 target          | 0     |
+| Transactions opened                                     | 3 (all `BEGIN READ ONLY`) |
+| Read-only SELECT statements issued                      | 15    |
+|   — Connection 1 (structural/bootstrap/residue battery) | 11    |
+|   — Connection 2 (independent-connection proof, arm A)  | 2 (identity read + pg_sleep) |
+|   — Connection 3 (independent-connection proof, arm B)  | 2 (identity read + pg_sleep) |
+| INSERT / UPDATE / DELETE / DDL statements issued         | 0     |
+| Transactions committed with any write                    | 0     |
+| Transactions rolled back                                 | 0 (all 3 committed with zero writes) |
+| `default_transaction_read_only` set for every connection | yes (defense in depth, all 3) |
+
+Backend PIDs observed: 56117 (Connection 1), 56781 and 56782 (Connections 2
+and 3, opened concurrently — two distinct, simultaneously-live backend PIDs,
+confirming genuine independent-connection capability for both G1's
+single-connection requirement and G2's two-independent-connection
+requirement).
+
+HTTP (Auth REST + PostgREST, mponcjvkshoohlilgjcz.supabase.co only)
+------------------------------------------------------------------------
+| Metric                                     | Count |
+|-----------------------------------------------|-------|
+| Requests issued                                | 3     |
+| Requests to any forbidden or non-R2 host       | 0     |
+| GET requests                                    | 3     |
+| POST / PUT / PATCH / DELETE requests            | 0     |
+| Non-2xx responses                               | 0 (all three returned HTTP 200) |
+
+Endpoints touched: GET /auth/v1/settings, GET /auth/v1/admin/users
+(page=1, per_page=5 — read-only listing, not a mutation), GET /rest/v1/
+(PostgREST root/OpenAPI document, no table rows requested).
+
+AUTH / MFA / STORAGE / BUSINESS-DATA ACTIONS
+------------------------------------------------
+| Action                                        | Count |
+|--------------------------------------------------|-------|
+| Synthetic Auth users created                       | 0     |
+| MFA factors enrolled/challenged/verified            | 0     |
+| Password sign-in attempts (real or throwaway)       | 0     |
+| Storage objects created/read/deleted                | 0     |
+| Business/case/fixture rows created, updated, deleted| 0     |
+| Cleanup/compensating-mutation actions               | 0     |
+
+MIGRATIONS / DEPLOYMENT
+----------------------------
+| Action                              | Count |
+|----------------------------------------|-------|
+| Migrations applied or reapplied         | 0     |
+| Deployments triggered                    | 0     |
+
+MAIN-POC / OTHER-PROJECT CONTACT
+-------------------------------------
+| Target                          | Contacted? |
+|------------------------------------|------------|
+| vwfrvxjiaoqhjaerbwau (main POC)     | No         |
+| tllpcjwhqmvfkietzghq (old disposable)| No       |
+| Any project other than mponcjvkshoohlilgjcz | No |
+
+TOTAL LIVE EXTERNAL INTERACTIONS THIS TASK: 6
+(3 direct-Postgres connections to R2 + 3 HTTPS GET requests to R2's API
+host). Zero of the 6 performed, attempted, or left behind any mutation.

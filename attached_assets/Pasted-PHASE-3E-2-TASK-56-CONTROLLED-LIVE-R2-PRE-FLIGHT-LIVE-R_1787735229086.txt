@@ -1,0 +1,616 @@
+PHASE 3E-2 — TASK #56
+CONTROLLED LIVE R2 PRE-FLIGHT
+
+LIVE R2 PREFLIGHT ONLY
+
+NO F1–F12 EXECUTION
+NO G1 EXECUTION
+NO G2 EXECUTION
+NO SYNTHETIC AUTH USER CREATION
+NO MFA ENROLLMENT
+NO BUSINESS-DATA MUTATION
+NO FIXTURE MATERIALIZATION
+NO CLEANUP MUTATION
+NO MIGRATION APPLICATION
+NO DEPLOYMENT
+NO MAIN POC ACCESS
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #55 returned:
+
+TASK #55 FINAL G1/G2 PRODUCTION-WIRING REVIEW PASS —
+PRODUCTION CALL GRAPH PROVEN —
+G1/G2 EXACT RUNNERS ACTIVE THROUGH REVIEWED RUNTIME —
+AUXILIARY CLEANUP/RETENTION ACTIVE —
+NO IN-MEMORY PRODUCTION FALLBACK —
+LIVE ACTIVATION REMAINS DISABLED —
+READY FOR CONTROLLED LIVE R2 PRE-FLIGHT
+
+The local production-binding harness is now accepted.
+
+Task #56 is the first LIVE R2 gate.
+
+Its purpose is ONLY to prove that the reviewed production bundle can be safely
+prepared for a later controlled synthetic acceptance run.
+
+Do NOT execute acceptance behavior.
+
+============================================================
+1. AUTHORIZED TARGET
+============================================================
+
+ONLY authorized Supabase project:
+
+PROJECT REF:
+mponcjvkshoohlilgjcz
+
+API HOST:
+https://mponcjvkshoohlilgjcz.supabase.co
+
+REGION:
+Singapore
+
+Expected database/pooler identity must correspond to:
+
+mponcjvkshoohlilgjcz
+
+Explicitly FORBIDDEN:
+
+MAIN POC:
+vwfrvxjiaoqhjaerbwau
+
+OLD / DELETED DISPOSABLE:
+tllpcjwhqmvfkietzghq
+
+Any target ambiguity:
+
+STOP / FAIL CLOSED.
+
+============================================================
+2. MAIN POC DENY RULE
+============================================================
+
+Task #56 must contain an explicit guard preventing any connection or request to:
+
+vwfrvxjiaoqhjaerbwau
+
+If any environment variable, URL, database connection string, API host,
+project-ref value, or credential resolves to the main POC:
+
+STOP IMMEDIATELY.
+
+Do not probe it.
+
+============================================================
+3. REQUIRED SECRET PRESENCE
+============================================================
+
+Verify presence only, never output values.
+
+Expected R2 secrets include the currently approved environment bindings such as:
+
+PHASE3E2_ACCEPTANCE_R2_DATABASE_URL
+
+PHASE3E2_ACCEPTANCE_R2_SECRET_KEY
+
+and any additional Auth/API values actually required by the reviewed Task #55
+production bundle.
+
+Report each only as:
+
+PRESENT
+
+or
+
+ABSENT
+
+Never print:
+
+database URL
+
+password
+
+API key
+
+secret key
+
+JWT
+
+access token
+
+refresh token
+
+MFA secret.
+
+============================================================
+4. SECRET FORMAT SAFETY
+============================================================
+
+Verify secret forms structurally without revealing them.
+
+Important Supabase rule:
+
+If PHASE3E2_ACCEPTANCE_R2_SECRET_KEY is an opaque modern:
+
+sb_secret_...
+
+key, do NOT treat it as a JWT Bearer token.
+
+Use it only according to the reviewed production transport contract, including
+the correct apikey semantics where applicable.
+
+Do not improvise legacy service-role behavior.
+
+============================================================
+5. LIVE R2 IDENTITY PROBE
+============================================================
+
+Perform the minimum read-only connection/probe necessary to prove:
+
+A. database/project identity resolves to:
+   mponcjvkshoohlilgjcz
+
+B. API host resolves to:
+   https://mponcjvkshoohlilgjcz.supabase.co
+
+C. connected PostgreSQL database is the R2 disposable project.
+
+D. no main-POC endpoint/connection was contacted.
+
+Do not infer identity from secret names alone.
+
+============================================================
+6. EXPECTED R2 BASELINE
+============================================================
+
+Read-only verify the accepted R2 structural baseline still exists.
+
+At minimum:
+
+- canonical migrations 001–023 schema effects remain present;
+- public.cases exists;
+- RLS enabled on public.cases;
+- cases_aal2 exists;
+- all 9 Migration 023 hardened function identities exist;
+- expected cases triggers exist;
+- Migration 024 objects remain absent.
+
+Do NOT repair anything.
+
+============================================================
+7. MIGRATION 023
+============================================================
+
+Local canonical Migration 023 SHA must remain:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Do not reapply Migration 023.
+
+Do not use migration repair.
+
+Do not repair the historical Supabase migration ledger.
+
+============================================================
+8. BOOTSTRAP SYNTHETIC FIRM
+============================================================
+
+Read-only verify the required bootstrap anchor:
+
+ID:
+f1000000-0000-0000-0000-000000000001
+
+NAME:
+PHASE3E2 Acceptance Synthetic Firm
+
+SHORT NAME:
+P3E2SYN
+
+Verify exactly one matching row exists.
+
+This row is:
+
+EXTERNAL_BOOTSTRAP_ANCHOR
+NOT CURRENT-RUN OWNED
+NOT MUTABLE
+
+Do not modify it.
+
+============================================================
+9. CLEAN-START / RESIDUE PRECHECK
+============================================================
+
+Before authorizing a new acceptance run, perform bounded READ-ONLY checks for
+prior synthetic acceptance residue attributable to the intended Task #56/next-run
+fixture namespace.
+
+Verify no conflicting current-run IDs/markers already exist.
+
+Do not broadly scan unrelated client/business data.
+
+If conflicting synthetic fixture residue exists:
+
+STOP.
+
+Do not clean it during Task #56.
+
+============================================================
+10. FROZEN MANIFEST INTEGRITY
+============================================================
+
+Locally verify the reviewed acceptance manifest before any future mutation.
+
+Committed-F manifest:
+
+57 keys
+
+Auxiliary manifest:
+
+27 keys
+
+including:
+
+Task #51 base:
+17
+
+Task #52 G ancestry:
+10
+
+Require:
+
+key collisions = 0
+
+deterministic-ID collisions = 0
+
+bootstrap-anchor collision = 0.
+
+No manifest generation at runtime.
+
+============================================================
+11. TASK #52 G ANCESTRY
+============================================================
+
+Locally verify the frozen G ancestry remains loaded exactly as accepted.
+
+Specifically verify:
+
+G1 dedicated parent chain
+
+G2 dedicated parent chain
+
+dedicated questionnaire version
+
+F1–F12 fixture substitution prohibited
+
+G1/G2 prohibited cross-sharing prevented
+
+FIRM_A ownership as frozen.
+
+No live rows should be created yet.
+
+============================================================
+12. PRODUCTION BUNDLE CONSTRUCTION
+============================================================
+
+Construct the reviewed R2 production bundle/configuration using the real R2
+identity and secret-presence bindings.
+
+CRITICAL:
+
+Bundle construction itself must remain inert.
+
+Before execution verify construction causes:
+
+business mutations = 0
+
+Auth user creation = 0
+
+MFA enrollment = 0
+
+fixture creation = 0
+
+G1 = 0
+
+G2 = 0.
+
+If construction unexpectedly initiates acceptance behavior:
+
+FAIL.
+
+============================================================
+13. TRANSPORT AVAILABILITY
+============================================================
+
+Prove that all transport dependencies required for the future acceptance run
+can be bound to R2.
+
+At minimum classify readiness of:
+
+- Auth admin transport
+- password sign-in transport
+- MFA transport
+- authenticated PostgREST
+- typed RPC
+- fixture/admin DB transport
+- evidence DB/read transport
+- cleanup transport
+- G1 DB connection transport
+- G2 independent-connection transport
+
+Report only:
+
+READY
+
+or:
+
+BLOCKED + reason
+
+Do not execute their mutating methods.
+
+============================================================
+14. G CONNECTION CAPABILITY
+============================================================
+
+Read-only / connection-only prove that the future G1/G2 DB boundary can obtain
+the required scoped connections.
+
+Do not BEGIN the acceptance transaction.
+
+Do not execute G1/G2 SQL mutations.
+
+For G2, prove the architecture can provide TWO independent connection handles.
+
+This pre-flight may verify distinct connection/session identities without
+performing the G2 business operation.
+
+============================================================
+15. AUTH CAPABILITY
+============================================================
+
+Verify the real Auth endpoint/configuration required for later synthetic Auth
+lifecycle is reachable/configurable.
+
+DO NOT:
+
+create user
+
+sign in synthetic user
+
+enroll MFA
+
+challenge MFA
+
+verify MFA.
+
+Task #56 only proves readiness.
+
+============================================================
+16. LIVE ACTIVATION MUST REMAIN EXPLICIT
+============================================================
+
+Task #56 may prepare and validate the production bindings.
+
+It must NOT automatically start the acceptance suite.
+
+After pre-flight completes, the normal state must still be:
+
+LIVE ACCEPTANCE NOT STARTED
+
+A separate Task #57 authorization is required before the first synthetic
+mutation/Auth action.
+
+============================================================
+17. PLANNED RUN MARKER
+============================================================
+
+Generate/freeze the proposed synthetic acceptance RUN MARKER for the NEXT task
+only if the existing harness requires one before execution planning.
+
+Do not use that marker to create rows during Task #56.
+
+Record it safely in the pre-flight artifact.
+
+The marker must clearly indicate synthetic Phase 3E-2 acceptance.
+
+============================================================
+18. PLANNED AUTH PERSONAS
+============================================================
+
+List the exact synthetic personas/users that the next live acceptance run will
+create.
+
+For each record only:
+
+persona
+
+firm
+
+required AAL
+
+purpose
+
+Do not create the users.
+
+No real client/staff email addresses.
+
+============================================================
+19. NEXT-RUN OPERATION MANIFEST
+============================================================
+
+Produce a dry execution manifest showing the planned sequence only:
+
+PRECHECK
+
+AUTH fixture lifecycle
+
+F1–F12
+
+G1
+
+G2
+
+cleanup
+
+retained evidence reconciliation
+
+Auth closure
+
+final residue reconciliation.
+
+Do not execute it.
+
+============================================================
+20. FAIL-CLOSED PRE-FLIGHT CONDITIONS
+============================================================
+
+Task #56 must BLOCK future live acceptance if any of the following occurs:
+
+wrong project ref
+
+main POC reference detected
+
+old disposable reference detected
+
+missing required secret
+
+identity mismatch
+
+structural R2 drift
+
+Migration 024 unexpectedly present
+
+bootstrap firm mismatch
+
+existing run-ID collision
+
+manifest collision
+
+production bundle construction performs I/O unexpectedly
+
+required transport unavailable
+
+G2 cannot provide independent connections
+
+secret leakage
+
+unresolved live activation ambiguity.
+
+============================================================
+21. LIVE ACTION ACCOUNTING
+============================================================
+
+Task #56 MAY perform only the minimal read-only live operations required for
+identity, structure, and connectivity pre-flight.
+
+Report exact counts for:
+
+R2 DB connections
+
+R2 read-only queries
+
+R2 HTTP readiness probes
+
+Auth readiness probes
+
+Mutating DB statements MUST equal:
+0
+
+Auth user creation:
+0
+
+MFA enrollment/challenge/verify:
+0
+
+F1–F12:
+0
+
+G1:
+0
+
+G2:
+0
+
+cleanup mutation:
+0
+
+migration applications:
+0
+
+deployment:
+0
+
+MAIN POC connections:
+0
+
+OLD DISPOSABLE connections:
+0.
+
+============================================================
+22. REQUIRED ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task56_target_identity_preflight.txt
+
+phase3e2_task56_secret_transport_readiness.txt
+
+phase3e2_task56_r2_structural_preflight.txt
+
+phase3e2_task56_run_manifest_preflight.txt
+
+phase3e2_task56_live_action_audit.txt
+
+phase3e2_task56_result.txt
+
+No credentials.
+
+============================================================
+23. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #56 CONTROLLED LIVE R2 PRE-FLIGHT PASS —
+R2 IDENTITY CONFIRMED —
+STRUCTURAL BASELINE CONFIRMED —
+ALL REQUIRED TRANSPORTS READY —
+PRODUCTION BUNDLE PREPARED INERTLY —
+ZERO ACCEPTANCE MUTATIONS —
+READY FOR CONTROLLED LIVE SYNTHETIC ACCEPTANCE AUTHORIZATION
+
+B.
+
+TASK #56 LIVE R2 PRE-FLIGHT BLOCKED —
+NO ACCEPTANCE MUTATIONS PERFORMED
+
+C.
+
+TASK #56 LIVE R2 PRE-FLIGHT FAIL —
+LIVE ACCEPTANCE REMAINS BLOCKED
+
+============================================================
+24. STOP
+============================================================
+
+If PASS:
+
+STOP.
+
+DO NOT CREATE SYNTHETIC USERS.
+
+DO NOT RUN F1–F12.
+
+DO NOT RUN G1.
+
+DO NOT RUN G2.
+
+The next task must be an explicit controlled LIVE SYNTHETIC ACCEPTANCE
+authorization.
+
+STOP.
