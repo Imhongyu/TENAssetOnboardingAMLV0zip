@@ -1,0 +1,139 @@
+RESUME PHASE 3E-2 — TASK #50
+
+Task #51 has now passed:
+
+TASK #51 AUXILIARY FIXTURE MANIFEST BOUNDARY PASS —
+FROZEN COMMITTED-F MANIFEST PRESERVED —
+AUXILIARY FIXTURE CONTRACT FROZEN —
+TASK #50 IMPLEMENTATION MAY RESUME
+
+Resume Task #50 from the exact point where it stopped.
+
+LOCAL IMPLEMENTATION + LOCAL VALIDATION ONLY.
+
+NO LIVE SUPABASE.
+NO DATABASE CONNECTION.
+NO REAL HTTP.
+NO LIVE AUTH/MFA.
+NO STORAGE.
+NO LIVE F1–F12.
+NO LIVE G1/G2.
+NO MIGRATIONS.
+NO DEPLOYMENT.
+
+Use these Task #51 artifacts as frozen authority:
+
+- phase3e2_task51_auxiliary_fixture_boundary.txt
+- phase3e2_task51_fixture_classification_matrix.txt
+- phase3e2_task51_cross_manifest_reference_rules.txt
+- phase3e2_task51_adapter_contract_delta.txt
+- phase3e2_task51_result.txt
+
+CRITICAL:
+
+Do NOT modify:
+
+- CommittedFFixtureKey
+- CommittedFManifest
+- Task #43 F1–F12 semantics
+
+Implement the newly authorized second manifest boundary through the narrow production-support seam.
+
+The production validation layer must now consume two separate immutable inputs:
+
+1. existing frozen CommittedFManifest
+2. new R2AuxiliaryFixtureManifest
+
+Do not merge their key types.
+
+Implement the exact Task #51 adapter-contract delta through:
+
+R2ProductionExecutionSupport
+
+or the narrowest existing production support interface specified by Task #51.
+
+Then resume the remaining Task #50 work exactly as already authorized:
+
+1. fixture manifest enforcement
+2. FK validation
+3. consumer enforcement
+4. cleanup-class enforcement
+5. fixture postcondition verification
+6. evidence reconciliation
+7. audit/security validation
+8. retained referent reconciliation
+9. residue detection
+10. exact G1 implementation from Task #49
+11. exact G2 implementation from Task #49
+12. full normal production-composition integration
+
+Cross-manifest validation must use the frozen Task #51 rules.
+
+Require:
+
+CommittedFFixtureKey ∩ R2AuxiliaryFixtureKey = empty
+
+and detect deterministic-ID collisions across both namespaces.
+
+Unknown key or unknown namespace:
+
+FAIL CLOSED.
+
+Bootstrap firm:
+
+f1000000-0000-0000-0000-000000000001
+
+remains:
+
+EXTERNAL_BOOTSTRAP_ANCHOR
+NOT RUN OWNED
+NOT MUTABLE
+
+Actual Auth user IDs remain runtime values and must not be added to CommittedFManifest.
+
+Do not reopen accepted Auth/MFA/PostgREST/RPC/factory work unless strictly required for the new auxiliary support seam.
+
+Re-run all Task #50 required tests and regressions.
+
+Specifically prove:
+
+- auxiliary fixture classification enforcement
+- cross-manifest FK validation
+- cross-manifest ownership validation
+- key/ID collision rejection
+- consumer enforcement
+- cleanup-class enforcement
+- fixture/evidence reconciliation
+- G1 exact timeline/rollback semantics
+- G2 exact independent-connection/committed semantics
+- unexpected residue = 0
+- no local deterministic fallback
+- live activation still disabled
+
+Migration 023 must remain SHA-256:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024 must remain ABSENT.
+
+Refresh the genuine Task #50 unified diff after implementation and include all
+tracked and untracked source/test changes.
+
+If all Task #50 requirements pass, return exactly:
+
+TASK #50 FINAL PRODUCTION-BINDING IMPLEMENTATION PASS —
+TASK #49 FIXTURE CONTRACT ENFORCED —
+TASK #51 AUXILIARY MANIFEST BOUNDARY ENFORCED —
+G1/G2 EXACT CONTRACT IMPLEMENTED —
+TASK #48 BLOCKERS CLOSED LOCALLY —
+FULL LOCAL VALIDATION PASS —
+READY FOR FOCUSED INDEPENDENT RE-REVIEW
+
+If another authoritative-contract incompatibility remains, stop rather than
+inventing behavior and return:
+
+TASK #50 SCOPE EXPANSION REQUIRED
+
+Do not activate R2 after PASS.
+
+STOP after local validation.

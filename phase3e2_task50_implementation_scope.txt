@@ -1,18 +1,22 @@
 PHASE 3E-2 — TASK 50 IMPLEMENTATION SCOPE
 ==========================================
 
-STATUS: BLOCKED BEFORE IMPLEMENTATION.
+STATUS: PARTIAL LOCAL IMPLEMENTATION; SCOPE EXPANSION REQUIRED.
 
-Task 50 correctly preserves the frozen F1–F12 contract, but Task 49 requires
-additional manifest-bound fixtures that the frozen F contract cannot represent:
-FUND_A, FUND_B, six PROFILE_* keys, three QUESTIONNAIRE_* keys,
-DOCUMENT_EXTRACTION_CURRENT, DOCUMENT_EXTRACTION_STALE, EFFECTIVE_ROLE_GRANT,
-G1_LOCKED_ASSESSMENT, G2_PRIOR_ASSESSMENT, and G2_SUCCESSOR_ASSESSMENT.
+Task 51 resolved the original manifest-boundary blocker without changing the frozen
+F1–F12 manifest. Task 50 then added a separate 17-key R2 auxiliary namespace, typed
+combined references, immutable combined-view checks, materialized auxiliary-row
+validation, and explicit local G1/G2 timeline runners.
 
-The current CommittedFManifest.fixtureIds is typed to Record<CommittedFFixtureKey,
-string>, and COMMITTED_F_FIXTURE_KEYS excludes those auxiliary keys. Creating their
-IDs outside that manifest would violate Task 49's exact-manifest and no-inference
-rules. Adding them would modify the frozen F contract, which Task 50 expressly forbids.
+The remaining blocker is a distinct fixture-graph identity gap:
+- G1_LOCKED_ASSESSMENT requires a dedicated G1 case/config/classification/version
+  parent chain and cannot reuse an F1–F12 fixture.
+- G2_PRIOR_ASSESSMENT and G2_SUCCESSOR_ASSESSMENT require a dedicated Firm-A
+  case/scope/assessment_key parent chain and cannot reuse an F1–F12 fixture.
+- Neither the frozen committed-F keys nor the frozen 17-key auxiliary namespace
+  provides manifest-bound keys/IDs and ownership/FK/class/retention descriptors for
+  those dedicated parents.
 
-No Task 50 implementation source, tests, migration, or runtime configuration was
-changed. No live action occurred.
+Creating unrepresented parent rows would violate the frozen no-inference rule.
+Task 50 therefore stops before claiming complete FK, cleanup, evidence, or
+normal-composition enforcement. No live action occurred.

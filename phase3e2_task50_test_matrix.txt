@@ -1,19 +1,27 @@
 PHASE 3E-2 — TASK 50 TEST MATRIX
 ================================
 
-Task 50 implementation groups: NOT RUN.
+New Task 50/51 local results:
+- auxiliary fixture namespace / classification / reference / collision validation:
+  6 / 6 PASS.
+- exact G1 connection/timeline/rollback and G2 connection/timeline/commit tests:
+  4 / 4 PASS.
 
-The following groups cannot be truthfully executed until the fixture-manifest input
-boundary is authorized:
-- fixture manifest and FK enforcement;
-- consumer and cleanup-class enforcement;
-- fixture postcondition validation;
-- audit/security/referent/residue reconciliation;
-- G1 exact production timeline and rollback/post-state;
-- G2 connection independence, timeline, committed delta, evidence, referents, and
-  final-state equality;
-- malformed transport rejection for the auxiliary graph.
+Existing regression baseline re-run and unchanged:
+- committed-F: 57 / 57 PASS.
+- Task 45 bridge: 5 / 5 PASS.
+- Task 32: 33 / 33 PASS.
+- production adapter bundle: 6 / 6 PASS.
+- production composition: 17 / 17 PASS.
+- Task 47R1 concrete adapter: 15 / 15 PASS.
+- Task 47R1 concrete normal-path: 5 / 5 PASS.
 
-Existing prior local tests were not deleted or reinterpreted as Task 50 evidence.
-No Task 50 test was added because a test using invented auxiliary IDs would validate
-the wrong contract.
+Not executable to the requested final standard:
+- complete dedicated-parent FK and child-order validation;
+- complete cross-manifest ownership and Class-A cleanup proof;
+- complete audit/security/referent/residue reconciliation over the G parent chains;
+- normal production composition with the complete materialized combined graph;
+- full malformed transport matrix for those unavailable parent descriptors.
+
+These groups are not counted as passing. No existing test was deleted, weakened, or
+reinterpreted as complete Task 50 evidence.

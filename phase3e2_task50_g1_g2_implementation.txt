@@ -1,18 +1,20 @@
 PHASE 3E-2 — TASK 50 G1 / G2 IMPLEMENTATION
 ============================================
 
-NOT IMPLEMENTED because the same frozen-input incompatibility prevents a truthful
-production binding.
+IMPLEMENTED LOCALLY:
+- executeR2G1T0T8 enforces distinct connections, A BEGIN/lock, B BEGIN/block/
+  timeout, unchanged intermediate reads, rollback of every begun connection, no
+  commit/retry, and exact post-rollback state/audit/security/referent/residue checks.
+- executeR2G2T0T10 enforces distinct identities before mutation, A BEGIN/write/
+  COMMIT, B post-commit BEGIN/observe/stale rejection/ROLLBACK, ordered A cleanup,
+  and exact final/audit/security/privacy/referent/residue checks.
+- Focused fake-connection tests prove success order and shared-connection rejection.
 
-The existing local adapter has generic typed G1/G2 primitives, but Task 50 requires
-them to consume the exact Task 49 dedicated fixture identities and complete final
-evidence graph. The frozen executor/support contract does not carry the required
-auxiliary fixture manifest.
+BLOCKED:
+The runners cannot be bound truthfully to a complete materialized fixture graph until
+the dedicated G1 and G2 parent-chain fixture descriptors are frozen. Their assessment
+descriptors exist; the exact case/config/classification/version/scope/assessment-key
+parent descriptors do not. No F1–F12 fixture was reused as a substitute.
 
-Required unblocking decision:
-- authorize the auxiliary fixture-manifest input as an explicit reviewed support
-  boundary without changing F1–F12; or
-- authorize extending the frozen CommittedFManifest/CommittedFFixtureKey contract.
-
-No G1/G2 implementation source was changed. No database connection, HTTP, Auth/MFA,
-migration, live acceptance, or deployment action occurred.
+No database connection, HTTP, Auth/MFA, migration, live G1/G2, or deployment action
+occurred.

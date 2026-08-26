@@ -1,19 +1,19 @@
 PHASE 3E-2 — TASK 50 FIXTURE / EVIDENCE REPAIR
 ===============================================
 
-NOT IMPLEMENTED because the required fixture identity boundary is unavailable.
+IMPLEMENTED LOCALLY:
+- Separate immutable R2 auxiliary fixture namespace with the frozen 17 keys.
+- Typed COMMITTED_F, R2_AUXILIARY, and COMMITTED_F_AUTH references.
+- Run/marker, namespace/key/ID, collision, and bootstrap-anchor fail-closed checks.
+- Auxiliary materialization validation for table, ID, marker, firm/profile owner,
+  cleanup class, consumers, final state, and typed known-parent references.
+- Focused malformed-manifest tests for unknown references, collision, foreign run,
+  bootstrap claim, and incomplete Auth identity.
 
-Task 49 requires concrete validation of every auxiliary fixture's exact key, table,
-deterministic ID, marker attribution, firm/profile owner, FK graph, consumers,
-mutability, cleanup class, retention reason, immutable references, and final state.
+BLOCKED:
+Full FK, child-first Class-A cleanup, retained-referent, unexpected-residue, and
+normal-production-composition reconciliation cannot be finalized because the frozen
+manifest has no descriptor for the dedicated G1/G2 parent chains. A missing parent
+cannot be represented as an arbitrary string, an inferred row, or a reused F fixture.
 
-The existing frozen source contract defines only COMMITTED_F_FIXTURE_KEYS and
-CommittedFManifest.fixtureIds. It does not contain the Task 49 auxiliary keys, so
-the production adapter cannot receive or validate those rows without either:
-
-1. extending the frozen CommittedFFixtureKey/CommittedFManifest contract; or
-2. adding a separately approved auxiliary fixture-manifest input to the executor and
-   production factory boundary.
-
-Both decisions are outside the allowed Task 50 scope. No inferred IDs, rows, FK
-relationships, or evidence results were fabricated.
+No inferred graph row, broad cleanup, or live transport was used.

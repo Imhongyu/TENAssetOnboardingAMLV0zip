@@ -19,3 +19,9 @@ those governance records and enforce them verbatim. Keep auxiliary fixtures outs
 the frozen committed-F manifest and use the approved read-only combined view. Treat
 any future gap as a scope-expansion gate, not permission to derive behavior from
 fixture names or test fakes.
+
+A frozen "dedicated parent chain, no F-fixture reuse" fixture requirement (e.g. a G1/G2
+assessment) is only satisfiable if the frozen manifest also freezes keys/IDs for that
+chain's own parents (case/config/classification/version/scope). A leaf-only auxiliary
+key list without its ancestry is an incomplete contract, not a resolved one — stop and
+request the missing ancestry rather than inventing or reusing rows.

@@ -27,6 +27,10 @@ import { COMMITTED_F_PERSONAS, type CleanupInstruction, type CommittedFManifest,
 import type { R2ProductionExecutionSupport } from "./r2-production-adapter-bundle";
 import type { CommittedFScenario, CommittedFRequest, CommittedFFixtureKey } from "./committed-f-contract";
 import type { ScenarioStateObservation } from "./committed-f-validator";
+import {
+  createR2CombinedFixtureView, validateCombinedFixtureRef,
+  type CombinedFixtureRef, type R2AuxiliaryFixtureManifest, type R2AuxiliaryFixtureKey,
+} from "./r2-auxiliary-fixture-manifest";
 
 export interface R2AdminAuthTransport {
   createSyntheticUser(request: AuthUserCreation & { readonly password: string }): Promise<{ readonly actualUserId: string }>;
@@ -199,6 +203,62 @@ export async function runR2G2CommittedTimeline(
     throw new Error("R2 G2 committed final state does not reconcile.");
   }
 }
+/** Exact Task49 G1 primitives; each name is intentionally observable in fake transports. */
+export interface R2G1ExactConnection {
+  readonly connectionId: string;
+  begin(): Promise<void>; lockLockedAssessment(): Promise<void>; attemptConflictingUpdate(): Promise<"blocked-timeout">;
+  assertNoWrite(): Promise<void>; assertLockedRowUnchanged(): Promise<void>; rollback(): Promise<void>;
+}
+export interface R2G1ExactReaders {
+  readT0(): Promise<{ readonly unchanged: true; readonly auditCount: 0; readonly securityCount: 0; readonly residueCount: 0 }>;
+  readT8(): Promise<{ readonly unchanged: true; readonly auditCount: 0; readonly securityCount: 0; readonly referentCount: 0; readonly residueCount: 0 }>;
+}
+export async function executeR2G1T0T8(
+  open: () => R2G1ExactConnection, readers: R2G1ExactReaders,
+): Promise<void> {
+  const pre = await readers.readT0();
+  if (!pre.unchanged || pre.auditCount !== 0 || pre.securityCount !== 0 || pre.residueCount !== 0) throw new Error("R2 G1 T0 is malformed.");
+  const a = open(); const b = open();
+  if (!a.connectionId || a.connectionId === b.connectionId) throw new Error("R2 G1 requires distinct connections.");
+  let aBegun = false; let bBegun = false;
+  try {
+    await a.begin(); aBegun = true; await a.lockLockedAssessment();
+    await b.begin(); bBegun = true;
+    if (await b.attemptConflictingUpdate() !== "blocked-timeout") throw new Error("R2 G1 B did not block and timeout.");
+    await b.assertNoWrite(); await a.assertLockedRowUnchanged();
+  } finally {
+    if (aBegun) await a.rollback();
+    if (bBegun) await b.rollback();
+  }
+  const post = await readers.readT8();
+  if (!post.unchanged || post.auditCount !== 0 || post.securityCount !== 0 || post.referentCount !== 0 || post.residueCount !== 0) {
+    throw new Error("R2 G1 post-rollback equality failed.");
+  }
+}
+export interface R2G2ExactConnection {
+  readonly connectionId: string;
+  begin(): Promise<void>; writeSupersession(): Promise<void>; commit(): Promise<void>;
+  observeCommittedSupersession(): Promise<void>; rejectStaleAction(): Promise<void>; rollback(): Promise<void>; cleanupRemovableSuccessorEffects(): Promise<void>;
+}
+export interface R2G2ExactReaders {
+  readT0(): Promise<{ readonly priorUnsuperseded: true; readonly successorAbsent: true }>;
+  readT8(): Promise<{ readonly priorRetained: true; readonly successorEffectsAbsent: true }>;
+  readT9(): Promise<{ readonly auditCount: 1; readonly securityCount: 0; readonly privacySafe: true }>;
+  readT10(): Promise<{ readonly exactReferents: true; readonly residueCount: 0 }>;
+}
+export async function executeR2G2T0T10(open: () => R2G2ExactConnection, readers: R2G2ExactReaders): Promise<void> {
+  const pre = await readers.readT0();
+  if (!pre.priorUnsuperseded || !pre.successorAbsent) throw new Error("R2 G2 T0 is malformed.");
+  const a = open(); const b = open();
+  if (!a.connectionId || a.connectionId === b.connectionId) throw new Error("R2 G2 requires distinct connections.");
+  await a.begin(); await a.writeSupersession(); await a.commit();
+  await b.begin();
+  try { await b.observeCommittedSupersession(); await b.rejectStaleAction(); } finally { await b.rollback(); }
+  await a.cleanupRemovableSuccessorEffects();
+  const state = await readers.readT8(); const audit = await readers.readT9(); const retained = await readers.readT10();
+  if (!state.priorRetained || !state.successorEffectsAbsent || audit.auditCount !== 1 || audit.securityCount !== 0
+    || !audit.privacySafe || !retained.exactReferents || retained.residueCount !== 0) throw new Error("R2 G2 final equality failed.");
+}
 
 /** A row materialized by a deliberately narrow fixture reader, never SQL. */
 export interface R2MaterializedFixtureRow {
@@ -222,6 +282,17 @@ export interface R2ManifestSupportPorts {
   revalidateFixtureOwnership(request: { readonly manifest: CommittedFManifest; readonly instruction: CleanupInstruction }): Promise<boolean>;
   readUnexpectedResidue(request: { readonly manifest: CommittedFManifest }): Promise<readonly { readonly table: string; readonly id: string }[]>;
   readRetainedReferents(request: { readonly manifest: CommittedFManifest }): Promise<readonly { readonly table: string; readonly id: string; readonly marker: string }[]>;
+  materializeAuxiliaryGraph?(request: { readonly manifest: CommittedFManifest; readonly auxiliary: R2AuxiliaryFixtureManifest }): Promise<readonly R2MaterializedAuxiliaryRow[]>;
+  readAuxiliaryOwnership?(request: { readonly manifest: CommittedFManifest; readonly ref: CombinedFixtureRef }): Promise<R2MaterializedAuxiliaryRow>;
+}
+export interface R2MaterializedAuxiliaryRow {
+  readonly key: R2AuxiliaryFixtureKey; readonly table: string; readonly id: string; readonly marker: string;
+  readonly firmId: string; readonly profileId?: string; readonly cleanupClass: "A" | "B" | "C" | "D";
+  readonly parents: readonly CombinedFixtureRef[]; readonly consumers: readonly string[]; readonly finalState: string;
+}
+export interface R2AuxiliarySupportConfiguration {
+  readonly createAuxiliary: (manifest: CommittedFManifest) => R2AuxiliaryFixtureManifest;
+  readonly requiredConsumers: readonly string[];
 }
 export interface R2ManifestFixtureRule {
   readonly key: CommittedFFixtureKey;
@@ -249,6 +320,7 @@ function assertObservation(scenario: CommittedFScenario, value: ScenarioStateObs
 export function createR2ManifestBoundExecutionSupport(
   ports: R2ManifestSupportPorts,
   rules: readonly R2ManifestFixtureRule[],
+  auxiliaryConfiguration?: R2AuxiliarySupportConfiguration,
 ): R2ProductionExecutionSupport {
   const ruleByKey = new Map(rules.map((rule) => [rule.key, rule]));
   let manifest: CommittedFManifest | undefined;
@@ -273,6 +345,24 @@ export function createR2ManifestBoundExecutionSupport(
         throw new Error("R2 fixture graph has unresolved Auth identities.");
       }
       manifest = result.manifest;
+      if (auxiliaryConfiguration) {
+        const auxiliary = auxiliaryConfiguration.createAuxiliary(result.manifest);
+        const view = createR2CombinedFixtureView(result.manifest, auxiliary);
+        const rows = await ports.materializeAuxiliaryGraph?.({ manifest: result.manifest, auxiliary });
+        if (!rows || rows.length !== Object.keys(auxiliary.records).length) throw new Error("R2 auxiliary fixture graph is missing or ambiguous.");
+        for (const row of rows) {
+          const expected = auxiliary.records[row.key];
+          if (!expected || row.table !== expected.table || row.id !== expected.id || row.marker !== expected.marker
+            || row.firmId !== expected.firmId || row.profileId !== expected.profileId
+            || row.cleanupClass !== expected.cleanupClass || row.finalState !== expected.finalState
+            || row.consumers.length !== expected.consumers.length
+            || !row.consumers.every((consumer) => expected.consumers.includes(consumer as never))
+            || row.parents.length !== expected.parents.length) {
+            throw new Error("R2 auxiliary materialization violates its frozen graph rule.");
+          }
+          for (const parent of row.parents) validateCombinedFixtureRef(view, parent);
+        }
+      }
       return { manifest: result.manifest, fixtureGraphProvisioned: true as const };
     },
     preflightCommittedF: () => ports.preflightCommittedF(),
