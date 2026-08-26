@@ -1,0 +1,56 @@
+PHASE 3E-2 TASK #62 — BLOCKER SUMMARY
+=========================================
+
+SINGLE BLOCKING ITEM
+---------------------
+FILE:    scripts/phase3e2-harness/r2-live-fixture-transport.ts
+SYMBOL:  readObservationForEntities (called via readScenarioObservation /
+         readF7SubcheckObservation)
+CURRENT: unconditionally returns `actualMutations: []` for every scenario
+         and every F7 subcheck, regardless of connection (fake or real).
+REQUIRED: a real per-scenario business-delta reader that queries the
+         table/rowId/column named in each `expectedMutations` entry and
+         reports the observed pre/post state, satisfying Task #43's
+         mandatory (non-TBD) "BUSINESS DELTA" contract field.
+WHY:     `reconcileCommittedFScenario`'s `passed` requires
+         `missingMutationCount === 0` (committed-f-validator.ts line
+         389-395). With actualMutations always empty, every scenario
+         with >=1 expected mutation (F3-F12: 10 of 12 scenarios; plus
+         F7 subchecks at index 0 and 4) is structurally incapable of
+         reconciling, against a real R2 connection exactly as much as
+         against the local fake -- this is a defect in the shared
+         production transport function itself, not a fidelity gap
+         limited to test doubles.
+MINIMUM REPAIR: implement real mutation observation in
+         readObservationForEntities (or a dedicated sibling reader
+         invoked alongside it) before any further live acceptance run
+         attempts F3-F12 against real R2.
+
+SCOPE OF IMPACT: F3, F4, F5, F6, F8, F9, F10, F11, F12 (full scenario) and
+F7 (2 of 5 subchecks) cannot currently pass real reconciliation. F1, F2,
+and F7's 3 denial subchecks are unaffected (zero expected mutations).
+
+NON-BLOCKING ADVISORY (recorded, not required before further work)
+---------------------------------------------------------------------
+FILE:   scripts/phase3e2-harness/provisioning-design.ts
+SYMBOL: createLiveAuthLifecycleAdapters
+This older "Lane 2" persona-provisioning function reads generic
+process.env.SUPABASE_URL / SUPABASE_ANON_KEY / SUPABASE_SERVICE_ROLE_KEY
+directly and constructs a real Supabase client with no forbidden-project-
+ref guard. It is exported but not referenced by runtime-factory.ts's
+runtime composition (which only falls back to an in-memory fake) or by
+live-acceptance.ts's actual execution path (which calls the injected
+runtime.createAuthAdapters). Its only real call site,
+r3-local-tests.ts line 231, passes `liveAuthorization: undefined`, which
+makes mutationGuard.assertAuthorized() throw before the function ever
+reaches its env read or createClient() call -- so no real client is ever
+constructed there. This function is orphaned/unreachable from the real
+live-acceptance composition today, so it is not a live blocker, but it
+has no structural guard of its own; it should never be wired into
+runtime.createAuthAdapters in any future change without adding a
+forbidden-project-ref check to match the R2-specific transport modules.
+
+ALL OTHER REVIEWED ITEMS: CLOSED. See
+phase3e2_task62_combined_actual_file_review.txt for the full
+CLOSED/OPEN table and phase3e2_task62_result.txt for the final
+classification.

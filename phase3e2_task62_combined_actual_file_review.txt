@@ -1,0 +1,176 @@
+PHASE 3E-2 TASK #62 — COMBINED ACTUAL-FILE REVIEW
+======================================================
+Independent, from-actual-code review of Task #58R1's live transport
+completeness and Task #61's manifest-continuity/cleanup-ownership repair,
+including canonical schema regression, G1/G2 regression, wrong-project
+safety, live-composition inertness, and a full local test/build sweep.
+Strictly review-only: no source changes, no live Supabase/HTTP/DB/Auth/
+MFA, no live F1-F12, no live G1/G2, no migrations, no deployment, Task
+#57 not run.
+
+CLOSED / OPEN TABLE (12 named items)
+=========================================
+
+1. 57/57 committed-F fixture transport completeness -- CLOSED
+   FILE: committed-f-contract.ts (COMMITTED_F_FIXTURE_KEYS, 57 keys) /
+         r2-live-fixture-transport.ts (R2_FIXTURE_INSERT_PLANS, 57-entry
+         Record + assertR2FixtureCoverageComplete exact key-set check).
+   Every key has its own concrete build() plan (parameterized factories are
+   instantiated per-key, not shared as generic fallbacks).
+
+2. 27/27 auxiliary fixture manifest completeness -- CLOSED
+   FILE: r2-auxiliary-fixture-manifest.ts (R2_AUXILIARY_FIXTURE_KEYS, 27
+         keys, each with a dedicated record and ancestry check via
+         assertGAncestryIntegrity).
+
+3. Task #61 manifest-continuity / cleanup-ownership correctness -- CLOSED
+   See phase3e2_task62_manifest_cleanup_review.txt for the full trace.
+   assertCommittedFManifestContinuity and both of its call sites
+   (isOwnedFixtureCreated, readUnexpectedResidue in
+   r2-concrete-production-adapter.ts) fail closed on a stale/invalid
+   manifest and decide ownership by ID/DB membership, never by object
+   reference.
+
+4. F3 reconciliation -- OPEN, BLOCKING
+   See phase3e2_task62_f3_reconciliation_analysis.txt.
+   readObservationForEntities (r2-live-fixture-transport.ts) hardcodes
+   `actualMutations: []` unconditionally. This is a real production
+   transport defect (classification B: real defect, not local-fake-only),
+   confirmed BLOCKING against Task #43's mandatory "BUSINESS DELTA"
+   contract field.
+
+5. Broader F1-F12 observation-fidelity scan -- OPEN, BLOCKING (same defect)
+   See phase3e2_task62_f_suite_readiness.txt. 10 of 12 scenarios (F3-F12)
+   and 2 of 5 F7 subchecks share the identical defect; only F1, F2, and
+   F7's 3 denial subchecks are unaffected.
+
+6. Canonical schema regression (case_audit_log / security_events.payload /
+   cpi_assessments.status / profiles.primary_role|additional_roles) -- CLOSED
+   Exhaustive grep across all scripts/phase3e2-harness/*.ts (production and
+   test) found zero live/executable use of any forbidden name. All
+   occurrences are either comments documenting the historical Task #58/#59
+   defect and its repair, or r2-schema-defect-regression.test.ts's
+   intentional rejection-regression tests (36/36 passing). Verified
+   against actual current migrations: profiles.role (001),
+   security_events.metadata (001), cpi_assessments.review_date/
+   superseded_at/superseded_by with no status column (014), audit_events
+   as the real audit table (001), profile_additional_roles as a separate
+   table (022).
+
+7. G1/G2 regression from Task #61's changes -- CLOSED
+   grep confirms Task #61's assertCommittedFManifestContinuity and the
+   widened readUnexpectedResidue are referenced only from committed-F
+   production adapter code; r2-g-production-adapter.ts never imports
+   production-adapters.ts and uses its own separate readAuxiliaryResidue
+   seam. No G1/G2 call site touches anything Task #61 modified. G1 (T0-T8,
+   unconditional finally-rollback) and G2 (T0-T10, two independent
+   connections, commit-then-observe-then-rollback, cleanup, final residue
+   check) semantics read intact in r2-concrete-production-adapter.ts and
+   r2-g-production-adapter.ts, cross-checked against r2-g1-g2-exact.test.ts
+   and r2-live-g-transport.ts (both green). The G2 "dedicated questionnaire
+   version" requirement (assertGAncestryIntegrity,
+   r2-auxiliary-fixture-manifest.ts line ~211-252) is about the successor
+   assessment sharing the SAME dedicated (non-firm-shared) ancestry chain
+   as the prior assessment, never re-binding to a firm-wide shared
+   version -- r2-live-g-transport.ts's writeSupersession correctly mirrors
+   the prior's questionnaire_version_id into the successor, which is
+   exactly this requirement, not a discrepancy.
+
+8. Evidence-transport (Task #60 canonical mapping) usage -- CLOSED
+   readObservationForEntities correctly queries audit_events by entity_id
+   and maps user_id/firm_id/case_id/entity_type/entity_id/old_value/
+   new_value per the Task #60 canonical contract (not case_audit_log, not
+   a generic payload column). security_events reconciliation only ever
+   needs a count (no F1-F12 scenario requires inspecting a specific
+   security event's content), and a plain count(*) is sufficient and
+   correctly implemented; r2-live-g-transport.ts's G1/G2-side security
+   read uses security_events.resource_id, also schema-correct (migration
+   001).
+
+9. Wrong-project / live-activation safety boundary -- CLOSED for the wired
+   path; ADVISORY only for an orphaned function.
+   r2-live-config.ts / r2-live-auth-transport.ts / r2-live-composition.ts /
+   r2-concrete-production-adapter.ts never implicitly read generic
+   SUPABASE_URL/SUPABASE_ANON_KEY/SUPABASE_SERVICE_ROLE_KEY; they define
+   dedicated PHASE3E2_ACCEPTANCE_R2_* constants and a hardcoded
+   R2_PROJECT_URL. committed-f-contract.ts hard-denies the two forbidden
+   project refs via FORBIDDEN_PROJECT_REFS in real guard assertions.
+   provisioning-design.ts's createLiveAuthLifecycleAdapters DOES read the
+   generic secrets and has no such guard, but is unreachable from the real
+   live-acceptance composition (runtime-factory.ts never falls back to it;
+   its only real call site fails closed on assertAuthorized() before ever
+   touching env). See phase3e2_task62_blocker_summary.txt for the advisory
+   text.
+
+10. Live-composition inertness (zero I/O on import/construct, no secret-
+    presence auto-activation, no default-live CLI path) -- CLOSED
+    r2-live-composition.ts / r2-concrete-production-adapter.ts /
+    r2-live-config.ts perform zero I/O on import; bundle construction only
+    assembles closures; hasFullR2CredentialPresence only computes a
+    boolean and activates nothing; dormant bundle construction returns
+    registered: false. live-acceptance.ts's default (no-flag) invocation
+    is BLOCKED, requires both --lane2 and --confirm-live-acceptance, and
+    even then requires a separately-reviewed runtime bundle that is not
+    registered by default (createExplicitlySelectedReviewedRuntimeFactory
+    always throws without an explicit out-of-band injection). Confirmed
+    directly: live-acceptance-runner.test.ts's "Import-time side-effect
+    probe" (spawns a clean subprocess that imports live-acceptance.ts and
+    asserts zero stdout/stderr and exit 0) passes when run from the repo
+    root (38/38 checks). Note: this probe uses a repo-root-relative import
+    path, so it only passes when the test file itself is invoked with
+    process.cwd() at the repo root -- see item 11 for how this was
+    discovered.
+
+11. Full local test reproduction -- CLOSED, with one investigation note
+    Running `npx tsx <file>` for each of the 26 *.test.ts files from
+    within scripts/phase3e2-harness/ (wrong cwd) produced one spurious
+    failure in live-acceptance-runner.test.ts ("Import-time side-effect
+    probe failed") because that test's probe subprocess resolves its
+    import via a path relative to process.cwd(), which it assumes is the
+    repo root. Re-running the identical 26 files from the repo root
+    (correct invocation) gives 26/26 PASS with a combined total of 948
+    individual checks passed, 0 failed. This was an invocation-methodology
+    artifact of this review, not a code defect -- documented here so it is
+    not mistaken for one.
+    File-by-file counts: committed-f-local 57, lane2-runtime-bridge 5,
+    live-acceptance-runner 38, r2-auxiliary-fixture-manifest 105,
+    r2-concrete-production-adapter 15, r2-concrete-production-normal-path 5,
+    r2-evidence-label 67, r2-fixture-family 245, r2-g1-g2-exact 4,
+    r2-g-ancestry-support 6, r2-g-production-wiring 42,
+    r2-live-auth-transport 32, r2-live-composition 18, r2-live-config 20,
+    r2-live-fixture-transport 30, r2-live-full-composition 25,
+    r2-live-g-transport 20, r2-live-http-transport 26, r2-live-pg 22,
+    r2-live-totp 15, r2-manifest-continuity-repair 45,
+    r2-production-adapter-bundle 6, r2-production-composition 17,
+    r2-role-model 14, r2-schema-defect-regression 36, task32-local 33.
+
+12. Migration governance / build / static checks -- CLOSED
+    `npx tsx scripts/static-check-023.ts` -> 455/455 checks passed (matches
+    Task #61's baseline exactly). Migration 023 sha256 =
+    810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+    (unchanged). No migration 024 file present. `npx tsc --noEmit` clean.
+    `npm run build` completed cleanly. `git diff --check` clean (no
+    whitespace errors). Secret scan of scripts/phase3e2-harness/*.ts found
+    only fake/sentinel tokens (e.g. sb_secret_FAKELOCALSBSECRETSENTINEL,
+    a signed-JWT-shaped literal explicitly used as a fake in
+    r3-local-tests.ts) and the format-validating regexes in
+    r2-live-config.ts -- no real secret material.
+
+LIVE-ACTION ACCOUNTING FOR THIS REVIEW
+===========================================
+REAL HTTP calls to R2 or any Supabase project:      0
+REAL DB connections/queries to R2 or any project:   0
+Auth/MFA operations against a real project:         0
+Live F1-F12 execution:                              0
+Live G1 execution:                                  0
+Live G2 execution:                                  0
+Contact with the main/production Supabase project:  0
+Contact with the disposable R2 project:             0
+Migrations run:                                     0
+Deployments:                                        0
+All investigation in this review consisted of static code reading and
+running the existing local (non-live, fake-backed) test suite, tsc, the
+production build, and static-check-023 -- none of which perform any real
+network or database I/O against any Supabase project.
+
+FINAL CLASSIFICATION: see phase3e2_task62_result.txt.

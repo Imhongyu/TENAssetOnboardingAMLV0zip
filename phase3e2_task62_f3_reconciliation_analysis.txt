@@ -1,0 +1,169 @@
+PHASE 3E-2 TASK #62 — F3 RECONCILIATION TRACE AND REAL-R2 RELEVANCE
+=====================================================================
+Scope: exact FILE/SYMBOL/EXPECTED/ACTUAL trace of why F3 (and, as this
+trace proves, F4-F12) fails reconciliation, and whether that failure is a
+local fake-fidelity artifact or a real defect that would reproduce
+against real R2. No source changes made. No live I/O performed; all
+evidence below is from static code reading plus the local (fake-backed)
+test suite.
+
+1. F3 SCENARIO CONTRACT
+------------------------
+FILE:   scripts/phase3e2-harness/committed-f-contract.ts (~line 573-591)
+F3 request:  POST /rest/v1/rpc/fn_create_case  (admin, aal2, firm-a) -- success
+             + 2 denial sub-requests (viewer, secondFirm) -- both denials.
+EXPECTED:
+  expectedMutations:   [mutation("cases", <F3_CREATED_CASE id>, "row",
+                         "absent", "Firm A/Draft/admin")]
+  expectedAuditEvents: [audit(CASE_CREATED, admin, "case", <id>, <id>)]
+
+2. REQUEST -> DISPATCH -> RESPONSE (WORKS CORRECTLY)
+------------------------------------------------------
+FILE:   scripts/phase3e2-harness/committed-f-executor.ts (~line 160-190)
+The executor dispatches every request over the live/fake HTTP transport,
+captures the RPC's returned id via COMMITTED_F_GENERATED_BINDINGS
+(F3-admin-create -> F3_CREATED_CASE), and calls
+captureCommittedFGeneratedFixtureId to swap the placeholder id for the
+real one in the working manifest. This part is correct and exercised by
+r2-live-http-transport.test.ts / r2-live-full-composition.test.ts: the
+RPC call itself, and generated-id capture, are real and correctly wired.
+
+3. POST-STATE READ (WHERE IT BREAKS)
+--------------------------------------
+FILE:   scripts/phase3e2-harness/committed-f-executor.ts line 193
+  const observation = await adapter.readScenarioObservation(resolvedScenario);
+  reconciliations.push(reconcileCommittedFScenario(resolvedScenario, scenarioReceipts, observation));
+
+FILE:   scripts/phase3e2-harness/r2-live-fixture-transport.ts lines 988-990
+  async readScenarioObservation(scenario) {
+    return readObservationForEntities(configuration, scenario.expectedAuditEvents.map(e => e.entityId));
+  }
+
+FILE:   scripts/phase3e2-harness/r2-live-fixture-transport.ts lines 1108-1146
+  async function readObservationForEntities(configuration, entityIds) {
+    ...
+    for (const entityId of entityIds) {
+      // real SELECT against audit_events WHERE entity_id = $1  -- CORRECT, populates actualAuditEvents
+    }
+    return { actualMutations: [], actualAuditEvents, actualSecurityEventCount };
+    //       ^^^^^^^^^^^^^^^^^^^^ hardcoded, unconditional, for every call
+  }
+
+EXPECTED (per F3's contract): actualMutations should contain a mutation
+observation proving the `cases` row for F3_CREATED_CASE now exists
+("row", "absent" -> "Firm A/Draft/admin").
+ACTUAL: actualMutations is always the literal empty array `[]`. There is
+no code path inside readObservationForEntities -- or anywhere else in the
+module -- that queries `cases`, `cpi_assessments`, `cpi_evidence_links`,
+or any other business table to compute a real pre/post column value. This
+is not conditional on the connection type; it is unconditional in the
+function body.
+
+4. RECONCILIATION GATE
+------------------------
+FILE:   scripts/phase3e2-harness/committed-f-validator.ts
+  reconcileCommittedFScenario (~line 333-407):
+    mutationCounts = countUnmatched(scenario.expectedMutations, observation.actualMutations, sameMutation);
+    ...
+    const passed = unexpectedBusinessDeltaCount === 0
+      && missingMutationCount === 0   // <-- this is the gate F3 fails
+      && ...
+FILE:   scripts/phase3e2-harness/committed-f-validator.ts line 461
+  for (const reconciliation of result.scenarioReconciliations) {
+    if (!reconciliation.passed) fail(`${reconciliation.scenarioId} did not reconcile.`);
+  }
+
+Because scenario.expectedMutations for F3 has exactly one entry and
+observation.actualMutations is always `[]`, countUnmatched always reports
+missing = 1, so passed is always false, and assertCommittedFResult's loop
+throws on the FIRST scenario (in array order) whose reconciliation failed.
+That happens to be F3 because F1 and F2 (see section 5) are the only
+scenarios before it, and both have zero expected mutations.
+
+5. THIS IS NOT AN F3-SPECIFIC DEFECT
+--------------------------------------
+Every one of F3-F12's `expectedMutations` arrays was enumerated directly
+in committed-f-contract.ts:
+  F1  expectedMutations: []                       (denial-only; unaffected)
+  F2  expectedMutations: []                       (denial-only; unaffected)
+  F3  expectedMutations: [1 entry]                (cases row)
+  F4  expectedMutations: [1 entry]                (cases.client_name)
+  F5  expectedMutations: [2 entries]               (cases + cpi_evidence_links)
+  F6  expectedMutations: [1 entry]                (cases.status)
+  F7  expectedMutations: [2 entries]  (used again per-subcheck, see below)
+  F8  expectedMutations: [1 entry]                (cpi_assessments row)
+  F9/F10/F11 expectedMutations: [1 entry each]     (cpi_evidence_links row)
+  F12 expectedMutations: [2 entries]               (cpi_evidence_links x2)
+
+readScenarioObservation is the ONLY function that supplies
+`ScenarioStateObservation.actualMutations` for F1-F12 in the real R2
+transport (r2-live-fixture-transport.ts), and it always returns `[]`
+regardless of scenario. Therefore F3 through F12 (10 of 12 committed-F
+scenarios) are each, individually and independently, structurally
+incapable of satisfying `missingMutationCount === 0`. F3 is simply the
+first one the sequential executor reaches; F4-F12 would fail identically
+if the run continued past F3 (proven by direct inspection of the shared
+function, not inferred from the F3 symptom alone). This generalizes the
+finding beyond F3; see phase3e2_task62_f_suite_readiness.txt for the full
+F1-F12 table.
+
+F7 SUBCHECKS: committed-f-executor.ts lines 195-217 build 5 F7 sub-scenarios;
+subcheck index 0 uses expectedMutations[0] (non-empty) and index 4 uses
+expectedMutations[1] (non-empty), both routed through
+adapter.readF7SubcheckObservation -> the same readObservationForEntities
+(r2-live-fixture-transport.ts line 991-993). Subchecks 0 and 4 are
+therefore also structurally incapable of passing; subchecks 1-3 (denial
+requests with empty expectedMutations for that index) are unaffected.
+
+6. REAL-R2 RELEVANCE CLASSIFICATION: **B -- REAL TRANSPORT DEFECT**
+----------------------------------------------------------------------
+This is classified B (a real defect that would reproduce against a real
+R2 connection), not A (local fake-fidelity only), for a specific,
+provable reason: readObservationForEntities in r2-live-fixture-transport.ts
+is the PRODUCTION transport module -- the same function is used whether
+`configuration.openConnection()` resolves to the local fake pg client (in
+committed-f-local.test.ts / r2-live-fixture-transport.test.ts) or a real
+`pg`-protocol connection to R2 (in the live-wired composition). The
+function's `actualMutations: []` is not downstream of anything the fake
+supplies or omits -- it is a literal, unconditional return value baked
+into the function body, before any connection-specific behavior could
+matter. Swapping the fake connection for a genuine R2 connection would not
+change this return value at all. This is confirmed further by the
+module's own doc comment (r2-live-fixture-transport.ts lines 1-45):
+"Business-semantic fidelity to each frozen scenario's exact pre/post
+labels remains representative, not exhaustively re-derived" -- Task #58R1
+explicitly disclosed this as an unfinished part of the REAL transport,
+not as a property of a test double.
+
+Task #61's own artifacts (prior turn) characterized this as "a limitation
+of the fake pg transport," which mis-attributes the gap: it is a gap in
+the real production transport function itself, merely also inherited by
+the tests that reuse it via an injected fake connection. That prior
+characterization is corrected here.
+
+7. TASK #43 ACCEPTANCE-CONTRACT RE-CHECK
+--------------------------------------------
+FILE:   attached_assets/Pasted-PHASE-3E-2-TASK-43-NORMATIVE-F1-F12-ACCEPTANCE-SPECIFIC_1787718594700.txt
+        lines 590-625 (normative contract field list) and line 168.
+Task #43 requires every F-scenario's contract to name, among other fields,
+a "BUSINESS DELTA" and states: "No critical field may be: UNKNOWN / TBD /
+NOT PROVABLE after this task." Business delta (the mutation) is therefore
+a MANDATORY, first-class element of the acceptance contract for F3-F12,
+not an optional nicety. Since production reconciliation (section 3-4
+above) has no reader that ever computes a real business delta, this is a
+genuine, current gap against Task #43's own contract -- not something Task
+#43 left ambiguous or optional.
+
+VERDICT: BLOCKING per Task #43's own normative requirement. Production
+reconciliation lacks a concrete reader for the mandatory business-delta
+field for 10 of 12 committed-F scenarios (F3-F12) and 2 of 5 F7 subchecks.
+
+8. MINIMUM REPAIR (not performed by this review; described only)
+--------------------------------------------------------------------
+readObservationForEntities (or a sibling function invoked alongside it)
+must, for each entry in the calling scenario's expectedMutations, issue a
+real query against the named table/rowId/column and populate
+actualMutations with the observed {table, rowId, column, pre, post} tuple
+(or an explicit "row present/absent" observation for row-level mutations),
+instead of returning `[]` unconditionally. This is local repair work, out
+of scope for this review-only task.

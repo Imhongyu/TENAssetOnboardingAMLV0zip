@@ -1,0 +1,82 @@
+PHASE 3E-2 TASK #62 — MANIFEST CONTINUITY / CLEANUP OWNERSHIP REVIEW
+=====================================================================
+Scope: independent, from-scratch re-read of Task #61's repair
+(assertCommittedFManifestContinuity and every call site), proving no
+ownership decision depends on object identity and that a stale/invalid
+manifest fails closed. No source changes made. No live I/O performed.
+
+1. FUNCTION UNDER REVIEW
+------------------------
+FILE:   scripts/phase3e2-harness/committed-f-contract.ts
+SYMBOL: assertCommittedFManifestContinuity(baseline, candidate)  (~lines 448-513)
+
+On fresh re-read the function checks, in order:
+  - candidate.runId / candidate.marker / candidate.projectRef equal baseline's;
+  - migration identity fields equal baseline's;
+  - per-persona Auth binding equality (bindCommittedFAuthUser never re-binds
+    a persona to a different user once bound);
+  - exact fixture-key-set equality between baseline.fixtureIds and
+    candidate.fixtureIds (same 57 keys, no additions/removals);
+  - byte-identity of every NON-generated key's id (the 49 keys that are
+    never RPC-replaced);
+  - non-empty (but permissibly *different*) id for each of the 8 generated
+    keys (F3_CREATED_CASE, F5_LINK, F7_EFFECTIVE_LINK, F8_CREATED_ASSESSMENT,
+    F9_LINK, F10_LINK, F11_LINK, F12_RELINK) -- these legitimately change
+    once bindCommittedFAuthUser/captureCommittedFGeneratedFixtureId replaces
+    a placeholder with a server-returned id;
+  - no id collisions across the whole fixtureIds map.
+Every failure path throws (fail-closed); there is no branch that returns a
+silent "not owned" / "nothing to clean up" result for a structurally
+invalid candidate.
+
+VERDICT: CLOSED. No defect found on this independent re-read.
+
+2. CALL SITES
+-------------
+FILE:   scripts/phase3e2-harness/r2-concrete-production-adapter.ts
+
+(a) isOwnedFixtureCreated (~line 391-404)
+    if (!manifest || !ruleByKey.size) return false;   -- fails closed when
+      bootstrap never happened (nothing was ever created, so "not owned"
+      is the correct answer here, not a masked continuity failure).
+    assertCommittedFManifestContinuity(manifest, request.manifest);  -- throws
+      if the runtime-supplied manifest is not a legitimate evolution of the
+      frozen bootstrap baseline, BEFORE any ownership decision is made.
+    const owned = Object.values(request.manifest.fixtureIds).includes(id);
+      -- ownership is decided by ID membership, not by comparing the
+      candidate manifest object to the baseline object reference.
+    return owned && await ports.revalidateFixtureOwnership(request);
+      -- ID membership alone is not sufficient; a real DB existence check
+      is also required before returning true.
+
+(b) readUnexpectedResidue (~line 405-412)
+    if (!manifest) throw ...  -- fails closed (no silent empty residue list
+      when bootstrap never ran).
+    assertCommittedFManifestContinuity(manifest, request.manifest);  -- same
+      fail-closed continuity gate before reading residue/retained state.
+    retained.some(item => item.marker !== request.manifest.marker) throws
+      "R2 retained referent is foreign." -- an additional cross-run isolation
+      check independent of continuity.
+
+VERDICT: CLOSED. Both call sites gate on assertCommittedFManifestContinuity
+before any ownership/residue decision, use ID/DB-membership rather than
+object-reference equality, and fail closed (throw or return false/empty)
+rather than silently treating an invalid manifest as "nothing to do."
+
+3. SCOPE BOUNDARY OF TASK #61's CHANGE
+---------------------------------------
+grep confirms assertCommittedFManifestContinuity and the widened
+readUnexpectedResidue are referenced only from committed-F production
+adapter code (r2-concrete-production-adapter.ts) and its local/live test
+doubles. scripts/phase3e2-harness/r2-g-production-adapter.ts (the G1/G2
+production adapter) does not import committed-f-contract.ts's continuity
+guard at all and uses its own separate readAuxiliaryResidue seam. No G1/G2
+call site touches anything Task #61 modified.
+
+VERDICT: CLOSED. Task #61's repair is scoped to the committed-F path only,
+as intended, with no unreviewed spillover into G1/G2.
+
+CONCLUSION FOR THIS ARTIFACT: Task #61's manifest-continuity and cleanup-
+ownership repair is CORRECT on independent re-review. No ownership decision
+in the reviewed call sites depends on object identity; a stale or invalid
+manifest fails closed at every checked call site.
