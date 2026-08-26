@@ -50,6 +50,7 @@ import {
 } from "./live-acceptance";
 import type { FixtureManifest, PersonaKey } from "./types";
 import { assertRunId } from "./types";
+import { createCommittedFPlan, type CommittedFPlan } from "./committed-f-contract";
 
 export const LIVE_RUN_AUTHORIZATION_PREFIX = "PHASE3E2_LIVE_ACCEPT:";
 
@@ -369,6 +370,11 @@ class ReviewedLane2Runtime implements LiveAcceptanceRuntime {
 
   supportsScenario(scenarioId: LiveScenarioId): boolean {
     return REQUIRED_LANE2_SCENARIO_IDS.includes(scenarioId);
+  }
+
+  createCommittedFPlan(context: LiveRunContext): CommittedFPlan {
+    if (context !== this.context) throw new Error("Committed-F plan context was substituted.");
+    return createCommittedFPlan(context.manifest.runId);
   }
 
   preflight(context: LiveRunContext): Promise<LivePreflightResult> {

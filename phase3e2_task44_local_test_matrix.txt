@@ -1,0 +1,17 @@
+Phase 3E-2 Task 44 — Local test matrix
+
+Committed-F local mock suite: 57 / 57 PASS
+- F1 direct DML denial contract.
+- F2 unauthenticated 4xx, AAL1 empty 2xx, same-firm AAL2 success, cross-tenant empty 2xx.
+- F3–F12 normative RPC/request contracts, including F5’s two privacy actions and F7’s five subchecks.
+- Wrong persona, AAL, tenant, and service-role behavioral use rejection.
+- Unexpected/missing mutation, audit-count, audit-payload, privacy, security-event, cleanup, retained-referent, residue, project, bootstrap, and hash rejection.
+- Generated receipt ID capture into the resolved manifest.
+- Legacy G2 runner excludes F3–F12.
+- Preflight/request failure compensation only touches owned resources proven created.
+
+Existing local regressions:
+- Task 32 local tests: 33 / 33 PASS.
+- Live-acceptance runner local tests: 33 / 33 PASS.
+
+All test commands reported: Live connectivity not attempted.

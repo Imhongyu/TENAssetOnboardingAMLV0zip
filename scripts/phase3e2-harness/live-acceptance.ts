@@ -35,6 +35,12 @@ import {
   MIGRATION_023_SHA256,
   type PersonaKey,
 } from "./types";
+import type { CommittedFPlan } from "./committed-f-contract";
+import { assertCommittedFPlan } from "./committed-f-validator";
+import {
+  executeCommittedFPlan,
+  type CommittedFExecutionAdapter,
+} from "./committed-f-executor";
 
 export const LIVE_EXECUTION_ENABLEMENT = "AUTHORIZED_LIVE_ONLY";
 export const LIVE_LANE = "bounded-committed-concurrency" as const;
@@ -66,11 +72,13 @@ export const REQUIRED_LIVE_PERSONAS: readonly PersonaKey[] = [
 
 /**
  * Lane 1 is intentionally absent. The accepted catalog and authenticated
- * scenario definitions remain the source of truth; G2 is the only concurrency
- * scenario admitted to this Lane 2 orchestrator.
+ * scenario definitions remain the source of truth. F3–F12 use the separate
+ * committed-F executor and must never be routed through G2's runScenario API.
  */
 export const REQUIRED_LANE2_SCENARIO_IDS = Object.freeze([
-  ...ACCEPTANCE_PLAN.map((scenario) => scenario.id),
+  ...ACCEPTANCE_PLAN
+    .filter((scenario) => scenario.lane !== "bounded-committed-f")
+    .map((scenario) => scenario.id),
   "G2",
 ] as const);
 
@@ -162,6 +170,11 @@ export interface LiveAcceptanceRuntime {
    * scenario, especially for rollback-isolated F cases in a Lane 2 run.
    */
   supportsScenario(scenarioId: LiveScenarioId): boolean;
+  /**
+   * Dedicated committed-F contract. It is deliberately separate from G2's
+   * BoundedCommittedConcurrencyPlan and is construction-only in this task.
+   */
+  createCommittedFPlan?(context: LiveRunContext): CommittedFPlan;
   preflight(context: LiveRunContext): Promise<LivePreflightResult>;
   createLane2Plan(context: LiveRunContext): BoundedCommittedConcurrencyPlan;
   createAuthAdapters(
@@ -190,6 +203,27 @@ export interface LiveAcceptanceRuntime {
 export type LiveRuntimeFactory = (
   context: LiveRunContext,
 ) => LiveAcceptanceRuntime | Promise<LiveAcceptanceRuntime>;
+
+/**
+ * Local-only dry validation of the frozen committed-F contract. It neither
+ * reads environment values nor creates network/Auth/database clients.
+ */
+export function validateCommittedFLocalDryPlan(plan: CommittedFPlan): void {
+  assertCommittedFPlan(plan, { requireBoundAuth: false });
+}
+
+/**
+ * Explicit local/mock committed-F execution path. It deliberately accepts an
+ * injected in-memory adapter and never reads process environment or creates a
+ * live transport. A future live binding must be independently reviewed before
+ * it invokes the same executor with a production adapter bundle.
+ */
+export function runCommittedFLocalMock(
+  plan: CommittedFPlan,
+  adapter: CommittedFExecutionAdapter,
+) {
+  return executeCommittedFPlan(plan, adapter);
+}
 
 export interface RunLane2Options {
   readonly createRuntime?: LiveRuntimeFactory;

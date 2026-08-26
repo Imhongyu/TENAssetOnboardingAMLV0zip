@@ -1,0 +1,18 @@
+Phase 3E-2 Task 44 — Committed-F runtime implementation scope
+
+Implemented locally only:
+- Dedicated committed-F contract for F1–F12 with deterministic non-Auth fixtures and runtime-captured Auth identities.
+- Bounded committed executor for F3–F12, isolated from the legacy G2 runner.
+- Exact R2 hostname, Migration 023 SHA-256, and Migration 024-absence preflight gate.
+- Per-request caller/persona/AAL/tenant/receipt validation.
+- Generated business identities captured from canonical success receipts into a resolved manifest.
+- Exact mutation, audit-record identity/payload, F5 privacy, zero-security-event, cleanup, retained-referent, and residue validation.
+- Ownership-aware cleanup and Auth closure compensation.
+- Local mock-only executor entrypoint and local adapter seam.
+
+Out of scope and not performed:
+- No Supabase HTTP, database, Auth, MFA, migration, deployment, or live acceptance execution.
+- No migration edits; Migration 024 remains absent.
+- No default production transport or credential access was added.
+
+Task #33 is locally implemented. Live binding remains subject to the independent review path.

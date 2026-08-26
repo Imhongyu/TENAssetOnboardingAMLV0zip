@@ -12,6 +12,7 @@ import {
 } from "./fixture-provisioner";
 import {
   REVIEWED_RUNTIME_FLAG,
+  REQUIRED_LANE2_SCENARIO_IDS,
   resolveCliRuntimeOptions,
   runLane2Acceptance,
   serializeRunnerResult,
@@ -370,7 +371,8 @@ async function run(): Promise<void> {
     createReviewedLane2RuntimeFactory({ scenarioIo: stoppedIo, g2Io: stoppedIo }),
   );
   expect(
-    stoppedRun.classification === "FAIL" && stoppedRun.scenarioCounts.scheduled === 7,
+    stoppedRun.classification === "FAIL"
+      && stoppedRun.scenarioCounts.scheduled === REQUIRED_LANE2_SCENARIO_IDS.indexOf("F1") + 1,
     "Unexpected negative-scenario success did not stop later scenario execution.",
   );
 
@@ -503,7 +505,7 @@ async function run(): Promise<void> {
   const failureStore = new InMemoryExactFixtureStore();
   const failureCatalog = new TrackingCatalog(failureStore);
   const scenarioFailureIo = new InMemoryScenarioIo();
-  scenarioFailureIo.setOutcome("F3-authorized-create", { outcome: "error" });
+  scenarioFailureIo.setOutcome("F1-direct-dml", { outcome: "error" });
   const failedScenarioRun = await fullRun(
     "TASK32SCENARIOFAIL",
     createReviewedLane2RuntimeFactory({
@@ -563,7 +565,7 @@ async function run(): Promise<void> {
     successful.classification === "PASS"
       && successful.cleanupStatus === "cleaned"
       && successful.immutableEvidenceReconciled
-      && successful.scenarioCounts.passed === 19,
+      && successful.scenarioCounts.passed === REQUIRED_LANE2_SCENARIO_IDS.length,
     "Successful mock Lane 2 flow did not require exact reconciliation.",
   );
 

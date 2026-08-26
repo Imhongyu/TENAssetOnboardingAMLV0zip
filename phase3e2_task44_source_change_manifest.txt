@@ -1,0 +1,19 @@
+Phase 3E-2 Task 44 — Source change manifest
+
+Added:
+- scripts/phase3e2-harness/committed-f-contract.ts
+- scripts/phase3e2-harness/committed-f-validator.ts
+- scripts/phase3e2-harness/committed-f-executor.ts
+- scripts/phase3e2-harness/production-adapters.ts
+- scripts/phase3e2-harness/committed-f-local.test.ts
+
+Updated:
+- scripts/phase3e2-harness/acceptance-design.ts
+- scripts/phase3e2-harness/live-acceptance.ts
+- scripts/phase3e2-harness/runtime-factory.ts
+- scripts/phase3e2-harness/task32-local.test.ts
+- package.json
+
+Protected database state:
+- supabase/migrations/023_phase3e2_case_mutation_hardening.sql unchanged.
+- No Migration 024 file exists.

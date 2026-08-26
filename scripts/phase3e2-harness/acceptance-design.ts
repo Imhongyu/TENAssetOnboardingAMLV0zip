@@ -3,7 +3,11 @@ export interface AcceptanceCase {
   readonly mode: "catalog-read-only" | "authenticated-transactional";
   readonly requirement: string;
   readonly auditSafe: boolean;
-  readonly lane: "catalog" | "rollback-isolated" | "bounded-committed-concurrency";
+  readonly lane:
+    | "catalog"
+    | "rollback-isolated"
+    | "bounded-committed-f"
+    | "bounded-committed-concurrency";
 }
 
 /**
@@ -20,18 +24,22 @@ export const ACCEPTANCE_PLAN: readonly AcceptanceCase[] = [
   { id: "E6", mode: "catalog-read-only", requirement: "Link function has lock/version/currentness/soft-history/privacy controls.", auditSafe: true, lane: "catalog" },
   { id: "F1", mode: "authenticated-transactional", requirement: "Direct DML is denied for every principal.", auditSafe: true, lane: "rollback-isolated" },
   { id: "F2", mode: "authenticated-transactional", requirement: "Genuine AAL1 cannot read; AAL2 same-firm can; AAL2 cross-firm cannot.", auditSafe: true, lane: "rollback-isolated" },
-  { id: "F3", mode: "authenticated-transactional", requirement: "Create-case positive and field/role/firm negative matrix.", auditSafe: false, lane: "rollback-isolated" },
-  { id: "F4", mode: "authenticated-transactional", requirement: "Update-details positive and protected-field/shape/firm negative matrix.", auditSafe: false, lane: "rollback-isolated" },
-  { id: "F5", mode: "authenticated-transactional", requirement: "Case and link audit payloads exclude internal_note and link_note.", auditSafe: false, lane: "rollback-isolated" },
-  { id: "F6", mode: "authenticated-transactional", requirement: "Workflow transition role/state/tenant/AAL matrix.", auditSafe: false, lane: "rollback-isolated" },
-  { id: "F7", mode: "authenticated-transactional", requirement: "All five effective additional-role authorization matrices.", auditSafe: false, lane: "rollback-isolated" },
-  { id: "F8", mode: "authenticated-transactional", requirement: "CPI assessment/config supersession, firm, version, and active gates.", auditSafe: false, lane: "rollback-isolated" },
-  { id: "F9", mode: "authenticated-transactional", requirement: "DOCUMENT same-case and status allowlist matrix.", auditSafe: false, lane: "rollback-isolated" },
-  { id: "F10", mode: "authenticated-transactional", requirement: "KYC_FACT same-case, anchor, and extraction-currentness matrix.", auditSafe: false, lane: "rollback-isolated" },
-  { id: "F11", mode: "authenticated-transactional", requirement: "PI_EVIDENCE same-case, anchor, and extraction-currentness matrix.", auditSafe: false, lane: "rollback-isolated" },
-  { id: "F12", mode: "authenticated-transactional", requirement: "Duplicate, soft-remove, preserved history, and eligible relink matrix.", auditSafe: false, lane: "rollback-isolated" },
+  { id: "F3", mode: "authenticated-transactional", requirement: "Create-case positive and field/role/firm negative matrix.", auditSafe: false, lane: "bounded-committed-f" },
+  { id: "F4", mode: "authenticated-transactional", requirement: "Update-details positive and protected-field/shape/firm negative matrix.", auditSafe: false, lane: "bounded-committed-f" },
+  { id: "F5", mode: "authenticated-transactional", requirement: "Case and link audit payloads exclude internal_note and link_note.", auditSafe: false, lane: "bounded-committed-f" },
+  { id: "F6", mode: "authenticated-transactional", requirement: "Workflow transition role/state/tenant/AAL matrix.", auditSafe: false, lane: "bounded-committed-f" },
+  { id: "F7", mode: "authenticated-transactional", requirement: "All five effective additional-role authorization matrices.", auditSafe: false, lane: "bounded-committed-f" },
+  { id: "F8", mode: "authenticated-transactional", requirement: "CPI assessment creation/config active and tenant gates.", auditSafe: false, lane: "bounded-committed-f" },
+  { id: "F9", mode: "authenticated-transactional", requirement: "DOCUMENT same-case and status allowlist matrix.", auditSafe: false, lane: "bounded-committed-f" },
+  { id: "F10", mode: "authenticated-transactional", requirement: "KYC_FACT same-case, anchor, and extraction-currentness matrix.", auditSafe: false, lane: "bounded-committed-f" },
+  { id: "F11", mode: "authenticated-transactional", requirement: "PI_EVIDENCE same-case, anchor, and extraction-currentness matrix.", auditSafe: false, lane: "bounded-committed-f" },
+  { id: "F12", mode: "authenticated-transactional", requirement: "Duplicate, soft-remove, preserved history, and eligible relink matrix.", auditSafe: false, lane: "bounded-committed-f" },
 ];
 
 export function auditRollbackRequired(test: AcceptanceCase): boolean {
-  return !test.auditSafe;
+  return test.lane === "rollback-isolated" && !test.auditSafe;
+}
+
+export function committedFExecutionRequired(test: AcceptanceCase): boolean {
+  return test.lane === "bounded-committed-f";
 }
