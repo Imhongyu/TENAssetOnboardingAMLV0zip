@@ -60,6 +60,10 @@ import {
 import { deterministicUuid } from "./types";
 import { createLocalLane2RuntimeBundle } from "./lane2-local-runtime-bundle";
 import { runLocalLane2Bridge } from "./lane2-runtime-bridge";
+import {
+  executeCommittedFPlan,
+  type CommittedFExecutionAdapter,
+} from "./committed-f-executor";
 
 export const LIVE_RUN_AUTHORIZATION_PREFIX = "PHASE3E2_LIVE_ACCEPT:";
 
@@ -99,6 +103,14 @@ export interface ReviewedRuntimeDependencies {
   readonly g2Io?: G2Io;
   readonly cleanupCatalog?: CatalogCleanupIo;
   readonly authClosure?: AuthClosureReader;
+  /**
+   * The production-only committed-F seam. It is deliberately injected rather
+   * than discovered from environment variables, so construction remains inert
+   * and the ordinary reviewed CLI selection cannot activate R2.
+   */
+  readonly createCommittedFExecutionAdapter?: (
+    context: LiveRunContext,
+  ) => CommittedFExecutionAdapter;
 }
 
 /**
@@ -115,6 +127,7 @@ function assertCompleteLiveRuntimeDependencies(
     "createAal1Session",
     "createAal2Session",
     "preflight",
+    "createCommittedFExecutionAdapter",
   ];
   const objectDependencies: readonly (keyof ReviewedRuntimeDependencies)[] = [
     "fixtureStore",
@@ -383,6 +396,16 @@ class ReviewedLane2Runtime implements LiveAcceptanceRuntime {
         if (context !== this.context) throw new Error("Committed-F execution context was substituted.");
         const plan = this.createCommittedFPlan(context);
         return (await runLocalLane2Bridge(createLocalLane2RuntimeBundle(plan), plan)).committedF;
+      };
+    } else if (this.dependencies.createCommittedFExecutionAdapter) {
+      const createCommittedFExecutionAdapter = this.dependencies.createCommittedFExecutionAdapter;
+      this.executeCommittedF = async (context) => {
+        if (context !== this.context) throw new Error("Committed-F execution context was substituted.");
+        const plan = this.createCommittedFPlan(context);
+        return executeCommittedFPlan(
+          plan,
+          createCommittedFExecutionAdapter(context),
+        );
       };
     }
   }

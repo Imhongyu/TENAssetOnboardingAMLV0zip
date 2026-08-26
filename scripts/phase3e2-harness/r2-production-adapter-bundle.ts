@@ -480,6 +480,7 @@ export function assertR2SessionProof(proof: R2SessionProof): void {
     || proof.proof.persona !== proof.session.persona
     || proof.proof.marker !== proof.manifest.marker
     || proof.proof.firm !== proof.session.firm
+    || !proof.proof.profileId
   ) {
     throw new Error("R2 production session proof is not bound to the acceptance manifest.");
   }

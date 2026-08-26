@@ -1,0 +1,34 @@
+PHASE 3E-2 — TASK 47R1 CONCRETE ADAPTER MANIFEST
+=================================================
+
+Concrete R2 adapter module:
+scripts/phase3e2-harness/r2-concrete-production-adapter.ts
+
+Identity binding:
+- Only approved project ref mponcjvkshoohlilgjcz and its exact HTTPS host are accepted.
+- Auth proofs bind actual user ID, email, persona, run marker, firm, and profile ID.
+- Synthetic-user deletion re-reads ownership before deletion and never deletes by email alone.
+
+Auth/MFA lifecycle:
+- Admin create synthetic user.
+- Password sign-in using an injected secret supplier.
+- Authenticated identity read and binding validation.
+- TOTP enrollment, challenge, verification, refreshed identity validation, and AAL2 read.
+- AAL1, forged, unknown, or tokenless sessions cannot perform behavioral mutations.
+- Auth and MFA transport failures fail closed with sanitized diagnostics.
+
+Behavioral boundary:
+- Injected authenticated HTTP transport receives exact R2 URLs, exact methods, exact payloads,
+  and an adapter-private Bearer token.
+- Anonymous HTTP is limited to the frozen F2 unauthenticated projection.
+- Typed REST/RPC dispatch covers canonical create, update, workflow, PI/CPI, F7, and evidence-link
+  operations. No retry, service-role, admin-behavioral, direct-DB, or local fallback exists.
+
+Other bounded transports:
+- Frozen-manifest fixture bootstrap.
+- Scenario snapshot and event-ledger evidence.
+- Manifest-bound catalog evidence, ownership, residue, retained referent, and final-state reads.
+- Class A exact cleanup only; non-A, unsafe, unknown, or unowned cleanup targets are refused.
+- Explicit G1 BEGIN/ROLLBACK and G2 two-independent-connection boundary adapters.
+
+Construction is inert: adapter construction performs configuration validation only and no I/O.

@@ -28,7 +28,14 @@ import {
   createDormantR2ProductionAdapterBundle,
   type R2ProductionExecutionSupport,
 } from "./r2-production-adapter-bundle";
-import { createReviewedLane2RuntimeFactory, runBoundAuthorization } from "./runtime-factory";
+import {
+  createReviewedProductionLane2RuntimeFactory,
+  InMemoryAuthLifecycle,
+  runBoundAuthorization,
+} from "./runtime-factory";
+import { InMemoryExactFixtureStore } from "./fixture-provisioner";
+import { InMemoryScenarioIo } from "./scenario-executor";
+import { InMemoryCatalogCleanupIo } from "./cleanup-adapter";
 import { deterministicUuid, MIGRATION_023_SHA256 } from "./types";
 
 let checks = 0;
@@ -97,6 +104,7 @@ class FakeR2Ports {
       persona: request.persona as keyof CommittedFManifest["auth"],
       marker: request.marker,
       firm: request.persona === "secondFirm" ? "firm-b" : "firm-a",
+      profileId: `profile:${request.persona}`,
       primaryRole: "synthetic",
       additionalRoles: [],
     }),
@@ -233,7 +241,29 @@ async function run(): Promise<void> {
 
   const normalPorts = new FakeR2Ports();
   const normalBundle = bundleFor(normalPorts);
-  const reviewedFactory = createReviewedLane2RuntimeFactory();
+  const normalAuth = new InMemoryAuthLifecycle();
+  const normalFixtureStore = new InMemoryExactFixtureStore();
+  const normalScenarioIo = new InMemoryScenarioIo();
+  const normalCatalog = new InMemoryCatalogCleanupIo(normalFixtureStore);
+  const reviewedFactory = createReviewedProductionLane2RuntimeFactory({
+    createAuthAdapters: (persona, context) => normalAuth.createAdapters(persona, context),
+    createAal1Session: (persona, context) => normalAuth.createAal1Session(persona, context),
+    createAal2Session: (persona, session, context) => normalAuth.createAal2Session(persona, session, context),
+    preflight: async () => ({
+      migrationSha256: MIGRATION_023_SHA256,
+      migration023Applied: true,
+      migration024Absent: true,
+      fixtureIdsAbsent: true,
+      lane2Ready: true,
+    }),
+    fixtureStore: normalFixtureStore,
+    scenarioIo: normalScenarioIo,
+    g2Io: normalScenarioIo,
+    cleanupCatalog: normalCatalog,
+    authClosure: normalAuth,
+    createCommittedFExecutionAdapter: () =>
+      composeR2CommittedFExecutionAdapter(normalBundle, normalPorts.support()),
+  });
   const normal = await runLane2Acceptance(
     ["--lane2", "--confirm-live-acceptance", REVIEWED_RUNTIME_FLAG],
     {
@@ -247,18 +277,7 @@ async function run(): Promise<void> {
     },
     {
       runIdFactory: () => "TASK46R1NORMAL",
-      createRuntime: async (context) => {
-        const runtime = await reviewedFactory(context);
-        runtime.executeCommittedF = async (innerContext) => {
-          if (innerContext !== context) throw new Error("Mocked production runner context was substituted.");
-          const executionPlan = runtime.createCommittedFPlan!(innerContext);
-          return executeCommittedFPlan(
-            executionPlan,
-            composeR2CommittedFExecutionAdapter(normalBundle, normalPorts.support()),
-          );
-        };
-        return runtime;
-      },
+      createRuntime: reviewedFactory,
     },
   );
   expect(normal.classification === "PASS", `Normal Lane 2 did not aggregate composed production F: ${normal.message}`);

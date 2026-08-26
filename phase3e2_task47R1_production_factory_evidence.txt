@@ -1,0 +1,29 @@
+PHASE 3E-2 — TASK 47R1 PRODUCTION FACTORY EVIDENCE
+===================================================
+
+Production factory seam:
+createReviewedProductionLane2RuntimeFactory() now requires an injected
+createCommittedFExecutionAdapter() dependency. The local factory continues to own its
+local deterministic committed-F behavior; the production factory has no such fallback.
+
+Literal local fake-transport proof:
+runLane2Acceptance
+  -> executeAcceptanceFlow
+  -> createReviewedProductionLane2RuntimeFactory
+  -> createR2ConcreteProductionAdapterBundle
+  -> composeR2CommittedFExecutionAdapter
+  -> executeCommittedFPlan
+  -> frozen F1–F12 reconciliation
+
+Test:
+scripts/phase3e2-harness/r2-concrete-production-normal-path.test.ts
+Result: 5 / 5 PASS
+
+The proof uses fake injected Auth, MFA, authenticated/anonymous HTTP, fixture, evidence,
+and cleanup transports. It does not override executeCommittedF, monkey-patch a runtime, or
+use the local deterministic committed-F bundle as a fallback.
+
+Live activation remains disabled:
+- No default R2 transport bundle is registered.
+- The explicit CLI selection remains blocked without separately supplied reviewed dependencies.
+- Presence of environment values alone does not construct or activate a live adapter.

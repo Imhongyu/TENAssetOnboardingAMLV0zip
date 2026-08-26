@@ -1,0 +1,29 @@
+PHASE 3E-2 — TASK 47R1 REPAIR SCOPE
+=====================================
+
+Mode: local implementation and validation only.
+
+Repaired review findings:
+1. Added concrete, transport-injected R2 adapters for Auth, MFA, authenticated HTTP,
+   bounded fixtures/evidence/cleanup, and G1/G2 transaction boundaries.
+2. Added a committed-F execution-adapter factory seam to the reviewed production
+   Lane 2 runtime factory.
+3. Replaced the prior normal-path test pattern that overrode executeCommittedF with
+   a literal production-factory composition test.
+
+Explicitly not changed:
+- Frozen Task 43 F1–F12 contract.
+- committed-F executor semantics.
+- Lane 2 orchestration semantics.
+- G1/G2 normative plans.
+- Migration architecture.
+- Application or backend source outside scripts/phase3e2-harness.
+
+Explicitly not performed:
+- Supabase, PostgreSQL, Auth, MFA, Storage, HTTP, or network operations.
+- Live F1–F12, G1, or G2 execution.
+- Migrations or deployment.
+
+Live registration remains disabled. Environment-secret presence is not an activation
+path, and the standard reviewed live selector remains fail-closed without a separately
+supplied reviewed runtime bundle.

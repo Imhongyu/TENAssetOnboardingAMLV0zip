@@ -1,0 +1,28 @@
+PHASE 3E-2 — TASK 47R1 TEST MATRIX
+===================================
+
+Existing regression baseline:
+- Task 32 local: 33 / 33 PASS
+- Task 44 committed-F local: 57 / 57 PASS
+- Task 45 bridge: 5 / 5 PASS
+- Task 46 production bundle: 6 / 6 PASS
+- Task 46R1 production composition: 17 / 17 PASS
+- Lane 2 runner: 38 / 38 PASS
+
+New Task 47R1 local tests:
+- Concrete R2 adapter transport/auth/MFA/cleanup/G1/G2 checks: 15 / 15 PASS
+- Literal normal production-factory path: 5 / 5 PASS
+
+Concrete test coverage includes:
+- Inert construction.
+- Synthetic-user ownership and AAL1 fail-closed behavior.
+- Password sign-in, TOTP enrollment/challenge/verification, AAL2 proof.
+- Firm/profile/marker/persona/user identity binding and forged-session refusal.
+- Exact R2 REST/RPC URL and user Bearer-token dispatch.
+- One-call/no-retry behavior and no alternate elevated fallback path.
+- Nested receipt/audit redaction and sanitized Auth failure diagnostics.
+- Class A cleanup refusal for a non-Class-A target.
+- G1 transaction begin/rollback and G2 exactly-two-independent-connections boundary checks.
+- Frozen F1–F12 normal-path scheduling and reconciliation through the production runtime seam.
+
+All tests use fakes only. Real network calls: 0.

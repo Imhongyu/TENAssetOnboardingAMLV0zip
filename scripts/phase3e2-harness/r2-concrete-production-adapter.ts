@@ -1,0 +1,388 @@
+/**
+ * Concrete, but deliberately transport-injected, R2 adapter layer.
+ *
+ * This file has no client imports, environment reads, or module-load I/O.  A
+ * reviewed caller supplies the narrow transports below; in particular there is
+ * no general SQL, HTTP, service-role behavioral, retry, or fallback port.
+ */
+import type {
+  AuthUserCreation,
+  BindingProof,
+  CleanupReceipt,
+  CommittedFAdapterBundle,
+  CommittedFAuthAdapter,
+  CommittedFBehavioralAdapter,
+  CommittedFCleanupAdapter,
+  CommittedFEvidenceAdapter,
+  CommittedFOperationResult,
+  CommittedFSession,
+  EventLedger,
+  StateSnapshot,
+} from "./production-adapters";
+import {
+  assertR2OnlyProject,
+  createCommittedFProductionAdapterBundle,
+} from "./production-adapters";
+import type { CleanupInstruction, CommittedFManifest, CommittedFPersona } from "./committed-f-contract";
+
+export interface R2AdminAuthTransport {
+  createSyntheticUser(request: AuthUserCreation & { readonly password: string }): Promise<{ readonly actualUserId: string }>;
+  readSyntheticUserBinding(request: {
+    readonly actualUserId: string; readonly marker: string; readonly persona: CommittedFPersona;
+  }): Promise<BindingProof>;
+  deleteOwnedSyntheticUser(request: {
+    readonly actualUserId: string; readonly marker: string; readonly persona: CommittedFPersona;
+  }): Promise<{ readonly deleted: true }>;
+}
+
+export interface R2UserAuthTransport {
+  signInWithPassword(request: { readonly email: string; readonly password: string }): Promise<{ readonly accessToken: string }>;
+  currentIdentity(): Promise<BindingProof>;
+  enrollTotp(): Promise<{ readonly factorId: string; readonly secret: string }>;
+  challengeTotp(request: { readonly factorId: string }): Promise<{ readonly challengeId: string }>;
+  verifyTotp(request: { readonly factorId: string; readonly challengeId: string; readonly code: string }): Promise<void>;
+  currentAal(): Promise<"aal1" | "aal2">;
+}
+
+export interface R2AuthTransportPorts {
+  readonly admin: R2AdminAuthTransport;
+  /** Called only when a user session is explicitly requested, never at construction. */
+  readonly openUserSession: () => R2UserAuthTransport;
+  readonly passwordFor: (request: AuthUserCreation) => string;
+  /** Keeps a TOTP secret and generated code out of receipts and diagnostics. */
+  readonly totpCode: (secret: string) => string;
+}
+
+/** Internal HTTP boundary. Concrete adapters below construct every allowed path. */
+export interface R2AuthenticatedHttpTransport {
+  dispatchAuthenticated(request: {
+    readonly url: string;
+    readonly method: "GET" | "PATCH" | "POST";
+    readonly headers: Readonly<{ readonly Authorization: string; readonly Accept: "application/json"; readonly "Content-Type"?: "application/json" }>;
+    readonly body?: Readonly<Record<string, unknown>>;
+  }): Promise<CommittedFOperationResult>;
+}
+/** Only the frozen F2 anonymous projection can use this separate no-token port. */
+export interface R2UnauthenticatedHttpTransport {
+  dispatchUnauthenticated(request: {
+    readonly url: string; readonly method: "GET"; readonly headers: Readonly<{ readonly Accept: "application/json" }>;
+  }): Promise<CommittedFOperationResult>;
+}
+
+export interface R2BoundedEvidenceTransport {
+  snapshotManifestState(request: { readonly manifest: CommittedFManifest; readonly scenarioId: string; readonly phase: "pre-state" | "post-state" }): Promise<StateSnapshot>;
+  readEventLedger(request: { readonly manifest: CommittedFManifest; readonly scenarioId: string }): Promise<EventLedger>;
+}
+
+/** The fixture boundary accepts only the frozen manifest, never arbitrary rows or SQL. */
+export interface R2BoundedFixtureTransport {
+  bootstrapFixtureGraph(request: { readonly manifest: CommittedFManifest }): Promise<{
+    readonly manifest: CommittedFManifest;
+    readonly fixtureGraphProvisioned: true;
+  }>;
+}
+
+export interface R2BoundedFixtureAdapter {
+  bootstrapFixtureGraph(request: { readonly manifest: CommittedFManifest }): Promise<{
+    readonly manifest: CommittedFManifest;
+    readonly fixtureGraphProvisioned: true;
+  }>;
+}
+
+export function createR2BoundedFixtureAdapter(transport: R2BoundedFixtureTransport): R2BoundedFixtureAdapter {
+  return Object.freeze({
+    async bootstrapFixtureGraph(request: { readonly manifest: CommittedFManifest }) {
+      const result = await transport.bootstrapFixtureGraph(request);
+      if (result.fixtureGraphProvisioned !== true || result.manifest.marker !== request.manifest.marker
+        || result.manifest.projectRef !== request.manifest.projectRef) {
+        throw new Error("R2 fixture transport returned an unbound fixture manifest.");
+      }
+      return result;
+    },
+  });
+}
+
+export interface R2BoundedCleanupTransport {
+  cleanupClassA(request: { readonly manifest: CommittedFManifest; readonly targets: readonly CleanupInstruction[] }): Promise<{
+    readonly receipts: readonly CleanupReceipt[]; readonly unexpectedResidueCount: number;
+  }>;
+}
+
+/** Read-only, manifest-bounded catalog evidence; no arbitrary database query is exposed. */
+export interface R2BoundedCatalogEvidenceTransport {
+  verifyFixtureOwnership(request: { readonly manifest: CommittedFManifest; readonly instruction: CleanupInstruction }): Promise<boolean>;
+  readUnexpectedResidue(request: { readonly manifest: CommittedFManifest }): Promise<readonly { readonly table: string; readonly id: string }[]>;
+  readRetainedReferents(request: { readonly manifest: CommittedFManifest }): Promise<readonly { readonly table: string; readonly id: string; readonly marker: string }[]>;
+  readFinalState(request: { readonly manifest: CommittedFManifest; readonly subject: string }): Promise<unknown>;
+}
+export interface R2BoundedCatalogEvidenceAdapter extends R2BoundedCatalogEvidenceTransport {}
+export function createR2BoundedCatalogEvidenceAdapter(transport: R2BoundedCatalogEvidenceTransport): R2BoundedCatalogEvidenceAdapter {
+  return Object.freeze({
+    verifyFixtureOwnership: (request: { readonly manifest: CommittedFManifest; readonly instruction: CleanupInstruction }) => transport.verifyFixtureOwnership(request),
+    readUnexpectedResidue: (request: { readonly manifest: CommittedFManifest }) => transport.readUnexpectedResidue(request),
+    readRetainedReferents: (request: { readonly manifest: CommittedFManifest }) => transport.readRetainedReferents(request),
+    readFinalState: (request: { readonly manifest: CommittedFManifest; readonly subject: string }) => transport.readFinalState(request),
+  });
+}
+
+export interface R2G1TransactionTransport {
+  begin(): Promise<void>;
+  rollback(): Promise<void>;
+}
+export interface R2G1TransactionAdapter {
+  begin(): Promise<void>;
+  rollback(): Promise<void>;
+}
+export function createR2G1TransactionAdapter(transport: R2G1TransactionTransport): R2G1TransactionAdapter {
+  let begun = false;
+  return Object.freeze({
+    async begin() { if (begun) throw new Error("R2 G1 transaction is already begun."); await transport.begin(); begun = true; },
+    async rollback() { if (!begun) throw new Error("R2 G1 rollback requires a begun transaction."); await transport.rollback(); begun = false; },
+  });
+}
+export interface R2G2IndependentConnectionTransport {
+  readonly connectionId: string;
+  begin(): Promise<void>;
+  rollback(): Promise<void>;
+}
+export interface R2G2ConnectionFactory {
+  openIndependentConnection(): R2G2IndependentConnectionTransport;
+}
+export function createR2G2IndependentConnectionPair(factory: R2G2ConnectionFactory): readonly [
+  R2G2IndependentConnectionTransport, R2G2IndependentConnectionTransport,
+] {
+  const first = factory.openIndependentConnection();
+  const second = factory.openIndependentConnection();
+  if (!first.connectionId || !second.connectionId || first.connectionId === second.connectionId) {
+    throw new Error("R2 G2 requires exactly two distinct independent connections.");
+  }
+  return Object.freeze([first, second]);
+}
+
+export interface R2ConcreteProductionAdapterConfiguration {
+  readonly projectRef: string;
+  readonly projectUrl: string;
+  readonly auth: R2AuthTransportPorts;
+  readonly http: R2AuthenticatedHttpTransport;
+  readonly unauthenticatedHttp: R2UnauthenticatedHttpTransport;
+  readonly evidence: R2BoundedEvidenceTransport;
+  readonly cleanup: R2BoundedCleanupTransport;
+}
+
+type StoredIdentity = AuthUserCreation & {
+  readonly actualUserId: string; readonly proof: BindingProof; readonly password: string;
+};
+
+const SECRET_KEY = /pass(word)?|secret|token|authorization|challenge|factor|code/i;
+
+/** Safe for receipts and errors: recursively removes values associated with secret-like keys. */
+export function redactR2TransportValue(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(redactR2TransportValue);
+  if (!value || typeof value !== "object") return value;
+  return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([key, item]) => [
+    key, SECRET_KEY.test(key) ? "[REDACTED]" : redactR2TransportValue(item),
+  ]));
+}
+
+function redactOperation(result: CommittedFOperationResult): CommittedFOperationResult {
+  return Object.freeze({
+    ...result,
+    receipt: Object.freeze({ ...result.receipt, attempts: 1, sanitizedBody: redactR2TransportValue(result.receipt.sanitizedBody) }),
+    auditEvents: Object.freeze(result.auditEvents.map((event) => Object.freeze({
+      ...event, payload: redactR2TransportValue(event.payload),
+    }))),
+  });
+}
+
+function assertIdentity(expected: StoredIdentity, actual: BindingProof): void {
+  const expectedFirm = expected.persona === "secondFirm" ? "firm-b" : "firm-a";
+  if (
+    actual.actualUserId !== expected.actualUserId || actual.email !== expected.email
+    || actual.persona !== expected.persona || actual.marker !== expected.marker
+    || actual.firm !== expectedFirm || !actual.profileId
+  ) throw new Error("R2 Auth identity proof is not bound to the synthetic user.");
+}
+
+function sessionFor(identity: StoredIdentity, aal: "aal1" | "aal2"): CommittedFSession {
+  return Object.freeze({
+    kind: "committed-f-user-session", userId: identity.actualUserId, persona: identity.persona,
+    marker: identity.marker, firm: identity.proof.firm, aal,
+    origin: aal === "aal1" ? "pre-mfa" : "post-mfa", clientKind: "user-session",
+  });
+}
+
+/**
+ * Builds concrete delegates without invoking any transport.  Every behavioral
+ * delegate is one typed endpoint/RPC call, with no retries or alternate path.
+ */
+export function createR2ConcreteProductionAdapterBundle(
+  configuration: R2ConcreteProductionAdapterConfiguration,
+): CommittedFAdapterBundle {
+  assertR2OnlyProject(configuration.projectRef, configuration.projectUrl);
+  const identities = new Map<CommittedFPersona, StoredIdentity>();
+  const liveSessions = new Set<CommittedFSession>();
+  const sessionTransports = new Map<CommittedFSession, R2UserAuthTransport>();
+  const sessionTokens = new Map<CommittedFSession, string>();
+  const authCall = async <Value>(label: string, action: () => Promise<Value>): Promise<Value> => {
+    try {
+      return await action();
+    } catch {
+      throw new Error(`R2 Auth ${label} failed.`);
+    }
+  };
+
+  const auth: CommittedFAuthAdapter = {
+    async createSyntheticUser(request) {
+      return authCall("synthetic-user creation", async () => {
+        const password = configuration.auth.passwordFor(request);
+        if (!password) throw new Error("missing password");
+        const created = await configuration.auth.admin.createSyntheticUser({ ...request, password });
+        if (!created.actualUserId) throw new Error("missing user ID");
+        const proof = await configuration.auth.admin.readSyntheticUserBinding({ ...request, actualUserId: created.actualUserId });
+        const stored = Object.freeze({ ...request, actualUserId: created.actualUserId, proof, password });
+        assertIdentity(stored, proof);
+        identities.set(request.persona, stored);
+        return Object.freeze({ actualUserId: created.actualUserId });
+      });
+    },
+    async readSyntheticUserBinding(request) {
+      return authCall("binding proof", async () => {
+        const known = identities.get(request.persona);
+        if (!known || known.actualUserId !== request.actualUserId || known.marker !== request.marker) {
+          throw new Error("unowned binding");
+        }
+        const proof = await configuration.auth.admin.readSyntheticUserBinding(request);
+        assertIdentity(known, proof);
+        return Object.freeze({ ...proof, additionalRoles: Object.freeze([...proof.additionalRoles]) });
+      });
+    },
+    async createAal1Session({ persona }) {
+      return authCall("password sign-in", async () => {
+        const known = identities.get(persona);
+        if (!known) throw new Error("missing synthetic user");
+        const user = configuration.auth.openUserSession();
+        const signedIn = await user.signInWithPassword({ email: known.email, password: known.password });
+        if (!signedIn.accessToken) throw new Error("missing access token");
+        const proof = await user.currentIdentity();
+        assertIdentity(known, proof);
+        const session = sessionFor(known, "aal1");
+        liveSessions.add(session);
+        sessionTransports.set(session, user);
+        sessionTokens.set(session, signedIn.accessToken);
+        return session;
+      });
+    },
+    async upgradeToAal2({ persona, session }) {
+      return authCall("MFA proof", async () => {
+        const known = identities.get(persona);
+        if (!known || !liveSessions.has(session) || session.persona !== persona || session.aal !== "aal1") {
+          throw new Error("invalid AAL1 session");
+        }
+        const user = sessionTransports.get(session);
+        if (!user) throw new Error("missing user transport");
+        assertIdentity(known, await user.currentIdentity());
+        const factor = await user.enrollTotp();
+        if (!factor.factorId || !factor.secret) throw new Error("missing factor");
+        const challenge = await user.challengeTotp({ factorId: factor.factorId });
+        if (!challenge.challengeId) throw new Error("missing challenge");
+        await user.verifyTotp({ factorId: factor.factorId, challengeId: challenge.challengeId, code: configuration.auth.totpCode(factor.secret) });
+        assertIdentity(known, await user.currentIdentity());
+        if (await user.currentAal() !== "aal2") throw new Error("missing AAL2");
+        const aal2 = sessionFor(known, "aal2");
+        liveSessions.add(aal2);
+        sessionTransports.set(aal2, user);
+        sessionTokens.set(aal2, sessionTokens.get(session) as string);
+        return aal2;
+      });
+    },
+    async deleteOwnedSyntheticUser(request) {
+      return authCall("owned-user deletion", async () => {
+        const known = identities.get(request.persona);
+        if (!known || known.actualUserId !== request.actualUserId || known.marker !== request.marker) {
+          throw new Error("unowned user");
+        }
+        assertIdentity(known, await configuration.auth.admin.readSyntheticUserBinding(request));
+        const deleted = await configuration.auth.admin.deleteOwnedSyntheticUser(request);
+        identities.delete(request.persona);
+        return deleted;
+      });
+    },
+  };
+  const requireSession = (session: CommittedFSession, requireAal2 = false): void => {
+    if (!liveSessions.has(session) || session.clientKind !== "user-session"
+      || (requireAal2 && (session.aal !== "aal2" || session.origin !== "post-mfa"))) {
+      throw new Error("R2 behavioral call requires an adapter-issued session at the required AAL.");
+    }
+  };
+  const dispatch = (session: CommittedFSession, method: "GET" | "PATCH" | "POST", path: string, body?: Readonly<Record<string, unknown>>, requireAal2 = true) =>
+    one(session, () => {
+      const token = sessionTokens.get(session);
+      if (!token) throw new Error("R2 behavioral call lacks an internal access token.");
+      return configuration.http.dispatchAuthenticated({
+        url: `${configuration.projectUrl}${path}`, method,
+        headers: Object.freeze({ Authorization: `Bearer ${token}`, Accept: "application/json", ...(body ? { "Content-Type": "application/json" as const } : {}) }),
+        ...(body ? { body } : {}),
+      });
+    }, requireAal2);
+  const one = async (session: CommittedFSession, call: () => Promise<CommittedFOperationResult>, requireAal2 = true) => {
+    requireSession(session, requireAal2);
+    try {
+      return redactOperation(await call());
+    } catch {
+      throw new Error("R2 typed behavioral transport failed.");
+    }
+  };
+  const behavioral: CommittedFBehavioralAdapter = {
+    patchCaseDirectDmlDenied: ({ session, caseId, attemptedClientName }) => dispatch(session, "PATCH", `/rest/v1/cases?id=eq.${encodeURIComponent(caseId)}`, { client_name: attemptedClientName }),
+    readCaseProjection: async ({ session, caseId }) => {
+      if (!session) {
+        try {
+          return redactOperation(await configuration.unauthenticatedHttp.dispatchUnauthenticated({
+            url: `${configuration.projectUrl}/rest/v1/cases?id=eq.${encodeURIComponent(caseId)}`,
+            method: "GET", headers: Object.freeze({ Accept: "application/json" }),
+          }));
+        } catch { throw new Error("R2 typed behavioral transport failed."); }
+      }
+      return dispatch(session, "GET", `/rest/v1/cases?id=eq.${encodeURIComponent(caseId)}`, undefined, false);
+    },
+    createCase: ({ session, payload }) => dispatch(session, "POST", "/rest/v1/rpc/fn_create_case", payload),
+    updateCaseDetails: ({ session, caseId, patch }) => dispatch(session, "POST", "/rest/v1/rpc/fn_update_case_details", { p_case_id: caseId, p_patch: patch }),
+    transitionCaseStatus: ({ session, caseId, newStatus }) => dispatch(session, "POST", "/rest/v1/rpc/fn_transition_case_workflow_status", { p_case_id: caseId, p_new_status: newStatus }),
+    setPiClassification: ({ session, caseId, classificationId, note }) => dispatch(session, "POST", "/rest/v1/rpc/fn_set_pi_case_classification", { p_case_id: caseId, p_pi_case_classification_id: classificationId, p_note: note }),
+    recordReadinessResponse: ({ session, assessmentId, itemId, responseStatus, responseValue }) => dispatch(session, "POST", "/rest/v1/rpc/fn_record_cpi_readiness_response", { p_cpi_assessment_id: assessmentId, p_config_item_id: itemId, p_response_status: responseStatus, p_response_value: responseValue }),
+    manageDecisionMaker: ({ session, operation, assessmentId, payload }) => dispatch(session, "POST", "/rest/v1/rpc/fn_manage_cpi_decision_maker", { ...payload, p_operation: operation, p_cpi_assessment_id: assessmentId }),
+    createCpiAssessment: ({ session, caseId, classificationId, scopeConfigId, effectiveDate, reviewDate }) => dispatch(session, "POST", "/rest/v1/rpc/fn_create_cpi_assessment", { p_case_id: caseId, p_pi_case_classification_id: classificationId, p_cpi_scope_config_id: scopeConfigId, p_effective_date: effectiveDate, p_review_date: reviewDate }),
+    linkCpiEvidence: ({ session, assessmentId, configItemId, sourceType, sourceId, linkNote }) => dispatch(session, "POST", "/rest/v1/rpc/fn_link_cpi_evidence", { p_cpi_assessment_id: assessmentId, p_config_item_id: configItemId, p_source_type: sourceType, p_source_id: sourceId, p_link_note: linkNote }),
+    removeCpiEvidenceLink: ({ session, linkId }) => dispatch(session, "POST", "/rest/v1/rpc/fn_remove_cpi_evidence_link", { p_cpi_evidence_link_id: linkId }),
+  };
+  const evidence: CommittedFEvidenceAdapter = {
+    snapshotManifestState: (request) => configuration.evidence.snapshotManifestState(request),
+    readEventLedger: (request) => configuration.evidence.readEventLedger(request),
+  };
+  const cleanup: CommittedFCleanupAdapter = {
+    async cleanupClassA(request) {
+      const knownIds = new Set(Object.values(request.manifest.fixtureIds));
+      if (request.targets.some((target) => target.class !== "A" || target.allowedOperation !== "delete-exact"
+        || !target.table || !target.id || !target.ownerProof || !knownIds.has(target.id))) {
+        throw new Error("R2 Class A cleanup refused an unsafe or non-Class-A target.");
+      }
+      const result = await configuration.cleanup.cleanupClassA(request);
+      if (result.receipts.length !== request.targets.length || result.receipts.some((receipt, index) =>
+        receipt.instruction !== request.targets[index] || receipt.ownershipVerified !== true
+        || receipt.postconditionSatisfied !== true || receipt.affectedCount !== 0 && receipt.affectedCount !== 1)) {
+        throw new Error("R2 Class A cleanup receipt is not exact.");
+      }
+      return result;
+    },
+  };
+  return createCommittedFProductionAdapterBundle(configuration.projectRef, configuration.projectUrl, { auth, behavioral, evidence, cleanup });
+}
+
+/** G1/G2 deliberately have no injected transport and can never become a fallback. */
+export interface R2InertGTransportBoundary {
+  readonly lane: "G1" | "G2";
+  execute(): Promise<never>;
+}
+export function createInertR2GTransportBoundary(lane: "G1" | "G2"): R2InertGTransportBoundary {
+  return Object.freeze({ lane, async execute(): Promise<never> { throw new Error(`R2 ${lane} transport boundary is inert.`); } });
+}

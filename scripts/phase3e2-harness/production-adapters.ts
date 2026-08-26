@@ -16,6 +16,8 @@ export interface BindingProof {
   readonly persona: CommittedFPersona;
   readonly marker: string;
   readonly firm: "firm-a" | "firm-b";
+  /** Authenticated profile binding; required alongside firm/role claims. */
+  readonly profileId: string;
   readonly primaryRole: string;
   readonly additionalRoles: readonly string[];
 }
