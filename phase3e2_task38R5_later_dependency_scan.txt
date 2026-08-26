@@ -1,0 +1,42 @@
+PHASE 3E-2 — TASK #38R5
+LATER-MIGRATION DEPENDENCY SCAN
+
+Scope: migrations 012–023, local source only.
+
+Exact UUID literal search result:
+The only fixed UUID literal found anywhere in migrations 012–023 is
+f1000000-0000-0000-0000-000000000001. It appears only in Migrations 018 and
+020. No other hardcoded firm UUID was found.
+
+| Migration | Required pre-existing object at application time | Object ID if fixed | Created by prior migration? | Bootstrap risk |
+|---|---|---|---|---|
+| 012 | None beyond prior schema. No fixed tenant seed. | — | N/A | None for empty-bootstrap application. |
+| 013 | None beyond prior schema. No fixed tenant seed. | — | N/A | None for empty-bootstrap application. |
+| 014 | None beyond prior schema. No fixed tenant seed. | — | N/A | None for empty-bootstrap application. |
+| 015 | None beyond prior schema. No fixed tenant seed. | — | N/A | None for empty-bootstrap application. |
+| 016 | None beyond prior schema. No fixed tenant seed. | — | N/A | None for empty-bootstrap application. |
+| 017 | None beyond prior schema. No fixed tenant seed. | — | N/A | None for empty-bootstrap application. |
+| 018 | TAML firm for six TAML questionnaire/configuration seed DO blocks. | f1000000-0000-0000-0000-000000000001 | NO. Migration 001 creates only the firms schema; seed.sql is external. | HIGH configuration-completeness risk. Each seed block emits a notice and skips when the firm is absent, so the migration can appear successful while required TAML baseline configuration is absent. |
+| 019 | None beyond prior schema. No fixed tenant seed. | — | N/A | None for empty-bootstrap application. |
+| 020 | TAML firm, then active questionnaire version TAML_AML_ANNEX_D_2023_03. | Firm: f1000000-0000-0000-0000-000000000001 | Firm: NO. Version: Migration 018 can create it only when that firm already exists. | BLOCKING. Migration 020 explicitly raises an exception if the firm is absent, and then raises if the active questionnaire version is absent. |
+| 021 | No fixed tenant object or seed row. Generic structures/functions rely on earlier schema, not a specific existing firm. | — | N/A | No additional tenant-bootstrap blocker identified. |
+| 022 | No fixed tenant object or seed row. Generic structures/functions rely on earlier schema. | — | N/A | No additional tenant-bootstrap blocker identified. |
+| 023 | No fixed tenant object or seed row. Generic hardening migration relies on earlier schema. | — | N/A | No additional tenant-bootstrap blocker identified. |
+
+RELATED EARLIER CONDITION
+
+Migration 010 is not part of this later-migration scan, but it is material to
+the safe bootstrap design: its TAML kyc_field_mappings INSERT filters
+public.firms by the same UUID. If the firm does not exist when Migration 010
+runs, that statement completes with zero inserted mapping rows. It does not
+raise an error.
+
+CONCLUSION
+
+Creating the firm immediately before replaying Migration 011 would unblock
+Migration 011, but by itself would not restore the TAML mappings silently
+skipped by already-applied Migration 010. It would also be necessary before
+Migration 018 so that its six seed blocks do not silently skip, and before
+Migration 020 so its strict prerequisite check can pass.
+
+No migration was applied, altered, or replayed during this scan.

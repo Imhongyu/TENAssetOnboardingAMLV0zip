@@ -1,0 +1,109 @@
+PHASE 3E-2 — TASK #38R5
+BOOTSTRAP REPAIR OPTIONS — DESIGN ONLY
+
+Non-negotiable constraints considered:
+- Preserve accepted Migrations 001–023 unless no safe alternative exists.
+- Do not copy main-POC/client/business rows.
+- Keep a fresh environment reproducible for engineering handover.
+- Do not alter the main POC schema or data.
+- Do not implement a bootstrap action, migration, or replay in this task.
+
+MINIMUM SYNTHETIC FIRM SHAPE
+
+From Migration 001, an acceptance-only row needs:
+- id: the fixed UUID f1000000-0000-0000-0000-000000000001;
+- name: required NOT NULL text;
+- short_name: required NOT NULL text and unique;
+- jurisdiction, data_region, and is_active may use Migration 001 defaults;
+- sfc_ce_number may remain NULL.
+
+No Auth user, profile, fund, case, document, business row, or main-POC data is
+required merely to satisfy the foreign key and the migration seed prerequisites.
+
+OPTION A — CREATE AN ACCEPTANCE-ONLY SYNTHETIC PREREQUISITE FIRM BEFORE
+REPLAYING MIGRATION 011
+
+Assessment:
+- Accepted migration immutability: preserves it.
+- Fresh-environment reproducibility: insufficient by itself in the current
+  partial state. Migration 010 already ran while the firm was absent and
+  silently omitted its four TAML kyc_field_mappings.
+- Client/business-data isolation: strong if the row is expressly synthetic and
+  contains only the required schema fields.
+- Structural-equivalence goal: partial only. It unblocks Migration 011 and
+  enables the Migration 018/020 configuration paths, but does not recreate the
+  skipped Migration 010 mappings.
+- Future handover: simple if formalized as an acceptance bootstrap step.
+- Main POC impact: none.
+- Migration 024: not inherently necessary for this narrow action, but an
+  approved supplemental design would be needed to restore the skipped Migration
+  010 configuration in the already-partial database.
+
+Conclusion: not sufficient as stated for complete fresh-bootstrap equivalence.
+
+OPTION B — MODIFY MIGRATION 011 TO BECOME SELF-CONTAINED
+
+Assessment:
+- Accepted migration immutability: violates the preferred governance principle.
+- Fresh-environment reproducibility: still incomplete because Migration 010
+  runs first and has the same absent-firm condition; Migration 018/020 also
+  rely on the anchor.
+- Client/business-data isolation: could be managed, but a client/reference
+  anchor would be embedded in an accepted migration.
+- Structural-equivalence goal: does not repair the already-skipped Migration
+  010 mapping seed.
+- Future handover: creates source-hash/history drift.
+- Main POC impact: source change only unless later applied there, but that
+  application would be a separate governed action.
+- Migration 024: likely still required for any governed repair of the current
+  partial database.
+
+Conclusion: reject unless no governed external bootstrap can be approved.
+
+OPTION C — SEPARATE CANONICAL BOOTSTRAP/SEED ARTIFACT
+
+Assessment:
+- Accepted migration immutability: preserves 001–023.
+- Fresh-environment reproducibility: strongest when the bootstrap artifact is
+  applied after Migration 001 creates public.firms and before Migration 010
+  runs, then Migrations 010–023 are executed in order.
+- Client/business-data isolation: strong when it creates only an explicitly
+  synthetic acceptance anchor, not copied client rows.
+- Structural-equivalence goal: strongest. It permits Migration 010 mappings,
+  Migration 011 KYC rules, Migration 018 questionnaire configuration, and
+  Migration 020 CDD configuration to be seeded in their intended order.
+- Future handover: clear, auditable prerequisite rather than hidden historical
+  state.
+- Main POC impact: none when restricted to a disposable acceptance procedure.
+- Migration 024: a numerically later Migration 024 is not a clean answer for a
+  strict in-order runner because it cannot satisfy Migration 011 before
+  Migration 011 runs. It would be needed only if governance chooses a new
+  canonical repair/backfill mechanism for an already-partial environment.
+
+Conclusion: preferred governance design. For a fresh disposable environment,
+the minimum safe sequence would be: apply 001–009; create the synthetic anchor
+with only required fields; apply 010–023 sequentially. This is a design
+recommendation only; it was not executed.
+
+OPTION D — ABANDON FRESH-BOOTSTRAP EQUIVALENCE AND REPRODUCE HISTORICAL LIVE
+STATE
+
+Assessment:
+- Accepted migration immutability: may preserve source files, but replaces
+  reproducible bootstrap with undocumented state.
+- Fresh-environment reproducibility: poor.
+- Client/business-data isolation: unacceptable; it would invite copying
+  reference/live business data.
+- Structural-equivalence goal: not reliably provable.
+- Future handover: poor and unsafe.
+- Main POC impact: risks data access/copying, which is prohibited.
+- Migration 024: does not solve the governance problem.
+
+Conclusion: reject.
+
+PREFERRED GOVERNANCE PRINCIPLE
+
+Use an explicit, synthetic, acceptance-only bootstrap prerequisite before
+Migration 010 in a newly authorized fresh disposable run. Preserve the accepted
+canonical migrations, do not copy main-POC rows, and do not conceal the
+prerequisite by changing Migration 011 alone.

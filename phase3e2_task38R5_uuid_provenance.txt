@@ -1,0 +1,104 @@
+PHASE 3E-2 — TASK #38R5
+UUID REPOSITORY PROVENANCE
+
+Exact UUID reviewed:
+f1000000-0000-0000-0000-000000000001
+
+Scope:
+- Local repository only.
+- No main-POC query or credential use.
+- No database mutation.
+
+OCCURRENCES
+
+1. supabase/seed.sql
+   - Line 11 — actual INSERT INTO firms primary-key value.
+     Purpose: creates the repository's dummy TAML reference firm after
+     Migration 001. Type: INSERT.
+   - Lines 25, 33, 41 — actual INSERT INTO funds foreign-key values.
+     Purpose: attaches three dummy funds to that seeded firm. Type: INSERT.
+   - Lines 64, 82 — commented profile-template foreign-key values.
+     Purpose: operator instructions after an Auth user is created. Type: COMMENT.
+
+2. supabase/migrations/010_kyc_evidence_model.sql
+   - Line 85 — verification-query comment. Type: COMMENT.
+   - Line 635 — SELECT source for the TAML kyc_field_mappings seed.
+     Purpose: inserts four mappings only when the firm already exists; no row is
+     created if it does not. Type: CONFIG / INSERT source.
+
+3. supabase/migrations/011_kyc_completeness_consistency.sql
+   - Lines 77, 85, 102, 113 — verification-query comments. Type: COMMENT.
+   - Line 388 — TAML seed description. Type: COMMENT.
+   - Lines 412, 429, 446, 466 — four kyc_requirement_rules seed rows.
+     Type: CONFIG / INSERT.
+   - Lines 508, 523 — two kyc_consistency_rules seed rows.
+     Type: CONFIG / INSERT.
+
+4. supabase/migrations/018_aml_questionnaire_foundation.sql
+   - Lines 170, 281, 555, 736, 868, 985 — six DO-block lookups of the same
+     firm before TAML questionnaire/configuration seeds.
+     Purpose: conditionally seed questionnaire version, questions, options,
+     categories, presumptive-high rules, and firm rules. Each block issues a
+     notice and skips when absent. Type: CONFIG / prerequisite lookup.
+
+5. supabase/migrations/020_aml_sow_sof_evidence_cdd_foundation.sql
+   - Line 1993 — prerequisite lookup in the TAML CDD configuration seed.
+     Type: CONFIG / prerequisite lookup.
+   - Line 1996 — error message reporting that the fixed firm is mandatory.
+     Type: OTHER / error text.
+
+6. scripts/phase2c-negative-tests.ts, line 41
+   - TARGET_FIRM_ID test constant. Type: TEST.
+
+7. scripts/phase2d-tests.ts, line 45
+   - TARGET_FIRM_ID test constant. Type: TEST.
+
+8. scripts/smoke-test-cpi-readiness.ts, line 54
+   - FIRM_ID fixture constant. Type: TEST.
+
+9. scripts/smoke-test-kyc-completeness.ts, line 67
+   - TAML_FIRM_ID baseline constant. Type: TEST.
+
+10. scripts/smoke-test-kyc-evidence.ts, line 34
+    - FIRM_ID fixture constant. Type: TEST.
+
+11. docs/MIGRATION_REGISTER.md, lines 48, 315, 367
+    - Documents the dummy TAML firm and TAML-scoped configuration seeds.
+      Type: DOCUMENTATION.
+
+12. docs/PROJECT_HANDOVER.md, line 933
+    - Documents the TAML firm identifier. Type: DOCUMENTATION.
+
+FIRM-CREATION PROVENANCE — REQUIRED CLASSIFICATION
+
+B. FIRM IS NOT CREATED BY 001–010 AND MIGRATION 011 HAS AN EXTERNAL DATA
+PREREQUISITE.
+
+Evidence:
+- Migration 001 creates public.firms as schema only; it contains no INSERT into
+  firms.
+- Migrations 002–009 contain no insert of this firm or another default/reference
+  firm.
+- Migration 010 references the UUID solely as the SELECT filter of a
+  kyc_field_mappings INSERT; it also does not create the firm.
+- The repository's separate supabase/seed.sql, explicitly labelled “Run AFTER
+  001_v1_phase1.sql”, is the sole actual firm-creation statement found.
+
+MISSING-FIRM CLASSIFICATION — REQUIRED CLASSIFICATION
+
+B. REFERENCE-CLIENT / TEN-ASSET CONFIGURATION ANCHOR.
+
+Evidence:
+- The UUID is the repository's dummy “Ten Asset Management Limited” seed firm.
+- Its ID is used to scope configuration seed data, not to implement generic
+  platform logic.
+- It is also a test/harness baseline. The repository includes historical demo
+  fixture constants alongside it, so it must not be inferred to represent a
+  universal platform tenant.
+- No main-POC rows were inspected, and no company identity was derived from the
+  database.
+
+Key consequence:
+The prerequisite exists outside the canonical 001–023 migration chain. Applying
+that chain alone to an empty database cannot create the fixed firm before
+Migration 010 or Migration 011 consumes it.

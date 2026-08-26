@@ -1,0 +1,66 @@
+PHASE 3E-2 — TASK #38R5
+ONE READ-ONLY DISPOSABLE RESIDUE CHECK
+
+LIVE ACTION ACCOUNTING
+
+Main-POC connections: 0
+Disposable read-only connections: 1
+Database mutations: 0
+Migration applications/replays: 0
+Auth/MFA/storage/rollback/behavioural acceptance actions: 0
+
+TARGET GATE
+
+The local pre-connection gate positively matched the authorized disposable
+target tllpcjwhqmvfkietzghq and excluded the forbidden main POC target. The
+credential itself was neither printed nor recorded.
+
+The connection used one `BEGIN READ ONLY` transaction and committed without
+mutation.
+
+SOURCE-DERIVED OBJECT/RULE LIST CHECKED
+
+Migration 011 can create before its failing seed statement:
+- Tables:
+  - public.kyc_requirement_rules
+  - public.kyc_consistency_rules
+- Indexes:
+  - public.kyc_req_rules_active_unique
+  - public.kyc_req_rules_firm_idx
+  - public.kyc_cons_rules_active_unique
+  - public.kyc_cons_rules_firm_idx
+- Policies:
+  - kyc_req_rules_require_aal2
+  - kyc_req_rules_select_firm_members
+  - kyc_cons_rules_require_aal2
+  - kyc_cons_rules_select_firm_members
+- Firm-scoped seed rows:
+  - kyc_requirement_rules for the exact UUID
+  - kyc_consistency_rules for the exact UUID
+
+READ-ONLY RESULTS
+
+| Check | Result |
+|---|---:|
+| public.firms rows for exact missing UUID | 0 |
+| public.kyc_requirement_rules exists | 0 |
+| public.kyc_consistency_rules exists | 0 |
+| kyc_req_rules_active_unique exists | 0 |
+| kyc_req_rules_firm_idx exists | 0 |
+| kyc_cons_rules_active_unique exists | 0 |
+| kyc_cons_rules_firm_idx exists | 0 |
+| kyc_req_rules_require_aal2 policy exists | 0 |
+| kyc_req_rules_select_firm_members policy exists | 0 |
+| kyc_cons_rules_require_aal2 policy exists | 0 |
+| kyc_cons_rules_select_firm_members policy exists | 0 |
+| kyc_requirement_rules seed rows for exact UUID | 0 |
+| kyc_consistency_rules seed rows for exact UUID | 0 |
+
+RESIDUE CLASSIFICATION — REQUIRED CLASSIFICATION
+
+MIGRATION 011 FAILED ATOMICALLY —
+NO 011 RESIDUE
+
+The result matches the Task #38R4 external-wrapper transaction model: neither
+the pre-failure schema/security objects nor seed rows remain. No remediation was
+performed.

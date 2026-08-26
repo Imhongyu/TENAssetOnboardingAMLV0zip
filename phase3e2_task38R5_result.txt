@@ -1,0 +1,39 @@
+PHASE 3E-2 — TASK #38R5 RESULT
+
+MIGRATION 011 BOOTSTRAP PREREQUISITE ROOT CAUSE CONFIRMED —
+REMEDIATION DESIGN READY
+
+Findings:
+1. The missing UUID originates in the repository's separate dummy seed file,
+   not in canonical Migrations 001–010.
+2. Migration 001 creates the firms schema but no default/reference firm.
+3. Migration 010 silently skips its TAML mapping seed when the firm is absent.
+4. Migration 011 then fails on its first TAML requirement-rule seed row because
+   public.firms lacks the fixed UUID.
+5. Migration 018 would silently skip six TAML seed blocks without the same
+   firm; Migration 020 would later fail explicitly on the same prerequisite.
+6. Task #38R4's external transaction model was confirmed by one authorized
+   read-only check: no Migration 011 tables, indexes, policies, or seed rows
+   remain.
+7. A firm created only immediately before replaying Migration 011 would not
+   restore Migration 010 mappings that were already skipped. The safe design is
+   an explicit, synthetic, acceptance-only prerequisite before Migration 010
+   in a separately authorized fresh disposable bootstrap run.
+
+Required residue classification:
+MIGRATION 011 FAILED ATOMICALLY —
+NO 011 RESIDUE
+
+R5 action accounting:
+- Main-POC connections: 0
+- Disposable read-only connections: 1
+- Database mutations: 0
+- Migration applications/replays: 0
+- Auth/MFA/storage/rollback/behavioural acceptance: 0
+
+No missing firm was created.
+No migration was replayed or modified.
+No Migration 024 was created.
+No main-POC data was queried or copied.
+
+STOP.

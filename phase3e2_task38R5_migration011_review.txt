@@ -1,0 +1,88 @@
+PHASE 3E-2 — TASK #38R5
+MIGRATION 011 EXACT SOURCE REVIEW
+
+Canonical source:
+supabase/migrations/011_kyc_completeness_consistency.sql
+
+SHA-256:
+848d65a3713253b63d77150aecec75f6fa045ba1adb07bc393102a73c682b231
+
+Transaction classification used in Task #38R4:
+EXTERNAL WRAPPER.
+
+Migration 011 has no top-level BEGIN/COMMIT of its own. Task #38R4 executed the
+file inside one accepted external transaction. Therefore an error in the first
+seed INSERT aborts the enclosing transaction rather than leaving its preceding
+DDL committed.
+
+EXECUTABLE STATEMENTS IN SOURCE ORDER
+
+1.  CREATE TABLE public.kyc_requirement_rules (line 147).
+2.  CREATE UNIQUE INDEX kyc_req_rules_active_unique (line 216).
+3.  CREATE INDEX kyc_req_rules_firm_idx (line 220).
+4.  COMMENT ON TABLE public.kyc_requirement_rules (line 224).
+5.  CREATE TABLE public.kyc_consistency_rules (line 254).
+6.  CREATE UNIQUE INDEX kyc_cons_rules_active_unique (line 299).
+7.  CREATE INDEX kyc_cons_rules_firm_idx (line 303).
+8.  COMMENT ON TABLE public.kyc_consistency_rules (line 307).
+9.  ALTER TABLE public.kyc_requirement_rules ENABLE ROW LEVEL SECURITY
+    (line 323).
+10. REVOKE ALL on kyc_requirement_rules from PUBLIC, anon, authenticated,
+    service_role (line 325).
+11. GRANT SELECT on kyc_requirement_rules to service_role (line 328).
+12. GRANT SELECT on kyc_requirement_rules to authenticated (line 329).
+13. CREATE POLICY kyc_req_rules_require_aal2 (line 332).
+14. CREATE POLICY kyc_req_rules_select_firm_members (line 339).
+15. ALTER TABLE public.kyc_consistency_rules ENABLE ROW LEVEL SECURITY
+    (line 356).
+16. REVOKE ALL on kyc_consistency_rules from PUBLIC, anon, authenticated,
+    service_role (line 358).
+17. GRANT SELECT on kyc_consistency_rules to service_role (line 361).
+18. GRANT SELECT on kyc_consistency_rules to authenticated (line 362).
+19. CREATE POLICY kyc_cons_rules_require_aal2 (line 365).
+20. CREATE POLICY kyc_cons_rules_select_firm_members (line 371).
+21. INSERT INTO public.kyc_requirement_rules, four TAML configuration rows
+    (lines 394–479) — FAILED at the first row because its firm_id foreign key
+    was absent.
+22. INSERT INTO public.kyc_consistency_rules, two TAML configuration rows
+    (lines 492–534) — NOT EXECUTED after statement 21 failed.
+
+STATEMENTS BEFORE THE FAILURE
+
+Statements 1–20 above: two tables, four indexes, two table comments, two RLS
+enables, two revokes, four grants, and four SELECT policies.
+
+FAILING STATEMENT
+
+Statement 21, the multi-row INSERT into public.kyc_requirement_rules. Every
+row carries firm_id f1000000-0000-0000-0000-000000000001. PostgreSQL rejected
+the first tuple against kyc_requirement_rules_firm_id_fkey because no matching
+public.firms row existed.
+
+STATEMENTS AFTER THE FAILURE
+
+Statement 22 only: the two-row INSERT into public.kyc_consistency_rules. It was
+not reached. The remainder of the file is documentation comments.
+
+FIRM REFERENCE ANALYSIS
+
+- Both rule tables define firm_id as NOT NULL REFERENCES public.firms(id) ON
+  DELETE RESTRICT.
+- The UUID is used only as a TAML configuration-seed anchor in this migration.
+- It is not used to create tables, indexes, policies, or generic engine logic.
+- It is used in two tables: four requirement-rule rows and two consistency-rule
+  rows.
+- Repository text identifies the rows as TAML configuration for the demo
+  environment, not as hardcoded behaviour of the KYC engine.
+
+ATOMIC FAILURE / RESIDUE MODEL — REQUIRED CLASSIFICATION
+
+EXPECTED FULL ROLLBACK.
+
+Basis:
+- Task #38R4 classified Migration 011 as EXTERNAL WRAPPER and ran it in a
+  single transaction.
+- All source statements preceding the failure were transactional DDL/DCL/DML
+  appropriate to that transaction mode.
+- This expectation was subsequently verified by the one bounded read-only
+  disposable residue check recorded in phase3e2_task38R5_residue_evidence.txt.

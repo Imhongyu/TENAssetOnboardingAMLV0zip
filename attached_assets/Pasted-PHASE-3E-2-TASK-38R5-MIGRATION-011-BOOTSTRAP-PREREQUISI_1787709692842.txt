@@ -1,0 +1,450 @@
+PHASE 3E-2 — TASK #38R5
+MIGRATION 011 BOOTSTRAP PREREQUISITE
+ROOT-CAUSE + RESIDUE ANALYSIS
+
+LOCAL SOURCE REVIEW
++
+ONE BOUNDED READ-ONLY DISPOSABLE CHECK
+
+NO DATABASE MUTATION
+NO MIGRATION REPLAY
+NO MIGRATION REMEDIATION
+NO MAIN-POC ACCESS
+NO AUTH/MFA/STORAGE
+NO ROLLBACK PROBE
+NO BEHAVIORAL ACCEPTANCE
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #38R4 successfully applied canonical migrations 001–010 once each.
+
+Migration 011 failed once with:
+
+insert or update on table "kyc_requirement_rules" violates foreign key
+constraint "kyc_requirement_rules_firm_id_fkey":
+
+firm_id
+f1000000-0000-0000-0000-000000000001
+
+is not present in table "firms"
+
+Migrations 012–023 were not attempted.
+
+Task #38R5 must determine:
+
+1. where this firm UUID originates;
+2. whether migrations 001–010 were supposed to create it;
+3. whether Migration 011 assumes historical/pre-existing tenant data;
+4. whether later migrations depend on the same firm;
+5. whether Migration 011 left any residue after failure;
+6. the minimum safe bootstrap strategy.
+
+Do NOT remediate anything.
+
+============================================================
+1. CURRENT DISPOSABLE STATE
+============================================================
+
+Disposable project:
+
+tllpcjwhqmvfkietzghq
+
+Main POC — forbidden:
+
+vwfrvxjiaoqhjaerbwau
+
+Successful migrations:
+
+001–010
+
+Failed migration:
+
+011
+
+Attempts for 011:
+
+1
+
+Migrations 012–023:
+
+NOT ATTEMPTED
+
+Migration 024:
+
+ABSENT
+
+Task #33:
+
+OPEN / UNMODIFIED
+
+============================================================
+2. MAIN-POC PROHIBITION
+============================================================
+
+Do NOT:
+
+connect to main POC
+query main POC
+read main POC business rows
+copy main POC firm data
+use main POC credentials
+
+This task must resolve provenance from repository/migration evidence first.
+
+============================================================
+3. UUID REPOSITORY PROVENANCE SEARCH
+============================================================
+
+Search the repository locally for the exact UUID:
+
+f1000000-0000-0000-0000-000000000001
+
+Record every occurrence with:
+
+FILE
+LINE / STATEMENT CONTEXT
+PURPOSE
+INSERT / UPDATE / CONFIG / COMMENT / TEST / OTHER
+
+Include at minimum:
+
+supabase/migrations/001–023
+
+and relevant accepted fixture/harness source.
+
+Do not modify files.
+
+============================================================
+4. FIRM-CREATION PROVENANCE
+============================================================
+
+Inspect migrations 001–010.
+
+Determine whether any migration:
+
+- inserts firm f1000000-0000-0000-0000-000000000001;
+- inserts any default/reference firm;
+- creates firms only as schema with no seed data;
+- expects a firm to be created by application/Auth/bootstrap workflow.
+
+Return exactly one:
+
+A.
+FIRM SHOULD HAVE BEEN CREATED BY 001–010 BUT WAS NOT
+
+B.
+FIRM IS NOT CREATED BY 001–010 AND MIGRATION 011 HAS AN EXTERNAL DATA
+PREREQUISITE
+
+C.
+PROVENANCE NOT PROVABLE
+
+Do not infer from the UUID shape alone.
+
+============================================================
+5. MIGRATION 011 EXACT SOURCE REVIEW
+============================================================
+
+Inspect canonical:
+
+supabase/migrations/011_kyc_completeness_consistency.sql
+
+Record:
+
+SHA-256
+
+transaction classification used in Task #38R4
+
+every statement in execution order
+
+which statement failed
+
+all statements before the failing statement
+
+all statements after the failing statement
+
+all references to:
+
+firms
+firm_id
+f1000000-0000-0000-0000-000000000001
+
+Determine whether the firm UUID is:
+
+- used only for seeded config rows;
+- used structurally;
+- used for multiple tables;
+- intended to represent a specific client/reference tenant.
+
+Do not reproduce real client payload content if any exists.
+
+============================================================
+6. MIGRATION 011 ATOMIC FAILURE / RESIDUE MODEL
+============================================================
+
+From the accepted Task #38R4 transaction mode, determine whether the failed
+Migration 011 should have rolled back atomically.
+
+Return:
+
+EXPECTED FULL ROLLBACK
+
+or
+
+PARTIAL RESIDUE POSSIBLE
+
+or
+
+NOT PROVABLE
+
+Do not rely on expectation alone; Section 9 will perform one bounded read-only
+verification.
+
+============================================================
+7. LATER-MIGRATION DEPENDENCY SEARCH
+============================================================
+
+Inspect migrations 012–023 for:
+
+- the exact same firm UUID;
+- other hardcoded firm UUIDs;
+- rows whose FK requires pre-existing firms;
+- other tenant/business-data prerequisites not created by canonical earlier
+  migrations.
+
+Produce a table:
+
+MIGRATION
+REQUIRED PRE-EXISTING OBJECT
+OBJECT ID IF FIXED
+CREATED BY PRIOR MIGRATION YES/NO
+BOOTSTRAP RISK
+
+This is important: do not fix only Migration 011 if Migration 012–023 would
+hit the same class of problem later.
+
+============================================================
+8. CLASSIFY THE MISSING FIRM
+============================================================
+
+Using repository evidence only, classify the missing firm as one of:
+
+A. CANONICAL PLATFORM SEED
+
+B. REFERENCE-CLIENT / TEN-ASSET CONFIGURATION ANCHOR
+
+C. SYNTHETIC / TEST FIXTURE
+
+D. HISTORICAL LIVE DATA DEPENDENCY
+
+E. NOT PROVABLE
+
+Explain the evidence.
+
+Do not query main POC to determine the company name.
+
+============================================================
+9. ONE READ-ONLY DISPOSABLE RESIDUE CHECK
+============================================================
+
+After all local review, authorize exactly ONE read-only disposable database
+connection/check.
+
+Target must positively equal:
+
+tllpcjwhqmvfkietzghq
+
+and must exclude:
+
+vwfrvxjiaoqhjaerbwau
+
+Do not print the credential.
+
+Use one READ ONLY transaction.
+
+Check only:
+
+A. whether the exact missing firm exists:
+
+public.firms
+id = f1000000-0000-0000-0000-000000000001
+
+Return count only.
+
+B. whether Migration-011-specific objects/rows that should have been created
+before the failure remain.
+
+Derive the exact object/row list locally from Migration 011 source.
+
+For rows, return counts/IDs only.
+
+Do not return business payload contents.
+
+C. if Migration 011 creates schema objects before the failing seed statement,
+verify whether those exact objects exist.
+
+No broad table contents.
+
+No business-data browsing.
+
+One connection only.
+No retry.
+
+============================================================
+10. RESIDUE CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+MIGRATION 011 FAILED ATOMICALLY —
+NO 011 RESIDUE
+
+or
+
+MIGRATION 011 PARTIAL RESIDUE DETECTED —
+REMEDIATION DESIGN REQUIRED
+
+or
+
+MIGRATION 011 RESIDUE NOT PROVABLE
+
+Do not remediate.
+
+============================================================
+11. BOOTSTRAP REPAIR OPTIONS
+============================================================
+
+Evaluate the minimum safe options without implementing them.
+
+At minimum compare:
+
+OPTION A
+Create an acceptance-only synthetic prerequisite firm with the exact fixed UUID
+before replaying Migration 011.
+
+OPTION B
+Modify Migration 011 to become self-contained.
+
+OPTION C
+Introduce a separate canonical bootstrap/seed migration.
+
+OPTION D
+Abandon fresh-bootstrap equivalence and reproduce historical live state.
+
+Evaluate each against:
+
+- accepted migration immutability;
+- fresh-environment reproducibility;
+- client/business-data isolation;
+- structural equivalence goal;
+- future engineering handover;
+- whether the change would alter main POC schema/data;
+- whether Migration 024 would become necessary.
+
+Do NOT implement any option.
+
+============================================================
+12. PREFERRED GOVERNANCE PRINCIPLE
+============================================================
+
+Do not recommend modifying accepted Migrations 001–023 merely to make the
+acceptance environment pass unless there is no safe alternative.
+
+Prefer preserving immutable canonical migrations.
+
+Do not copy real client/business rows from main POC.
+
+If a synthetic prerequisite is sufficient, identify exactly what minimum
+synthetic fields would be required by schema constraints, but do not create it.
+
+============================================================
+13. REQUIRED ARTIFACTS
+============================================================
+
+Create only:
+
+phase3e2_task38R5_uuid_provenance.txt
+
+phase3e2_task38R5_migration011_review.txt
+
+phase3e2_task38R5_later_dependency_scan.txt
+
+phase3e2_task38R5_residue_evidence.txt
+
+phase3e2_task38R5_bootstrap_options.txt
+
+phase3e2_task38R5_result.txt
+
+No source changes.
+No SQL migration.
+No seed creation.
+
+============================================================
+14. LIVE ACTION ACCOUNTING
+============================================================
+
+MAIN POC CONNECTIONS:
+0
+
+DISPOSABLE READ-ONLY CONNECTIONS:
+1 maximum
+
+DATABASE MUTATIONS:
+0
+
+MIGRATION APPLICATIONS:
+0
+
+MIGRATION REPLAYS:
+0
+
+AUTH/MFA:
+0
+
+STORAGE:
+0
+
+ROLLBACK PROBES:
+0
+
+BEHAVIORAL ACCEPTANCE:
+0
+
+============================================================
+15. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+MIGRATION 011 BOOTSTRAP PREREQUISITE ROOT CAUSE CONFIRMED —
+REMEDIATION DESIGN READY
+
+or
+
+MIGRATION 011 PARTIAL RESIDUE DETECTED —
+REMEDIATION DESIGN REQUIRED
+
+or
+
+MIGRATION 011 ROOT CAUSE NOT PROVABLE —
+BOOTSTRAP REMAINS BLOCKED
+
+============================================================
+16. FINAL GATE
+============================================================
+
+DO NOT:
+
+create the missing firm
+replay Migration 011
+apply Migration 012–023
+modify Migration 011
+create Migration 024
+query main POC
+run Auth/MFA
+run rollback probe
+run behavioral acceptance
+
+STOP.
