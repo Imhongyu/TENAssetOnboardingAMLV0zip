@@ -1,0 +1,576 @@
+PHASE 3E-2 — TASK #38R7
+REPLACEMENT DISPOSABLE ACCEPTANCE ENVIRONMENT
+IDENTITY FREEZE + READ-ONLY CONNECTIVITY/FRESHNESS VERIFICATION
+
+READ-ONLY LIVE VERIFICATION ONLY
+
+NO MIGRATIONS
+NO DATABASE MUTATIONS
+NO AUTH/MFA/STORAGE
+NO ROLLBACK PROBE
+NO BEHAVIORAL ACCEPTANCE
+NO TASK #33 MODIFICATION
+NO MAIN-POC ACCESS
+NO FAILED-DISPOSABLE ACCESS
+
+============================================================
+0. AUTHORIZATION
+============================================================
+
+The project owner authorizes Task #38R7 only for:
+
+1. local secret/target identity validation;
+2. exactly one PostgreSQL connection to the NEW disposable R2 project;
+3. bounded read-only connectivity verification;
+4. bounded read-only blank-database freshness verification;
+5. identity/evidence artifacts.
+
+No migration application is authorized.
+
+============================================================
+1. NEW DISPOSABLE R2 — POSITIVE ALLOW LIST
+============================================================
+
+Project name:
+
+SupraCortex Phase3E2 Acceptance R2
+
+Project ref:
+
+mponcjvkshoohlligjcz
+
+API host:
+
+https://mponcjvkshoohlligjcz.supabase.co
+
+Expected region:
+
+Southeast Asia (Singapore)
+
+Expected Session pooler structure:
+
+host:
+*.pooler.supabase.com
+
+port:
+5432
+
+database:
+postgres
+
+user/project identity:
+postgres.mponcjvkshoohlligjcz
+
+Secret:
+
+PHASE3E2_ACCEPTANCE_R2_DATABASE_URL
+
+Use only this secret.
+
+============================================================
+2. ABSOLUTE DENY LIST
+============================================================
+
+MAIN POC — FORBIDDEN:
+
+project ref:
+vwfrvxjiaoqhjaerbwau
+
+API host:
+https://vwfrvxjiaoqhjaerbwau.supabase.co
+
+FAILED / DELETED DISPOSABLE — FORBIDDEN:
+
+project ref:
+tllpcjwhqmvfkietzghq
+
+historical API host:
+https://tllpcjwhqmvfkietzghq.supabase.co
+
+Task #38R7 must not:
+
+- connect to either deny-listed project;
+- query either deny-listed project;
+- mutate either deny-listed project;
+- use PHASE3E2_ACCEPTANCE_DATABASE_URL;
+- use PHASE3E2_DATABASE_URL;
+- use generic SUPABASE_URL / service-role credentials for DB verification.
+
+If either deny-listed ref appears in the R2 connection target:
+
+STOP BEFORE CONNECTION.
+
+============================================================
+3. SECRET SAFETY
+============================================================
+
+Use only:
+
+PHASE3E2_ACCEPTANCE_R2_DATABASE_URL
+
+Do not print:
+
+- password
+- full connection URI
+- tokens
+- keys
+- credential-bearing query strings
+
+Do not use:
+
+set -x
+
+Parse the URI locally without printing it.
+
+============================================================
+4. LOCAL TARGET IDENTITY GATE
+============================================================
+
+Before any network access, require:
+
+scheme:
+postgres or postgresql
+
+project identity contains:
+mponcjvkshoohlligjcz
+
+project identity excludes:
+vwfrvxjiaoqhjaerbwau
+
+project identity excludes:
+tllpcjwhqmvfkietzghq
+
+database:
+postgres
+
+port:
+5432
+
+hostname:
+Supabase pooler hostname
+
+username/project identity:
+consistent with postgres.mponcjvkshoohlligjcz
+
+SSL:
+require encrypted PostgreSQL connection;
+accept sslmode=require or stronger/equivalent URI/client configuration.
+
+If any item is not provable:
+
+STOP BEFORE CONNECTION.
+
+Return:
+
+TASK #38R7 TARGET IDENTITY VALIDATION FAIL —
+NO CONNECTION ATTEMPTED
+
+============================================================
+5. EXACTLY ONE DATABASE CONNECTION
+============================================================
+
+Authorize exactly ONE psql invocation/connection to the NEW R2 disposable.
+
+Use:
+
+-X
+-qAt
+-v ON_ERROR_STOP=1
+
+Use one transaction:
+
+BEGIN READ ONLY;
+
+All connectivity and freshness queries must occur inside this same connection.
+
+No reconnect.
+No retry.
+
+============================================================
+6. CONNECTIVITY EVIDENCE
+============================================================
+
+Within that one read-only transaction, obtain only:
+
+SELECT
+  1 AS connectivity_ok,
+  current_setting('server_version') AS server_version,
+  current_setting('server_version_num') AS server_version_num,
+  current_database() AS database_name,
+  current_user AS database_user;
+
+Require:
+
+connectivity_ok = 1
+
+database_name = postgres
+
+database_user/project identity consistent with the NEW disposable connection.
+
+Record actual PostgreSQL version honestly.
+
+Do not require version 17.6 if the newly provisioned project legitimately
+reports another supported version.
+
+============================================================
+7. BLANK-DATABASE FRESHNESS CHECK
+============================================================
+
+Within the SAME read-only connection, prove that the NEW disposable has not
+already received application bootstrap state.
+
+Check safely using pg_catalog / to_regclass.
+
+At minimum determine:
+
+A. canonical application-relation collisions expected from migrations 001–023;
+
+Expected:
+0
+
+B. collision names;
+
+Expected:
+<none>
+
+C. public.firms relation;
+
+Expected:
+absent before Migration 001
+
+D. if public.firms somehow exists, firm row count must NOT be queried broadly;
+instead STOP because the target is not blank.
+
+E. migration ledger relation:
+
+supabase_migrations.schema_migrations
+
+Record actual state.
+
+Expected for genuinely blank project:
+<absent>
+
+Do not mutate or repair the ledger.
+
+F. canonical Migration-023 hardened application objects:
+
+Expected:
+absent
+
+G. Migration-024 application objects:
+
+Expected:
+absent
+
+Normal Supabase system/default schemas and objects do not count as application
+collisions.
+
+============================================================
+8. CLEAN-TARGET INVARIANT
+============================================================
+
+Task #38R6 requires a corrected future bootstrap:
+
+001–009
+→ synthetic firm prerequisite
+→ 010–023
+
+Before that future bootstrap, Task #38R7 must establish:
+
+APPLICATION BOOTSTRAP STATE:
+ZERO
+
+PUBLIC APPLICATION FIRMS:
+ZERO / relation absent because Migration 001 not yet applied
+
+CANONICAL APPLICATION RELATION COLLISIONS:
+ZERO
+
+No synthetic prerequisite may be inserted in Task #38R7.
+
+============================================================
+9. FAILURE HANDLING
+============================================================
+
+If the one psql attempt fails:
+
+STOP.
+
+Do not reconnect.
+
+Do not modify the secret automatically.
+
+Do not fall back to another URI.
+
+Preserve sanitized classification such as:
+
+DNS_RESOLUTION_FAILURE
+NETWORK_TIMEOUT
+CONNECTION_REFUSED
+TLS_SSL_FAILURE
+PASSWORD_AUTHENTICATION_FAILURE
+POOLER_TENANT_OR_USERNAME_FAILURE
+DATABASE_NOT_FOUND
+CONNECTION_URI_PARSE_FAILURE
+POSTGRESQL_QUERY_FAILURE
+OTHER_SANITIZED_CONNECTION_FAILURE
+
+Do not preserve raw credentials.
+
+============================================================
+10. NO MIGRATIONS
+============================================================
+
+MIGRATION APPLICATION ATTEMPTS:
+0
+
+Do not run:
+
+001–009
+synthetic prerequisite INSERT
+010–023
+Migration 024
+supabase/seed.sql
+
+============================================================
+11. NO AUTH / MFA / STORAGE / BEHAVIORAL ACTIONS
+============================================================
+
+AUTH USER CREATION:
+0
+
+AUTH SIGN-INS:
+0
+
+MFA:
+0
+
+STORAGE:
+0
+
+ROLLBACK PROBES:
+0
+
+F3–F12:
+0
+
+G1:
+0
+
+G2:
+0
+
+TASK #33 LIVE EXECUTION:
+0
+
+============================================================
+12. REPOSITORY HYGIENE
+============================================================
+
+Do not modify:
+
+supabase/migrations/001–023
+supabase/seed.sql
+application source
+harness source
+Task #33
+package.json
+package-lock.json
+.replit
+replit.nix
+.agents/memory
+historical Task #38 artifacts
+
+Create only the authorized Task #38R7 evidence files.
+
+Do not manually:
+
+git add
+git commit
+git push
+
+If Replit auto-creates a local checkpoint, report it honestly.
+
+Do not contact Git remotes.
+
+============================================================
+13. REQUIRED ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task38R7_identity_freeze.txt
+
+phase3e2_task38R7_connection_evidence.txt
+
+phase3e2_task38R7_freshness_evidence.txt
+
+phase3e2_task38R7_result.txt
+
+No credentials.
+
+============================================================
+14. LIVE ACTION ACCOUNTING
+============================================================
+
+MAIN POC CONNECTIONS:
+0
+
+FAILED DISPOSABLE CONNECTIONS:
+0
+
+NEW R2 DISPOSABLE CONNECTION ATTEMPTS:
+1 maximum
+
+NEW R2 DISPOSABLE SUCCESSFUL CONNECTIONS:
+exact count
+
+DATABASE QUERIES:
+bounded read-only queries within one connection
+
+DATABASE MUTATIONS:
+0
+
+MIGRATION APPLICATIONS:
+0
+
+AUTH/MFA:
+0
+
+STORAGE:
+0
+
+ROLLBACK PROBES:
+0
+
+BEHAVIORAL ACCEPTANCE:
+0
+
+DEPLOYMENTS:
+0
+
+============================================================
+15. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+REPLACEMENT DISPOSABLE ACCEPTANCE ENVIRONMENT PASS —
+IDENTITY FROZEN / CONNECTIVITY PASS / BLANK TARGET VERIFIED —
+READY FOR CORRECTED CLEAN BOOTSTRAP AUTHORIZATION
+
+B.
+
+TASK #38R7 TARGET IDENTITY VALIDATION FAIL —
+NO CONNECTION ATTEMPTED
+
+C.
+
+REPLACEMENT DISPOSABLE CONNECTIVITY FAIL —
+CLEAN BOOTSTRAP REMAINS BLOCKED
+
+D.
+
+REPLACEMENT DISPOSABLE NOT BLANK —
+CLEAN BOOTSTRAP REMAINS BLOCKED
+
+============================================================
+16. FINAL REPORT
+============================================================
+
+Report:
+
+A. AUTHORIZATION BOUNDARY
+
+B. NEW R2 IDENTITY
+
+Expected ref:
+mponcjvkshoohlligjcz
+
+Expected API host:
+https://mponcjvkshoohlligjcz.supabase.co
+
+C. DENY-LIST RESULTS
+
+Expected:
+
+vwfrvxjiaoqhjaerbwau
+NOT CONTACTED
+
+tllpcjwhqmvfkietzghq
+NOT CONTACTED
+
+D. CONNECTION URI STRUCTURAL GATE
+
+E. CONNECTIVITY RESULT
+
+F. POSTGRESQL VERSION
+
+G. DATABASE / USER
+
+H. BLANK-DATABASE FRESHNESS
+
+I. APPLICATION COLLISIONS
+
+Expected:
+0
+
+J. MIGRATION LEDGER OBSERVATION
+
+K. DATABASE MUTATIONS
+
+Expected:
+0
+
+L. MIGRATION APPLICATIONS
+
+Expected:
+0
+
+M. AUTH/MFA/STORAGE
+
+Expected:
+0
+
+N. ROLLBACK / BEHAVIORAL ACCEPTANCE
+
+Expected:
+0
+
+O. TASK #33
+
+Expected:
+OPEN / UNMODIFIED
+
+P. ARTIFACTS
+
+path
+lines
+bytes
+SHA-256
+
+Q. GIT PROVENANCE
+
+R. LIVE ACTION ACCOUNTING
+
+S. FINAL CLASSIFICATION
+
+If PASS:
+
+REPLACEMENT DISPOSABLE ACCEPTANCE ENVIRONMENT PASS —
+IDENTITY FROZEN / CONNECTIVITY PASS / BLANK TARGET VERIFIED —
+READY FOR CORRECTED CLEAN BOOTSTRAP AUTHORIZATION
+
+T. NEXT GATE
+
+DO NOT APPLY MIGRATIONS.
+
+The future corrected bootstrap requires separate authorization:
+
+001–009
+→ exact approved synthetic firm prerequisite
+→ 010–023
+
+STOP.
