@@ -1,0 +1,1094 @@
+PHASE 3E-2 — TASK #46
+R2 PRODUCTION ADAPTER BUNDLE IMPLEMENTATION
+
+LOCAL SOURCE IMPLEMENTATION + LOCAL VALIDATION ONLY
+
+NO LIVE DATABASE CONNECTION
+NO LIVE HTTP REQUEST
+NO LIVE AUTH/MFA
+NO LIVE SUPABASE
+NO LIVE ACCEPTANCE
+NO MIGRATION APPLICATION
+NO DEPLOYMENT
+NO MAIN-POC ACCESS
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #45R1 independent review result:
+
+PASS
+
+Established:
+
+- committed-F is reached through normal:
+  runLane2Acceptance
+  → executeAcceptanceFlow
+
+- reviewed local runtime factory registers a deterministic
+  Lane2RuntimeBundle;
+
+- local bundle routes through runLocalLane2Bridge to committed-F executor;
+
+- orchestrator validates committed-F plan/result before F1–F12 PASS;
+
+- F7 preserves five independent subresults;
+
+- missing committed-F runtime capability fails closed;
+
+- production factory does not fall back to local committed-F adapters;
+
+- production binding remains UNREGISTERED and fail-closed.
+
+Task #46 now implements the concrete R2 production adapter bundle required by
+the already-reviewed Lane 2 runtime interface.
+
+This task MUST NOT execute that bundle live.
+
+============================================================
+1. CURRENT GOVERNANCE STATE
+============================================================
+
+R2 acceptance project:
+
+mponcjvkshoohlilgjcz
+
+R2 API host:
+
+https://mponcjvkshoohlilgjcz.supabase.co
+
+MAIN POC — FORBIDDEN:
+
+vwfrvxjiaoqhjaerbwau
+
+OLD DISPOSABLE — FORBIDDEN:
+
+tllpcjwhqmvfkietzghq
+
+Task #33:
+
+LOCAL RUNTIME COMPOSITION COMPLETE /
+PRODUCTION ADAPTER BUNDLE NOT YET IMPLEMENTED
+
+Task #39:
+
+STRUCTURAL EQUIVALENCE PASS
+
+Task #40R1:
+
+HOSTED R2 POSTGREST tx=rollback:
+NOT SUPPORTED / NOT PROVEN
+
+Task #43:
+
+NORMATIVE F1–F12 ACCEPTANCE SPEC PASS
+
+Task #45R1:
+
+NORMAL LANE2 INTEGRATION PASS
+
+Migration 023 SHA:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024:
+
+ABSENT / NOT REQUIRED
+
+============================================================
+2. AUTHORITATIVE CONTRACT
+============================================================
+
+Read and treat as authoritative:
+
+Task #43 artifacts
+
+Task #44 implementation
+
+Task #45 / #45R1 implementation and evidence
+
+especially:
+
+phase3e2_task43_task33_adapter_contract.txt
+
+phase3e2_task43_normative_f_contract.txt
+
+phase3e2_task43_normative_payload_response_matrix.txt
+
+phase3e2_task43_normative_event_delta_contract.txt
+
+phase3e2_task43_normative_fixture_cleanup_manifest.txt
+
+Task #46 must implement the production bundle against the EXISTING:
+
+Lane2RuntimeBundle
+
+interface.
+
+Do not create a parallel production architecture.
+
+============================================================
+3. IMPLEMENTATION PRINCIPLE
+============================================================
+
+Implement:
+
+PRODUCTION R2 RUNTIME ADAPTERS
+
+but do NOT:
+
+REGISTER THEM FOR LIVE EXECUTION
+
+unless registration can remain explicitly dormant/fail-closed.
+
+Task #46 must make the bundle reviewable and testable locally using mocks.
+
+Live activation remains a separate gate.
+
+============================================================
+4. REQUIRED PRODUCTION ADAPTERS
+============================================================
+
+Implement the exact concrete adapters required by the current
+Lane2RuntimeBundle.
+
+At minimum cover:
+
+A. Auth administration
+
+B. synthetic Auth user creation/deletion
+
+C. password sign-in
+
+D. behavioral session/token management
+
+E. MFA enrollment
+
+F. MFA challenge/verification
+
+G. AAL/session proof
+
+H. fixture creation
+
+I. PostgREST table operations
+
+J. RPC operations
+
+K. state snapshot reads
+
+L. audit-event reads
+
+M. security-event reads
+
+N. typed cleanup
+
+O. final-state reconciliation
+
+P. G1 production boundary
+
+Q. G2 production boundary
+
+Use existing interface names where already frozen.
+
+Do not widen adapter powers unnecessarily.
+
+============================================================
+5. R2 IDENTITY HARD BINDING
+============================================================
+
+Production adapters must accept ONLY:
+
+project ref:
+mponcjvkshoohlilgjcz
+
+API host:
+https://mponcjvkshoohlilgjcz.supabase.co
+
+Reject:
+
+vwfrvxjiaoqhjaerbwau
+
+tllpcjwhqmvfkietzghq
+
+unknown ref
+
+missing ref
+
+generic fallback URL
+
+localhost masquerading as production
+
+environment-variable-only inference without explicit validated identity
+
+Identity validation must occur before any future live adapter construction.
+
+============================================================
+6. SECRET INPUT MODEL
+============================================================
+
+Production bundle may define required secret inputs conceptually such as:
+
+R2 database URL
+
+R2 Supabase API URL
+
+R2 server-side administrative key
+
+synthetic acceptance user password material
+
+but Task #46 MUST NOT read real secrets.
+
+Tests use fake/dummy secret values only.
+
+No secret may be:
+
+logged
+serialized
+stored in result artifacts
+included in thrown diagnostic messages
+embedded into fixture manifests
+
+============================================================
+7. AUTH ADMIN ADAPTER
+============================================================
+
+Implement a narrow Auth-admin adapter supporting only acceptance lifecycle
+operations required by Task #43.
+
+Allowed future live operations:
+
+create exact synthetic acceptance user
+
+read exact created user identity where required
+
+delete exact acceptance-owned user
+
+No broad user deletion.
+
+No arbitrary enumeration used as ownership substitute.
+
+Deletion requires exact owned user ID + email + run marker/persona proof.
+
+============================================================
+8. AUTH SIGN-IN ADAPTER
+============================================================
+
+Implement genuine user password sign-in interface.
+
+Behavioral caller session must originate from:
+
+the exact synthetic user
+
+not service-role impersonation.
+
+Capture only the minimum runtime session material required.
+
+Never persist:
+
+password
+access token
+refresh token
+
+============================================================
+9. MFA ADAPTER
+============================================================
+
+Implement future live methods for:
+
+TOTP enroll
+
+challenge
+
+verify
+
+AAL2 proof
+
+unenroll/cleanup where required
+
+MFA lifecycle must remain bound to the exact owned synthetic user.
+
+Do not expose/store TOTP secret in evidence.
+
+============================================================
+10. SESSION IDENTITY PROOF
+============================================================
+
+Before future behavioral requests the production bundle must be able to prove:
+
+user ID
+
+synthetic email
+
+persona
+
+profile ID
+
+firm ID
+
+AAL level
+
+run ownership
+
+Fail if any do not match the frozen acceptance manifest.
+
+============================================================
+11. POSTGREST TABLE ADAPTER
+============================================================
+
+Implement narrow typed table operations required by Task #43.
+
+At minimum F1/F2 table behavior must not use unrestricted generic request APIs
+if narrower methods are practical.
+
+Every behavioral request must use:
+
+genuine synthetic caller access token
+
+Never automatically substitute:
+
+service_role
+
+admin key
+
+direct PostgreSQL
+
+on failure.
+
+============================================================
+12. RPC ADAPTER
+============================================================
+
+Implement typed RPC calls for the exact Task #43 normative operations.
+
+Use exact:
+
+RPC names
+
+argument names
+
+argument shapes
+
+payload contracts
+
+expected response representations
+
+Do not add generic:
+
+callRpc(name: string, arbitraryPayload)
+
+as the primary behavioral API if a typed contract can be used.
+
+============================================================
+13. ONE-ATTEMPT MUTATION RULE
+============================================================
+
+Behavioral mutating requests default to:
+
+MAX ATTEMPTS = 1
+
+No automatic retry.
+
+If transport result is ambiguous:
+
+FAIL CLOSED.
+
+Do not retry merely because the response is inconvenient.
+
+============================================================
+14. ADMINISTRATIVE FIXTURE ADAPTER
+============================================================
+
+Implement bounded fixture creation according to the frozen deterministic
+manifest.
+
+Administrative elevation may be used only for fixture administration where
+Task #43 permits it.
+
+Every inserted fixture must have:
+
+exact table
+
+exact fixture key
+
+exact deterministic ID where applicable
+
+run marker
+
+firm ownership
+
+expected FK graph
+
+No arbitrary fixture insertion API.
+
+============================================================
+15. TWO-FIRM GRAPH
+============================================================
+
+Production fixture adapter must implement the frozen run-owned:
+
+Firm A
+Firm B
+
+graph.
+
+Bootstrap firm:
+
+f1000000-0000-0000-0000-000000000001
+
+must be protected as:
+
+NON-RUN-OWNED BOOTSTRAP ANCHOR
+
+Production cleanup must refuse to delete/update it.
+
+============================================================
+16. EVIDENCE READERS
+============================================================
+
+Implement exact bounded readers for:
+
+audit_events
+
+security_events
+
+required business-state snapshots
+
+Readers must support exact filtering by:
+
+run fixture IDs
+
+actor/user
+
+firm
+
+case/assessment/evidence identity
+
+event family
+
+Do not provide broad unbounded production data dumps.
+
+============================================================
+17. PRIVACY / F5
+============================================================
+
+Ensure production audit evidence reader and validator can structurally inspect
+payload JSON for F5.
+
+Future live validation must prove absence of:
+
+internal_note
+
+link_note
+
+where the normative contract forbids them.
+
+============================================================
+18. F7
+============================================================
+
+Production RPC bundle must expose all five F7 operations separately.
+
+Do not collapse them into one generic F7 adapter call.
+
+Each future result must remain independently attributable.
+
+============================================================
+19. F8
+============================================================
+
+Production bundle must implement the frozen F8:
+
+ASSESSMENT CREATION
+
+path.
+
+Do not use supersession for F8.
+
+G2 supersession behavior remains separate.
+
+============================================================
+20. CLEANUP ADAPTER
+============================================================
+
+Implement exact typed/allowlisted cleanup.
+
+Inputs must be structured objects, not raw SQL.
+
+Cleanup only targets:
+
+Task #43 Class A rows
+
+and exact Auth/MFA resources proven current-run owned.
+
+Refuse cleanup of:
+
+Class B
+
+Class C
+
+Class D
+
+unknown row
+
+bootstrap firm
+
+unowned Auth user
+
+immutable audit/security evidence
+
+============================================================
+21. RETAINED REFERENT RECONCILIATION
+============================================================
+
+Implement production evidence support for Class B/C retained referents.
+
+Future final state must enumerate:
+
+table
+
+ID
+
+scenario
+
+reason
+
+referencing immutable event
+
+run marker
+
+Any retained row not present in approved manifest:
+
+FAIL.
+
+============================================================
+22. DATABASE ADAPTER BOUNDARY
+============================================================
+
+Direct PostgreSQL may be used only for source-approved administrative/evidence
+operations and G1/G2 where their contracts require it.
+
+Do not let behavioral F1–F12 actions fall back to direct DB.
+
+G1 keeps its explicit transaction semantics.
+
+G2 keeps its independent committed concurrency semantics.
+
+============================================================
+23. G1 PRODUCTION ADAPTER
+============================================================
+
+Implement only what the existing G1 contract requires.
+
+Preserve:
+
+BEGIN
+concurrency operation(s)
+assertions
+ROLLBACK
+
+Do not use PostgREST tx=rollback.
+
+Do not change G1 acceptance semantics.
+
+============================================================
+24. G2 PRODUCTION ADAPTER
+============================================================
+
+Implement the existing committed G2 concurrency contract.
+
+Preserve:
+
+independent connections
+
+exact expected committed state
+
+public audit evidence
+
+retained referent graph
+
+final-state reconciliation
+
+No F-suite abstraction may weaken G2.
+
+============================================================
+25. PRODUCTION BUNDLE FACTORY
+============================================================
+
+Implement a production R2 bundle factory.
+
+The factory must:
+
+validate target identity
+
+validate required adapter configuration
+
+validate required credential presence structurally
+
+construct exact typed adapters
+
+perform NO network operation merely by construction
+
+perform NO database connection merely by construction
+
+perform NO Auth operation merely by construction
+
+============================================================
+26. DO NOT AUTO-REGISTER LIVE BUNDLE
+============================================================
+
+Critical:
+
+Do not make production execution active simply because the production factory
+exists.
+
+The currently reviewed live runner must remain fail-closed unless a future
+explicit live registration/activation step is performed.
+
+Task #46 PASS must still allow:
+
+LIVE_RUNTIME_BUNDLE_NOT_REGISTERED
+
+as the default live result.
+
+============================================================
+27. NO LOCAL FALLBACK
+============================================================
+
+If production adapter construction fails:
+
+FAIL.
+
+Never use:
+
+local deterministic bundle
+
+mock bundle
+
+fake adapter
+
+as fallback.
+
+============================================================
+28. NETWORK-ISOLATED UNIT TESTING
+============================================================
+
+Test production adapters locally with:
+
+mock fetch
+
+mock Supabase client interface
+
+mock PostgreSQL client interface
+
+fake Auth responses
+
+fake MFA responses
+
+No network.
+
+Tests must inspect:
+
+request targets
+
+headers excluding secret values
+
+payloads
+
+response mapping
+
+error propagation
+
+attempt count
+
+============================================================
+29. SECRET REDACTION TESTS
+============================================================
+
+Explicitly test that diagnostics redact:
+
+password
+
+access token
+
+refresh token
+
+MFA TOTP secret
+
+apikey
+
+Authorization header
+
+database URL
+
+secret key
+
+JWT-looking material
+
+No plaintext secret may appear in snapshots/artifacts.
+
+============================================================
+30. SERVICE-ROLE IMPERSONATION TEST
+============================================================
+
+Add a test demonstrating that failure of a behavioral user session does NOT
+cause:
+
+service_role fallback
+
+admin-client behavioral request
+
+direct DB fallback
+
+Expected:
+
+behavioral scenario FAILS.
+
+============================================================
+31. IDENTITY GUARD TESTS
+============================================================
+
+Test production factory against:
+
+correct R2:
+construction eligible
+
+main POC:
+rejected
+
+old disposable:
+rejected
+
+unknown project:
+rejected
+
+missing project:
+rejected
+
+mismatched API host/ref:
+rejected
+
+============================================================
+32. PRODUCTION CONSTRUCTION ≠ LIVE EXECUTION
+============================================================
+
+Test that successful factory construction performs:
+
+NETWORK CALLS = 0
+
+DATABASE CONNECTIONS = 0
+
+AUTH CALLS = 0
+
+MFA CALLS = 0
+
+The bundle must be inert until orchestrator execution.
+
+============================================================
+33. LANE 2 COMPOSITION TEST
+============================================================
+
+Using mocked production adapters only:
+
+compose the production bundle through the same:
+
+runLane2Acceptance
+→ executeAcceptanceFlow
+
+path.
+
+Prove:
+
+committed-F executor can consume the production bundle interface
+
+F1–F12 route correctly
+
+G1/G2 boundaries remain separate
+
+No actual network is allowed.
+
+This is a production-bundle COMPOSITION test, not live acceptance.
+
+============================================================
+34. FAILURE PROPAGATION
+============================================================
+
+Test production-adapter failures including:
+
+Auth creation failure
+
+sign-in failure
+
+AAL proof failure
+
+MFA verification failure
+
+PostgREST request rejection
+
+RPC transport error
+
+ambiguous mutation outcome
+
+evidence reader failure
+
+cleanup ownership failure
+
+DB connection mock failure
+
+G1 failure
+
+G2 failure
+
+Each must fail closed.
+
+============================================================
+35. EXISTING TEST REGRESSIONS
+============================================================
+
+Re-run:
+
+Task #44 committed-F:
+57/57 expected PASS
+
+Task #45 bridge:
+5/5 expected PASS or current exact expanded baseline
+
+Task #32:
+33/33 expected PASS
+
+runner:
+38/38 expected PASS or current exact baseline
+
+Task #45R1 integration:
+all PASS
+
+Do not weaken/delete tests.
+
+============================================================
+36. NEW TASK #46 TEST GROUPS
+============================================================
+
+Report exact counts for:
+
+production identity tests
+
+production factory tests
+
+Auth adapter tests
+
+MFA adapter tests
+
+session-proof tests
+
+PostgREST tests
+
+RPC tests
+
+fixture tests
+
+evidence tests
+
+cleanup tests
+
+G1 adapter tests
+
+G2 adapter tests
+
+production composition tests
+
+secret-redaction tests
+
+fail-closed tests
+
+============================================================
+37. STATIC VALIDATION
+============================================================
+
+Run:
+
+TypeScript no-emit
+
+production build
+
+Migration 023 static checks
+
+Expected historical baseline:
+455 / 455 PASS
+
+git diff --check
+
+whitespace validation
+
+secret scans
+
+No live validation.
+
+============================================================
+38. MIGRATIONS
+============================================================
+
+Do not modify migrations 001–023.
+
+Migration 023 SHA must remain:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024:
+
+ABSENT
+
+============================================================
+39. LIVE ACTION ACCOUNTING
+============================================================
+
+Expected:
+
+MAIN POC CONNECTIONS:
+0
+
+R2 DATABASE CONNECTIONS:
+0
+
+HTTP NETWORK REQUESTS:
+0
+
+AUTH OPERATIONS:
+0
+
+MFA OPERATIONS:
+0
+
+STORAGE:
+0
+
+LIVE F1–F12:
+0
+
+LIVE G1:
+0
+
+LIVE G2:
+0
+
+MIGRATION APPLICATIONS:
+0
+
+DEPLOYMENTS:
+0
+
+============================================================
+40. SOURCE SCOPE
+============================================================
+
+Keep implementation inside:
+
+scripts/phase3e2-harness/
+
+plus Task #46 evidence.
+
+If application/backend product source outside this scope is required:
+
+STOP:
+
+TASK #46 SCOPE EXPANSION REQUIRED
+
+============================================================
+41. TASK #33 STATUS
+============================================================
+
+If implementation and local validation PASS:
+
+Task #33 becomes:
+
+PRODUCTION R2 ADAPTER BUNDLE IMPLEMENTED LOCALLY /
+PRODUCTION COMPOSITION LOCALLY VALIDATED /
+LIVE BUNDLE ACTIVATION NOT YET AUTHORIZED /
+READY FOR INDEPENDENT ACTUAL-FILE PRODUCTION-BINDING REVIEW
+
+Do NOT call Task #33 complete.
+
+============================================================
+42. REQUIRED ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task46_production_binding_scope.txt
+
+phase3e2_task46_production_adapter_manifest.txt
+
+phase3e2_task46_production_test_matrix.txt
+
+phase3e2_task46_local_validation.txt
+
+phase3e2_task46_task33_status.txt
+
+phase3e2_task46_result.txt
+
+Generate a genuine unified diff for Task #46 implementation.
+
+No credentials.
+
+============================================================
+43. GIT GOVERNANCE
+============================================================
+
+Do not manually:
+
+git add
+git commit
+git push
+
+Do not contact Git remotes.
+
+If Replit auto-checkpoints:
+
+record hash
+subject
+changed paths
+
+============================================================
+44. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #46 R2 PRODUCTION ADAPTER BUNDLE IMPLEMENTATION PASS —
+LOCAL PRODUCTION COMPOSITION VALIDATED —
+READY FOR INDEPENDENT ACTUAL-FILE PRODUCTION-BINDING REVIEW
+
+B.
+
+TASK #46 PRODUCTION ADAPTER IMPLEMENTATION PARTIAL —
+TASK #33 REMAINS BLOCKED
+
+C.
+
+TASK #46 PRODUCTION ADAPTER IMPLEMENTATION FAIL —
+TASK #33 REMAINS BLOCKED
+
+D.
+
+TASK #46 SCOPE EXPANSION REQUIRED —
+IMPLEMENTATION STOPPED
+
+============================================================
+45. NEXT GATE
+============================================================
+
+If PASS:
+
+STOP IMPLEMENTATION.
+
+Do NOT activate the live R2 production bundle.
+
+Next:
+
+INDEPENDENT ACTUAL-FILE PRODUCTION-BINDING REVIEW
+
+Only after that passes may the production bundle be explicitly activated for
+the controlled synthetic acceptance run.
+
+STOP.

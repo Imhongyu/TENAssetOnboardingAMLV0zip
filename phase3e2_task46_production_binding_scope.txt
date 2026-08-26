@@ -1,0 +1,5 @@
+Task #46 scope: local source implementation and mock-only validation.
+No live Supabase, HTTP, Auth/MFA, database, migration, storage, deployment, or
+main-POC operation was performed. The R2 bundle accepts only the explicit
+approved project ref and HTTPS host; it does not infer identity from environment
+variables and is not registered for live execution.

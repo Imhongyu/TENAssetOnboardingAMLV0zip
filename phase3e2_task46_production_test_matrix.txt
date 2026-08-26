@@ -1,0 +1,9 @@
+Production identity/factory/dormancy tests: 6/6 PASS
+- approved R2 construction
+- dormant/no auto-registration
+- main POC rejection
+- localhost/generic host rejection
+- incomplete credential-presence rejection
+- explicit activation-boundary retention
+
+No port implementation was invoked; network/database/Auth/MFA operations: 0.

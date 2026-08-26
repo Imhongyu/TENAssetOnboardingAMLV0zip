@@ -1,0 +1,9 @@
+Implemented local production-bundle construction:
+- explicit R2 project identity and hostname validation
+- structural credential-presence validation without reading secret values
+- narrow injected Auth, behavioral, evidence, and cleanup ports
+- immutable CommittedFAdapterBundle construction
+- explicit dormant registration state
+- session-proof, one-attempt mutation, and cleanup-receipt guards
+
+The live runner remains unregistered by design.

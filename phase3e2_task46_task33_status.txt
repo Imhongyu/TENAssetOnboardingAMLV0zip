@@ -1,0 +1,7 @@
+Task #33 status:
+Production R2 adapter-bundle construction is implemented locally and remains
+dormant. The current live runtime is deliberately fail-closed; it has not been
+activated and must not fall back to local adapters.
+
+An execution-composition adapter that maps the bundle to every
+CommittedFExecutionAdapter responsibility has not yet been implemented.
