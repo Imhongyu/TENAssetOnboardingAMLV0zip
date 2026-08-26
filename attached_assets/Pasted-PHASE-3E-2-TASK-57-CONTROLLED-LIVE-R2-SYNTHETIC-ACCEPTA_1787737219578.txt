@@ -1,0 +1,1034 @@
+PHASE 3E-2 — TASK #57
+CONTROLLED LIVE R2 SYNTHETIC ACCEPTANCE
+
+AUTHORIZED LIVE ACCEPTANCE AGAINST DISPOSABLE R2 ONLY
+
+THIS TASK MAY PERFORM THE SPECIFIC SYNTHETIC MUTATIONS AUTHORIZED BELOW.
+
+NO REAL CLIENT DATA.
+NO MAIN POC ACCESS.
+NO OLD DISPOSABLE ACCESS.
+NO MIGRATION APPLICATION.
+NO MIGRATION REPAIR.
+NO DEPLOYMENT.
+NO PRODUCTION ENVIRONMENT ACCESS.
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #56 returned:
+
+TASK #56 CONTROLLED LIVE R2 PRE-FLIGHT PASS —
+R2 IDENTITY CONFIRMED —
+STRUCTURAL BASELINE CONFIRMED —
+ALL REQUIRED TRANSPORTS READY —
+PRODUCTION BUNDLE PREPARED INERTLY —
+ZERO ACCEPTANCE MUTATIONS —
+READY FOR CONTROLLED LIVE SYNTHETIC ACCEPTANCE AUTHORIZATION
+
+Task #57 is now explicitly authorized to execute the reviewed Phase 3E-2
+synthetic acceptance suite against the disposable R2 environment.
+
+This is the behavioral acceptance gate for Migration 023 and the Phase 3E-2
+acceptance harness.
+
+============================================================
+1. ONLY AUTHORIZED LIVE TARGET
+============================================================
+
+PROJECT REF:
+
+mponcjvkshoohlilgjcz
+
+API HOST:
+
+https://mponcjvkshoohlilgjcz.supabase.co
+
+REGION:
+
+Singapore
+
+Explicitly forbidden:
+
+MAIN POC:
+vwfrvxjiaoqhjaerbwau
+
+OLD / DELETED DISPOSABLE:
+tllpcjwhqmvfkietzghq
+
+Before the FIRST mutation, independently re-verify R2 identity.
+
+If any target value is ambiguous or mismatched:
+
+STOP BEFORE MUTATION.
+
+============================================================
+2. MAIN POC HARD DENY
+============================================================
+
+No connection, HTTP request, Auth action, query, or mutation may contact:
+
+vwfrvxjiaoqhjaerbwau
+
+If any credential, host, URL, ref, environment binding, pooler configuration,
+or API client resolves to the main POC:
+
+STOP.
+
+Do not probe it.
+
+============================================================
+3. ACCEPTED LOCAL AUTHORITY
+============================================================
+
+Use the reviewed/frozen contracts from:
+
+Task #43:
+normative F1–F12
+
+Task #49:
+fixture + exact G1/G2 contracts
+
+Task #51:
+auxiliary fixture namespace
+
+Task #52:
+dedicated G parent chains
+
+Task #54:
+production G wiring
+
+Task #55:
+independent production-wiring PASS
+
+Task #56:
+live R2 pre-flight PASS
+
+Do not redesign acceptance behavior during Task #57.
+
+============================================================
+4. MIGRATION GOVERNANCE
+============================================================
+
+Migration 023 canonical SHA must remain:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Do NOT:
+
+reapply Migration 023
+
+apply Migration 024
+
+create Migration 024
+
+run migration repair
+
+repair/backfill Supabase migration ledger.
+
+Migration 024 remains:
+
+ABSENT / NOT REQUIRED
+
+============================================================
+5. BOOTSTRAP FIRM
+============================================================
+
+Bootstrap anchor:
+
+id:
+f1000000-0000-0000-0000-000000000001
+
+name:
+PHASE3E2 Acceptance Synthetic Firm
+
+short_name:
+P3E2SYN
+
+is:
+
+EXTERNAL_BOOTSTRAP_ANCHOR
+
+NOT CURRENT-RUN OWNED
+
+NOT MUTABLE
+
+Do not update or delete it.
+
+============================================================
+6. RUN MARKER
+============================================================
+
+Use exactly one fresh synthetic Task #57 run marker.
+
+Freeze it before creating any fixture.
+
+All attributable mutable fixtures must be bound to:
+
+- exact deterministic manifest ID; and/or
+- frozen Task #57 run marker;
+
+according to the accepted contract.
+
+Do not reuse a historical run marker.
+
+============================================================
+7. MANIFEST
+============================================================
+
+Acceptance universe:
+
+Committed-F:
+57 keys
+
+Auxiliary:
+27 keys
+
+Task #51 auxiliary base:
+17
+
+Task #52 G ancestry:
+10
+
+Before execution require:
+
+key collisions = 0
+
+ID collisions = 0
+
+bootstrap-anchor collision = 0
+
+existing live collision = 0.
+
+If any intended run fixture already exists unexpectedly:
+
+STOP.
+
+Do not clean historical residue automatically.
+
+============================================================
+8. SYNTHETIC DATA ONLY
+============================================================
+
+All created data must be synthetic.
+
+Do not use:
+
+real client names
+
+real staff names
+
+real client emails
+
+real phone numbers
+
+real documents
+
+real KYC data
+
+real investment information.
+
+Synthetic Auth emails must be clearly acceptance-only and run-specific.
+
+============================================================
+9. FAIL-CLOSED EXECUTION MODEL
+============================================================
+
+Execute acceptance in gates.
+
+Do not continue after a critical failed gate merely to collect more results.
+
+Required sequence:
+
+A. live identity recheck
+
+B. run-collision check
+
+C. synthetic Auth/bootstrap lifecycle
+
+D. fixture materialization
+
+E. F1–F12
+
+F. G1
+
+G. G2
+
+H. business/evidence reconciliation
+
+I. approved cleanup
+
+J. Auth/MFA closure
+
+K. final residue reconciliation.
+
+If a prerequisite fails:
+
+stop downstream execution unless continuing is explicitly required for safe
+cleanup/closure.
+
+============================================================
+10. AUTH USER CREATION
+============================================================
+
+Task #57 is explicitly authorized to create only the exact synthetic Auth users
+required by the frozen persona manifest.
+
+For each user:
+
+capture returned Auth user ID
+
+bind exact synthetic email
+
+bind persona
+
+bind profile
+
+bind firm
+
+bind run marker.
+
+Do not enumerate/delete unrelated Auth users.
+
+============================================================
+11. PASSWORD SIGN-IN
+============================================================
+
+Perform real password sign-in for the exact synthetic acceptance users.
+
+Verify returned authenticated identity.
+
+Do not treat expected fixture values as proof of actual authenticated identity.
+
+Failure:
+
+STOP that persona/scenario path.
+
+============================================================
+12. MFA / TOTP
+============================================================
+
+Task #57 is explicitly authorized to perform the synthetic MFA lifecycle:
+
+TOTP enrollment
+
+challenge creation
+
+verification
+
+session refresh/read if required
+
+AAL2 proof.
+
+No MFA secret may appear in:
+
+console output
+
+artifacts
+
+failure diagnostics
+
+snapshot files
+
+Git diff.
+
+============================================================
+13. SESSION IDENTITY
+============================================================
+
+Before behavioral actions require exact proof of:
+
+Auth user ID
+
+email
+
+persona
+
+profile ID
+
+firm ID
+
+run marker
+
+required AAL.
+
+Mismatch:
+
+FAIL CLOSED.
+
+No service-role/admin/direct-DB behavioral fallback.
+
+============================================================
+14. FIXTURE MATERIALIZATION
+============================================================
+
+Create only fixtures authorized by the frozen:
+
+57-key committed-F manifest
+
+27-key auxiliary manifest.
+
+Materialize in exact dependency/topological order.
+
+Every returned live row must match:
+
+table
+
+ID
+
+firm
+
+owner
+
+run marker
+
+FK parents
+
+expected state.
+
+Wrong live result:
+
+FAIL.
+
+============================================================
+15. TASK #52 G ANCESTRY
+============================================================
+
+Materialize the exact dedicated G1/G2 ancestry frozen by Task #52.
+
+No F fixture substitution.
+
+No prohibited G1/G2 sharing.
+
+G2 must use its dedicated questionnaire version explicitly.
+
+Do not allow implicit selection of:
+
+QUESTIONNAIRE_A_ACTIVE
+
+or another firm-wide active version.
+
+============================================================
+16. F1–F12
+============================================================
+
+Execute the frozen Task #43 F1–F12 suite through the accepted production
+behavioral path.
+
+Behavioral operations must use genuine synthetic user sessions.
+
+At minimum preserve:
+
+F1:
+direct cases UPDATE denial
+
+F2:
+privacy-safe read matrix
+
+F3/F4/F6:
+normative case RPC behavior
+
+F5:
+privacy/audit exclusion
+
+F7:
+five independent role checks
+
+F8:
+assessment creation
+
+F9:
+DOCUMENT evidence rule
+
+F10:
+KYC_FACT rule
+
+F11:
+PI_EVIDENCE rule
+
+F12:
+duplicate denial / soft remove / relink.
+
+Record every subresult independently.
+
+============================================================
+17. F ACTION ATTEMPTS
+============================================================
+
+For mutating behavioral acceptance calls:
+
+one intended mutation attempt only.
+
+Do not retry an ambiguous mutation automatically.
+
+If transport result is ambiguous:
+
+reconcile by bounded read-only observation
+
+then FAIL CLOSED if outcome cannot be proven.
+
+============================================================
+18. F AUDIT CONTRACT
+============================================================
+
+Validate exact attributable audit events:
+
+event type
+
+count
+
+actor
+
+firm
+
+case/assessment/evidence identity
+
+required metadata
+
+forbidden metadata.
+
+F5 must prove structurally that prohibited:
+
+internal_note
+
+link_note
+
+content is absent where required.
+
+============================================================
+19. F SECURITY EVENTS
+============================================================
+
+Where frozen contract expects:
+
+0 attributable security events
+
+live observed count must equal:
+
+0.
+
+Unexpected event:
+
+FAIL.
+
+============================================================
+20. G1 LIVE EXECUTION
+============================================================
+
+Task #57 is explicitly authorized to execute the reviewed G1 T0–T8 contract
+against R2.
+
+Use the reviewed scoped database connection boundary.
+
+Preserve exactly:
+
+pre-state
+
+connection model
+
+BEGIN
+
+T0–T8 sequence
+
+locking/timing behavior
+
+assertions
+
+ROLLBACK
+
+independent post-rollback verification.
+
+No PostgREST tx=rollback.
+
+PASS requires no committed G1 business mutation.
+
+============================================================
+21. G1 FAILURE SAFETY
+============================================================
+
+If G1 fails after BEGIN:
+
+perform the approved rollback/closure path.
+
+Never COMMIT merely to recover.
+
+Record sanitized failure evidence.
+
+============================================================
+22. G1 CLEANUP
+============================================================
+
+Invoke the reviewed auxiliary G1 cleanup guards on the real execution path.
+
+Only exact approved Class A G1 fixtures may be deleted.
+
+Re-prove ownership immediately before cleanup.
+
+No CASCADE.
+
+No raw arbitrary cleanup SQL.
+
+============================================================
+23. G2 LIVE EXECUTION
+============================================================
+
+Task #57 is explicitly authorized to execute the reviewed committed G2 T0–T10
+contract against R2.
+
+Require two independent live connection identities.
+
+Preserve exact:
+
+timeline
+
+interleaving
+
+commit behavior
+
+dedicated questionnaire-version binding
+
+final-state equality
+
+audit evidence
+
+retained referents.
+
+============================================================
+24. G2 IS COMMITTED
+============================================================
+
+Do not roll G2 back for convenience.
+
+The committed outcome is part of the acceptance proof.
+
+Only mutations explicitly allowed by the frozen G2 contract may persist.
+
+============================================================
+25. G2 EVIDENCE
+============================================================
+
+Validate exact G2:
+
+business rows
+
+IDs
+
+status/active values
+
+prior/successor relationship
+
+audit events
+
+security-event contract
+
+retained referents
+
+run attribution.
+
+Approximate equality is not sufficient.
+
+============================================================
+26. G2 RETENTION
+============================================================
+
+Preserve approved Task #52/Class B/C retained G2 evidence graph.
+
+Do not force-delete approved retained rows.
+
+Final PASS means:
+
+UNAPPROVED RESIDUE = 0
+
+not:
+
+ALL SYNTHETIC ROWS = 0.
+
+============================================================
+27. CLEANUP
+============================================================
+
+After acceptance execution, clean only approved:
+
+Class A
+
+fixtures.
+
+For every cleanup mutation:
+
+resolve exact manifest namespace
+
+re-read ownership
+
+verify run marker
+
+verify firm/profile owner
+
+verify cleanup class
+
+verify dependency-safe order.
+
+Unknown/ambiguous ownership:
+
+NO DELETE + FAIL.
+
+============================================================
+28. AUTH / MFA CLOSURE
+============================================================
+
+Delete only the exact synthetic Auth resources owned by this Task #57 run and
+authorized for closure.
+
+Before deleting each user re-prove:
+
+captured Auth user ID
+
+synthetic email
+
+persona
+
+run marker.
+
+Do not delete by email alone.
+
+If ownership proof fails:
+
+retain + FAIL CLOSED.
+
+============================================================
+29. RETAINED REFERENT RECONCILIATION
+============================================================
+
+After cleanup enumerate only bounded attributable retained Class B/C rows.
+
+Compare observed set exactly to approved retained manifest.
+
+Require:
+
+unexpected retained referents = 0
+
+missing required retained referents = 0.
+
+============================================================
+30. FINAL RESIDUE RECONCILIATION
+============================================================
+
+Run final bounded reconciliation.
+
+Fail on:
+
+unexpected mutable fixture
+
+unexpected Auth user
+
+unexpected MFA resource
+
+unknown retained row
+
+missing retained row
+
+duplicate fixture
+
+wrong owner
+
+cross-run residue
+
+unexpected business row
+
+incorrect final G2 state.
+
+Required:
+
+UNAPPROVED RESIDUE = 0.
+
+============================================================
+31. IMMUTABLE EVIDENCE
+============================================================
+
+Do not delete immutable audit/security evidence merely to make cleanup easier.
+
+Retained evidence must remain attributable to the exact synthetic run.
+
+============================================================
+32. SECRET REDACTION
+============================================================
+
+Never write raw:
+
+password
+
+access token
+
+refresh token
+
+TOTP secret
+
+Authorization header
+
+apikey
+
+secret key
+
+database URL/password
+
+JWT-like material
+
+to artifacts or logs.
+
+Run final secret scan before classification.
+
+============================================================
+33. MAIN POC ACCOUNTING
+============================================================
+
+At completion report:
+
+MAIN POC DB CONNECTIONS:
+0
+
+MAIN POC HTTP:
+0
+
+MAIN POC AUTH:
+0
+
+Any nonzero value:
+
+TASK #57 FAIL.
+
+============================================================
+34. LIVE EXECUTION ACCOUNTING
+============================================================
+
+Record exact counts for:
+
+R2 DB connections
+
+R2 DB read queries
+
+R2 DB mutation statements
+
+R2 HTTP requests
+
+Auth admin calls
+
+password sign-ins
+
+MFA enrollments
+
+MFA challenges
+
+MFA verifications
+
+F requests
+
+G1 operations
+
+G2 operations
+
+cleanup mutations
+
+Auth deletions
+
+final reconciliation reads.
+
+No credentials.
+
+============================================================
+35. REQUIRED ACCEPTANCE RESULTS
+============================================================
+
+Report independently:
+
+F1
+F2
+F3
+F4
+F5
+F6
+
+F7-1
+F7-2
+F7-3
+F7-4
+F7-5
+
+F8
+F9
+F10
+F11
+F12
+
+G1
+
+G2
+
+Auth lifecycle
+
+MFA/AAL2
+
+tenant isolation
+
+audit reconciliation
+
+security-event reconciliation
+
+cleanup
+
+retained referents
+
+final residue.
+
+No aggregate PASS may conceal a failed subcheck.
+
+============================================================
+36. STATIC / LOCAL REGRESSION
+============================================================
+
+After live acceptance, re-run the accepted local validation baseline.
+
+At minimum:
+
+static-check-023:
+455 / 455 PASS
+
+TypeScript:
+PASS
+
+production build:
+PASS
+
+git diff --check:
+PASS
+
+secret scan:
+PASS.
+
+Do not modify Migration 023.
+
+============================================================
+37. MIGRATION 023 ACCEPTANCE STATUS
+============================================================
+
+Do NOT automatically mark Migration 023 accepted merely because execution
+completed.
+
+Only if ALL required live behavioral checks pass may Task #57 conclude:
+
+MIGRATION 023 LIVE BEHAVIORAL ACCEPTANCE:
+PASS
+
+Otherwise:
+
+ACCEPTANCE PENDING / FAIL
+
+with exact blocker.
+
+============================================================
+38. REQUIRED ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task57_live_run_manifest.txt
+
+phase3e2_task57_auth_mfa_evidence.txt
+
+phase3e2_task57_f1_f12_results.txt
+
+phase3e2_task57_g1_g2_results.txt
+
+phase3e2_task57_cleanup_residue_reconciliation.txt
+
+phase3e2_task57_live_action_audit.txt
+
+phase3e2_task57_result.txt
+
+No credentials.
+
+============================================================
+39. FAILURE BEHAVIOR
+============================================================
+
+If acceptance fails:
+
+Do not attempt architecture redesign during the live run.
+
+Complete only the minimum safe closure/cleanup that the frozen contract
+requires.
+
+Then stop and report:
+
+exact failed check
+
+live state
+
+what was cleaned
+
+what was intentionally retained
+
+whether Auth resources remain
+
+whether any unapproved residue remains
+
+minimum local repair required.
+
+============================================================
+40. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #57 CONTROLLED LIVE SYNTHETIC ACCEPTANCE PASS —
+F1–F12 PASS —
+G1 PASS —
+G2 PASS —
+AUTH/MFA/AAL2 PASS —
+TENANT ISOLATION PASS —
+AUDIT/SECURITY EVIDENCE PASS —
+APPROVED CLEANUP/RETENTION PASS —
+UNAPPROVED RESIDUE ZERO —
+MIGRATION 023 LIVE BEHAVIORAL ACCEPTANCE PASS —
+READY FOR PHASE 3E-2 CLOSURE
+
+B.
+
+TASK #57 LIVE SYNTHETIC ACCEPTANCE PARTIAL —
+SAFE CLOSURE COMPLETED —
+PHASE 3E-2 REMAINS OPEN
+
+C.
+
+TASK #57 LIVE SYNTHETIC ACCEPTANCE FAIL —
+SAFE CLOSURE COMPLETED —
+PHASE 3E-2 REMAINS OPEN
+
+D.
+
+TASK #57 LIVE SAFETY STOP —
+NO FURTHER ACCEPTANCE ACTION PERFORMED
+
+============================================================
+41. STOP
+============================================================
+
+If PASS:
+
+STOP.
+
+Do not modify main POC.
+
+Do not apply any further migration.
+
+Do not begin Phase 4.
+
+The next step is:
+
+PHASE 3E-2 ACCEPTANCE EVIDENCE FREEZE
++ DOCUMENTATION
++ GIT CHECKPOINT
++ PHASE 3 CLOSURE / HANDOVER PREPARATION
+
+STOP.
