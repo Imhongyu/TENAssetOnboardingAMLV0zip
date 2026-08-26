@@ -1,0 +1,50 @@
+PHASE 3E-2 — TASK #38R8
+CORRECTED CLEAN BOOTSTRAP EXECUTION LOG
+
+EXECUTION RULE
+
+Each canonical migration was applied directly from its frozen repository file,
+sequentially, exactly once. Migrations 001–019 used one external transaction.
+Migrations 020–023 retained their canonical internal transaction structure.
+All 23 attempts exited 0. UTC timestamps are from the execution run.
+
+SEQUENCE | PATH | SHA-256 | CLASS | TRANSACTION MODE | START UTC | END UTC | ATTEMPTS | EXIT
+001 | supabase/migrations/001_v1_phase1.sql | 971a75e897b60485497b036d9eec92c89a19910129251ed418f9937995ddffec | SAFE EXTERNAL SINGLE TRANSACTION | external BEGIN/COMMIT | 2026-08-26T03:13:07Z | 2026-08-26T03:13:11Z | 1 | 0
+002 | supabase/migrations/002_audit_triggers.sql | b1fe40299b7a20841156c5a91d55e0c79f17aa7f995e193bbf49311b45d24576 | SAFE EXTERNAL SINGLE TRANSACTION | external BEGIN/COMMIT | 2026-08-26T03:13:12Z | 2026-08-26T03:13:12Z | 1 | 0
+003 | supabase/migrations/003_security_event_logging.sql | 0b12b6ab1dbdd762e92f321de1ba8fec204d13f4cad226822818ab8530ed11de | SAFE EXTERNAL SINGLE TRANSACTION | external BEGIN/COMMIT | 2026-08-26T03:13:12Z | 2026-08-26T03:13:13Z | 1 | 0
+004 | supabase/migrations/004_add_ready_for_approval_status.sql | 987caac0879126a84cd4ff01c0a97128f82a59f6b55615d4c3d2d4555f1b6f91 | SAFE EXTERNAL SINGLE TRANSACTION | external BEGIN/COMMIT | 2026-08-26T03:13:13Z | 2026-08-26T03:13:14Z | 1 | 0
+005 | supabase/migrations/005_secure_documents.sql | 8a5cdf0db142a3b6f980a71b1d6c5bb0ad2b9ad899becc618433c14659ef5303 | SAFE EXTERNAL SINGLE TRANSACTION | external BEGIN/COMMIT | 2026-08-26T03:13:14Z | 2026-08-26T03:13:17Z | 1 | 0
+006 | supabase/migrations/006_document_extraction.sql | dcfe68a9abc4c0e6d821772cc68c73c060b91a18d284100da3e7264f97e521b2 | SAFE EXTERNAL SINGLE TRANSACTION | external BEGIN/COMMIT | 2026-08-26T03:13:17Z | 2026-08-26T03:13:21Z | 1 | 0
+007 | supabase/migrations/007_fix_not_applicable_audit_event.sql | 952cae2172c5c41b3e62412a8b7c6f3280fc1a98ce5d9b2494c0e7605981bf95 | SAFE EXTERNAL SINGLE TRANSACTION | external BEGIN/COMMIT | 2026-08-26T03:13:21Z | 2026-08-26T03:13:21Z | 1 | 0
+008 | supabase/migrations/008_enforce_single_field_verification.sql | 48ac725f30f19ed206ed0669b023892c17d21caab2d1aa82571963111d575aac | SAFE EXTERNAL SINGLE TRANSACTION | external BEGIN/COMMIT | 2026-08-26T03:13:21Z | 2026-08-26T03:13:22Z | 1 | 0
+009 | supabase/migrations/009_add_replay_attempt_reason.sql | dd8c2a69749da9eae9fd02ef006a5ea39f54717ce894263ba175178cd13b148a | SAFE EXTERNAL SINGLE TRANSACTION | external BEGIN/COMMIT | 2026-08-26T03:13:22Z | 2026-08-26T03:13:23Z | 1 | 0
+010 | supabase/migrations/010_kyc_evidence_model.sql | 407098da0d5957b089a217fb1c9bb6e91b19c53ba8c715050c6d94aa45db617a | SAFE EXTERNAL SINGLE TRANSACTION | external BEGIN/COMMIT | 2026-08-26T03:14:01Z | 2026-08-26T03:14:03Z | 1 | 0
+011 | supabase/migrations/011_kyc_completeness_consistency.sql | 848d65a3713253b63d77150aecec75f6fa045ba1adb07bc393102a73c682b231 | SAFE EXTERNAL SINGLE TRANSACTION | external BEGIN/COMMIT | 2026-08-26T03:14:16Z | 2026-08-26T03:14:18Z | 1 | 0
+012 | supabase/migrations/012_pi_financial_evidence_monetary.sql | b1eb548680f0a5120c3ff75444a70110b8b8c9a14c43a1e257b145f0035e41e4 | SAFE EXTERNAL SINGLE TRANSACTION | external BEGIN/COMMIT | 2026-08-26T03:14:18Z | 2026-08-26T03:14:24Z | 1 | 0
+013 | supabase/migrations/013_fix_pi_advisory_lock_signature.sql | 8fc33028cb235485efc67a3209b83b085164a0e93e0adb5e1692173c276d64df | SAFE EXTERNAL SINGLE TRANSACTION | external BEGIN/COMMIT | 2026-08-26T03:14:24Z | 2026-08-26T03:14:25Z | 1 | 0
+014 | supabase/migrations/014_cpi_assessment_readiness.sql | 98c2c3531052b7521d95299ec69156af50692415e31c2740ec923e7cb3dd2426 | SAFE EXTERNAL SINGLE TRANSACTION | external BEGIN/COMMIT | 2026-08-26T03:14:25Z | 2026-08-26T03:14:31Z | 1 | 0
+015 | supabase/migrations/015_fix_cpi_audit_event_actor_column.sql | 64ca11bf81e12bfb6645bee1673f9897adbc43bf84f1219d602395147d9d87e9 | SAFE EXTERNAL SINGLE TRANSACTION | external BEGIN/COMMIT | 2026-08-26T03:14:31Z | 2026-08-26T03:14:33Z | 1 | 0
+016 | supabase/migrations/016_fix_cpi_decision_maker_add_new_record.sql | af4f27a59a408a7433084d8f242549d42a77edf519fd5048124ce7d053bac7a1 | SAFE EXTERNAL SINGLE TRANSACTION | external BEGIN/COMMIT | 2026-08-26T03:14:33Z | 2026-08-26T03:14:34Z | 1 | 0
+017 | supabase/migrations/017_prevent_duplicate_active_cpi_evidence_links.sql | fd722cbb88a6746e5a0c6d0e678aeea505ba3c13eed1c2e4c32671536f4bbe2d | SAFE EXTERNAL SINGLE TRANSACTION | external BEGIN/COMMIT | 2026-08-26T03:14:34Z | 2026-08-26T03:14:35Z | 1 | 0
+018 | supabase/migrations/018_aml_questionnaire_foundation.sql | 13b048bfa3b3a1892cf5bdc103ce0f0aa830ba932531305173716ab103e2f01d | SAFE EXTERNAL SINGLE TRANSACTION | external BEGIN/COMMIT | 2026-08-26T03:14:35Z | 2026-08-26T03:14:41Z | 1 | 0
+019 | supabase/migrations/019_fix_aml_supersession_fk_order.sql | 9bd3c4558f35e9f62a95f4301aa623edf8781c6626a6244adb6aa46afd83e200 | SAFE EXTERNAL SINGLE TRANSACTION | external BEGIN/COMMIT | 2026-08-26T03:14:41Z | 2026-08-26T03:14:42Z | 1 | 0
+020 | supabase/migrations/020_aml_sow_sof_evidence_cdd_foundation.sql | 1b45bea6b5476a3abf1a37783739736fd46d94f5c84040280fb6ab7b5b6cd433 | INTERNAL TRANSACTION | canonical internal BEGIN/COMMIT | 2026-08-26T03:14:42Z | 2026-08-26T03:14:49Z | 1 | 0
+021 | supabase/migrations/021_aml_screening_risk_cdd_ro_approval_foundation.sql | 7e821268c66066ee812b1daaa08c02e9453eb59077e5a4daeda2e92aedbcfda3 | INTERNAL TRANSACTION | canonical internal BEGIN/COMMIT | 2026-08-26T03:14:49Z | 2026-08-26T03:15:01Z | 1 | 0
+022 | supabase/migrations/022_phase3e_exceptions_holds_multi_role_foundation.sql | b04c7c9dc116c13b9400a2ed984f30de7a7f7d28e9b3933c58b829e91ec3e119 | INTERNAL TRANSACTION | canonical internal BEGIN/COMMIT | 2026-08-26T03:15:01Z | 2026-08-26T03:15:07Z | 1 | 0
+023 | supabase/migrations/023_phase3e2_case_mutation_hardening.sql | 810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46 | INTERNAL TRANSACTION | canonical internal BEGIN/COMMIT | 2026-08-26T03:15:07Z | 2026-08-26T03:15:10Z | 1 | 0
+
+SYNTHETIC PREREQUISITE STAGE
+
+- Stage: SYNTHETIC_PREREQUISITE
+- UUID: f1000000-0000-0000-0000-000000000001
+- Attempts: 1
+- Transaction result: PASS / COMMITTED
+- No ON CONFLICT clause or fallback was used.
+
+EXECUTION ACCOUNTING
+
+- Successful migrations: 23
+- Failed migrations: 0
+- Last successfully applied migration: 023
+- First migration error: NONE
+- Migration 024: NOT RUN

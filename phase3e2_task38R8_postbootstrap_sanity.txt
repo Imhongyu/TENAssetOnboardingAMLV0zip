@@ -1,0 +1,54 @@
+PHASE 3E-2 — TASK #38R8
+POST-BOOTSTRAP SANITY
+
+STATUS
+
+PASS — bounded read-only sanity completed after Migration 023.
+
+FIRM INVARIANT
+
+- public.firms total rows: 1
+- approved synthetic firm present exactly once: 1
+- no second firm: true
+
+MIGRATION-SPECIFIC RESULTS
+
+- Migration 010 KYC mappings: 4
+- Migration 011 expected relations: 2
+- Migration 018 questionnaire versions: 1
+- Migration 018 question configuration: 19
+- Migration 018 sub-options: 13
+- Migration 018 risk categories: 3
+- Migration 018 presumptive-high rules: 9
+- Migration 018 firm rules: 1
+- Migration 020 CDD requirements: 19
+- Migration 020 CDD options: 9
+
+STRUCTURAL RESULTS
+
+- public.cases: present
+- public.cases relrowsecurity: true
+- Migration-023 hardened RPC identities: 9 present
+- cases_aal2: present
+- supabase_migrations.schema_migrations: absent
+- Migration-024 objects: absent / 0 found
+
+OUT-OF-SCOPE CONFIRMATIONS
+
+- No behavioral RPCs were invoked.
+- No test cases, users, documents, funds, profiles, or other business fixtures
+  were created.
+- Auth user creation: 0
+- Auth sign-ins: 0
+- MFA operations: 0
+- Storage operations: 0
+- Rollback probes: 0
+- F3–F12: 0
+- G1: 0
+- G2: 0
+- Behavioral acceptance: 0
+- Deployments: 0
+
+The corrected clean disposable database is structurally bootstrapped through
+Migration 023 and is ready for the separately authorized Task #39 critical
+structural equivalence validation.

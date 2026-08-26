@@ -1,0 +1,74 @@
+PHASE 3E-2 — TASK #38R8
+CORRECTED CLEAN DISPOSABLE BOOTSTRAP PREFLIGHT
+
+AUTHORIZATION BOUNDARY
+
+Controlled live mutation was authorized only against:
+
+- Project: SupraCortex Phase3E2 Acceptance R2
+- Ref: mponcjvkshoohlilgjcz
+- Secret: PHASE3E2_ACCEPTANCE_R2_DATABASE_URL
+
+The authorized sequence was 001–009, the exact synthetic prerequisite, then
+010–023. Main POC, old disposable, seed.sql, Migration 024, Auth/MFA, Storage,
+rollback probes, behavioral acceptance, Task #33 live execution, and
+deployment remained out of scope.
+
+TARGET IDENTITY
+
+- URI scheme: postgresql
+- Pooler host: aws-0-ap-southeast-1.pooler.supabase.com
+- Client routing username: postgres.mponcjvkshoohlilgjcz
+- Database: postgres
+- Port: 5432
+- SSL: required
+- PostgreSQL current_user: postgres, accepted under R7R2 Session Pooler semantics
+- Main-POC ref present: false
+- Old-disposable ref present: false
+
+FROZEN MANIFEST RECONCILIATION
+
+PASS:
+
+- 23 canonical files found, exactly one for each sequence 001–023.
+- All 23 byte counts and SHA-256 values matched
+  phase3e2_task38_migration_manifest.txt.
+- Migration 004 SHA matched:
+  987caac0879126a84cd4ff01c0a97128f82a59f6b55615d4c3d2d4555f1b6f91
+- Migration 023 SHA matched:
+  810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+- Migration 024 was absent.
+- No migration source drift.
+- supabase/seed.sql was unchanged and was not executed.
+- Task #33 was unchanged.
+- R7R2 PASS artifact existed.
+- R6 synthetic prerequisite specification existed.
+- git diff --check passed.
+
+ATOMICITY RECONCILIATION
+
+The accepted Task #38R2 contract was reused unchanged:
+
+- Migrations 001–019: SAFE EXTERNAL SINGLE TRANSACTION, external BEGIN/COMMIT.
+- Migration 004 used the same external transaction mode on PostgreSQL 17.6.
+- Migrations 020–023: INTERNAL TRANSACTION, canonical internal
+  BEGIN/COMMIT preserved.
+- One attempt per migration; first error would have been a hard stop.
+
+FRESH BLANK-TARGET PRECHECK
+
+One R2 read-only connection passed before Migration 001:
+
+- connectivity: 1
+- server version: 17.6
+- server_version_num: 170006
+- current database: postgres
+- current user: postgres
+- canonical application relation collisions: 0 / NONE
+- public.firms: ABSENT
+- supabase_migrations.schema_migrations: ABSENT
+- Migration-023 hardened objects: 0 / NONE
+- Migration-024 object scan: 0 / NONE
+
+The target was proven blank under the approved R7R2 pooler semantics. No
+migration or synthetic prerequisite action occurred before this precheck.

@@ -1,0 +1,181 @@
+PHASE 3E-2 — TASK #38R8 RESULT
+
+FINAL CLASSIFICATION
+
+CORRECTED DISPOSABLE CLEAN BOOTSTRAP 001–023 PASS —
+SYNTHETIC PREREQUISITE VERIFIED —
+READY FOR TASK #39 CRITICAL STRUCTURAL EQUIVALENCE VALIDATION
+
+A. AUTHORIZATION BOUNDARY
+
+Only the authorized corrected clean bootstrap was performed against the R2
+replacement disposable project:
+
+001–009
+→ exact approved synthetic firm prerequisite
+→ 010–023
+
+No main-POC or old-disposable access, supabase/seed.sql, Migration 024,
+Auth/MFA, Storage, rollback probe, F3–F12, G1, G2, behavioral acceptance,
+Task #33 live execution, or deployment occurred.
+
+B. R2 TARGET IDENTITY
+
+- Ref: mponcjvkshoohlilgjcz
+- Pooler host: aws-0-ap-southeast-1.pooler.supabase.com
+- Client routing username: postgres.mponcjvkshoohlilgjcz
+- PostgreSQL current_user: postgres, accepted under R7R2 semantics
+- Database: postgres
+- Port: 5432
+- SSL: required
+
+C. DENY-LIST
+
+- vwfrvxjiaoqhjaerbwau: NOT CONTACTED
+- tllpcjwhqmvfkietzghq: NOT CONTACTED
+
+D. FROZEN MANIFEST RECONCILIATION
+
+PASS. All 23 canonical migration files were present exactly once, every frozen
+byte count and SHA-256 matched, Migration 024 was absent, and no migration
+source drift occurred.
+
+E. ATOMICITY RECONCILIATION
+
+PASS. Migrations 001–019 used SAFE EXTERNAL SINGLE TRANSACTION. Migrations
+020–023 preserved INTERNAL TRANSACTION canonical structure. Migration 004 ran
+under the accepted PostgreSQL 17.6 external transaction contract.
+
+F. BLANK-TARGET PRECHECK
+
+PASS. One fresh read-only R2 precheck observed:
+
+- connectivity_ok: 1
+- PostgreSQL 17.6 / 170006
+- database: postgres
+- current_user: postgres
+- canonical relation collisions: 0 / NONE
+- public.firms: absent
+- migration ledger: absent
+- Migration-023 objects: absent
+- Migration-024 objects: absent
+
+G. MIGRATIONS 001–009
+
+PASS. All nine applied sequentially once, with frozen hashes and exit status 0.
+
+H. PRE-PREREQUISITE ZERO-FIRM ASSERTION
+
+PASS:
+
+- total firms: 0
+- fixed UUID rows: 0
+
+I. SYNTHETIC PREREQUISITE TRANSACTION
+
+PASS / COMMITTED, one attempt:
+
+- id: f1000000-0000-0000-0000-000000000001
+- name: PHASE3E2 Acceptance Synthetic Firm
+- short_name: P3E2SYN
+- other client/business fields: omitted
+
+J. POST-PREREQUISITE ONE-FIRM ASSERTION
+
+PASS. Exactly one firm row exists and exactly one row matches the approved
+synthetic UUID, name, and short_name.
+
+K. MIGRATION 010 POSTCONDITION
+
+PASS. Four previously skipped firm-scoped KYC mappings were present before
+Migration 011.
+
+L. MIGRATIONS 010–023
+
+PASS. All fourteen applied sequentially once, with frozen hashes and exit
+status 0. Last successfully applied migration: 023.
+
+M. FIRST ERROR
+
+None. Failed migrations: 0.
+
+N. POST-BOOTSTRAP DEPENDENCY POSTCONDITIONS
+
+PASS. Expected Migration 011, 018, and 020 technical counts are recorded in
+phase3e2_task38R8_dependency_postconditions.txt.
+
+O. POST-BOOTSTRAP STRUCTURAL SANITY
+
+PASS. The synthetic firm count, KYC mappings, cases relation/RLS, nine hardened
+function identities, cases_aal2 policy, and Migration 024 absence all matched
+the authorized expectations.
+
+P. MIGRATION LEDGER OBSERVATION
+
+supabase_migrations.schema_migrations: ABSENT. No ledger mutation occurred.
+
+Q. MIGRATION 024
+
+ABSENT. No source or database objects were created for Migration 024.
+
+R. AUTH/MFA/STORAGE
+
+ZERO.
+
+S. ROLLBACK / BEHAVIORAL ACCEPTANCE
+
+ZERO.
+
+T. TASK #33
+
+OPEN / UNMODIFIED.
+
+U. ARTIFACTS
+
+Exactly these six R8 evidence artifacts were added:
+
+- phase3e2_task38R8_preflight.txt
+- phase3e2_task38R8_bootstrap_execution_log.txt
+- phase3e2_task38R8_synthetic_prerequisite_evidence.txt
+- phase3e2_task38R8_dependency_postconditions.txt
+- phase3e2_task38R8_postbootstrap_sanity.txt
+- phase3e2_task38R8_result.txt
+
+V. GIT PROVENANCE
+
+Migrations 001–023, seed.sql, application source, harness source, Task #33,
+package files, workflow files, .agents/memory, and historical evidence were
+not modified. No manual git add, commit, push, or remote contact occurred.
+
+W. LIVE ACTION ACCOUNTING
+
+- Main POC connections: 0
+- Old-disposable connections: 0
+- R2 fresh blank-target precheck connections: 1
+- R2 migration connections: 23
+- Additional R2 read-only invariant/postcondition connections: 3
+- R2 synthetic prerequisite transaction connections: 1
+- Migration application attempts: 23
+- Successful migrations: 23
+- Failed migrations: 0
+- Synthetic prerequisite attempts: 1
+- Synthetic firms created: 1
+- Other business fixture rows created: 0
+- Auth operations: 0
+- MFA operations: 0
+- Storage operations: 0
+- Rollback probes: 0
+- Behavioral acceptance: 0
+- Deployments: 0
+
+X. FINAL CLASSIFICATION
+
+CORRECTED DISPOSABLE CLEAN BOOTSTRAP 001–023 PASS —
+SYNTHETIC PREREQUISITE VERIFIED —
+READY FOR TASK #39 CRITICAL STRUCTURAL EQUIVALENCE VALIDATION
+
+Y. NEXT GATE
+
+Do not run a rollback probe, create Auth users, run behavioral acceptance, or
+modify Task #33. Task #39 critical structural equivalence validation requires
+separate explicit authorization.

@@ -1,0 +1,57 @@
+PHASE 3E-2 — TASK #38R8
+DEPENDENCY POSTCONDITIONS
+
+All observations were bounded read-only checks after the relevant successful
+migrations. Counts are technical identifiers only; no business payload was
+dumped.
+
+MIGRATION 010
+
+- Firm-scoped KYC mappings for the approved UUID: 4
+- Required postcondition: PASS
+- Migration 011 was allowed to start only after this result.
+
+MIGRATION 011
+
+- kyc_requirement_rules relation: present
+- kyc_consistency_rules relation: present
+- Expected schema-object count: 2
+
+MIGRATION 018 FIRM-SCOPED SEED SECTIONS
+
+- aml_questionnaire_versions: 1
+- aml_question_config: 19
+- aml_question_sub_options: 13
+- aml_risk_category_config: 3
+- aml_presumptive_high_rules: 9
+- aml_firm_rules: 1
+
+All counts are scoped to the approved synthetic firm.
+
+MIGRATION 020 PREREQUISITE-DEPENDENT CONFIGURATION
+
+- aml_cdd_requirement_config: 19
+- aml_cdd_requirement_options: 9
+
+The Migration 018 questionnaire/version/category prerequisites were present,
+so Migration 020 applied successfully.
+
+POST-023 OBJECT IDENTITIES
+
+- Migration-023 hardened public functions found: 9
+- cases_aal2 policy: present
+- public.cases relation: present
+- public.cases relrowsecurity: true
+
+MIGRATION LEDGER
+
+- supabase_migrations.schema_migrations: ABSENT
+- No ledger repair, backfill, insert, delete, or rewrite was performed.
+- The canonical migration files plus this execution log are the R8 bootstrap
+  authority.
+
+MIGRATION 024
+
+- Conservative public phase3e2_* relation/function scan: 0
+- Migration 024 source: absent
+- Migration 024 objects: absent

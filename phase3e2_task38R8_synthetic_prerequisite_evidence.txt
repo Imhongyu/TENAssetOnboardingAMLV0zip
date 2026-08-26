@@ -1,0 +1,47 @@
+PHASE 3E-2 — TASK #38R8
+EXACT SYNTHETIC PREREQUISITE EVIDENCE
+
+INSERTION POINT
+
+The prerequisite was executed only after successful Migrations 001–009 and
+before Migration 010.
+
+PRE-PREREQUISITE READ-ONLY ASSERTION
+
+- public.firms total rows: 0
+- fixed UUID rows: 0
+- Read-only connection: PASS
+
+APPROVED ROW
+
+- id: f1000000-0000-0000-0000-000000000001
+- name: PHASE3E2 Acceptance Synthetic Firm
+- short_name: P3E2SYN
+- All other client/business fields: omitted
+
+TRANSACTION
+
+One explicit transaction was used:
+
+1. Asserted total firms were zero.
+2. Asserted the fixed UUID was absent.
+3. Inserted only id, name, and short_name.
+4. Asserted total firms was exactly one.
+5. Asserted exactly one row matched the approved UUID, name, and short_name.
+6. Committed.
+
+Result: PASS / COMMITTED.
+
+No ON CONFLICT clause, retry, repair, manual patch, supabase/seed.sql,
+profile, fund, case, Auth user, document, or other business row was used.
+
+POST-PREREQUISITE INVARIANT
+
+The final bounded read-only sanity check confirmed:
+
+- total public.firms rows: 1
+- approved synthetic firm rows: 1
+- no second firm: true by total count and approved-row count
+
+The one-firm invariant was therefore established before Migration 010 and
+remained valid after Migrations 010–023.

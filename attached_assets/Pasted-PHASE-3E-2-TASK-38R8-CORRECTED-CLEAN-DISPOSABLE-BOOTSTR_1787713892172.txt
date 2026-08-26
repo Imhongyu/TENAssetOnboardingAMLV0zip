@@ -1,0 +1,1132 @@
+PHASE 3E-2 — TASK #38R8
+CORRECTED CLEAN DISPOSABLE BOOTSTRAP
+
+001–009
+→ EXACT SYNTHETIC FIRM PREREQUISITE
+→ 010–023
+
+CONTROLLED LIVE DATABASE MUTATION AUTHORIZED
+REPLACEMENT DISPOSABLE ACCEPTANCE PROJECT ONLY
+
+NO MAIN-POC ACCESS
+NO OLD-DISPOSABLE ACCESS
+NO SUPABASE/SEED.SQL
+NO MIGRATION 024
+NO AUTH/MFA/STORAGE
+NO ROLLBACK PROBE
+NO BEHAVIORAL ACCEPTANCE
+NO TASK #33 LIVE EXECUTION
+
+============================================================
+0. EXPLICIT AUTHORIZATION
+============================================================
+
+The project owner explicitly authorizes:
+
+TASK #38R8 —
+CORRECTED CLEAN BOOTSTRAP
+
+against ONE target only:
+
+SupraCortex Phase3E2 Acceptance R2
+
+Project ref:
+
+mponcjvkshoohlilgjcz
+
+API host:
+
+https://mponcjvkshoohlilgjcz.supabase.co
+
+Database secret:
+
+PHASE3E2_ACCEPTANCE_R2_DATABASE_URL
+
+Authorized sequence:
+
+001
+002
+003
+004
+005
+006
+007
+008
+009
+
+then:
+
+EXACT APPROVED SYNTHETIC FIRM PREREQUISITE
+
+then:
+
+010
+011
+012
+013
+014
+015
+016
+017
+018
+019
+020
+021
+022
+023
+
+No other live mutation is authorized.
+
+============================================================
+1. ABSOLUTE DENY LIST
+============================================================
+
+MAIN POC — FORBIDDEN:
+
+project ref:
+vwfrvxjiaoqhjaerbwau
+
+API host:
+https://vwfrvxjiaoqhjaerbwau.supabase.co
+
+OLD FAILED/DELETED DISPOSABLE — FORBIDDEN:
+
+project ref:
+tllpcjwhqmvfkietzghq
+
+historical API host:
+https://tllpcjwhqmvfkietzghq.supabase.co
+
+Task #38R8 MUST NOT:
+
+- connect to either deny-listed project;
+- query either deny-listed project;
+- mutate either deny-listed project;
+- use PHASE3E2_ACCEPTANCE_DATABASE_URL;
+- use PHASE3E2_DATABASE_URL;
+- use generic SUPABASE_URL for database bootstrap;
+- use service-role/API credentials as substitutes for the approved database URI.
+
+If either deny-listed ref appears in the parsed R2 target:
+
+STOP BEFORE CONNECTION.
+
+============================================================
+2. ACCEPTED PRIOR EVIDENCE
+============================================================
+
+Task #38R6 established:
+
+- exactly one synthetic pre-Migration-010 firm is sufficient;
+- clean-target invariant requires zero firms before prerequisite insertion;
+- exactly one approved synthetic firm afterward;
+- Migration 010 silently skips four KYC mappings if the firm is absent;
+- Migrations 012 and 014 use SELECT FROM public.firms LIMIT 1;
+- one-firm invariant makes those migrations deterministic;
+- Migrations 010, 011, 018 and 020 depend on the fixed firm;
+- migrations 001–023 remain immutable;
+- full supabase/seed.sql is NOT required;
+- Migration 024 remains NOT REQUIRED.
+
+Approved synthetic prerequisite:
+
+id:
+f1000000-0000-0000-0000-000000000001
+
+name:
+PHASE3E2 Acceptance Synthetic Firm
+
+short_name:
+P3E2SYN
+
+All other client/business fields:
+OMITTED
+
+Task #38R7R2 established:
+
+REPLACEMENT DISPOSABLE ACCEPTANCE ENVIRONMENT PASS —
+IDENTITY SEMANTICS CORRECTED /
+CONNECTIVITY PASS /
+BLANK TARGET VERIFIED —
+READY FOR CORRECTED CLEAN BOOTSTRAP AUTHORIZATION
+
+Correct R2 pooler identity:
+
+client URI username:
+postgres.mponcjvkshoohlilgjcz
+
+PostgreSQL current_user:
+postgres
+
+This is accepted Supavisor/session-pooler semantics.
+
+Do NOT require current_user to contain the project ref.
+
+============================================================
+3. CURRENT GOVERNANCE STATE
+============================================================
+
+MAIN POC:
+
+ref:
+vwfrvxjiaoqhjaerbwau
+
+Migration 023:
+APPLIED / STRUCTURAL VALIDATION PASS / ACCEPTANCE PENDING
+
+write freeze:
+ACTIVE
+
+Task #33:
+OPEN / UNMODIFIED
+
+Migration 024:
+ABSENT / NOT REQUIRED FOR CURRENT ACCEPTANCE PATH
+
+Replacement disposable R2:
+
+ref:
+mponcjvkshoohlilgjcz
+
+status before R8:
+BLANK / CONNECTIVITY VERIFIED / FRESHNESS VERIFIED
+
+============================================================
+4. AUTHORIZATION BOUNDARY
+============================================================
+
+Task #38R8 authorizes only:
+
+1. local preflight;
+2. local migration-manifest/hash verification;
+3. target identity verification;
+4. one fresh read-only blank-target precheck;
+5. application of canonical migrations 001–009 exactly once;
+6. one exact synthetic prerequisite transaction;
+7. application of canonical migrations 010–023 exactly once;
+8. bounded read-only post-bootstrap sanity;
+9. Task #38R8 evidence artifacts.
+
+Not authorized:
+
+- supabase/seed.sql;
+- any other seed;
+- Migration 024;
+- edits to migrations 001–023;
+- repair/backfill;
+- Auth users;
+- MFA;
+- Storage;
+- rollback-support probe;
+- F3–F12;
+- G1;
+- G2;
+- behavioral acceptance;
+- Task #33 live execution;
+- deployment.
+
+============================================================
+5. SECRET HANDLING
+============================================================
+
+Use only:
+
+PHASE3E2_ACCEPTANCE_R2_DATABASE_URL
+
+Do not print:
+
+password
+full URI
+connection string
+tokens
+keys
+
+Do not use:
+
+set -x
+
+Parse target identity locally without displaying credentials.
+
+============================================================
+6. TARGET IDENTITY GATE
+============================================================
+
+Require:
+
+scheme:
+postgres/postgresql
+
+client username:
+postgres.mponcjvkshoohlilgjcz
+
+project ref in username:
+mponcjvkshoohlilgjcz
+
+pooler host:
+valid Supabase Session pooler hostname
+
+port:
+5432
+
+database:
+postgres
+
+SSL:
+sslmode=require or equivalent/stronger
+
+Require absence of:
+
+vwfrvxjiaoqhjaerbwau
+
+tllpcjwhqmvfkietzghq
+
+Do NOT require PostgreSQL current_user to equal the pooler username.
+
+Expected PostgreSQL current_user after connection:
+
+postgres
+
+If identity is not provable:
+
+STOP BEFORE CONNECTION.
+
+============================================================
+7. FROZEN MIGRATION MANIFEST
+============================================================
+
+Read and reuse:
+
+phase3e2_task38_migration_manifest.txt
+
+Recompute SHA-256 for every canonical migration 001–023.
+
+Require:
+
+- exactly one canonical file per migration number 001–023;
+- all 23 hashes equal the frozen manifest;
+- no migration source drift.
+
+Migration 004 must retain SHA:
+
+987caac0879126a84cd4ff01c0a97128f82a59f6b55615d4c3d2d4555f1b6f91
+
+Migration 023 must retain SHA:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024 must remain absent.
+
+If any mismatch:
+
+STOP BEFORE LIVE MUTATION.
+
+Do not regenerate the frozen manifest.
+
+============================================================
+8. ATOMICITY CONTRACT
+============================================================
+
+Reuse accepted Task #38/R1/R2 atomicity classifications.
+
+Migration 004:
+
+SAFE EXTERNAL SINGLE TRANSACTION
+
+PostgreSQL baseline:
+
+17.6
+server_version_num 170006
+
+Do not edit or split Migration 004.
+
+For INTERNAL TRANSACTION migrations:
+preserve canonical transaction structure.
+
+For SAFE EXTERNAL SINGLE TRANSACTION migrations:
+execute complete canonical migration inside one external transaction.
+
+No migration may remain atomicity-unresolved.
+
+============================================================
+9. LOCAL PRE-APPLICATION VALIDATION
+============================================================
+
+Before database access:
+
+A. git diff --check
+
+B. verify all migration hashes
+
+C. verify Migration 024 absent
+
+D. verify supabase/seed.sql unchanged and WILL NOT BE EXECUTED
+
+E. verify Task #33 unchanged
+
+F. verify R7R2 PASS artifact exists
+
+G. verify R6 synthetic prerequisite specification artifact exists
+
+If any fails:
+
+STOP.
+
+============================================================
+10. ONE FRESH BLANK-TARGET PRECHECK
+============================================================
+
+Before Migration 001, perform exactly ONE read-only target/freshness connection.
+
+Use:
+
+psql
+-X
+-qAt
+-v ON_ERROR_STOP=1
+
+BEGIN READ ONLY;
+
+Confirm:
+
+connectivity_ok = 1
+
+current_database() = postgres
+
+current_user = postgres
+accepted under R7R2 pooler semantics
+
+canonical application relation collisions = 0
+
+public.firms relation = absent
+
+supabase_migrations.schema_migrations relation =
+record actual state
+
+Migration-023 hardened objects = absent
+
+Migration-024 application objects = absent
+
+COMMIT;
+
+Normal Supabase default/system objects do not count as collisions.
+
+If public.firms or any canonical application bootstrap objects already exist:
+
+STOP.
+
+Return:
+
+R2 TARGET NO LONGER BLANK —
+CORRECTED BOOTSTRAP BLOCKED
+
+No retries.
+
+============================================================
+11. STAGE 1 — MIGRATIONS 001–009
+============================================================
+
+Only after blank-target PASS:
+
+Apply exactly once and sequentially:
+
+001
+002
+003
+004
+005
+006
+007
+008
+009
+
+Use canonical files directly from:
+
+supabase/migrations/
+
+Before each migration:
+
+- verify SHA against frozen manifest;
+- record UTC start;
+- apply using reviewed transaction mode;
+- record UTC end;
+- record exit status.
+
+Attempts per migration:
+maximum 1.
+
+No parallelism.
+
+============================================================
+12. STAGE 1 FAILURE CONTRACT
+============================================================
+
+If any migration 001–009 fails:
+
+STOP IMMEDIATELY.
+
+Do NOT:
+
+retry
+edit
+skip
+replay
+repair
+continue
+manually patch
+run seed.sql
+insert the synthetic firm
+
+Record the failure and stop.
+
+============================================================
+13. PRE-PREREQUISITE INVARIANT
+============================================================
+
+Only if 001–009 all succeed:
+
+perform a bounded read-only assertion against public.firms.
+
+Require:
+
+total firm rows = 0
+
+Require exact synthetic firm UUID count = 0:
+
+f1000000-0000-0000-0000-000000000001
+
+Do not read business payload fields.
+
+If total firms != 0:
+
+STOP.
+
+Do NOT insert the prerequisite.
+
+Return:
+
+PRE-MIGRATION-010 ONE-FIRM INVARIANT BLOCKED —
+UNEXPECTED FIRM STATE
+
+============================================================
+14. STAGE 2 — EXACT SYNTHETIC PREREQUISITE
+============================================================
+
+Authorize exactly ONE synthetic prerequisite transaction.
+
+Fixed row:
+
+id:
+f1000000-0000-0000-0000-000000000001
+
+name:
+PHASE3E2 Acceptance Synthetic Firm
+
+short_name:
+P3E2SYN
+
+Do not populate any other client/business field unless the accepted R6 source
+analysis proves it is technically required.
+
+Task #38R6 concluded id/name/short_name are sufficient.
+
+Use one explicit transaction.
+
+Conceptual contract:
+
+BEGIN;
+
+assert total firms = 0;
+
+assert exact UUID absent;
+
+INSERT INTO public.firms (
+  id,
+  name,
+  short_name
+)
+VALUES (
+  'f1000000-0000-0000-0000-000000000001',
+  'PHASE3E2 Acceptance Synthetic Firm',
+  'P3E2SYN'
+);
+
+assert exactly one total firm row exists;
+
+assert exactly one row exists with the approved UUID;
+
+assert approved name and short_name match exactly;
+
+COMMIT;
+
+Do NOT use:
+
+ON CONFLICT DO NOTHING
+
+Do NOT run:
+
+supabase/seed.sql
+
+Do NOT insert any profile, fund, case, Auth user, document, or other business
+row.
+
+============================================================
+15. PREREQUISITE FAILURE CONTRACT
+============================================================
+
+If the prerequisite transaction fails:
+
+ROLL BACK.
+
+STOP.
+
+Do NOT run Migration 010.
+
+Do not retry.
+
+Do not manually create the firm.
+
+Do not alter the approved values.
+
+============================================================
+16. POST-PREREQUISITE INVARIANT
+============================================================
+
+Before Migration 010 require:
+
+total public.firms rows:
+1
+
+exact approved UUID rows:
+1
+
+name:
+PHASE3E2 Acceptance Synthetic Firm
+
+short_name:
+P3E2SYN
+
+No second firm may exist.
+
+This one-firm invariant is required for deterministic Migration 012/014 seed
+behavior.
+
+If invariant fails:
+
+STOP.
+
+============================================================
+17. STAGE 3 — MIGRATIONS 010–023
+============================================================
+
+Only after prerequisite invariant PASS:
+
+apply exactly once and sequentially:
+
+010
+011
+012
+013
+014
+015
+016
+017
+018
+019
+020
+021
+022
+023
+
+Before each migration:
+
+1. verify SHA against frozen manifest;
+2. record UTC start;
+3. apply once using reviewed transaction mode;
+4. capture sanitized result;
+5. record UTC end;
+6. proceed only on success.
+
+Maximum attempts:
+1 per migration.
+
+No replay.
+
+============================================================
+18. FIRST ERROR HARD STOP
+============================================================
+
+If ANY migration 010–023 fails:
+
+STOP IMMEDIATELY.
+
+Do NOT:
+
+retry
+edit migration
+skip migration
+continue
+restart from 001
+replay earlier migration
+repair migration ledger
+run supabase/seed.sql
+manually patch schema/data
+run Migration 023 separately
+create Migration 024
+ask Agent to auto-fix
+
+Record:
+
+failed migration number
+path
+SHA
+transaction mode
+sanitized error class
+sanitized error message
+last successfully applied migration
+
+============================================================
+19. NO REPLAY RULE
+============================================================
+
+Any migration reporting SUCCESS during R8 is completed for this R8 run.
+
+If a later step fails:
+
+do not replay earlier successful migrations.
+
+If the synthetic prerequisite succeeds:
+
+do not insert it again.
+
+============================================================
+20. MIGRATION 010 SPECIFIC SANITY
+============================================================
+
+Because the original failed disposable silently skipped Migration 010 firm
+mappings, after Migration 010 succeeds in R8 verify READ ONLY that the expected
+four firm-scoped KYC field mappings identified by Task #38R5/R6 now exist for:
+
+f1000000-0000-0000-0000-000000000001
+
+Return counts/technical identifiers only.
+
+Do not expose business payloads.
+
+If Migration 010 reports success but expected mappings are absent:
+
+STOP BEFORE Migration 011.
+
+Return:
+
+MIGRATION 010 PREREQUISITE SEED POSTCONDITION FAIL
+
+Do not replay 010.
+
+============================================================
+21. POST-BOOTSTRAP SANITY
+============================================================
+
+Only if ALL stages succeed through Migration 023:
+
+perform bounded READ-ONLY checks.
+
+Confirm at minimum:
+
+A. public.firms total rows:
+1
+
+B. approved synthetic firm:
+present exactly once
+
+C. Migration 010 expected four KYC mappings:
+present as expected
+
+D. Migration 011 expected schema objects:
+present
+
+E. Migration 018 firm-scoped seed sections:
+present as expected based on R6 dependency graph
+
+F. Migration 020 prerequisite-dependent configuration:
+present as expected
+
+G. public.cases:
+exists
+
+H. public.cases relrowsecurity:
+true
+
+I. Migration-023 hardened RPC/object identities:
+present
+
+J. cases_aal2:
+present if canonical Migration 023 requires it
+
+K. Migration 024 objects:
+absent
+
+L. no second firm:
+true
+
+Do not invoke behavioral RPCs.
+
+Do not create test cases/users/documents.
+
+============================================================
+22. MIGRATION LEDGER
+============================================================
+
+Observe:
+
+supabase_migrations.schema_migrations
+
+READ ONLY if it exists.
+
+Record actual state.
+
+Do NOT:
+
+repair
+backfill
+insert
+delete
+rewrite
+
+The R8 execution log plus canonical migration files remain the bootstrap
+authority.
+
+============================================================
+23. AUTH / MFA / STORAGE
+============================================================
+
+AUTH USER CREATION:
+0
+
+AUTH SIGN-INS:
+0
+
+MFA ENROLLMENTS:
+0
+
+MFA CHALLENGES:
+0
+
+STORAGE OPERATIONS:
+0
+
+============================================================
+24. ROLLBACK PROBE / BEHAVIORAL ACCEPTANCE
+============================================================
+
+ROLLBACK PROBES:
+0
+
+Prefer: tx=rollback:
+NOT USED
+
+F3–F12:
+0
+
+G1:
+0
+
+G2:
+0
+
+BEHAVIORAL ACCEPTANCE:
+0
+
+These remain separately gated.
+
+============================================================
+25. TASK #33
+============================================================
+
+Task #33 remains:
+
+OPEN / UNMODIFIED
+
+Do not register or invoke its live runtime bundle.
+
+============================================================
+26. REQUIRED TASK #38R8 ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task38R8_preflight.txt
+
+phase3e2_task38R8_bootstrap_execution_log.txt
+
+phase3e2_task38R8_synthetic_prerequisite_evidence.txt
+
+phase3e2_task38R8_dependency_postconditions.txt
+
+phase3e2_task38R8_postbootstrap_sanity.txt
+
+phase3e2_task38R8_result.txt
+
+Do not modify historical Task #38–R7R2 artifacts.
+
+No credentials.
+
+No database dump.
+
+No copied business data.
+
+============================================================
+27. EXECUTION LOG REQUIREMENTS
+============================================================
+
+For migrations 001–023 record:
+
+SEQUENCE
+PATH
+SHA-256
+ATOMICITY CLASS
+TRANSACTION MODE
+START UTC
+END UTC
+ATTEMPTS
+EXIT STATUS
+
+Also record the synthetic prerequisite as a separate manifest stage:
+
+STAGE:
+SYNTHETIC_PREREQUISITE
+
+UUID:
+f1000000-0000-0000-0000-000000000001
+
+ATTEMPTS:
+1 maximum
+
+TRANSACTION RESULT:
+PASS / FAIL
+
+============================================================
+28. REPOSITORY HYGIENE
+============================================================
+
+Do not modify:
+
+supabase/migrations/001–023
+supabase/seed.sql
+application source
+harness source
+Task #33
+package.json
+package-lock.json
+.replit
+replit.nix
+.agents/memory
+historical evidence
+
+Only six Task #38R8 evidence artifacts may be added.
+
+Do not manually:
+
+git add
+git commit
+git push
+
+Do not contact Git remotes.
+
+If Replit auto-creates a local checkpoint:
+report it honestly.
+
+============================================================
+29. LIVE ACTION ACCOUNTING
+============================================================
+
+Report exactly:
+
+MAIN POC CONNECTIONS:
+0
+
+OLD DISPOSABLE CONNECTIONS:
+0
+
+R2 PRECHECK CONNECTIONS:
+exact count
+
+R2 MIGRATION CONNECTIONS:
+exact count
+
+MIGRATION APPLICATION ATTEMPTS:
+0–23
+
+SUCCESSFUL MIGRATIONS:
+exact count
+
+FAILED MIGRATIONS:
+exact count
+
+SYNTHETIC PREREQUISITE ATTEMPTS:
+0 or 1
+
+SYNTHETIC FIRMS CREATED:
+0 or 1
+
+OTHER BUSINESS FIXTURE ROWS CREATED:
+0
+
+AUTH OPERATIONS:
+0
+
+MFA OPERATIONS:
+0
+
+STORAGE OPERATIONS:
+0
+
+ROLLBACK PROBES:
+0
+
+BEHAVIORAL ACCEPTANCE:
+0
+
+DEPLOYMENTS:
+0
+
+============================================================
+30. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+CORRECTED DISPOSABLE CLEAN BOOTSTRAP 001–023 PASS —
+SYNTHETIC PREREQUISITE VERIFIED —
+READY FOR TASK #39 CRITICAL STRUCTURAL EQUIVALENCE VALIDATION
+
+B.
+
+TASK #38R8 BLOCKED BEFORE MIGRATION APPLICATION
+
+C.
+
+CORRECTED DISPOSABLE CLEAN BOOTSTRAP INTERRUPTED —
+STRUCTURAL EQUIVALENCE NOT AUTHORIZED
+
+D.
+
+CORRECTED DISPOSABLE CLEAN BOOTSTRAP FAIL
+
+============================================================
+31. FINAL REPORT
+============================================================
+
+Report:
+
+A. AUTHORIZATION BOUNDARY
+
+B. R2 TARGET IDENTITY
+
+Expected:
+mponcjvkshoohlilgjcz
+
+C. DENY-LIST
+
+Expected:
+
+vwfrvxjiaoqhjaerbwau
+NOT CONTACTED
+
+tllpcjwhqmvfkietzghq
+NOT CONTACTED
+
+D. FROZEN MANIFEST RECONCILIATION
+
+E. ATOMICITY RECONCILIATION
+
+F. BLANK-TARGET PRECHECK
+
+G. MIGRATIONS 001–009
+
+H. PRE-PREREQUISITE ZERO-FIRM ASSERTION
+
+I. SYNTHETIC PREREQUISITE TRANSACTION
+
+Expected:
+
+id:
+f1000000-0000-0000-0000-000000000001
+
+name:
+PHASE3E2 Acceptance Synthetic Firm
+
+short_name:
+P3E2SYN
+
+J. POST-PREREQUISITE ONE-FIRM ASSERTION
+
+K. MIGRATION 010 POSTCONDITION
+
+Expected:
+four previously skipped KYC mappings now present
+
+L. MIGRATIONS 010–023
+
+M. FIRST ERROR
+if any
+
+N. POST-BOOTSTRAP DEPENDENCY POSTCONDITIONS
+
+O. POST-BOOTSTRAP STRUCTURAL SANITY
+
+P. MIGRATION LEDGER OBSERVATION
+
+Q. MIGRATION 024
+
+Expected:
+ABSENT
+
+R. AUTH/MFA/STORAGE
+
+Expected:
+ZERO
+
+S. ROLLBACK / BEHAVIORAL ACCEPTANCE
+
+Expected:
+ZERO
+
+T. TASK #33
+
+Expected:
+OPEN / UNMODIFIED
+
+U. ARTIFACTS
+
+path
+lines
+bytes
+SHA-256
+
+V. GIT PROVENANCE
+
+W. LIVE ACTION ACCOUNTING
+
+X. FINAL CLASSIFICATION
+
+If PASS:
+
+CORRECTED DISPOSABLE CLEAN BOOTSTRAP 001–023 PASS —
+SYNTHETIC PREREQUISITE VERIFIED —
+READY FOR TASK #39 CRITICAL STRUCTURAL EQUIVALENCE VALIDATION
+
+Y. NEXT GATE
+
+If PASS:
+
+DO NOT RUN ROLLBACK PROBE.
+DO NOT CREATE AUTH USERS.
+DO NOT RUN BEHAVIORAL ACCEPTANCE.
+DO NOT MODIFY TASK #33.
+
+Task #39 critical structural equivalence validation requires separate explicit
+authorization.
+
+STOP.
