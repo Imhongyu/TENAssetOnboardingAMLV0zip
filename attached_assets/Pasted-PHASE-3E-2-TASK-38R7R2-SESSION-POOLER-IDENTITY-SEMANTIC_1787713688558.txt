@@ -1,0 +1,201 @@
+PHASE 3E-2 — TASK #38R7R2
+SESSION-POOLER IDENTITY SEMANTICS CORRECTION
+AND R7R1 EVIDENCE CLOSURE
+
+LOCAL REVIEW ONLY
+
+NO DATABASE CONNECTION
+NO DATABASE QUERY
+NO DATABASE MUTATION
+NO MIGRATIONS
+NO AUTH/MFA/STORAGE
+NO ROLLBACK PROBE
+NO BEHAVIORAL ACCEPTANCE
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #38R7R1 established:
+
+- corrected R2 URI identity gate PASS
+- one R2 PostgreSQL connection succeeded
+- PostgreSQL 17.6 / 170006
+- database = postgres
+- observed PostgreSQL current_user = postgres
+- canonical relation collisions = 0
+- public.firms absent
+- migration ledger absent
+- Migration-023 hardened objects = 0
+- Migration-024 objects = 0
+- database mutations = 0
+- migrations = 0
+- main POC not contacted
+- old disposable not contacted
+
+R7R1 classified FAIL only because it incorrectly required:
+
+current_user =
+postgres.mponcjvkshoohlilgjcz
+
+Task #38R7R2 must correct that semantic requirement without reconnecting.
+
+============================================================
+1. CORRECT SESSION-POOLER SEMANTICS
+============================================================
+
+For Supabase Shared Pooler / Supavisor:
+
+CLIENT / ROUTING USERNAME:
+
+postgres.<PROJECT_REF>
+
+For this project:
+
+postgres.mponcjvkshoohlilgjcz
+
+The project-ref suffix identifies the Supavisor tenant/project routing target.
+
+The underlying PostgreSQL database role may remain:
+
+postgres
+
+Therefore PostgreSQL:
+
+SELECT current_user;
+
+returning:
+
+postgres
+
+is compatible with a correctly routed connection through:
+
+postgres.mponcjvkshoohlilgjcz
+
+Do NOT require current_user to contain the project ref.
+
+============================================================
+2. CORRECT IDENTITY CONTRACT
+============================================================
+
+R2 target identity shall instead be proven by the combined evidence:
+
+A. pre-connection URI parse:
+
+username =
+postgres.mponcjvkshoohlilgjcz
+
+B. pooler host:
+aws-0-ap-southeast-1.pooler.supabase.com
+
+C. port:
+5432
+
+D. database:
+postgres
+
+E. deny-listed refs absent:
+
+vwfrvxjiaoqhjaerbwau
+
+tllpcjwhqmvfkietzghq
+
+F. connection succeeded
+
+G. PostgreSQL current_user:
+postgres
+
+H. freshness checks show a newly blank project
+
+These results together satisfy the R2 identity/freshness gate.
+
+============================================================
+3. HISTORICAL ARTIFACTS
+============================================================
+
+Do NOT rewrite or alter:
+
+Task #38R7 artifacts
+Task #38R7R1 artifacts
+
+They remain historical evidence.
+
+R7R2 supersedes only the invalid interpretation:
+
+"current_user must equal postgres.<PROJECT_REF>"
+
+It does not alter any observed value.
+
+============================================================
+4. NO LIVE ACTION
+============================================================
+
+DATABASE CONNECTIONS:
+0
+
+DATABASE QUERIES:
+0
+
+DATABASE MUTATIONS:
+0
+
+MIGRATION APPLICATIONS:
+0
+
+AUTH/MFA:
+0
+
+STORAGE:
+0
+
+ROLLBACK PROBES:
+0
+
+BEHAVIORAL ACCEPTANCE:
+0
+
+DEPLOYMENTS:
+0
+
+============================================================
+5. REQUIRED ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task38R7R2_pooler_identity_semantics.txt
+
+phase3e2_task38R7R2_result.txt
+
+No source changes.
+
+============================================================
+6. FINAL CLASSIFICATION
+============================================================
+
+If the existing R7R1 evidence is internally consistent, return:
+
+REPLACEMENT DISPOSABLE ACCEPTANCE ENVIRONMENT PASS —
+IDENTITY SEMANTICS CORRECTED /
+CONNECTIVITY PASS /
+BLANK TARGET VERIFIED —
+READY FOR CORRECTED CLEAN BOOTSTRAP AUTHORIZATION
+
+Otherwise return:
+
+R7R1 EVIDENCE INCONSISTENT —
+CLEAN BOOTSTRAP REMAINS BLOCKED
+
+============================================================
+7. NEXT GATE
+============================================================
+
+DO NOT APPLY MIGRATIONS.
+
+The next separately authorized bootstrap will be:
+
+001–009
+→ exact approved synthetic firm prerequisite
+→ 010–023
+
+STOP.

@@ -1,0 +1,66 @@
+PHASE 3E-2 — TASK #38R7R2
+SESSION-POOLER IDENTITY SEMANTICS CORRECTION
+
+LOCAL REVIEW ONLY
+
+No database connection, query, mutation, migration, Auth/MFA, Storage,
+rollback probe, behavioral acceptance, or deployment occurred for R7R2.
+
+HISTORICAL R7R1 EVIDENCE REVIEW
+
+The four R7R1 artifacts are internally consistent:
+
+- The locally parsed URI username was postgres.mponcjvkshoohlilgjcz.
+- The pooler host was aws-0-ap-southeast-1.pooler.supabase.com.
+- Port was 5432, database was postgres, and SSL was required.
+- Both deny-listed project references were absent.
+- One connection succeeded.
+- connectivity_ok was 1.
+- PostgreSQL was 17.6 / 170006.
+- current_database() was postgres.
+- current_user was postgres.
+- Canonical application-relation collisions were 0.
+- public.firms was absent.
+- supabase_migrations.schema_migrations was absent.
+- Migration-023 hardened objects were absent.
+- Migration-024 object scan found 0 objects.
+- Database mutations and migration applications were 0.
+
+CORRECT SESSION-POOLER SEMANTICS
+
+For Supabase Shared Pooler / Supavisor:
+
+- Client/routing username: postgres.<PROJECT_REF>
+- Underlying PostgreSQL role: postgres
+
+Therefore, the URI username
+postgres.mponcjvkshoohlilgjcz proves the intended Supavisor tenant/project
+routing target, while PostgreSQL current_user=postgres is compatible with that
+correctly routed session. The project ref must not be required in
+current_user.
+
+CORRECT IDENTITY CONTRACT
+
+The combined R7R1 evidence proves the R2 target:
+
+1. Pre-connection URI username:
+   postgres.mponcjvkshoohlilgjcz
+2. Pooler host:
+   aws-0-ap-southeast-1.pooler.supabase.com
+3. Port: 5432
+4. Database: postgres
+5. Main-POC and old-disposable references absent
+6. Connection succeeded
+7. PostgreSQL current_user: postgres
+8. Freshness checks passed on the same read-only transaction
+
+The prior R7R1 failure was interpretation-only. No observed value, historical
+artifact, database state, or source file is changed by this correction.
+
+GATE DECISION
+
+REPLACEMENT DISPOSABLE ACCEPTANCE ENVIRONMENT PASS —
+IDENTITY SEMANTICS CORRECTED /
+CONNECTIVITY PASS /
+BLANK TARGET VERIFIED —
+READY FOR CORRECTED CLEAN BOOTSTRAP AUTHORIZATION
