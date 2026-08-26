@@ -1,0 +1,13 @@
+Phase 3E-2 Task 45 — Integration test matrix
+
+New bridge guard tests: 3 / 3 PASS
+- Missing bundle capabilities fail closed.
+- Production identity is rejected by local mode.
+- Unregistered production bundle fails explicitly.
+
+Task #44 committed-F tests: 57 / 57 PASS
+Existing Task #32 tests: 33 / 33 PASS
+Existing runner tests: 33 / 33 PASS
+
+The bridge guard suite is offline and reports zero network/Auth/MFA/database
+connectivity.

@@ -1,0 +1,823 @@
+PHASE 3E-2 — TASK #45
+LOCAL LANE 2 RUNTIME BRIDGE
+FOR COMMITTED-F ACCEPTANCE
+
+LOCAL IMPLEMENTATION + LOCAL VALIDATION ONLY
+
+NO LIVE SUPABASE
+NO DATABASE CONNECTION
+NO HTTP
+NO AUTH/MFA LIVE ACTION
+NO LIVE SECRETS
+NO LIVE ACCEPTANCE
+NO MIGRATIONS
+NO DEPLOYMENT
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #44 implemented the Task #43 committed-F runtime contract.
+
+Local committed-F suite:
+
+57 / 57 PASS
+
+However, independent completion review correctly found:
+
+- committed-F execution is currently reachable only through the explicit
+  local/mock entrypoint;
+
+- it is NOT yet composed into the reviewed Lane 2 runtime/orchestrator through
+  a concrete runtime adapter bundle;
+
+- therefore Task #33 remains OPEN.
+
+Task #45 must close ONLY this local integration gap.
+
+The objective is:
+
+REVIEWED LANE 2 ORCHESTRATOR
+        ↓
+RUNTIME BUNDLE
+        ↓
+COMMITTED-F EXECUTOR
+        ↓
+LOCAL SAFE ADAPTERS
+
+with absolutely no possibility of live transport.
+
+============================================================
+1. CURRENT GOVERNANCE STATE
+============================================================
+
+R2:
+
+mponcjvkshoohlilgjcz
+
+Main POC:
+
+vwfrvxjiaoqhjaerbwau
+FORBIDDEN
+
+Old disposable:
+
+tllpcjwhqmvfkietzghq
+FORBIDDEN
+
+Task #39:
+STRUCTURAL EQUIVALENCE PASS
+
+Task #40R1:
+HOSTED R2 tx=rollback NOT SUPPORTED / NOT PROVEN
+
+Task #43:
+NORMATIVE F1–F12 SPEC PASS
+
+Task #44:
+LOCAL COMMITTED-F IMPLEMENTATION PASS
+
+Migration 023 SHA:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024:
+ABSENT
+
+Task #33:
+OPEN /
+LOCAL IMPLEMENTATION PRESENT /
+LANE 2 COMPOSITION INCOMPLETE
+
+============================================================
+2. AUTHORITATIVE SOURCE
+============================================================
+
+Read:
+
+Task #31 live acceptance runner / orchestration source
+
+Task #33 current source/artifacts
+
+Task #43 normative acceptance artifacts
+
+Task #44 implementation source/artifacts
+
+At minimum inspect:
+
+scripts/phase3e2-harness/live-acceptance.ts
+
+and all committed-F files added/modified by Task #44.
+
+Do not alter Task #43 semantics.
+
+============================================================
+3. EXACT SCOPE
+============================================================
+
+Task #45 may:
+
+- add/modify local orchestration source;
+- add a reviewed runtime bundle interface;
+- add a local-only adapter bundle;
+- compose committed-F execution through the Lane 2 orchestrator;
+- add local tests;
+- update Task #33 status evidence.
+
+Task #45 may NOT:
+
+- implement live Supabase transport;
+- read Supabase secrets;
+- create Auth users;
+- call PostgREST;
+- call RPC endpoints;
+- connect to PostgreSQL;
+- invoke R2;
+- contact main POC;
+- contact old disposable;
+- run live F1–F12;
+- run live G1/G2.
+
+============================================================
+4. TARGET ARCHITECTURE
+============================================================
+
+Implement an explicit composition path conceptually equivalent to:
+
+Lane2Orchestrator
+  |
+  +-- RuntimeBundle
+      |
+      +-- authAdminAdapter
+      +-- authSessionAdapter
+      +-- mfaAdapter
+      +-- fixtureAdapter
+      +-- postgrestAdapter
+      +-- rpcAdapter
+      +-- evidenceAdapter
+      +-- snapshotAdapter
+      +-- cleanupAdapter
+      +-- reconciliationAdapter
+      +-- g1Adapter
+      +-- g2Adapter
+  |
+  +-- CommittedFExecutor
+
+The exact names may follow existing source conventions.
+
+Do not create duplicate architecture unnecessarily.
+
+============================================================
+5. RUNTIME BUNDLE TYPE
+============================================================
+
+Create or finalize one concrete typed runtime bundle interface used by the
+reviewed Lane 2 orchestrator.
+
+It must expose only the capabilities required by:
+
+F1–F12
+G1
+G2
+
+Avoid unrestricted generic escape hatches such as:
+
+executeSql(sql: string)
+
+or:
+
+request(method, url, payload)
+
+where narrower typed methods are already defined by Task #43/#44.
+
+============================================================
+6. LOCAL-ONLY BUNDLE
+============================================================
+
+Implement one explicit:
+
+LOCAL / MOCK / NON-LIVE
+
+runtime bundle.
+
+Its purpose is to prove composition.
+
+It must:
+
+- satisfy the same runtime bundle interface expected by future production
+  adapters;
+
+- execute entirely against mocks/fakes/in-memory fixtures;
+
+- never read live environment secrets;
+
+- never infer live credentials from process.env;
+
+- never perform network I/O;
+
+- never open PostgreSQL connections.
+
+============================================================
+7. HARD LIVE-TRANSPORT DISABLE
+============================================================
+
+The Task #45 local bridge must fail closed if live transport is requested.
+
+Add a guard such that:
+
+LOCAL_RUNTIME_BUNDLE
+
+cannot silently become:
+
+LIVE_RUNTIME_BUNDLE
+
+through environment variables alone.
+
+No automatic detection such as:
+
+if SUPABASE_URL exists, use it.
+
+That is forbidden.
+
+Live runtime must require future explicit reviewed registration.
+
+============================================================
+8. LANE 2 ORCHESTRATOR ENTRYPOINT
+============================================================
+
+Update the reviewed Lane 2 orchestration entrypoint so committed-F execution is
+reachable through the actual orchestration path.
+
+The local execution flow must demonstrate:
+
+Lane 2 runner
+→ runtime bundle validation
+→ environment-mode validation
+→ committed-F plan validation
+→ committed-F execution
+→ F1–F12 result aggregation
+→ G1/G2 orchestration boundary
+→ final reconciliation
+
+Do not bypass the orchestrator by directly calling the committed-F executor in
+the primary integration test.
+
+============================================================
+9. KEEP F / G CONTRACTS SEPARATE
+============================================================
+
+Preserve:
+
+F1–F12:
+committed synthetic behavioral acceptance
+
+G1:
+explicit direct-database transaction rollback test
+
+G2:
+separate committed concurrency acceptance
+
+The Lane 2 orchestrator may coordinate them, but their execution contracts
+must remain separate.
+
+Do not make G1/G2 inherit committed-F semantics.
+
+============================================================
+10. FUTURE PRODUCTION BUNDLE SLOT
+============================================================
+
+Define a clearly unregistered future slot/interface for:
+
+PRODUCTION R2 RUNTIME BUNDLE
+
+but do NOT implement or register real adapters.
+
+Future live mode must fail with an explicit status such as:
+
+LIVE_RUNTIME_BUNDLE_NOT_REGISTERED
+
+until a separately reviewed task supplies the production bundle.
+
+============================================================
+11. ENVIRONMENT IDENTITY TYPE
+============================================================
+
+The runtime composition must include an environment identity contract.
+
+Future live identity must require:
+
+ALLOW:
+mponcjvkshoohlilgjcz
+
+DENY:
+vwfrvxjiaoqhjaerbwau
+tllpcjwhqmvfkietzghq
+
+Local mode may use an explicitly synthetic local environment identity.
+
+Do not allow LOCAL to masquerade as R2.
+
+============================================================
+12. SESSION / AUTH INTERFACE PRESERVATION
+============================================================
+
+Ensure orchestration does not weaken Task #44 guarantees.
+
+Behavioral actions must still conceptually require:
+
+caller identity
+persona
+firm
+AAL
+session proof
+
+The orchestrator must not contain fallback logic to elevated credentials.
+
+============================================================
+13. RESULT PROPAGATION
+============================================================
+
+Ensure committed-F failures propagate correctly through Lane 2.
+
+Examples:
+
+wrong AAL
+
+wrong tenant
+
+unexpected mutation
+
+audit mismatch
+
+security-event mismatch
+
+cleanup ownership failure
+
+retained-residue mismatch
+
+must cause:
+
+Lane 2 failure
+
+not merely:
+
+scenario warning
+
+============================================================
+14. FAIL-CLOSED BUNDLE VALIDATION
+============================================================
+
+Before execution validate the runtime bundle.
+
+Reject:
+
+missing adapter
+
+duplicate adapter registration
+
+unsupported environment
+
+live adapter in local mode
+
+local adapter in live mode where prohibited
+
+untyped adapter capability
+
+missing cleanup adapter
+
+missing reconciliation adapter
+
+missing Auth/MFA capability required by plan
+
+============================================================
+15. NO LIVE FALLBACK
+============================================================
+
+If an adapter method is unimplemented:
+
+FAIL.
+
+Do not:
+
+fallback to service role
+
+fallback to direct DB
+
+fallback to mock unexpectedly
+
+fallback to generic HTTP
+
+fallback to main POC
+
+============================================================
+16. TASK #44 LOCAL ENTRYPOINT
+============================================================
+
+The existing explicit committed-F local/mock entrypoint may remain for focused
+unit testing.
+
+But add at least one primary integration path proving the same executor is
+reachable from:
+
+Lane 2 orchestrator
+
+through:
+
+runtime bundle
+
+without direct test invocation of the executor.
+
+============================================================
+17. REQUIRED LOCAL INTEGRATION TESTS
+============================================================
+
+Add tests proving at minimum:
+
+1. Lane 2 orchestrator accepts valid local runtime bundle;
+
+2. committed-F executor is reached through orchestrator;
+
+3. all normative F scenarios are routed;
+
+4. F7 still returns five individual subresults;
+
+5. F5 privacy validation propagates;
+
+6. failed F scenario fails Lane 2;
+
+7. wrong AAL fails Lane 2;
+
+8. cross-tenant unexpected success fails Lane 2;
+
+9. unexpected mutation fails Lane 2;
+
+10. audit mismatch fails Lane 2;
+
+11. security-event mismatch fails Lane 2;
+
+12. cleanup ownership failure fails Lane 2;
+
+13. retained-residue mismatch fails Lane 2;
+
+14. unexpected residue fails Lane 2;
+
+15. missing runtime adapter fails before execution;
+
+16. local bundle cannot enable live network transport;
+
+17. live mode without production bundle fails closed;
+
+18. main POC identity rejected;
+
+19. old disposable identity rejected;
+
+20. unknown project identity rejected;
+
+21. G1 remains separate;
+
+22. G2 remains separate;
+
+23. committed-F executor direct unit tests still pass;
+
+24. existing Task #44 tests still pass.
+
+============================================================
+18. NETWORK-ISOLATION TEST
+============================================================
+
+Add a local test that proves the Task #45 integration suite cannot issue
+network requests.
+
+Use an appropriate local interception/mock mechanism.
+
+Any attempted network access during the local integration suite:
+
+FAIL.
+
+Do not merely assume mocks prevent it.
+
+============================================================
+19. ENVIRONMENT-SECRET ISOLATION TEST
+============================================================
+
+Local test environment must prove presence of hypothetical live-looking
+environment variables cannot silently activate live adapters.
+
+For example, test with dummy values for:
+
+SUPABASE_URL
+SUPABASE_KEY
+DATABASE_URL
+
+and verify local runtime still remains local/fail-closed.
+
+Do not use actual secrets.
+
+============================================================
+20. TASK #31 RUNNER COMPATIBILITY
+============================================================
+
+Preserve the existing reviewed live-acceptance runner safety behavior from
+Task #31.
+
+Do not remove:
+
+default BLOCKED live behavior
+
+explicit runtime registration requirement
+
+environment validation
+
+secret-safe diagnostics
+
+If Task #31 architecture needs a narrow refactor to host the runtime bundle,
+document it exactly.
+
+============================================================
+21. PRODUCTION ADAPTER INTERFACE REVIEWABILITY
+============================================================
+
+The resulting source should make the next independent review easy.
+
+A reviewer must be able to answer:
+
+- what exact adapters live mode requires;
+- where they are registered;
+- whether any are currently registered;
+- whether local mode can reach network;
+- how R2 identity will be enforced;
+- whether service_role can impersonate behavior;
+- whether F/G semantics remain separated.
+
+============================================================
+22. SOURCE CHANGE SCOPE
+============================================================
+
+Before edits:
+
+produce planned changed paths.
+
+Expected scope should remain inside:
+
+scripts/phase3e2-harness/
+
+plus Task #45 evidence artifacts.
+
+If product application/backend code outside the harness becomes necessary:
+
+STOP FOR SCOPE REVIEW.
+
+============================================================
+23. LOCAL VALIDATION
+============================================================
+
+Run:
+
+TypeScript no-emit
+
+Task #44 committed-F test suite
+
+new Task #45 Lane 2 bridge tests
+
+existing Phase3E2 harness tests
+
+Task #31 runner tests
+
+build
+
+Migration 023 static checks
+
+git diff --check
+
+whitespace checks
+
+secret scans
+
+No live commands.
+
+============================================================
+24. TEST ACCOUNTING
+============================================================
+
+Report separately:
+
+TASK #44 COMMITTED-F TESTS
+
+Expected prior baseline:
+57 / 57 PASS
+
+NEW TASK #45 BRIDGE TESTS
+
+exact count / PASS count
+
+OTHER EXISTING HARNESS TESTS
+
+PASS / FAIL
+
+TASK #31 RUNNER TESTS
+
+PASS / FAIL
+
+MIGRATION 023 STATIC
+
+Expected:
+455 / 455 PASS
+
+TOTAL TESTS
+
+exact total if determinable.
+
+============================================================
+25. ACTUAL LIVE OPERATIONS
+============================================================
+
+Expected exactly:
+
+DB CONNECTIONS:
+0
+
+HTTP REQUESTS:
+0
+
+AUTH OPERATIONS:
+0
+
+MFA OPERATIONS:
+0
+
+STORAGE:
+0
+
+LIVE F RUNS:
+0
+
+G1 LIVE RUNS:
+0
+
+G2 LIVE RUNS:
+0
+
+DEPLOYMENTS:
+0
+
+============================================================
+26. TASK #33 STATUS
+============================================================
+
+If Task #45 passes:
+
+Task #33 becomes:
+
+LOCAL RUNTIME COMPOSITION IMPLEMENTED /
+PRODUCTION ADAPTER BUNDLE NOT YET REVIEWED /
+LIVE BINDING PENDING
+
+Do NOT call Task #33 COMPLETE.
+
+============================================================
+27. MIGRATIONS
+============================================================
+
+Migration 023 must remain:
+
+SHA-256:
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024:
+
+ABSENT
+
+No migration changes.
+
+============================================================
+28. REQUIRED ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task45_bridge_scope.txt
+
+phase3e2_task45_runtime_bundle_design.txt
+
+phase3e2_task45_integration_test_matrix.txt
+
+phase3e2_task45_local_validation.txt
+
+phase3e2_task45_task33_status.txt
+
+phase3e2_task45_result.txt
+
+Also generate a genuine unified diff for actual-file review if project
+governance already uses one.
+
+Do not include secrets.
+
+============================================================
+29. GIT GOVERNANCE
+============================================================
+
+Do not manually:
+
+git add
+git commit
+git push
+
+Do not contact remotes.
+
+If Replit creates an automatic local checkpoint:
+
+report hash
+subject
+changed paths
+
+honestly.
+
+============================================================
+30. PASS CONTRACT
+============================================================
+
+Task #45 PASS requires:
+
+1. committed-F executor reachable through Lane 2 orchestrator;
+
+2. typed runtime bundle exists;
+
+3. local bundle satisfies same orchestration interface;
+
+4. local bundle cannot perform network I/O;
+
+5. no live production bundle registered;
+
+6. live mode fails closed without reviewed production bundle;
+
+7. F1–F12 semantics unchanged;
+
+8. F7 five-subcheck evidence preserved;
+
+9. G1 unchanged;
+
+10. G2 unchanged;
+
+11. environment guards preserved;
+
+12. no service-role behavioral fallback;
+
+13. all Task #44 tests still PASS;
+
+14. all new bridge tests PASS;
+
+15. existing runner/harness tests PASS;
+
+16. TypeScript PASS;
+
+17. build PASS;
+
+18. Migration023 static 455/455 PASS;
+
+19. secret scans PASS;
+
+20. live actions = 0.
+
+============================================================
+31. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #45 LOCAL LANE2 RUNTIME BRIDGE PASS —
+COMMITTED-F EXECUTOR COMPOSED THROUGH REVIEWED ORCHESTRATOR —
+READY FOR ACTUAL-FILE / PRODUCTION-BINDING REVIEW
+
+B.
+
+TASK #45 LOCAL BRIDGE PARTIAL —
+TASK #33 REMAINS BLOCKED
+
+C.
+
+TASK #45 LOCAL BRIDGE FAIL —
+TASK #33 REMAINS BLOCKED
+
+D.
+
+TASK #45 SCOPE EXPANSION REQUIRED —
+IMPLEMENTATION STOPPED
+
+============================================================
+32. NEXT GATE
+============================================================
+
+If PASS:
+
+DO NOT IMPLEMENT LIVE TRANSPORT AUTOMATICALLY.
+
+Next step:
+
+INDEPENDENT ACTUAL-FILE / PRODUCTION-BINDING REVIEW
+
+The reviewer must inspect the concrete source and approve the production adapter
+composition before any live R2 execution.
+
+STOP.

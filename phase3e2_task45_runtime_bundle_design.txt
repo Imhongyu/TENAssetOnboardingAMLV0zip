@@ -1,0 +1,12 @@
+Phase 3E-2 Task 45 — Runtime bundle design
+
+Bundle flow:
+Lane 2 local bridge
+  -> validate local mode and synthetic identity
+  -> validate committed-F adapter capabilities
+  -> committed-F executor
+  -> separate G1/G2 boundaries
+
+The production slot is intentionally unregistered and fails with
+LIVE_RUNTIME_BUNDLE_NOT_REGISTERED. No environment-variable auto-detection or
+service-role behavioral fallback exists.
