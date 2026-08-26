@@ -1,0 +1,50 @@
+PHASE 3E-2 — TASK 49 G1 EXACT CONTRACT
+========================================
+
+PURPOSE
+- [SOURCE-PROVEN] G1 proves rollback-isolated locking: a dedicated synthetic
+  assessment lock blocks a conflicting independent update within bounded timeout,
+  then both transactions roll back with zero committed visibility or residue.
+
+CONNECTION AND AUTHORIZATION MODEL
+- [SOURCE-PROVEN] Exactly two separately spawned database connections, A and B;
+  never a shared handle/pool slot. Statement and lock timeouts are required.
+- [TASK49-NORMATIVE] Both connections use the narrowly provisioned acceptance
+  database role, not an F-suite browser session or service-role impersonation.
+  They receive only G1_LOCKED_ASSESSMENT and its dedicated parent chain.
+- [TASK49-NORMATIVE] Isolation is PostgreSQL default READ COMMITTED; the required
+  proof is row-lock blocking plus bounded timeout, not serializable retry behavior.
+
+EXACT TIMELINE
+- G1-T0 [N]: independent verifier reads G1_LOCKED_ASSESSMENT pre-state: exact ID,
+  marker attribution, firm A, expected mutable fields, no attributable audit/security
+  event, and no residue.
+- G1-T1 [S]: acquire distinct A and B connections; verify distinct connection IDs.
+- G1-T2 [S]: A issues BEGIN.
+- G1-T3 [S]: A locks only G1_LOCKED_ASSESSMENT.
+- G1-T4 [S]: B issues BEGIN, then attempts the defined conflicting update on the same
+  assessment; B is blocked.
+- G1-T5 [S]: B reaches bounded TIMEOUT; intermediate assertion confirms no B write,
+  no public audit/security event, and A remains open.
+- G1-T6 [N]: A reads its in-transaction locked row unchanged except transaction-local
+  lock state; B independently confirms it has no committed-visible mutation.
+- G1-T7 [S]: A ROLLBACK releases the lock; B ROLLBACK discards its blocked/failed
+  attempt. COMMIT is forbidden for both.
+- G1-T8 [N]: independent verifier rereads exact row and bounded event/security scope:
+  values equal T0, audit count 0, security count 0, retained referents 0, residue 0.
+
+PASS / FAIL
+- PASS [S/N]: exact order above, B timeout after BLOCK, both rollbacks, no commit,
+  exact T0 equality, zero audit/security/residue.
+- FAIL [S]: work outside BEGIN, timeout without block, any COMMIT, any observation of
+  committed G1 state, missing rollback, or retained evidence.
+- FAIL [N]: wrong row/firm/marker, timing order mismatch, changed final row, event,
+  security row, referent, or unexpected residue.
+- Failure handling [S/N]: attempt required rollback on every begun connection, never
+  retry the scenario, retain only sanitized timing/outcome diagnostics, then run
+  independent final verification.
+
+ADAPTER-INPUT IMPLICATION
+- executeG1 requires: frozen G1 fixture descriptor, two distinct connection factories,
+  bounded operation/lock/timeout primitives, exact state/event/security/referent/residue
+  readers, and a rollback-on-error closure. PostgREST transaction rollback is forbidden.

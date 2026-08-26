@@ -1,0 +1,128 @@
+PHASE 3E-2 — TASK 49 EXECUTABLE FIXTURE MANIFEST
+==================================================
+
+STATUS: AUTHORITATIVE GOVERNANCE INPUT FOR THE NEXT LOCAL ADAPTER REPAIR.
+All fields below are either [SOURCE-PROVEN] or [TASK49-NORMATIVE]. No field is
+unspecified. Canonical schema remains authoritative where this manifest and SQL differ.
+
+GLOBAL IDENTITY
+- [SOURCE-PROVEN] Project: mponcjvkshoohlilgjcz only; vwfrvxjiaoqhjaerbwau and
+  tllpcjwhqmvfkietzghq are forbidden.
+- [SOURCE-PROVEN] Run marker: PHASE3E2_TEST_<RUNID>.
+- [SOURCE-PROVEN] Every listed deterministic non-Auth ID:
+  deterministicUuid(runId, "fixture:<KEY>").
+- [SOURCE-PROVEN] Generated F3/F5/F7/F8/F9/F10/F11/F12 result IDs are captured
+  from the canonical RPC receipt into the frozen manifest; they are not preselected.
+- [SOURCE-PROVEN] Bootstrap firm f1000000-0000-0000-0000-000000000001 is a
+  pre-existing Class D anchor: never current-run owned, updated, or deleted.
+
+TWO-FIRM ROOT
+- FIRM_A: [SOURCE-PROVEN] table firms, deterministic FIRM_A ID, marker-bearing
+  synthetic name, current-run owner Firm A, Class B because it anchors retained
+  event referents.
+- FIRM_B: [SOURCE-PROVEN] table firms, deterministic FIRM_B ID, marker-bearing
+  synthetic name, current-run owner Firm B, Class A because it is used only for
+  tenant/read-denial anchors.
+- FUND_A and FUND_B: [TASK49-NORMATIVE] auxiliary deterministic manifest keys,
+  table funds, respectively reference FIRM_A/FIRM_B through funds.firm_id, active
+  marker names; FUND_A is Class B and FUND_B is Class A.
+- PROFILE_ADMIN, PROFILE_COMPLIANCE_OFFICER, PROFILE_RELATIONSHIP_MANAGER,
+  PROFILE_VIEWER, PROFILE_EFFECTIVE_ROLE, PROFILE_SECOND_FIRM:
+  [SOURCE-PROVEN] table profiles; ID is the actual captured Auth user ID; profile
+  user relation is profiles.id = auth user ID and firm is respectively A/A/A/A/A/B.
+  [TASK49-NORMATIVE] Class B for admin/complianceOfficer/relationshipManager/
+  effectiveRole and Class A for viewer/secondFirm.
+
+FIXTURE FAMILIES
+Every comma-separated key is an individual fixture with its own deterministic ID
+unless identified as an RPC-captured result.
+
+1. Cases
+- Keys: F1_CASE, F2_CASE, F4_CASE, F5_CASE, F6_CASE, F6_INVALID_CASE, F7_CASE,
+  F8_CASE, F9_CASE, F10_CASE, F11_CASE, F12_CASE, F9_OTHER_CASE,
+  F10_OTHER_CASE, F11_OTHER_CASE, F3_CREATED_CASE.
+- [SOURCE-PROVEN] table cases; parents firm_id -> firms, fund_id -> funds,
+  assigned_to/created_by -> profiles; Firm A owns every listed case.
+- [TASK49-NORMATIVE] normal cases use FUND_A and their scenario caller profile;
+  OTHER_CASE keys use a distinct Firm A case and are denial-only; F6_INVALID_CASE
+  is invalid only for the frozen workflow input, not malformed fixture data.
+- [SOURCE-PROVEN] F3_CREATED_CASE is RPC-captured. All event-bearing cases are
+  Class B; read/denial-only anchors and OTHER_CASE keys are Class A.
+- [TASK49-NORMATIVE] final state is exactly the frozen scenario final-state
+  assertion; every Class A case is deleted after children; B cases remain as
+  immutable-audit referents.
+
+2. PI and CPI configuration
+- F8_PI_CLASSIFICATION: [SOURCE-PROVEN] table pi_case_classifications; parents
+  F8_CASE and an active PI classification config; Firm A; Class B.
+- F8_ACTIVE_CONFIG, F8_INACTIVE_CONFIG, F8_OTHER_FIRM_CONFIG:
+  [SOURCE-PROVEN] table cpi_scope_config; parent firm and questionnaire version;
+  Firm A/Firm A/Firm B respectively. [TASK49-NORMATIVE] active is Class B,
+  inactive and other-firm configs Class C.
+- [TASK49-NORMATIVE] QUESTIONNAIRE_A_ACTIVE, QUESTIONNAIRE_A_INACTIVE and
+  QUESTIONNAIRE_B_ACTIVE are auxiliary deterministic keys in
+  cpi_questionnaire_versions, parent firms A/A/B. They are Class B/C/C
+  respectively and are the sole questionnaire parents for all scope configs.
+
+3. Assessments and readiness items
+- Keys: F5_ASSESSMENT, F7_ASSESSMENT, F8_ASSESSMENT, F9_ASSESSMENT,
+  F10_ASSESSMENT, F11_ASSESSMENT, F12_ASSESSMENT, F8_CREATED_ASSESSMENT.
+- [SOURCE-PROVEN] table cpi_assessments; parents firm_id, case_id,
+  pi_case_classification_id, cpi_scope_config_id, questionnaire_version_id and
+  created_by profile; Firm A; every parent uses its scenario-matched fixture.
+- [SOURCE-PROVEN] F8_CREATED_ASSESSMENT is RPC-captured. [TASK49-NORMATIVE]
+  assessments are Class B, remain if an immutable audit refers to them, and final
+  supersession fields match the frozen scenario/G2 equality contract.
+- Keys: F5_ITEM, F7_ITEM, F9_ITEM, F10_ITEM, F11_ITEM, F12_ITEM.
+  [SOURCE-PROVEN] table cpi_readiness_item_config, questionnaire-version parent,
+  Firm A. [TASK49-NORMATIVE] each is Class C and is consumed only by its namesake
+  scenario's assessment/link request.
+
+4. Documents and evidence sources
+- Keys: F5_DOCUMENT, F7_DOCUMENT_EFFECTIVE, F7_DOCUMENT_SECOND,
+  F9_DOCUMENT_ELIGIBLE, F9_DOCUMENT_REJECTED, F9_DOCUMENT_OTHER_CASE.
+- [SOURCE-PROVEN] table documents; parents firm_id, case_id and uploader profile;
+  Firm A except F9_DOCUMENT_OTHER_CASE, which is a Firm A cross-case denial
+  source. [TASK49-NORMATIVE] documents are Class C; eligibility/rejection states
+  are precisely the frozen F9 contract.
+- Keys: F10_KYC_CURRENT, F10_KYC_STALE, F10_KYC_OTHER_CASE.
+  [SOURCE-PROVEN] table kyc_evidence_facts; parent case/source-document and
+  extraction relationship; Firm A. [TASK49-NORMATIVE] all are Class B/C:
+  current is B when linked/audited; stale/other-case are C denial anchors.
+- Keys: F11_PI_CURRENT, F11_PI_STALE, F11_PI_OTHER_CASE.
+  [SOURCE-PROVEN] table pi_financial_evidence; parent case/source-document and
+  extraction relationship; Firm A. [TASK49-NORMATIVE] same Class B/C rule as KYC.
+- [TASK49-NORMATIVE] DOCUMENT_EXTRACTION_CURRENT and DOCUMENT_EXTRACTION_STALE
+  are auxiliary deterministic document_extractions rows, parent the matching
+  document; current is the sole accepted source version and stale is a rejected
+  predecessor; both Class C.
+
+5. Evidence links and role grant
+- Keys: F5_LINK, F7_EFFECTIVE_LINK, F7_REMOVABLE_LINK, F9_LINK, F10_LINK,
+  F11_LINK, F12_ACTIVE_LINK, F12_REMOVABLE_LINK, F12_RELINK.
+- [SOURCE-PROVEN] table cpi_evidence_links; parents assessment, readiness item,
+  source type/source ID, and actor profile; Firm A. [SOURCE-PROVEN] RPC-created
+  links are captured. [TASK49-NORMATIVE] event-bearing active links are B;
+  pre-existing/removable/soft-removed links are C; each final active/removal state
+  is exactly the namesake frozen F scenario result.
+- EFFECTIVE_ROLE_GRANT: [SOURCE-PROVEN] table profile_additional_roles; parent
+  PROFILE_EFFECTIVE_ROLE and Firm A; active/unrevoked compliance-officer grant;
+  primary role remains VIEWER. [TASK49-NORMATIVE] Class B because it supports
+  the successful F7 effective-role audit.
+
+G1/G2 DEDICATED FIXTURES
+- G1_LOCKED_ASSESSMENT: [TASK49-NORMATIVE] cpi_assessments row under FIRM_A,
+  a dedicated G1 case/config/classification/version chain, Class A; it is never
+  committed and has no retained event.
+- G2_PRIOR_ASSESSMENT and G2_SUCCESSOR_ASSESSMENT:
+  [TASK49-NORMATIVE] cpi_assessments rows under one dedicated Firm A case/scope/
+  assessment_key. The prior row is Class B after supersession because the public
+  event refers to it; successor is Class A after Session B has observed it and
+  its removable business effect is cleaned. Both use the exact parent chain
+  above; no F1–F12 fixture is reused.
+
+GLOBAL FINAL STATE
+- [SOURCE-PROVEN] Class A rows are deleted only after exact marker+ID+owner proof
+  and dependency-safe child-first order.
+- [SOURCE-PROVEN] Class B/C rows equal the declared retained referent graph; Class
+  D rows are never mutated; unexpected residue count is exactly zero.

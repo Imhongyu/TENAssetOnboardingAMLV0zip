@@ -1,0 +1,72 @@
+PHASE 3E-2 — TASK 49 ADAPTER INPUT DELTA
+=========================================
+
+This document specifies the next implementation repair only. It changes no source.
+
+1. FIXTURE SUPPORT INPUT
+- Method: bootstrapFixtureGraph(manifest, fixtureRules)
+- Input: frozen manifest plus the complete Task 49 key matrix, including exact table,
+  ID/captured-ID rule, marker attribution, firm/profile owner, FK parent list, allowed
+  consumers, mutability, class, cleanup dependency order, retention/event requirement.
+- Output: exact observed materialized rows plus captured Auth/profile/RPC IDs.
+- Ownership: every row must match ID+marker attribution+firm+profile and every FK.
+- Allowed transport: typed bounded fixture/catalog reader/writer only.
+- Forbidden transport: arbitrary SQL input, broad table scan, CASCADE, service-role
+  behavioral impersonation.
+- Consumer: F1–F12, G1, G2.
+
+2. EVIDENCE / RECONCILIATION INPUT
+- Methods: readScenarioObservation, readF7SubcheckObservation, readG1Outcome,
+  readG2Outcome, readRetainedReferents, readUnexpectedResidue.
+- Input: scenario/G descriptor plus exact fixture IDs and expected event/final-state
+  contract from Task 43/Task 49.
+- Output: normalized exact state, audit/security counts, actor/firm/entity metadata,
+  privacy scan result, retained rows, and residue count.
+- Ownership: reads are bounded to the frozen marker/IDs; no “read everything” result.
+- Allowed transport: bounded read-only evidence/catalog port.
+- Forbidden transport: anonymous arbitrary query, unbounded raw SQL, inferred rows.
+- Consumer: F/G reconciliation and Class A cleanup revalidation.
+
+3. CLEANUP INPUT
+- Method: cleanupClassA(manifest, instructions, ownershipEvidence)
+- Input: exact Class A instructions in child-first matrix order and freshly reread
+  ownership proof.
+- Output: one typed receipt per instruction, exact affected count and postcondition.
+- Ownership: table, ID, marker attribution, firm/profile, class, and no immutable
+  event reference must all match.
+- Allowed transport: exact low-level delete-by-table-and-ID.
+- Forbidden transport: raw SQL, CASCADE, Class B/C/D deletion, bootstrap firm mutation.
+- Consumer: F/G final hygiene only.
+
+4. G1 INPUT
+- Method: executeG1(descriptor, connectionA, connectionB, readers)
+- Input: exact G1-T0..T8 descriptor, G1_LOCKED_ASSESSMENT graph, bounded timeout,
+  and final equality contract.
+- Output: ordered sanitized receipts and final zero-residue proof.
+- Ownership: both handles distinct and assessment graph manifest-bound.
+- Allowed transport: two direct acceptance DB transaction connections.
+- Forbidden transport: PostgREST tx rollback, shared connection, COMMIT, retry.
+- Consumer: G1 only.
+
+5. G2 INPUT
+- Method: executeG2(descriptor, connectionA, connectionB, readers)
+- Input: exact G2-T0..T10 descriptor, prior/successor IDs and parent graph, event/
+  security/referent/final-state equality contract.
+- Output: ordered sanitized receipts, committed equality result, exact retained graph,
+  and zero-unexpected-residue proof.
+- Ownership: handles distinct; both scoped to the dedicated G2 parent chain.
+- Allowed transport: two direct acceptance DB transaction connections plus bounded
+  evidence readers.
+- Forbidden transport: shared handle, B write/commit, retry, broad cleanup, F-session
+  substitution, service/admin impersonation.
+- Consumer: G2 only.
+
+CURRENT EXECUTOR COMPATIBILITY
+- [SOURCE-PROVEN] CommittedFExecutionAdapter and R2ProductionExecutionSupport already
+  accept manifest-bound bootstrap, observations, ownership and residue hooks.
+- [TASK49-NORMATIVE] The next repair adds a dedicated G1/G2 descriptor and outcome
+  support surface; it does not alter frozen F1–F12 request semantics or the existing
+  committed-F executor. This is required because the current F support surface does
+  not represent two direct transaction connections or G timeline receipts.
+- [SOURCE-PROVEN] Migration 024 is not required; this contract uses existing tables,
+  functions, triggers, RLS, and disposable-project governance only.

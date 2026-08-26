@@ -1,0 +1,70 @@
+PHASE 3E-2 — TASK 49 G2 EXACT CONTRACT
+========================================
+
+PURPOSE
+- [SOURCE-PROVEN] G2 proves bounded committed concurrency: Session A commits a
+  dedicated CPI assessment supersession, independent Session B observes that committed
+  state and rejects the stale action, then B rolls back and A cleans only removable
+  business effects while declared immutable evidence remains.
+
+CONNECTION / SESSION MODEL
+- [SOURCE-PROVEN] Exactly two independently created connections A and B; connection
+  IDs must differ. A owns the write/commit/cleanup; B is observation-only and rolls
+  back, never commits.
+- [TASK49-NORMATIVE] Both use the acceptance DB role scoped to Firm A’s dedicated G2
+  parent chain. They do not reuse F behavioral tokens, admin context, or service role.
+- [SOURCE-PROVEN] B may begin only after A commits the supersession.
+
+EXACT TIMELINE
+- G2-T0 [N]: read G2_PRIOR_ASSESSMENT pre-state: exact ID, Firm A/case/scope/
+  assessment_key, superseded_at NULL, superseded_by NULL; successor absent; no G2 event.
+- G2-T1 [S]: acquire and identify independent A connection.
+- G2-T2 [S]: acquire and identify independent B connection.
+- G2-T3 [S]: A BEGIN then WRITE supersession of G2_PRIOR_ASSESSMENT, creating
+  G2_SUCCESSOR_ASSESSMENT in the same parent chain.
+- G2-T4 [S]: A COMMIT; it is the one and only committed writer transaction.
+- G2-T5 [S]: B BEGIN then OBSERVE committed successor/prior relation and attempt the
+  stale link/action; it is rejected with no B mutation.
+- G2-T6 [S]: B ROLLBACK; B never COMMITs.
+- G2-T7 [S]: A CLEANUP removes only declared removable successor business effects
+  after B observation and rollback.
+- G2-T8 [N]: exact final-state reader checks the prior retained row and absence of
+  removable successor effects.
+- G2-T9 [N]: bounded audit reader checks one public CPI_ASSESSMENT_SUPERSEDED event.
+- G2-T10 [N]: retained-referent reader checks the declared B graph and residue=0.
+
+COMMITTED DELTA / FINAL EQUALITY
+- [SOURCE-PROVEN] cpi_assessments uses superseded_at and superseded_by; active scope
+  uniqueness applies only where superseded_at IS NULL.
+- [TASK49-NORMATIVE] At T4, prior.id=G2_PRIOR_ASSESSMENT,
+  prior.superseded_at IS NOT NULL, prior.superseded_by=G2_SUCCESSOR_ASSESSMENT; successor
+  has same firm/case/scope/assessment_key, successor.superseded_at IS NULL.
+- [TASK49-NORMATIVE] At T8, removable successor business row/link effects are absent;
+  the prior remains solely as the approved immutable-event referent. No other
+  G2-attributable business row remains.
+
+AUDIT / SECURITY / REFERENT CONTRACT
+- [SOURCE-PROVEN] retained public event family: CPI_ASSESSMENT_SUPERSEDED.
+- [TASK49-NORMATIVE] exact audit count 1; actor=G2 Session A profile; firm=FIRM_A;
+  entity/metadata identifies prior and successor IDs, case ID, scope ID, and marker
+  attribution; no internal_note, link_note, token, password, or TOTP value is present.
+- [TASK49-NORMATIVE] attributable security-event count is 0.
+- [TASK49-NORMATIVE] retained graph is exactly: the one audit row (Class D), FIRM_A
+  (B), A’s profile/Auth referent (B), G2_PRIOR_ASSESSMENT (B), and required immutable
+  parent config/case chain (B/C by the fixture matrix). All retain the same run marker
+  attribution and disposal boundary.
+
+FAILURE CONTRACT
+- [SOURCE-PROVEN] Fail same connection identity, B before A commit, B write/commit,
+  missing A write/commit, missing B observation/rollback, or cleanup before B rollback.
+- [TASK49-NORMATIVE] Fail wrong prior/successor values, missing/extra event, wrong
+  actor/firm/entity/metadata, unexpected security event, wrong referent graph,
+  any unlisted retained row, missing declared row, or residue != 0.
+- [SOURCE-PROVEN] No retry after ambiguous transport/commit outcome. Preserve the
+  disposable environment for review; no broad cleanup.
+
+ADAPTER-INPUT IMPLICATION
+- executeG2 requires the frozen G2 descriptor, two connection factories, ordered
+  operation/commit/observe/rollback/cleanup primitives, exact final-state/audit/
+  security/referent/residue readers, and one result object containing every equality
+  field above. It must reject a shared connection before any G2 action.

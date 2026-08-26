@@ -1,0 +1,41 @@
+PHASE 3E-2 — TASK 49 FIXTURE / FK / CONSUMER / CLEANUP MATRIX
+================================================================
+
+Notation: S = SOURCE-PROVEN; N = TASK49-NORMATIVE.
+All deterministic rows are attributed by their frozen ID plus a marker-bearing
+synthetic parent/name when the table lacks a marker column. This is the required
+attribution method; no row is attributed by a broad table scan.
+
+| Fixture keys | Table and exact parents | Consumers | Class / cleanup order / retained reason |
+| --- | --- | --- | --- |
+| FIRM_A, FIRM_B | firms; no parent [S] | all; tenant matrix [S] | A is B, retained as event tenant; B is A, delete after all B-owned children [N] |
+| FUND_A, FUND_B | funds.firm_id -> FIRM_A/FIRM_B [S] | case chains; G1/G2 [N] | A=B, B=A; delete funds only after all Class-A cases [N] |
+| PROFILE_* | profiles.id -> captured Auth user, profiles.firm_id -> Firm [S] | persona/AAL/tenant; F7 grant; G1/G2 context [S/N] | event authors B; viewer/secondFirm A after Auth closure and no referent [N] |
+| F1_CASE, F2_CASE, F4_CASE, F5_CASE, F6_CASE, F6_INVALID_CASE, F7_CASE, F8_CASE, F9_CASE, F10_CASE, F11_CASE, F12_CASE | cases.firm_id -> FIRM_A; fund_id -> FUND_A; assigned_to/created_by -> scenario profile [S/N] | respective F check [S] | B if its scenario creates retained audit, otherwise A; delete link/assessment/evidence children before A case [N] |
+| F9_OTHER_CASE, F10_OTHER_CASE, F11_OTHER_CASE | same cases parents, distinct Firm A case [S/N] | named cross-case denial [S] | A; delete after denial source rows [N] |
+| F3_CREATED_CASE | cases; canonical create RPC result [S] | F3 [S] | B; event CASE_CREATED refers to it [N] |
+| F8_PI_CLASSIFICATION | pi_case_classifications case/config parents [S] | F8 [S] | B; required by retained assessment/audit [N] |
+| F8_ACTIVE_CONFIG, F8_INACTIVE_CONFIG, F8_OTHER_FIRM_CONFIG | cpi_scope_config.firm_id -> firm and questionnaire version -> version [S] | F8 active/inactive/cross-tenant [S] | active B; inactive/other-firm C; no update/delete while assessment child remains [N] |
+| QUESTIONNAIRE_A_ACTIVE, QUESTIONNAIRE_A_INACTIVE, QUESTIONNAIRE_B_ACTIVE | cpi_questionnaire_versions.firm_id -> A/A/B [S] | scope and item parents [N] | B/C/C; retain as config history [N] |
+| F5_ASSESSMENT, F7_ASSESSMENT, F8_ASSESSMENT, F9_ASSESSMENT, F10_ASSESSMENT, F11_ASSESSMENT, F12_ASSESSMENT, F8_CREATED_ASSESSMENT | cpi_assessments firm/case/classification/scope/version/profile parents [S] | matching F scenario [S] | B; retained audit and link referents; never delete before links/audit reconciliation [N] |
+| F5_ITEM, F7_ITEM, F9_ITEM, F10_ITEM, F11_ITEM, F12_ITEM | cpi_readiness_item_config.questionnaire_version_id -> scenario version [S] | matching evidence-link/RM gate [S] | C; retain configuration history [N] |
+| F5_DOCUMENT, F7_DOCUMENT_EFFECTIVE, F7_DOCUMENT_SECOND, F9_DOCUMENT_ELIGIBLE, F9_DOCUMENT_REJECTED, F9_DOCUMENT_OTHER_CASE | documents firm/case/uploader parents [S] | F5/F7/F9 [S] | C; regulatory source history [S] |
+| DOCUMENT_EXTRACTION_CURRENT, DOCUMENT_EXTRACTION_STALE | document_extractions.document_id -> matching document [S] | F10/F11 evidence eligibility [N] | C; preserve source-version history [N] |
+| F10_KYC_CURRENT, F10_KYC_STALE, F10_KYC_OTHER_CASE | kyc_evidence_facts case/document/extraction source parents [S/N] | F10 [S] | current B if linked; stale/other C; no broad source cleanup [N] |
+| F11_PI_CURRENT, F11_PI_STALE, F11_PI_OTHER_CASE | pi_financial_evidence case/document/extraction source parents [S/N] | F11 [S] | current B if linked; stale/other C [N] |
+| F5_LINK, F7_EFFECTIVE_LINK, F7_REMOVABLE_LINK, F9_LINK, F10_LINK, F11_LINK, F12_ACTIVE_LINK, F12_REMOVABLE_LINK, F12_RELINK | cpi_evidence_links assessment/item/source/profile parents [S] | F5/F7/F9-F12 [S] | active audited links B; removable/soft history C; delete only declared A successor if no immutable reference [N] |
+| EFFECTIVE_ROLE_GRANT | profile_additional_roles profile and Firm A context [S/N] | F7 [S] | B; supports retained effective-role audit [N] |
+| G1_LOCKED_ASSESSMENT | dedicated cpi_assessments chain [N] | G1 only [N] | A; both transactions rollback, then exact post-rollback read and child-first deletion [N] |
+| G2_PRIOR_ASSESSMENT, G2_SUCCESSOR_ASSESSMENT | dedicated cpi_assessments same firm/case/scope/assessment_key chain [S/N] | G2 only [N] | prior B due CPI_ASSESSMENT_SUPERSEDED referent; successor A after required B observation/rollback and exact cleanup [N] |
+
+MANDATORY CONSUMER RULES
+- [N] A fixture may be materialized only if its matrix consumer is scheduled.
+- [N] Cross-tenant checks use FIRM_B/profile-secondFirm only as a target/anchor;
+  the caller’s session remains bound to its own firm.
+- [S] Audit/security tables are Class D and never cleanup targets.
+- [N] Cleanup topological order: removable evidence links/responses/decision makers
+  -> Class A source rows -> Class A assessments -> Class A classifications/configs/
+  versions -> Class A cases -> Class A funds -> Firm B -> eligible Auth/profile rows.
+- [N] Every B/C retained row is reconciled by exact table, ID, marker attribution,
+  owning firm, scenario, reason, and immutable event relationship; any extra/missing
+  row makes unexpected residue nonzero.

@@ -1,0 +1,733 @@
+PHASE 3E-2 — TASK #49
+EXECUTABLE FIXTURE MANIFEST
++ G1/G2 NORMATIVE CONTRACT CLOSURE
+
+LOCAL SOURCE / GOVERNANCE DESIGN ONLY
+
+NO DATABASE CONNECTION
+NO DATABASE QUERY
+NO DATABASE MUTATION
+NO HTTP
+NO AUTH/MFA
+NO MIGRATIONS
+NO TASK #33 IMPLEMENTATION
+NO LIVE ACCEPTANCE
+NO DEPLOYMENT
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #48R1 returned:
+
+TASK #48R1 SCOPE EXPANSION REQUIRED
+
+The implementation review established that three authoritative contracts are
+still insufficiently frozen:
+
+1. per-fixture table / FK / owner / consumer / retention rules;
+
+2. exact G1 execution timeline + assertions;
+
+3. exact G2 execution timeline + final-state / audit / retained-referent
+   contract.
+
+Task #49 must close ONLY these gaps.
+
+Do NOT modify implementation source.
+
+============================================================
+1. CURRENT GOVERNANCE
+============================================================
+
+R2:
+
+mponcjvkshoohlilgjcz
+
+Main POC:
+
+vwfrvxjiaoqhjaerbwau
+FORBIDDEN
+
+Old disposable:
+
+tllpcjwhqmvfkietzghq
+FORBIDDEN
+
+Task #43:
+
+NORMATIVE F1–F12 ACCEPTANCE SPEC PASS
+
+Task #48:
+
+FINAL PRODUCTION-BINDING REVIEW FAIL
+
+Task #48R1:
+
+SCOPE EXPANSION REQUIRED
+
+Migration 023 SHA:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024:
+
+ABSENT / NOT REQUIRED
+
+============================================================
+2. AUTHORITY ORDER
+============================================================
+
+Use:
+
+A. canonical migrations / production function source;
+
+B. accepted Task #43 normative F contract;
+
+C. accepted historical Task #18 / G1 / G2 artifacts;
+
+D. Task #41 / #42 / #48R1 findings;
+
+E. explicit Task #49 normative choice only where historical/source authority is
+   genuinely incomplete.
+
+Every final field must be labeled:
+
+SOURCE-PROVEN
+
+or
+
+TASK49-NORMATIVE
+
+Do not fabricate historical provenance.
+
+============================================================
+3. EXECUTABLE FIXTURE MANIFEST
+============================================================
+
+Create one authoritative manifest for every non-Auth fixture required by:
+
+F1–F12
+G1
+G2
+
+For every fixture freeze:
+
+FIXTURE KEY
+
+TABLE
+
+PRIMARY KEY / DETERMINISTIC ID
+
+RUN MARKER FIELD OR ATTRIBUTION METHOD
+
+OWNER FIRM
+
+OWNER PROFILE / USER IF APPLICABLE
+
+FK PARENTS
+
+FK CHILDREN RELEVANT TO CLEANUP
+
+SCENARIOS / CHECKS CONSUMING IT
+
+MUTABILITY
+
+CLEANUP CLASS:
+A / B / C / D
+
+RETENTION REASON
+
+EXPECTED IMMUTABLE EVENT REFERENCES
+
+FINAL-STATE EXPECTATION
+
+No field may remain:
+
+UNKNOWN
+TBD
+NOT PROVABLE
+
+============================================================
+4. TWO-FIRM GRAPH
+============================================================
+
+Freeze exact:
+
+FIRM_A
+
+FIRM_B
+
+IDs
+
+names
+
+profiles/personas attached
+
+cross-tenant relationships
+
+fixtures owned by each
+
+Bootstrap firm:
+
+f1000000-0000-0000-0000-000000000001
+
+must remain:
+
+PRE-EXISTING BOOTSTRAP ANCHOR
+NOT CURRENT-RUN OWNED
+NOT MUTABLE
+
+============================================================
+5. TABLE / FK DERIVATION
+============================================================
+
+Derive exact table/FK structure from canonical schema.
+
+For every fixture record:
+
+parent FK column
+
+referenced table
+
+referenced ID
+
+delete/update dependency implications
+
+Do not infer CASCADE if canonical FK is NO ACTION/RESTRICT.
+
+No cleanup rule may contradict actual FK behavior.
+
+============================================================
+6. CONSUMER MATRIX
+============================================================
+
+For every fixture freeze exactly which checks consume it.
+
+Example fields:
+
+fixture
+F1
+F2
+...
+F12
+G1
+G2
+
+Boolean / role annotation.
+
+No fixture may be created "just in case."
+
+============================================================
+7. CLEANUP / RETENTION
+============================================================
+
+Freeze exact per-fixture class:
+
+A:
+safe exact cleanup
+
+B:
+retain because immutable evidence references it
+
+C:
+retain until R2 project disposal
+
+D:
+must not be mutated by acceptance
+
+For B/C record exact reason.
+
+For A record exact dependency order.
+
+No broad cleanup rule.
+
+============================================================
+8. G1 PURPOSE
+============================================================
+
+Recover the accepted G1 security/concurrency objective from historical source.
+
+Freeze one precise purpose statement.
+
+Do not redefine G1 merely to fit current adapter code.
+
+============================================================
+9. G1 EXACT TIMELINE
+============================================================
+
+Freeze G1 as an explicit ordered timeline.
+
+At minimum record:
+
+G1-T0 pre-state
+
+G1-T1 connection/session acquisition
+
+G1-T2 BEGIN
+
+G1-T3 first operation
+
+G1-T4 second/concurrent/interleaved operation if applicable
+
+G1-T5 intermediate assertion
+
+G1-T6 final in-transaction assertion
+
+G1-T7 ROLLBACK
+
+G1-T8 independent post-rollback verification
+
+Use actual accepted historical semantics.
+
+If historical detail is absent, make an explicit TASK49-NORMATIVE choice.
+
+No step may remain abstract.
+
+============================================================
+10. G1 CONNECTION MODEL
+============================================================
+
+Freeze:
+
+number of connections
+
+which connection performs each step
+
+transaction ownership
+
+isolation level if relevant
+
+whether any lock/timing expectation exists
+
+expected success/failure per operation
+
+No fake "concurrency" if two operations are actually same-session sequential.
+
+============================================================
+11. G1 ASSERTION CONTRACT
+============================================================
+
+Freeze exact:
+
+pre-state
+
+expected in-transaction state
+
+expected rejected/accepted operations
+
+expected audit/security behavior if any
+
+expected post-ROLLBACK state
+
+expected residue:
+0 unless source proves otherwise.
+
+============================================================
+12. G1 FAILURE CONTRACT
+============================================================
+
+Freeze:
+
+what constitutes FAIL
+
+what cleanup/rollback is mandatory after failure
+
+whether retry is forbidden
+
+what evidence must still be retained.
+
+============================================================
+13. G2 PURPOSE
+============================================================
+
+Recover exact accepted G2 concurrency/security objective.
+
+Freeze one precise purpose statement.
+
+Preserve existing G2 concept:
+
+COMMITTED concurrency acceptance
+
+not rollback.
+
+============================================================
+14. G2 CONNECTION MODEL
+============================================================
+
+Freeze:
+
+exact number of independent connections
+
+identity/role of each
+
+how independence is proven
+
+transaction ownership
+
+isolation requirements if relevant
+
+No shared-handle substitution.
+
+============================================================
+15. G2 EXACT TIMELINE
+============================================================
+
+Freeze ordered timeline:
+
+G2-T0 pre-state
+
+G2-T1 connection A ready
+
+G2-T2 connection B ready
+
+G2-T3 operation A begins
+
+G2-T4 operation B begins / interleaves
+
+G2-T5 synchronization point
+
+G2-T6 commit/decision A
+
+G2-T7 commit/decision B
+
+G2-T8 final state read
+
+G2-T9 audit evidence read
+
+G2-T10 retained referent reconciliation
+
+Use actual source where present.
+
+Where absent, make explicit TASK49-NORMATIVE choices.
+
+No "run concurrently" shorthand.
+
+============================================================
+16. G2 COMMITTED DELTA
+============================================================
+
+Freeze exact:
+
+rows changed
+
+fields changed
+
+expected winning/current record
+
+expected superseded/prior record if applicable
+
+expected counts
+
+expected final values
+
+No approximate final-state contract.
+
+============================================================
+17. G2 AUDIT CONTRACT
+============================================================
+
+Freeze exact expected public audit evidence:
+
+event type(s)
+
+count(s)
+
+actor
+
+firm
+
+case/assessment identity
+
+old/new relationship
+
+required metadata
+
+forbidden metadata
+
+retention requirement.
+
+============================================================
+18. G2 SECURITY EVENT CONTRACT
+============================================================
+
+Freeze exact security event expectation:
+
+0
+
+or source-proven event(s).
+
+No vague "relevant event."
+
+============================================================
+19. G2 RETAINED REFERENTS
+============================================================
+
+Enumerate every row that must remain after G2 because immutable evidence
+references it.
+
+For each:
+
+table
+ID
+reason
+event relationship
+cleanup class
+project-disposal boundary.
+
+============================================================
+20. G2 FINAL-STATE EQUALITY
+============================================================
+
+Define exact machine-verifiable final state.
+
+At minimum:
+
+expected table rows
+
+expected row IDs
+
+expected status/active flags
+
+expected relationship between old/new records
+
+expected audit rows
+
+expected retained referents
+
+unexpected residue count:
+0
+
+============================================================
+21. G2 FAILURE CONTRACT
+============================================================
+
+Freeze failure on:
+
+same connection identity
+
+wrong timeline
+
+missing commit
+
+extra commit
+
+unexpected row
+
+missing row
+
+audit mismatch
+
+referent mismatch
+
+unexpected residue
+
+ambiguous transport outcome.
+
+No retry unless source explicitly allows it.
+
+============================================================
+22. AUTH / SESSION RELATION TO G1/G2
+============================================================
+
+Determine whether G1/G2 require:
+
+database role only
+
+authenticated user context
+
+specific profile/firm
+
+AAL1/AAL2
+
+service/admin context
+
+Freeze exact requirement.
+
+Do not casually reuse F-suite behavioral sessions unless source requires it.
+
+============================================================
+23. ADAPTER INPUT CONTRACT
+============================================================
+
+Translate the frozen fixture/G1/G2 specs into exact required production adapter
+inputs.
+
+For each adapter method record:
+
+method name / conceptual signature
+
+input
+
+output
+
+ownership requirements
+
+allowed transport
+
+forbidden transport
+
+consumer:
+F / G1 / G2
+
+Do not implement.
+
+============================================================
+24. EXECUTOR COMPATIBILITY
+============================================================
+
+Verify the new frozen contract can be consumed by current:
+
+CommittedFExecutionAdapter
+
+R2ProductionExecutionSupport
+
+G1 adapter boundary
+
+G2 adapter boundary
+
+without changing Task #43 semantics.
+
+If a new support field is required, specify it explicitly for the next
+implementation repair.
+
+============================================================
+25. NO PRODUCTION SCHEMA CHANGE
+============================================================
+
+Task #49 must not require Migration 024.
+
+If any fixture/G1/G2 rule requires new production schema:
+
+STOP:
+
+TASK #49 NORMATIVE CONTRACT UNSAFE
+
+============================================================
+26. HANDOVER QUALITY
+============================================================
+
+The resulting artifacts must allow an engineer to answer:
+
+- what rows exist before each test;
+- which IDs are deterministic;
+- which FKs connect them;
+- who owns each fixture;
+- which tests use each fixture;
+- which rows are cleaned;
+- which rows remain and why;
+- exact G1 step order;
+- exact G2 step order;
+- exact PASS/FAIL state for G1/G2.
+
+============================================================
+27. REQUIRED ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task49_executable_fixture_manifest.txt
+
+phase3e2_task49_fixture_fk_consumer_cleanup_matrix.txt
+
+phase3e2_task49_g1_exact_contract.txt
+
+phase3e2_task49_g2_exact_contract.txt
+
+phase3e2_task49_adapter_input_delta.txt
+
+phase3e2_task49_result.txt
+
+No implementation changes.
+
+============================================================
+28. LIVE ACTION ACCOUNTING
+============================================================
+
+DB CONNECTIONS:
+0
+
+DB QUERIES:
+0
+
+HTTP:
+0
+
+AUTH/MFA:
+0
+
+MIGRATIONS:
+0
+
+TASK #33 SOURCE MODIFICATIONS:
+0
+
+LIVE ACCEPTANCE:
+0
+
+DEPLOYMENTS:
+0
+
+============================================================
+29. PASS REQUIREMENT
+============================================================
+
+PASS requires:
+
+1. every F/G fixture has table + ID + ownership + FK + consumer + cleanup class;
+
+2. no fixture field remains unknown;
+
+3. G1 timeline fully explicit;
+
+4. G1 assertions fully explicit;
+
+5. G2 connections fully explicit;
+
+6. G2 timeline fully explicit;
+
+7. G2 committed delta fully explicit;
+
+8. G2 audit/evidence contract fully explicit;
+
+9. G2 retained referents fully explicit;
+
+10. final-state equality machine-verifiable;
+
+11. no Migration 024;
+
+12. no source implementation change.
+
+============================================================
+30. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #49 FIXTURE + G1/G2 NORMATIVE CONTRACT PASS —
+NO AUTHORITATIVE CONTRACT GAPS REMAIN —
+TASK #48R1 IMPLEMENTATION REPAIR MAY RESUME
+
+B.
+
+TASK #49 NORMATIVE CONTRACT UNSAFE —
+PHASE 3 ACCEPTANCE REMAINS BLOCKED
+
+============================================================
+31. NEXT STEP
+============================================================
+
+If PASS:
+
+resume ONLY the blocked Task #48R1 implementation areas:
+
+fixture enforcement
+evidence reconciliation
+G1 production semantics
+G2 production semantics
+
+Do not revisit already accepted Auth/HTTP/factory work.
+
+STOP.

@@ -12,7 +12,8 @@ retention/consumer rules, and for the G1/G2 ordered final-state contracts.
 production validation must create, retain, reject, or reconcile. Inventing those details
 would make a local PASS assertion misleading.
 
-**How to apply:** Keep adapters fail-closed and allow only schema/timeline-independent
-primitives until a reviewed contract supplies the complete mapping and exact sequence.
-Treat the absence of that contract as a scope-expansion gate, not as permission to
-derive behavior from fixture names or test fakes.
+**How to apply:** The project-level executable fixture manifest, fixture/FK/consumer
+matrix, and exact G1/G2 contract now provide the required mapping and sequence. Before
+implementing their adapter support, read those governance records and enforce them
+verbatim. Treat any future gap in those records as a scope-expansion gate, not as
+permission to derive behavior from fixture names or test fakes.
