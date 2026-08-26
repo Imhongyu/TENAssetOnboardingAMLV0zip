@@ -1,0 +1,146 @@
+PHASE 3E-2 — TASK #55 FINAL INDEPENDENT G1/G2 PRODUCTION-WIRING REVIEW
+SECTIONS 7–10: AUXILIARY CLEANUP CALL SITES / G1 CLEANUP / G2 RETENTION /
+TASK #52 QUESTIONNAIRE VERSION
+=======================================================================
+
+------------------------------------------------------------------
+7. AUXILIARY CLEANUP CALL SITES
+------------------------------------------------------------------
+
+Production-path call sites (not "defined and tested" in isolation):
+`createR2ProductionGIoAdapter`'s `executeG2` (r2-g-production-adapter.ts):
+- line 303: `assertG1CleanupPlanSafe(manifest, auxiliary, R2_G1_CLEANUP_ORDER)`
+  then line 304: `performGuardedCleanup(manifest, auxiliary,
+  R2_G1_CLEANUP_ORDER, configuration.cleanup)` — both called unconditionally
+  after G1's exact runner succeeds, inside the same `executeG2` that the real
+  Lane 2 scenario dispatch invokes (Section 2's call graph).
+- line 315: `assertG2RetentionPlanSafe(manifest, auxiliary,
+  R2_G2_CLEANUP_ORDER)` then line 316: `performGuardedCleanup(..., R2_G2_CLEANUP_ORDER,
+  configuration.cleanup)` — same pattern after G2's exact runner succeeds.
+
+`assertG1CleanupPlanSafe` / `assertG2RetentionPlanSafe`
+(r2-g-production-adapter.ts lines 174–196) both compose, in order:
+1. `assertExactCleanupOrder` against the imported, unmodified
+   `R2_G1_CLEANUP_ORDER` / `R2_G2_CLEANUP_ORDER` constants
+   (r2-auxiliary-fixture-manifest.ts lines 56–64) — these are the file's
+   own current, exact equivalents named in the spec.
+2. `assertAuxiliaryCleanupTargetsSafe` (r2-auxiliary-fixture-manifest.ts
+   line 256) — the pre-existing, unmodified Task #52 safety guard.
+3. `assertAuxiliaryOwnershipProof` (new, r2-g-production-adapter.ts lines
+   146–167) — manifest-bound ownership/run/anchor checks layered on top.
+
+`performGuardedCleanup` (lines 212–221) is the only place that calls
+`transport.cleanupAuxiliaryClassA` — always immediately after one of the two
+guard functions above, never on its own. The Section 20/21 tests
+(r2-g-production-wiring.test.ts lines 270–335) prove the guard rejects
+before the transport is reached (see excerpt below), not merely that the
+guard function itself throws when called directly.
+
+------------------------------------------------------------------
+8. G1 CLEANUP
+------------------------------------------------------------------
+
+Verified against `assertG1CleanupPlanSafe` + `assertAuxiliaryOwnershipProof`:
+- Exact Class A membership: `assertAuxiliaryCleanupTargetsSafe` rejects any
+  key whose `auxiliary.records[key].cleanupClass !== "A"`
+  (r2-auxiliary-fixture-manifest.ts line 265); proven by the Section 20 test
+  patching `G1_LOCKED_ASSESSMENT` to class "B" and asserting rejection
+  (r2-g-production-wiring.test.ts lines 278–282).
+- Exact run ownership: `assertAuxiliaryOwnershipProof` rejects
+  `record.marker !== manifest.marker` (r2-g-production-adapter.ts line 157).
+- FIRM_A ownership: same function rejects `record.firmId !==
+  manifest.fixtureIds.FIRM_A` (line 160); proven by the Section 20 test
+  patching `G1_LOCKED_ASSESSMENT.firmId` to FIRM_B and asserting rejection
+  (test lines 284–288).
+- Dependency-safe cleanup order: `assertExactCleanupOrder` requires the
+  supplied key list to equal `R2_G1_CLEANUP_ORDER` exactly, which is itself
+  the exact reverse of `R2_G1_MATERIALIZATION_ORDER` (assessment first, case
+  root last) per the manifest file's own comment (line 55); proven by the
+  Section 20 test supplying the reversed order and asserting rejection
+  (test line 276).
+- Bootstrap-anchor protection: `assertAuxiliaryOwnershipProof` rejects
+  `record.id === COMMITTED_F_BOOTSTRAP_FIRM_ID` (line 163); proven by the
+  Section 20 test patching the target's id to the bootstrap anchor and
+  asserting rejection (test lines 293–297).
+- No raw SQL cleanup input / no CASCADE: the cleanup transport interface
+  (`R2GAuxiliaryCleanupTransport.cleanupAuxiliaryClassA`) accepts only a
+  typed `{ manifest, targets: R2GAuxiliaryCleanupTarget[] }` request
+  (table/id/marker/firmId, no SQL string, no cascade flag) — structurally
+  incapable of expressing raw SQL or CASCADE at this seam.
+- Wrong cleanup target fails before mutation transport: verified via the
+  Section 20 call-site proof (test lines 299+) which supplies a
+  `cleanupAuxiliaryClassA` transport wired to record calls, then confirms no
+  call reaches it when the guard rejects first (structurally: the guard
+  functions are always invoked, and always throw synchronously, before
+  `performGuardedCleanup`'s `transport.cleanupAuxiliaryClassA` call is ever
+  reached in the adapter's linear `try` block, r2-g-production-adapter.ts
+  lines 302–307).
+
+------------------------------------------------------------------
+9. G2 RETENTION
+------------------------------------------------------------------
+
+- Approved Class B/C graph retained: `R2_G2_CLEANUP_ORDER` is exactly
+  `["G2_SUCCESSOR_ASSESSMENT"]` (the only Class A key in the G2 chain) — no
+  Class B/C key can ever appear in a plan that passes
+  `assertExactCleanupOrder`.
+- Protected ancestry not deleted: `assertAuxiliaryCleanupTargetsSafe` rejects
+  any of `R2_G2_PROTECTED_KEYS` (`G2_CASE`, `G2_PI_CLASSIFICATION_CONFIG`,
+  `G2_PI_CASE_CLASSIFICATION`, `G2_CPI_SCOPE_CONFIG`,
+  `G2_QUESTIONNAIRE_VERSION`, `G2_PRIOR_ASSESSMENT`) outright (line 261);
+  proven by the Section 20 test asserting `assertAuxiliaryCleanupTargetsSafe`
+  rejects `G2_CASE` as a target (test line 290, reused for the G1 call
+  site — the guard is shared and identically composed into both).
+- Missing retained referent fails: `assertGAuxiliaryResidueReconciled`
+  requires every non-Class-A record to appear exactly once in
+  `observation.retainedReferents` (r2-g-production-adapter.ts lines
+  249–256, "is missing the required retained referent"); proven by the
+  Section 21 test's missing-referent case.
+- Unexpected retained referent fails: same function rejects any referent
+  whose id is not in the required set (lines 258–263, "unapproved retained
+  referent"); proven by the Section 21 test's extra-referent case.
+- Unapproved residue = 0: `observation.unexpectedMutableResidue.length > 0`
+  throws unconditionally (lines 234–236) before any retained-referent check
+  runs.
+- Approved G2 retained rows are never required to be physically deleted —
+  confirmed: `R2_G2_CLEANUP_ORDER` never includes any protected key, and
+  `assertGAuxiliaryResidueReconciled` only requires their presence in
+  `retainedReferents`, never their absence or a deletion receipt for them.
+
+Section 21 (`assertG2RetentionPlanSafe` matrix) exercises: approved plan
+passes; protected-key plan rejected; missing-retained-referent observation
+rejected via `assertGAuxiliaryResidueReconciled`; extra-retained-referent
+observation rejected the same way — matching all four required cases in
+spec Section 9.
+
+------------------------------------------------------------------
+10. TASK #52 QUESTIONNAIRE VERSION
+------------------------------------------------------------------
+
+Traced the actual production G2 path (not merely the manifest builder in
+isolation): the Section 22/23 test
+(r2-g-production-wiring.test.ts lines 336–350) builds the auxiliary manifest
+via the same `createR2AuxiliaryFixtureManifest` the production adapter calls
+internally (r2-g-production-adapter.ts line 293), resolves the successor
+assessment's questionnaire-version parent ref, and asserts:
+- it equals `auxiliary.records.G2_QUESTIONNAIRE_VERSION.id` (the dedicated
+  Task #52 key), and
+- it is NOT a member of `{QUESTIONNAIRE_A_ACTIVE, QUESTIONNAIRE_A_INACTIVE,
+  QUESTIONNAIRE_B_ACTIVE}` (the shared, firm-wide F fixtures).
+It then runs `createR2ProductionGIoAdapter(...).executeG2(...)` with this
+exact manifest/auxiliary pair and asserts `outcome === "success"`
+(test line 350), proving the dedicated-version binding survives the genuine
+production dispatch, not only the manifest construction step.
+
+The underlying non-selection guarantee is structural, not merely asserted:
+`createR2AuxiliaryFixtureManifest`'s own construction (verified this session
+via `assertGAncestryIntegrity`, called from `createR2CombinedFixtureView`
+and again directly inside `executeG2`, r2-g-production-adapter.ts line 295)
+independently rejects a manifest whose successor version ref falls back to
+any shared/forbidden id (r2-auxiliary-fixture-manifest.ts lines 250–252:
+"must bind its own dedicated questionnaire version, never a shared one").
+This means even a caller that supplied a corrupted manifest could not reach
+`executeG2`'s success path without the dedicated Task #52 version bound —
+the check exists twice, once in ancestry construction and once, redundantly,
+via the negative test at line ~359 which patches the successor's version
+ref to `QUESTIONNAIRE_A_ACTIVE` and asserts the resulting call is rejected.

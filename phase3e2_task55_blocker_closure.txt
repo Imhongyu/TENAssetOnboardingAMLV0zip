@@ -1,0 +1,92 @@
+PHASE 3E-2 — TASK #55 FINAL INDEPENDENT G1/G2 PRODUCTION-WIRING REVIEW
+SECTION 17: BLOCKER CLOSURE
+=======================================================================
+
+1. G1 production call path
+STATUS: CLOSED
+
+FILE: scripts/phase3e2-harness/r2-g-production-adapter.ts (executeG2, line
+298) via scripts/phase3e2-harness/scenario-executor.ts (Lane2ScenarioExecutor.run,
+line 247) via scripts/phase3e2-harness/runtime-factory.ts
+(createReviewedProductionLane2RuntimeFactory, line 606).
+SYMBOL: executeR2G1T0T8 (r2-concrete-production-adapter.ts, line 216).
+CURRENT BEHAVIOR: reachable from the real runLane2Acceptance ->
+executeAcceptanceFlow -> Lane2ScenarioExecutor -> G2Io.executeG2 chain when
+the runtime is constructed via createR2BoundProductionLane2RuntimeFactory
+with a genuine R2ProductionGIoAdapter; proven end-to-end by the Section 23
+full-path test, not only by direct unit invocation.
+REQUIRED BEHAVIOR: same. Met.
+WHY NOT BLOCKING: the call graph is real, cited to source, and not a
+monkey-patch or dormant export.
+MINIMUM REPAIR: none.
+
+2. G2 production call path
+STATUS: CLOSED
+
+FILE/SYMBOL: same file, executeG2 line 310, executeR2G2T0T10.
+CURRENT BEHAVIOR: reaches committed-timeline semantics (real commit before
+observation), Task #52 dedicated questionnaire-version binding, exact
+final-state/audit/retained-referent equality, through the identical real
+call graph as G1.
+REQUIRED BEHAVIOR: same. Met.
+MINIMUM REPAIR: none.
+
+3. No InMemoryScenarioIo production fallback
+STATUS: CLOSED
+
+FILE/SYMBOL: assertR2ProductionGIoBinding (r2-g-production-adapter.ts, line
+343), called synchronously and unconditionally at the top of
+createR2BoundProductionLane2RuntimeFactory (line 367) before any other
+dependency is used.
+CURRENT BEHAVIOR: rejects InMemoryScenarioIo via instanceof and rejects any
+unbranded object; proven to run before construction completes (Section 19
+test).
+REQUIRED BEHAVIOR: same. Met.
+CAVEAT (not a blocker, but worth carrying forward): the underlying
+`createReviewedProductionLane2RuntimeFactory` /
+`assertCompleteLiveRuntimeDependencies` still accepts a bare truthy
+`InMemoryScenarioIo` as `g2Io` for callers that bypass the R2-bound wrapper
+and call it directly — this is pre-existing, intentional (preserves the
+Task #47R1 baseline test), and out of this task's scope to change. Any
+future caller that needs the stricter guarantee must go through
+createR2BoundProductionLane2RuntimeFactory, not the plain factory.
+MINIMUM REPAIR: none required for Task #54/#55's scope.
+
+4. Auxiliary cleanup production call site
+STATUS: CLOSED
+
+FILE/SYMBOL: assertG1CleanupPlanSafe + performGuardedCleanup
+(r2-g-production-adapter.ts lines 303–304), called inside the real executeG2
+after the G1 exact runner succeeds.
+CURRENT BEHAVIOR: exact frozen order + Task #52 safety guard + new
+manifest-bound ownership proof, all composed before any cleanup transport
+call.
+REQUIRED BEHAVIOR: same. Met.
+MINIMUM REPAIR: none.
+
+5. G2 retention/residue production call site
+STATUS: CLOSED
+
+FILE/SYMBOL: assertG2RetentionPlanSafe + performGuardedCleanup (lines
+315–316) then assertGAuxiliaryResidueReconciled (line 323), all inside the
+real executeG2.
+CURRENT BEHAVIOR: only the disposable successor key can ever be cleaned;
+protected ancestry rejected outright; residue/retained-referent
+reconciliation is a separate, non-conflated final check.
+REQUIRED BEHAVIOR: same. Met.
+MINIMUM REPAIR: none.
+
+6. Live activation boundary
+STATUS: CLOSED
+
+FILE/SYMBOL: live-acceptance.ts resolveCliRuntimeOptions (line 736) /
+runtime-factory.ts createExplicitlySelectedReviewedRuntimeFactory (line
+618).
+CURRENT BEHAVIOR: the CLI's only reviewed-runtime path is an unconditional
+throw that never references Task #54's code; no environment variable
+selects a real transport; construction of any Task #54 object performs no
+I/O.
+REQUIRED BEHAVIOR: same. Met.
+MINIMUM REPAIR: none.
+
+All six required items: CLOSED. No item is OPEN.

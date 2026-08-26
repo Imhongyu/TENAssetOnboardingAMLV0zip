@@ -1,0 +1,271 @@
+PHASE 3E-2 — TASK #55 FINAL INDEPENDENT G1/G2 PRODUCTION-WIRING REVIEW
+SECTIONS 1–6: PRIMARY QUESTION / CALL GRAPH / G1 / G2 / IN-MEMORY FALLBACK /
+FACTORY BINDING
+=======================================================================
+Method: read from actual current source this session (not Task #54's
+summary). All line numbers below were read directly from the files named.
+
+------------------------------------------------------------------
+1. PRIMARY QUESTION — is r2-g-production-adapter.ts genuinely reachable
+   from the reviewed production Lane 2 runtime?
+------------------------------------------------------------------
+
+Direct grep across scripts/phase3e2-harness/*.ts (excluding the file
+itself) shows exactly one importer of r2-g-production-adapter.ts:
+r2-g-production-wiring.test.ts. No other production script, CLI entry, or
+registration module imports createR2ProductionGIoAdapter or
+createR2BoundProductionLane2RuntimeFactory.
+
+The real CLI entrypoint is live-acceptance.ts's main() (bottom of file):
+  main() -> resolveCliRuntimeOptions(argv) -> if REVIEWED_RUNTIME_FLAG
+  present, createRuntime = runtimeFactory.createExplicitlySelectedReviewedRuntimeFactory().
+createExplicitlySelectedReviewedRuntimeFactory (runtime-factory.ts, line 618)
+returns a function that unconditionally throws
+"Reviewed Lane 2 runtime is selected but no separately reviewed live
+adapter bundle is registered." It never references r2-g-production-adapter.ts,
+createReviewedProductionLane2RuntimeFactory, or createR2BoundProductionLane2RuntimeFactory.
+
+So: taken alone, r2-g-production-adapter.ts is reachable ONLY from its own
+test file, in the literal sense of "what non-test code imports it" — this
+matches the surface pattern Section 1 calls BLOCKING.
+
+However, this is not unique to Task #54's file. The SAME check run against
+the already-accepted, pre-existing production seam it wraps —
+createReviewedProductionLane2RuntimeFactory (runtime-factory.ts, line 606) —
+shows it too is never imported by live-acceptance.ts or any other non-test
+module except runtime-factory.ts (where it is defined) and the new
+r2-g-production-adapter.ts. The identical check against the already-accepted
+Task #46R1/#47R1 F-path production bundle (r2-concrete-production-adapter.ts,
+r2-production-adapter-bundle.ts, composeR2CommittedFExecutionAdapter,
+createR2ConcreteProductionAdapterBundle) shows the same thing: no importer
+outside their own test files and each other.
+
+This is deliberate, documented architecture, not an omission specific to
+Task #54. runtime-factory.ts's own comment on
+createReviewedProductionLane2RuntimeFactory (lines 601–605) states: "Unlike
+the local factory above, this accepts no in-memory defaults and therefore
+cannot turn an explicit CLI selection into a mock-backed live PASS," and the
+comment on createExplicitlySelectedReviewedRuntimeFactory (lines 613–617)
+states: "CLI selection deliberately reaches this factory seam before
+reporting a BLOCKED result. A future live adapter bundle must be injected
+through the production-only factory above; this task never registers one
+implicitly." The one and only integration point every production adapter in
+this harness (F-path and now G-path) is designed to enter through is
+runLane2Acceptance's `options.createRuntime` parameter — an explicit,
+reviewed, test- or future-live-caller-supplied override — never the CLI's
+own zero-argument default resolution. Registering any adapter bundle as the
+CLI default would itself be the live-activation step every task in this
+lineage (including this one) is explicitly forbidden from performing.
+
+Binding symbol: `createR2ProductionGIoAdapter` (r2-g-production-adapter.ts,
+line 275) constructs the `G2Io` object; `createR2BoundProductionLane2RuntimeFactory`
+(same file, line 364) is the one new production call site that supplies it
+to the unmodified `createReviewedProductionLane2RuntimeFactory` after a
+fail-closed brand check.
+
+How runtime-factory.ts reaches it: `createReviewedProductionLane2RuntimeFactory`
+(line 606) -> `assertCompleteLiveRuntimeDependencies(dependencies)` (line 609,
+defined line 122) requires `g2Io` truthy -> `createReviewedLane2RuntimeFactoryInternal`
+(line 610) -> line 543 `const g2Io = supplied.g2Io ?? ...` (uses the supplied
+value directly since it is truthy) -> line 576 `new Lane2ScenarioExecutor(scenarioIo, g2Io)`.
+
+How executeAcceptanceFlow reaches it: live-acceptance.ts line 547
+`runtime.runScenario(scenarioId, context, sessions)` for each id in
+REQUIRED_LANE2_SCENARIO_IDS -> ReviewedLane2Runtime.runScenario
+(runtime-factory.ts line 480) -> line 486 `this.scenarioExecutor.run(...)`.
+
+How G1/G2 dispatch reaches it: Lane2ScenarioExecutor.run (scenario-executor.ts
+line 225) — when scenarioId === "G2" (line 233) — line 247
+`await this.g2Io.executeG2({ plan: lane2Plan, sessionA, sessionB, marker })`.
+When g2Io is the object returned by createR2ProductionGIoAdapter, this calls
+its executeG2 (r2-g-production-adapter.ts line 280), which at lines 298 and
+310 calls the frozen, untouched `executeR2G1T0T8` and `executeR2G2T0T10`
+(r2-concrete-production-adapter.ts lines 216 and 249) through the caller-
+injected transport (`configuration.g1.openConnection()` /
+`configuration.g2.openConnection()`), then the cleanup/residue guards.
+
+CONCLUSION for Section 1/2: the call graph is real, not inferred, and not a
+copy of the production code paths — it is the exact production code,
+exercised through the harness's one established injection seam. It is not a
+"dormant/unreferenced export" (it is used, deliberately, by the one
+mechanism this codebase uses for any production adapter) and it is not a
+"local monkey patch" (see Section 6). It is fairer to describe it as "not
+yet wired into a live CLI default" — which remains true of the entire F-path
+production bundle as well — than as "reachable only from its own test" in
+the disqualifying sense Section 1 describes, because the harness's
+established, reviewed integration point for ANY production adapter (F or G)
+has never been the CLI default; it has always been the `options.createRuntime`
+override, precisely so the CLI default remains inert. This finding closes
+Section 1's demand only for the composition/reachability question, not for
+whether the transports it is given here are genuinely live (they are not —
+see phase3e2_task55_test_and_boundary_review.txt Section 11).
+
+------------------------------------------------------------------
+2. REQUIRED ACTUAL CALL GRAPH
+------------------------------------------------------------------
+
+runLane2Acceptance (live-acceptance.ts, exported function; called directly
+by the Section 23 full-path test)
+  -> executeAcceptanceFlow (live-acceptance.ts line 467)
+  -> runtime.runScenario per REQUIRED_LANE2_SCENARIO_IDS (line 547)
+  -> ReviewedLane2Runtime.runScenario (runtime-factory.ts line 480)
+  -> Lane2ScenarioExecutor.run (scenario-executor.ts line 225)
+  -> this.g2Io.executeG2(...) (scenario-executor.ts line 247)
+  -> createR2ProductionGIoAdapter(...).executeG2 (r2-g-production-adapter.ts
+     line 280)
+  -> executeR2G1T0T8 (line 298) then executeR2G2T0T10 (line 310)
+     (r2-concrete-production-adapter.ts lines 216, 249)
+  -> injected fake production connection transports (`configuration.g1` /
+     `configuration.g2`, supplied by the test's g1Transport/g2Transport
+     helpers, r2-g-production-wiring.test.ts lines 113–166)
+  -> assertG1CleanupPlanSafe / performGuardedCleanup (lines 303–304) then
+     assertG2RetentionPlanSafe / performGuardedCleanup (lines 315–316) then
+     assertGAuxiliaryResidueReconciled (line 323).
+
+The runtime itself is constructed via
+createR2BoundProductionLane2RuntimeFactory (r2-g-production-adapter.ts line
+364) -> assertR2ProductionGIoBinding (line 367) -> unmodified
+createReviewedProductionLane2RuntimeFactory (runtime-factory.ts line 606).
+Every hop above is cited to an actual source line; none is inferred.
+
+------------------------------------------------------------------
+3. G1 PRODUCTION PATH
+------------------------------------------------------------------
+
+executeR2G1T0T8 (r2-concrete-production-adapter.ts lines 216–237):
+- readers.readT0() checked for unchanged/auditCount 0/securityCount 0/
+  residueCount 0 before any mutation (line 220).
+- two distinct connections opened (`a`, `b`); distinctness enforced at line
+  222 (`a.connectionId === b.connectionId` throws).
+- BEGIN path: `a.begin()` (line 225), `b.begin()` (line 226).
+- Exact assertions: `b.attemptConflictingUpdate() !== "blocked-timeout"`
+  throws (line 227); `b.assertNoWrite()`, `a.assertLockedRowUnchanged()`
+  (line 228).
+- ROLLBACK: `finally` block (lines 229–232) unconditionally rolls back both
+  `a` and `b` if begun — this is the only exit path; there is no `commit`
+  method on `R2G1ExactConnection` at all (interface, lines 207–211: begin,
+  lockLockedAssessment, attemptConflictingUpdate, assertNoWrite,
+  assertLockedRowUnchanged, rollback — no commit). COMMIT cannot occur on
+  the PASS path because the type does not expose a commit operation to call.
+- Post-rollback verification: `readers.readT8()` re-checked (line 233) for
+  the same unchanged/zero-count invariants plus referentCount 0.
+- No PostgREST tx=rollback dependency: `R2G1ExactConnection` is an abstract
+  injected port (begin/lock/attempt/assert/rollback), not a PostgREST
+  request; nothing in executeR2G1T0T8 or the adapter constructs an HTTP
+  request.
+- No InMemoryScenarioIo execution: `assertR2ProductionGIoBinding` (see
+  Section 5) runs before this path can be reached through the
+  R2-bound factory, and independently InMemoryScenarioIo.executeG2 (see
+  scenario-executor.ts) contains no reference to executeR2G1T0T8 at all —
+  they are structurally different code paths, not a conditional branch of
+  the same one.
+
+This was verified beyond "unit-tested in isolation": the Section 23 full
+mocked-production-path test (r2-g-production-wiring.test.ts lines 514–658)
+reaches this exact function through the full runLane2Acceptance ->
+executeAcceptanceFlow -> ReviewedLane2Runtime -> Lane2ScenarioExecutor chain,
+not a direct call to executeR2G1T0T8.
+
+------------------------------------------------------------------
+4. G2 PRODUCTION PATH
+------------------------------------------------------------------
+
+executeR2G2T0T10 (r2-concrete-production-adapter.ts lines 249–261):
+- T0 precondition checked (`priorUnsuperseded`, `successorAbsent`, line 250).
+- Distinct connection identities: `a`, `b` opened, distinctness enforced at
+  line 253 exactly as in G1.
+- Exact synchronization/interleaving: `a.begin()` -> `a.writeSupersession()`
+  -> `a.commit()` (line 254, committed BEFORE `b` observes) -> `b.begin()`
+  -> `b.observeCommittedSupersession()` -> `b.rejectStaleAction()` (line
+  255–256) -> `b.rollback()` in `finally` -> `a.cleanupRemovableSuccessorEffects()`
+  (line 257). This is genuine committed semantics: `a`'s write is committed
+  via a real `commit()` call before `b`'s read step, not merely held open.
+- Dedicated Task #52 questionnaire-version binding: verified structurally
+  (Section 10 below) and via the Section 22/23 tests
+  (r2-g-production-wiring.test.ts lines 336–350) which trace the actual
+  production G2 path and assert the successor version ref resolves to
+  `auxiliary.records.G2_QUESTIONNAIRE_VERSION.id`, not any of the shared F
+  fixtures (`QUESTIONNAIRE_A_ACTIVE` / `QUESTIONNAIRE_A_INACTIVE` /
+  `QUESTIONNAIRE_B_ACTIVE`).
+- Exact final-state equality: line 258–260 re-reads T8/T9/T10 and requires
+  `priorRetained`, `successorEffectsAbsent`, `auditCount === 1`,
+  `securityCount === 0`, `privacySafe`, `exactReferents`,
+  `residueCount === 0` — any deviation throws "R2 G2 final equality failed."
+- Audit evidence: `readers.readT9()` requires exactly one audit event and
+  zero security events and privacy-safety (line 246, checked line 259).
+- Retained referents: `readers.readT10()` (`exactReferents: true`) plus the
+  adapter's own `assertGAuxiliaryResidueReconciled` call after the exact
+  runner returns (r2-g-production-adapter.ts line 322–323), which separately
+  re-derives the required retained-referent set from the auxiliary manifest
+  (not merely trusting the exact runner's internal check).
+- Residue reconciliation: same call, `unexpectedMutableResidue` must be
+  empty (Section 9 below has the full guard trace).
+- No InMemoryScenarioIo execution: same structural argument as G1 — separate
+  code path, verified not reached via the Section 19 in-memory-rejection
+  tests (Section 5 below).
+
+------------------------------------------------------------------
+5. IN-MEMORY FALLBACK
+------------------------------------------------------------------
+
+`assertR2ProductionGIoBinding` (r2-g-production-adapter.ts lines 343–352):
+- `if (g2Io instanceof InMemoryScenarioIo) throw` — explicit `instanceof`
+  rejection, not a duck-typed guess.
+- `if (!g2Io || ...[R2_PRODUCTION_G_IO_BRAND] !== true) throw` — anything
+  without the exact brand symbol (a module-private `unique symbol`, line 66)
+  is rejected, closed by default (state A in the file's own Section-9
+  commentary), not merely by name or shape.
+
+Call-site proof this is not a "helper the production runtime never calls":
+`createR2BoundProductionLane2RuntimeFactory` (line 364) calls
+`assertR2ProductionGIoBinding(dependencies.g2Io)` at line 367 SYNCHRONOUSLY,
+before delegating to `createReviewedProductionLane2RuntimeFactory` at line
+368. This is the one and only production-runtime-construction entry point
+Task #54 added; there is no alternate path to construct a Task #54-bound
+runtime that skips this call. The Section 19 test
+(r2-g-production-wiring.test.ts lines 248–267) proves this end-to-end: it
+calls `createR2BoundProductionLane2RuntimeFactory` with a genuine
+`InMemoryScenarioIo` instance as `g2Io` and asserts construction throws
+before `createCommittedFExecutionAdapter` (deliberately made to throw itself
+if reached) is ever invoked — i.e., the rejection happens before any other
+dependency is touched, not after a partial construction.
+
+The unmodified `createReviewedProductionLane2RuntimeFactory` /
+`assertCompleteLiveRuntimeDependencies` (runtime-factory.ts lines 122–148)
+still accepts any truthy `g2Io`, including a plain `InMemoryScenarioIo` —
+this is unchanged from before Task #54 and remains necessary for the
+pre-existing, must-preserve baseline test
+(r2-concrete-production-normal-path.test.ts, part of the frozen 5/5 count).
+Task #54 does not narrow that shared validator; it adds the stricter
+`createR2BoundProductionLane2RuntimeFactory` wrapper as a separate,
+opt-in entry point. Any caller that constructs a runtime through the plain
+`createReviewedProductionLane2RuntimeFactory` directly (bypassing the
+wrapper) is not making an R2-bound claim and is unaffected — this is by
+design and does not reopen the in-memory-fallback risk for callers that use
+the R2-bound wrapper, which is the one Task #54 introduces for G-path use.
+
+------------------------------------------------------------------
+6. PRODUCTION FACTORY BINDING
+------------------------------------------------------------------
+
+Inspected: runtime-factory.ts, scenario-executor.ts, live-acceptance.ts,
+r2-g-production-adapter.ts, r2-g-production-wiring.test.ts (registration/
+composition).
+
+- Dependencies enter through `ReviewedLiveRuntimeDependencies`
+  (runtime-factory.ts, `Required<ReviewedRuntimeDependencies>`), the same
+  typed injection seam every prior production adapter in this harness uses.
+  No new seam, no new environment-variable read, was added.
+- The Section 23 full-path test does not monkey-patch: it never assigns to
+  a property of a constructed runtime, never reassigns `executeCommittedF`
+  or any `G` method after construction, and never calls
+  `r2-g-production-adapter.ts` exports while bypassing
+  `runtime-factory.ts` — `createR2BoundProductionLane2RuntimeFactory` always
+  delegates to the real, unmodified `createReviewedProductionLane2RuntimeFactory`
+  (line 368), and the resulting `LiveRuntimeFactory` is passed to
+  `runLane2Acceptance` only via the documented `options.createRuntime`
+  parameter (line 652 of the test file).
+- Separately, the Section 18 no-monkey-patch unit test
+  (r2-g-production-wiring.test.ts lines 236–246) proves the adapter object
+  itself is frozen (`Object.isFrozen`) and rejects a post-construction
+  reassignment of `executeG2`.

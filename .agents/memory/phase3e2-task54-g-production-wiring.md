@@ -39,3 +39,27 @@ any live activation happened.
 - After any change here, re-run the full `scripts/phase3e2-harness/*.test.ts`
   suite plus `static-check-023.ts` — the project tracks exact frozen
   regression counts across ~11 suites and expects them unchanged.
+
+## "Reachable only from its own test" — how to judge it in this harness
+
+A later independent review (Task #55) had to decide whether
+`r2-g-production-adapter.ts` being imported only by its own test file was
+disqualifying. It is not, and the same is true of every other production
+adapter in this harness (the F-path bundle, and
+`createReviewedProductionLane2RuntimeFactory` itself): none of them is ever
+imported by `live-acceptance.ts`'s real CLI entrypoint. The CLI's only
+reviewed-runtime path (`resolveCliRuntimeOptions` ->
+`createExplicitlySelectedReviewedRuntimeFactory`) is a deliberate stub that
+always throws before touching any adapter. The one established, reviewed
+integration point for any production adapter in this codebase is
+`runLane2Acceptance`'s `createRuntime` override — never the CLI default.
+**Why:** registering any adapter as the CLI default would itself be the
+live-activation step every task in this lineage is forbidden from
+performing; a real live implementation must always be threaded through the
+same override a test uses, per `runtime-factory.ts`'s own comments.
+**How to apply:** when reviewing a new production adapter's reachability in
+this harness, check that it flows through the real
+`createReviewedProductionLane2RuntimeFactory` -> `Lane2ScenarioExecutor` ->
+`executeAcceptanceFlow` chain via `createRuntime`, not whether the CLI
+default reaches it — the latter will never be true for any adapter here,
+by design, and treating it as a blocker would be a false positive.

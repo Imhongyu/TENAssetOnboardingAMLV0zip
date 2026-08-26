@@ -1,0 +1,121 @@
+PHASE 3E-2 — TASK #55 FINAL INDEPENDENT G1/G2 PRODUCTION-WIRING REVIEW
+SECTIONS 11–13: FULL NORMAL-PATH TEST / FAILURE PROPAGATION / LIVE
+ACTIVATION BOUNDARY
+=======================================================================
+
+------------------------------------------------------------------
+11. FULL NORMAL-PATH TEST
+------------------------------------------------------------------
+
+r2-g-production-wiring.test.ts reports 42 / 42 PASS; re-run this session
+(fresh `npx tsx` invocation, not reused from Task #54's report) reproduced
+the same count exactly.
+
+Section 23 ("full normal Lane 2 path, mocked production", lines 514–658) is
+a substantive normal-path test satisfying the spec's bar: it does NOT invoke
+the new adapter directly. It:
+1. builds a full `ConcretePorts` F1–F12 fake bundle (a local class reusing
+   the exact same pattern as the already-accepted
+   r2-concrete-production-normal-path.test.ts — auth transport, HTTP
+   dispatch, evidence, cleanup, all fakes);
+2. composes it via `createR2ConcreteProductionAdapterBundle` +
+   `composeR2CommittedFExecutionAdapter` (the real, unmodified F-path
+   production composition functions, not test doubles of them);
+3. builds the G side via `createR2ProductionGIoAdapter` (line 633);
+4. constructs the runtime via `createR2BoundProductionLane2RuntimeFactory`
+   (line 640) — the real Task #54 production entry point;
+5. calls `runLane2Acceptance` (line 648) — the actual top-level exported
+   Lane 2 entrypoint, with a live-execution-enablement flag, a run-bound
+   authorization token, and placeholder Supabase-shaped env values (never
+   used because no real network call exists anywhere in this file);
+6. asserts `report.classification === "PASS"`, that all REQUIRED_LANE2
+   scenarios plus 12 committed-F scenarios were scheduled, that the G1/G2
+   exact runners were reached (`.lock` / `.write` in the call trace), and
+   that the auxiliary cleanup call site was reached (`cleanup:` prefix in
+   the call trace).
+
+This traverses the genuine production factory/composition seam — the same
+`createReviewedProductionLane2RuntimeFactory` internals, the same
+`Lane2ScenarioExecutor`, the same `executeAcceptanceFlow` — through both G
+runners and final reconciliation, from the normal Lane 2 entrypoint. It is
+not a direct unit invocation of the new adapter (that is Sections 16/17's
+separate, narrower proof, kept intentionally distinct per this file's own
+header comment separating unit-level and full-path proofs).
+
+------------------------------------------------------------------
+12. FAILURE PROPAGATION
+------------------------------------------------------------------
+
+All nine required scenarios are present as real production-composition
+tests (calling `createR2ProductionGIoAdapter(...).executeG2(...)` — the real
+adapter, with only the injected transport mutated to fail — not a
+hand-written substitute):
+
+1. G1 connection failure — `TASK54G1CONNFAIL` (test lines 373–386):
+   `g1.openConnection().begin` throws -> `errorClass ===
+   "G1_EXECUTION_FAILURE"`.
+2. G1 rollback failure — `TASK54G1ROLLBACKFAIL` (lines 387–400):
+   `rollback` throws -> same error class.
+3. G1 post-state mismatch — `TASK54G1MISMATCH` (lines 401–418): `readT8`
+   returns `unchanged: false` -> same error class.
+4. G2 shared connection identity — `TASK54G2SAMECONN` (lines 419–432):
+   `sameId: true` forces both G2 connections to share an id ->
+   `errorClass === "G2_EXECUTION_FAILURE"`.
+5. G2 timeline failure — `TASK54G2TIMELINE` (lines 433–446):
+   `writeSupersession` throws -> same error class.
+6. G2 final-state mismatch — `TASK54G2FINALMISMATCH` (lines 447–464):
+   `readT8` returns `successorEffectsAbsent: false` -> same error class.
+7. G2 retained-referent mismatch — `TASK54G2REFERENTMISMATCH` (lines
+   465–482): `readT10` returns `residueCount: 1` -> same error class.
+8. Auxiliary cleanup failure — `TASK54GCLEANUPGUARD` (lines 483–498):
+   cleanup transport throws -> `errorClass === "G1_CLEANUP_GUARD_FAILURE"`;
+   additionally asserts residue reconciliation was never reached
+   (`!residueReached`), proving the failure short-circuits later stages
+   rather than merely being reported alongside a continued run.
+9. Auxiliary residue failure — `TASK54GRESIDUEFAIL` (lines 499–512):
+   residue transport reports one unexpected mutable row ->
+   `errorClass === "G_RESIDUE_FAILURE"`.
+
+In every case `executeG2` returns `{ outcome: "error", errorClass }`
+(never throws out of `Lane2ScenarioExecutor.run`, which the executor turns
+into `passed: false` for the "G2" scenario — see scenario-executor.ts lines
+247–254), and in every case no code path substitutes `InMemoryScenarioIo`
+or otherwise falls back to an in-memory/local implementation on failure —
+the adapter's `try/catch` (r2-g-production-adapter.ts lines 280–332) always
+resolves to an explicit error object; it never swallows the failure into a
+default success or reroutes to a different `G2Io`.
+
+------------------------------------------------------------------
+13. LIVE ACTIVATION BOUNDARY
+------------------------------------------------------------------
+
+- Real G production transport remains unregistered/inert for live R2:
+  confirmed in Section 1 — no non-test file constructs
+  `createR2ProductionGIoAdapter` or `createR2BoundProductionLane2RuntimeFactory`
+  with anything, real or fake. The CLI's only reviewed-runtime path
+  (`resolveCliRuntimeOptions` -> `createExplicitlySelectedReviewedRuntimeFactory`)
+  is a stub that always throws before touching any of Task #54's code.
+- Environment variables/secrets alone cannot activate it: grepped
+  `r2-g-production-adapter.ts` for any `process.env` reference — none
+  exists in the file. The only environment-variable handling in the whole
+  Lane 2 path is in `live-acceptance.ts`'s pre-existing authorization/
+  enablement gate (`PHASE3E2_HARNESS_EXECUTE`,
+  `PHASE3E2_HARNESS_LIVE_AUTHORIZATION`), which gates whether
+  `executeAcceptanceFlow` runs at all, not which runtime/transport it uses;
+  the runtime/transport is always chosen by the `createRuntime` option, an
+  in-process function reference, never derived from an env var value.
+- No real DB constructor runs during production factory construction:
+  `createR2ProductionGIoAdapter`'s own doc comment (line 271) states
+  "Constructing it performs no I/O; every transport call happens only when
+  executeG2 is actually invoked" — confirmed structurally: the function body
+  (lines 275–335) only returns a frozen object; no transport method is
+  called during construction. `createR2BoundProductionLane2RuntimeFactory`
+  (line 364) likewise only validates the brand and returns
+  `createReviewedProductionLane2RuntimeFactory(dependencies)`, itself a pure
+  function returning another function (`LiveRuntimeFactory`) — no I/O at
+  construction time anywhere in this chain.
+- A separate explicit activation/pre-flight gate remains necessary: the
+  pre-existing `PHASE3E2_HARNESS_EXECUTE` / `PHASE3E2_HARNESS_LIVE_AUTHORIZATION`
+  / `--confirm-live-acceptance` gate in `live-acceptance.ts` is untouched by
+  Task #54 and still sits in front of `executeAcceptanceFlow` regardless of
+  which runtime factory is supplied.

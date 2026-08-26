@@ -1,0 +1,437 @@
+PHASE 3E-2 — TASK #55
+FINAL INDEPENDENT G1/G2 PRODUCTION-WIRING REVIEW
+
+REVIEW ONLY.
+
+NO SOURCE CHANGES.
+NO FIXES.
+NO NEW IMPLEMENTATION PLAN.
+NO LIVE SUPABASE.
+NO DATABASE CONNECTION.
+NO HTTP.
+NO AUTH/MFA.
+NO LIVE F1–F12.
+NO LIVE G1/G2.
+NO MIGRATIONS.
+NO DEPLOYMENT.
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #54 returned:
+
+TASK #54 PRODUCTION G1/G2 WIRING PASS —
+G1/G2 EXACT RUNNERS WIRED THROUGH REVIEWED PRODUCTION RUNTIME —
+AUXILIARY CLEANUP/RETENTION GUARDS ACTIVE ON REAL PATH —
+NO IN-MEMORY PRODUCTION FALLBACK —
+FULL LOCAL VALIDATION PASS —
+READY FOR FINAL FOCUSED RE-REVIEW
+
+Independently verify this from ACTUAL CURRENT SOURCE, tests, call graphs,
+imports/exports, and genuine diff.
+
+Do NOT rely on Task #54 summary.
+
+============================================================
+1. PRIMARY QUESTION
+============================================================
+
+Prove whether:
+
+scripts/phase3e2-harness/r2-g-production-adapter.ts
+
+is genuinely reachable from the reviewed production Lane 2 runtime.
+
+Task #54 reports that this was added with zero edits to existing files.
+
+Therefore explicitly determine:
+
+- what existing production seam imports/constructs/registers it;
+- what symbol provides the binding;
+- how runtime-factory.ts reaches it;
+- how executeAcceptanceFlow reaches it;
+- how G1/G2 dispatch reaches it.
+
+If the file is reachable only from:
+
+- its own test;
+- a test helper;
+- a local monkey patch;
+- a dormant/unreferenced export;
+
+then this is BLOCKING.
+
+============================================================
+2. REQUIRED ACTUAL CALL GRAPH
+============================================================
+
+Prove the real mocked-production call graph:
+
+runLane2Acceptance
+→ executeAcceptanceFlow
+→ createReviewedProductionLane2RuntimeFactory
+→ reviewed production G binding
+→ G1/G2 production dispatch
+→ executeR2G1T0T8 / executeR2G2T0T10
+→ injected fake production connection transports
+→ cleanup/retention/residue reconciliation
+
+Cite actual source symbols for every hop.
+
+No inferred hop.
+
+============================================================
+3. G1 PRODUCTION PATH
+============================================================
+
+Verify G1 on the production runtime actually calls:
+
+executeR2G1T0T8
+
+and preserves the frozen T0–T8 semantics.
+
+Verify:
+
+- actual production dispatch reaches it;
+- BEGIN path exists;
+- exact assertions exist;
+- ROLLBACK occurs;
+- post-rollback verification occurs;
+- COMMIT cannot occur on the PASS path;
+- no PostgREST tx=rollback dependency;
+- no InMemoryScenarioIo execution.
+
+Unit-test reachability alone is insufficient.
+
+============================================================
+4. G2 PRODUCTION PATH
+============================================================
+
+Verify G2 on the production runtime actually calls:
+
+executeR2G2T0T10
+
+and preserves T0–T10.
+
+Verify:
+
+- distinct connection identities;
+- exact synchronization/interleaving;
+- committed semantics;
+- dedicated Task #52 questionnaire-version binding;
+- exact final-state equality;
+- audit evidence;
+- retained referents;
+- residue reconciliation;
+- no InMemoryScenarioIo execution.
+
+============================================================
+5. IN-MEMORY FALLBACK
+============================================================
+
+Trace all paths involving:
+
+InMemoryScenarioIo
+
+and any G2Io/G1Io/scenario abstraction.
+
+Verify production selection cannot silently reach InMemoryScenarioIo.
+
+Missing G production transport must fail closed.
+
+Explicit rejection inside a helper is insufficient unless the production
+runtime actually calls that helper.
+
+============================================================
+6. PRODUCTION FACTORY BINDING
+============================================================
+
+Inspect:
+
+runtime-factory.ts
+
+scenario-executor.ts
+
+live-acceptance.ts
+
+r2-g-production-adapter.ts
+
+and any registration/composition modules.
+
+Verify dependencies enter through a reviewed injection/composition seam.
+
+The production test must not:
+
+- monkey-patch runtime methods;
+- replace runtime properties after construction;
+- override executeCommittedF/G methods;
+- directly invoke r2-g-production-adapter.ts while bypassing runtime-factory.ts.
+
+============================================================
+7. AUXILIARY CLEANUP CALL SITES
+============================================================
+
+Prove actual production G execution reaches:
+
+assertAuxiliaryCleanupTargetsSafe
+
+and the frozen:
+
+R2_G1_CLEANUP_ORDER
+
+R2_G2_CLEANUP_ORDER
+
+R2_G2_PROTECTED_KEYS
+
+or their exact current equivalents.
+
+Do not accept "defined and tested" as proof.
+
+Require production-path call sites.
+
+============================================================
+8. G1 CLEANUP
+============================================================
+
+Verify actual G1 closure enforces:
+
+- exact Class A membership;
+- exact run ownership;
+- FIRM_A ownership;
+- dependency-safe cleanup order;
+- bootstrap-anchor protection;
+- no raw SQL cleanup input;
+- no CASCADE.
+
+Wrong cleanup target must fail before mutation transport.
+
+============================================================
+9. G2 RETENTION
+============================================================
+
+Verify actual G2 closure/reconciliation enforces:
+
+- approved Class B/C graph retained;
+- protected ancestry not deleted;
+- missing retained referent fails;
+- unexpected retained referent fails;
+- unapproved residue = 0.
+
+Do not require approved G2 retained rows to be physically deleted.
+
+============================================================
+10. TASK #52 QUESTIONNAIRE VERSION
+============================================================
+
+Trace the ACTUAL production G2 path.
+
+Verify successor assessment uses the dedicated Task #52 questionnaire version.
+
+It must not silently select:
+
+QUESTIONNAIRE_A_ACTIVE
+
+or another firm-wide active F fixture.
+
+============================================================
+11. FULL NORMAL-PATH TEST
+============================================================
+
+Inspect r2-g-production-wiring.test.ts.
+
+Task #54 reports:
+
+42 / 42 PASS.
+
+Verify at least one substantive test starts from the normal Lane 2 entrypoint
+and traverses the genuine production factory/composition seam through both G
+runners and final reconciliation.
+
+A direct unit invocation of the new adapter is not enough.
+
+============================================================
+12. FAILURE PROPAGATION
+============================================================
+
+Verify real production-composition tests cover and propagate failure for:
+
+G1 connection failure
+
+G1 rollback failure
+
+G1 post-state mismatch
+
+G2 shared connection identity
+
+G2 timeline failure
+
+G2 final-state mismatch
+
+G2 retained-referent mismatch
+
+auxiliary cleanup failure
+
+auxiliary residue failure
+
+No failure may fall back to an in-memory/local implementation.
+
+============================================================
+13. LIVE ACTIVATION BOUNDARY
+============================================================
+
+Verify real G production transport remains unregistered/inert for live R2.
+
+Environment variables/secrets alone must not activate it.
+
+No real DB constructor should run during production factory construction.
+
+A separate explicit activation/pre-flight gate must still be necessary.
+
+============================================================
+14. TEST REPRODUCTION
+============================================================
+
+Re-run locally:
+
+r2-g-production-wiring.test.ts:
+expected 42 / 42
+
+and all frozen regression suites.
+
+Task #53 authoritative baseline includes:
+
+57 / 57
+5 / 5
+38 / 38
+80 / 80
+15 / 15
+5 / 5
+4 / 4
+6 / 6
+6 / 6
+17 / 17
+33 / 33
+
+Report actual reproduced counts.
+
+Do not contact any remote service.
+
+============================================================
+15. STATIC / MIGRATION GOVERNANCE
+============================================================
+
+static-check-023.ts:
+
+455 / 455 PASS
+
+Migration 023 SHA must remain:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024:
+
+ABSENT.
+
+Also verify:
+
+TypeScript PASS
+production build PASS
+git diff --check PASS
+secret scan PASS.
+
+============================================================
+16. TASK #54 DIFF
+============================================================
+
+Review the genuine Task #54 diff.
+
+Because Task #54 reports only a new implementation file plus tests/artifacts,
+explicitly verify that no required production registration change is absent
+from the diff.
+
+If production reachability would require an import/registration change that is
+not present:
+
+BLOCKING.
+
+============================================================
+17. BLOCKER CLOSURE
+============================================================
+
+Return CLOSED / OPEN for exactly:
+
+1. G1 production call path
+2. G2 production call path
+3. no InMemoryScenarioIo production fallback
+4. auxiliary cleanup production call site
+5. G2 retention/residue production call site
+6. live activation boundary
+
+For every OPEN item provide:
+
+FILE
+SYMBOL
+CURRENT BEHAVIOR
+REQUIRED BEHAVIOR
+WHY BLOCKING
+MINIMUM REPAIR
+
+DO NOT REPAIR.
+
+============================================================
+18. LIVE ACTION ACCOUNTING
+============================================================
+
+Must remain:
+
+DB connections: 0
+HTTP: 0
+Auth/MFA: 0
+live F: 0
+live G1: 0
+live G2: 0
+migrations: 0
+deployments: 0
+
+============================================================
+19. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #55 FINAL G1/G2 PRODUCTION-WIRING REVIEW PASS —
+PRODUCTION CALL GRAPH PROVEN —
+G1/G2 EXACT RUNNERS ACTIVE THROUGH REVIEWED RUNTIME —
+AUXILIARY CLEANUP/RETENTION ACTIVE —
+NO IN-MEMORY PRODUCTION FALLBACK —
+LIVE ACTIVATION REMAINS DISABLED —
+READY FOR CONTROLLED LIVE R2 PRE-FLIGHT
+
+B.
+
+TASK #55 FINAL G1/G2 PRODUCTION-WIRING REVIEW FAIL —
+LIVE ACTIVATION REMAINS BLOCKED
+
+C.
+
+TASK #55 REVIEW NOT PROVABLE —
+LIVE ACTIVATION REMAINS BLOCKED
+
+============================================================
+20. STOP
+============================================================
+
+If PASS:
+
+STOP.
+
+DO NOT ACTIVATE R2.
+DO NOT RUN F1–F12.
+DO NOT RUN G1/G2 LIVE.
+
+The next gate is CONTROLLED LIVE R2 PRE-FLIGHT ONLY.
+
+STOP.
