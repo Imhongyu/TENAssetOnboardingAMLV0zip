@@ -1,0 +1,437 @@
+PHASE 3E-2 — TASK #38R7R1
+CORRECTED REPLACEMENT DISPOSABLE IDENTITY FREEZE
++ READ-ONLY CONNECTIVITY/FRESHNESS VERIFICATION
+
+READ-ONLY LIVE VERIFICATION ONLY
+
+NO MIGRATIONS
+NO DATABASE MUTATIONS
+NO AUTH/MFA/STORAGE
+NO ROLLBACK PROBE
+NO BEHAVIORAL ACCEPTANCE
+NO TASK #33 MODIFICATION
+NO MAIN-POC ACCESS
+NO OLD-DISPOSABLE ACCESS
+
+============================================================
+0. CORRECTION
+============================================================
+
+Task #38R7 failed because the expected replacement-project ref supplied in the
+task instructions was incorrect.
+
+The ACTUAL replacement disposable project identity, confirmed from the
+Supabase dashboard, is:
+
+Project name:
+SupraCortex Phase3E2 Acceptance R2
+
+Project ref:
+mponcjvkshoohlilgjcz
+
+API host:
+https://mponcjvkshoohlilgjcz.supabase.co
+
+Expected database user:
+postgres.mponcjvkshoohlilgjcz
+
+Expected Session pooler host:
+aws-0-ap-southeast-1.pooler.supabase.com
+
+Port:
+5432
+
+Database:
+postgres
+
+Historical Task #38R7 artifacts must remain unchanged.
+
+This R7R1 supersedes ONLY the incorrect expected-R2 identity used by R7.
+
+============================================================
+1. POSITIVE ALLOW LIST
+============================================================
+
+Use only:
+
+PHASE3E2_ACCEPTANCE_R2_DATABASE_URL
+
+The parsed target must positively match:
+
+project ref:
+mponcjvkshoohlilgjcz
+
+username:
+postgres.mponcjvkshoohlilgjcz
+
+API identity:
+https://mponcjvkshoohlilgjcz.supabase.co
+
+============================================================
+2. ABSOLUTE DENY LIST
+============================================================
+
+MAIN POC — FORBIDDEN:
+
+vwfrvxjiaoqhjaerbwau
+https://vwfrvxjiaoqhjaerbwau.supabase.co
+
+OLD FAILED/DELETED DISPOSABLE — FORBIDDEN:
+
+tllpcjwhqmvfkietzghq
+https://tllpcjwhqmvfkietzghq.supabase.co
+
+Do not use:
+
+PHASE3E2_ACCEPTANCE_DATABASE_URL
+PHASE3E2_DATABASE_URL
+
+If either deny-listed ref appears in the R2 target:
+
+STOP BEFORE CONNECTION.
+
+============================================================
+3. LOCAL URI VALIDATION
+============================================================
+
+Parse PHASE3E2_ACCEPTANCE_R2_DATABASE_URL locally without printing:
+
+- password
+- full URI
+- credentials
+
+Require:
+
+scheme:
+postgres/postgresql
+
+username:
+postgres.mponcjvkshoohlilgjcz
+
+hostname:
+aws-0-ap-southeast-1.pooler.supabase.com
+or the exact Supabase Session pooler hostname stored in the approved R2 URI
+
+port:
+5432
+
+database:
+postgres
+
+SSL:
+sslmode=require or equivalent/stronger
+
+project ref:
+mponcjvkshoohlilgjcz present in parsed username
+
+deny-listed refs:
+absent
+
+If local validation fails:
+
+STOP.
+
+Return:
+
+TASK #38R7R1 TARGET IDENTITY VALIDATION FAIL —
+NO CONNECTION ATTEMPTED
+
+============================================================
+4. EXACTLY ONE DATABASE CONNECTION
+============================================================
+
+Authorize exactly ONE psql invocation against the R2 disposable project.
+
+Use:
+
+-X
+-qAt
+-v ON_ERROR_STOP=1
+
+Use ONE transaction:
+
+BEGIN READ ONLY;
+
+Perform connectivity and freshness checks in this same connection.
+
+No retry.
+No reconnect.
+
+============================================================
+5. CONNECTIVITY CHECK
+============================================================
+
+Run:
+
+SELECT
+  1 AS connectivity_ok,
+  current_setting('server_version') AS server_version,
+  current_setting('server_version_num') AS server_version_num,
+  current_database() AS database_name,
+  current_user AS database_user;
+
+Require:
+
+connectivity_ok = 1
+database_name = postgres
+database_user = postgres.mponcjvkshoohlilgjcz
+
+Record actual PostgreSQL version.
+
+============================================================
+6. BLANK-TARGET FRESHNESS CHECK
+============================================================
+
+Within the SAME read-only connection:
+
+A. check canonical public application-relation collisions for expected
+Migration 001–023 application relations.
+
+Expected:
+0
+
+B. collision names.
+
+Expected:
+<none>
+
+C. public.firms relation.
+
+Expected:
+absent
+
+If public.firms exists:
+
+STOP as NOT BLANK.
+
+Do not browse its rows.
+
+D. migration ledger relation:
+
+supabase_migrations.schema_migrations
+
+Expected for blank project:
+<absent>
+
+Record actual result.
+
+Do not repair or mutate it.
+
+E. Migration-023-specific hardened application objects:
+
+Expected:
+absent
+
+F. Migration-024 application objects:
+
+Expected:
+absent
+
+Normal Supabase system/default objects do not count as collisions.
+
+COMMIT;
+
+============================================================
+7. CLEAN-TARGET INVARIANT
+============================================================
+
+PASS requires:
+
+replacement project identity:
+mponcjvkshoohlilgjcz
+
+application relations:
+0
+
+public.firms:
+absent
+
+migration bootstrap state:
+zero
+
+database mutations:
+0
+
+No synthetic firm may be inserted.
+
+============================================================
+8. NO MIGRATIONS
+============================================================
+
+Migration application attempts:
+0
+
+Do not run:
+
+001–009
+synthetic firm insert
+010–023
+Migration 024
+supabase/seed.sql
+
+============================================================
+9. OTHER LIVE ACTIONS
+============================================================
+
+AUTH:
+0
+
+MFA:
+0
+
+STORAGE:
+0
+
+ROLLBACK PROBES:
+0
+
+F3–F12:
+0
+
+G1:
+0
+
+G2:
+0
+
+TASK #33 LIVE EXECUTION:
+0
+
+DEPLOYMENTS:
+0
+
+============================================================
+10. FAILURE HANDLING
+============================================================
+
+If the psql invocation fails:
+
+STOP.
+
+No retry.
+
+Preserve only sanitized:
+
+- failure class
+- SQLSTATE if available
+- credential-free error text
+
+Never preserve password/full URI.
+
+============================================================
+11. REQUIRED ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task38R7R1_identity_correction.txt
+phase3e2_task38R7R1_connection_evidence.txt
+phase3e2_task38R7R1_freshness_evidence.txt
+phase3e2_task38R7R1_result.txt
+
+Do not rewrite Task #38R7 artifacts.
+
+============================================================
+12. REPOSITORY HYGIENE
+============================================================
+
+Do not modify:
+
+supabase/migrations/001–023
+supabase/seed.sql
+application source
+harness source
+Task #33
+package.json
+package-lock.json
+.replit
+replit.nix
+.agents/memory
+historical evidence
+
+Only the four R7R1 artifacts may be added.
+
+Do not manually:
+
+git add
+git commit
+git push
+
+Do not contact Git remotes.
+
+============================================================
+13. LIVE ACTION ACCOUNTING
+============================================================
+
+MAIN POC CONNECTIONS:
+0
+
+OLD FAILED DISPOSABLE CONNECTIONS:
+0
+
+R2 CONNECTION ATTEMPTS:
+1 maximum
+
+R2 SUCCESSFUL CONNECTIONS:
+exact count
+
+DATABASE MUTATIONS:
+0
+
+MIGRATION APPLICATIONS:
+0
+
+AUTH/MFA/STORAGE:
+0
+
+ROLLBACK PROBES:
+0
+
+BEHAVIORAL ACCEPTANCE:
+0
+
+DEPLOYMENTS:
+0
+
+============================================================
+14. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+REPLACEMENT DISPOSABLE ACCEPTANCE ENVIRONMENT PASS —
+CORRECTED IDENTITY FROZEN / CONNECTIVITY PASS / BLANK TARGET VERIFIED —
+READY FOR CORRECTED CLEAN BOOTSTRAP AUTHORIZATION
+
+B.
+
+TASK #38R7R1 TARGET IDENTITY VALIDATION FAIL —
+NO CONNECTION ATTEMPTED
+
+C.
+
+REPLACEMENT DISPOSABLE CONNECTIVITY FAIL —
+CLEAN BOOTSTRAP REMAINS BLOCKED
+
+D.
+
+REPLACEMENT DISPOSABLE NOT BLANK —
+CLEAN BOOTSTRAP REMAINS BLOCKED
+
+============================================================
+15. NEXT GATE
+============================================================
+
+If PASS:
+
+DO NOT APPLY MIGRATIONS YET.
+
+The next separately authorized task will execute:
+
+001–009
+→ exact approved synthetic firm prerequisite
+→ 010–023
+
+STOP.

@@ -1,0 +1,91 @@
+PHASE 3E-2 — TASK #38R7R1 RESULT
+
+FINAL CLASSIFICATION
+
+REPLACEMENT DISPOSABLE CONNECTIVITY FAIL —
+CLEAN BOOTSTRAP REMAINS BLOCKED
+
+A. AUTHORIZATION BOUNDARY
+
+Only corrected R2 identity validation and one bounded read-only PostgreSQL
+connection were performed. No migrations, synthetic firm insert, database
+mutation, Auth/MFA, Storage, rollback probe, behavioral acceptance, Task #33
+execution, deployment, main-POC access, or old-disposable access occurred.
+
+B. CORRECTED R2 IDENTITY
+
+Local identity validation passed:
+
+- Ref: mponcjvkshoohlilgjcz
+- Pooler: aws-0-ap-southeast-1.pooler.supabase.com
+- URI username: postgres.mponcjvkshoohlilgjcz
+- Database: postgres
+- Port: 5432
+- SSL: required
+
+C. DENY-LIST RESULTS
+
+- vwfrvxjiaoqhjaerbwau: NOT PRESENT / NOT CONTACTED
+- tllpcjwhqmvfkietzghq: NOT PRESENT / NOT CONTACTED
+
+D. CONNECTIVITY RESULT
+
+The one authorized connection succeeded and returned:
+
+- connectivity_ok: 1
+- server_version: 17.6
+- server_version_num: 170006
+- database_name: postgres
+- database_user: postgres
+
+The required database user was
+postgres.mponcjvkshoohlilgjcz. Because the observed current_user did not equal
+that exact required value, the R7R1 connectivity gate is a FAIL.
+
+E. FRESHNESS RESULT
+
+The same read-only transaction observed:
+
+- canonical application-relation collisions: 0
+- collision names: NONE
+- public.firms: ABSENT
+- supabase_migrations.schema_migrations: ABSENT
+- Migration-023 hardened functions: 0
+- Migration-024 object scan: 0
+
+Freshness therefore passed independently, but cannot override the failed
+connectivity requirement.
+
+F. LIVE ACTION ACCOUNTING
+
+- Main POC connections: 0
+- Old failed-disposable connections: 0
+- R2 connection attempts: 1
+- R2 successful connections: 1
+- Database mutations: 0
+- Migration applications: 0
+- Auth/MFA/Storage: 0
+- Rollback probes: 0
+- Behavioral acceptance: 0
+- Task #33 live execution: 0
+- Deployments: 0
+
+G. REPOSITORY HYGIENE
+
+Only the four authorized R7R1 evidence artifacts were added:
+
+- phase3e2_task38R7R1_identity_correction.txt
+- phase3e2_task38R7R1_connection_evidence.txt
+- phase3e2_task38R7R1_freshness_evidence.txt
+- phase3e2_task38R7R1_result.txt
+
+Historical R7 artifacts remain unchanged. Migrations 001–023, seed.sql,
+application source, harness source, Task #33, package files, workflow files,
+memory, and historical evidence were not modified. No manual git add, commit,
+push, or remote contact occurred.
+
+H. NEXT GATE
+
+STOP. Do not apply migrations, insert the synthetic firm, retry the connection,
+use another URI, or proceed to Task #33 while the exact connectivity-user
+requirement remains unresolved.

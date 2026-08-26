@@ -1,0 +1,35 @@
+PHASE 3E-2 — TASK #38R7R1
+READ-ONLY CONNECTION EVIDENCE
+
+CONNECTION ACCOUNTING
+
+- R2 connection attempts: 1
+- R2 successful connections: 1
+- Main-POC connections: 0
+- Old-disposable connections: 0
+- psql flags: -X -qAt -v ON_ERROR_STOP=1
+- Transaction: BEGIN READ ONLY; ... COMMIT
+
+CONNECTIVITY RESULT
+
+Actual bounded query result:
+
+connectivity_ok: 1
+server_version: 17.6
+server_version_num: 170006
+database_name: postgres
+database_user: postgres
+
+CONNECTIVITY GATE
+
+- Connectivity value 1: PASS
+- Database name postgres: PASS
+- Required database user postgres.mponcjvkshoohlilgjcz: FAIL
+
+The connection reached the corrected R2 project, but PostgreSQL reported the
+current user as `postgres`, not the exact project-qualified username required
+by the R7R1 instructions. This is recorded as an observed mismatch, not
+silently normalized or treated as equivalent.
+
+No raw credential, password, full URI, or credential-bearing error was
+recorded. No retry or reconnect occurred.

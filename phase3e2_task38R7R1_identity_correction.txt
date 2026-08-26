@@ -1,0 +1,30 @@
+PHASE 3E-2 — TASK #38R7R1
+CORRECTED IDENTITY VERIFICATION
+
+AUTHORIZED TARGET
+
+- Project name: SupraCortex Phase3E2 Acceptance R2
+- Project ref: mponcjvkshoohlilgjcz
+- API host identity: https://mponcjvkshoohlilgjcz.supabase.co
+- Pooler host: aws-0-ap-southeast-1.pooler.supabase.com
+- Required database: postgres
+- Required port: 5432
+- Required URI secret: PHASE3E2_ACCEPTANCE_R2_DATABASE_URL
+
+LOCAL PARSED URI GATE
+
+- Scheme: postgresql
+- Parsed username: postgres.mponcjvkshoohlilgjcz
+- Parsed hostname: aws-0-ap-southeast-1.pooler.supabase.com
+- Parsed port: 5432
+- Parsed database path: /postgres
+- R2 ref present in parsed username: true
+- Main-POC ref present anywhere: false
+- Old-disposable ref present anywhere: false
+- SSL required: true
+
+LOCAL DECISION
+
+PASS. The corrected URI positively identifies the approved R2 target and does
+not identify either deny-listed project. The password and full URI were not
+printed or persisted.

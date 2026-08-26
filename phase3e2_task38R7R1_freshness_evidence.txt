@@ -1,0 +1,42 @@
+PHASE 3E-2 — TASK #38R7R1
+READ-ONLY BLANK-TARGET FRESHNESS EVIDENCE
+
+All observations below came from the same successful read-only connection and
+transaction as the connectivity query.
+
+CANONICAL APPLICATION RELATIONS
+
+- Collision count: 0
+- Collision names: NONE
+
+PUBLIC.FIRMS
+
+- Relation: ABSENT
+- Firm rows were not queried because the relation was absent.
+
+MIGRATION LEDGER
+
+- supabase_migrations.schema_migrations: ABSENT
+
+MIGRATION-023 HARDENED APPLICATION OBJECTS
+
+- Checked hardened public function names: 0 found
+- Names found: NONE
+
+MIGRATION-024 APPLICATION OBJECT SCAN
+
+- Conservative public phase3e2_* relation/function scan: 0 found
+- Names found: NONE
+- Repository has no Migration 024 source; no Migration 024 object was observed.
+
+CLEAN-TARGET INVARIANT
+
+- Replacement project identity: locally frozen and connection reached target
+- Application relations: 0
+- public.firms: absent
+- Migration bootstrap state: zero / ledger absent
+- Database mutations: 0
+- Synthetic firm inserted: no
+
+The blank-target freshness checks pass. Overall R7R1 remains blocked because
+the separate connectivity user requirement failed.
