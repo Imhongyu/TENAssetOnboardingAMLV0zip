@@ -1,0 +1,657 @@
+diff --git a/scripts/phase3e2-harness/committed-f-contract.ts b/scripts/phase3e2-harness/committed-f-contract.ts
+index 58efc93..f8ec4bf 100644
+--- a/scripts/phase3e2-harness/committed-f-contract.ts
++++ b/scripts/phase3e2-harness/committed-f-contract.ts
+@@ -441,6 +441,77 @@ export function captureCommittedFGeneratedFixtureId(
+   return Object.freeze({ ...manifest, fixtureIds: Object.freeze(fixtureIds) });
+ }
+ 
++const COMMITTED_F_GENERATED_FIXTURE_KEYS: ReadonlySet<CommittedFFixtureKey> = new Set(
++  Object.values(COMMITTED_F_GENERATED_BINDINGS),
++);
++
++/**
++ * Proves that `candidate` is a legitimate, monotonic runtime evolution of
++ * `baseline` -- the same run, where only the reviewed generated-fixture-ID
++ * capture path (`captureCommittedFGeneratedFixtureId`) has advanced any
++ * fixture ID. This is the semantic replacement for comparing manifest object
++ * references: cleanup ownership and residue reads must trust this function,
++ * never `===`/`!==` on a manifest reference, because a freshly re-bootstrapped
++ * or otherwise foreign manifest can be reference-distinct from the baseline
++ * while still being illegitimate, and the real evolved runtime manifest is
++ * always reference-distinct from the baseline by construction (every capture
++ * returns a new frozen object) while still being exactly the one cleanup must
++ * trust.
++ *
++ * Throws (fails closed) rather than returning false: a manifest that fails
++ * this check is not "nothing to clean up" -- it is either a foreign/corrupted
++ * manifest or an unauthorized mutation, and silently treating either as "not
++ * owned" is exactly the silent-no-op failure mode this function exists to
++ * prevent. Callers that need a legitimate "nothing to do" signal (e.g. no
++ * bootstrap ever happened) must detect that before calling this function.
++ */
++export function assertCommittedFManifestContinuity(
++  baseline: CommittedFManifest,
++  candidate: CommittedFManifest,
++): void {
++  if (
++    candidate.runId !== baseline.runId
++    || candidate.marker !== baseline.marker
++    || candidate.projectRef !== baseline.projectRef
++    || candidate.migration023Sha256 !== baseline.migration023Sha256
++    || candidate.migration024Absent !== baseline.migration024Absent
++  ) {
++    throw new Error("Committed-F manifest continuity violated: candidate manifest does not belong to the baseline run.");
++  }
++  for (const persona of COMMITTED_F_PERSONAS) {
++    const base = baseline.auth[persona];
++    const next = candidate.auth[persona];
++    if (
++      !next || next.persona !== base.persona || next.email !== base.email
++      || next.marker !== base.marker || next.actualUserId !== base.actualUserId
++    ) {
++      throw new Error(`Committed-F manifest continuity violated: Auth binding for persona "${persona}" changed after bootstrap.`);
++    }
++  }
++  const baseKeys = Object.keys(baseline.fixtureIds) as CommittedFFixtureKey[];
++  const candidateKeys = new Set(Object.keys(candidate.fixtureIds));
++  if (baseKeys.length !== candidateKeys.size || !baseKeys.every((key) => candidateKeys.has(key))) {
++    throw new Error("Committed-F manifest continuity violated: fixture key set changed after bootstrap.");
++  }
++  for (const key of baseKeys) {
++    const baseId = baseline.fixtureIds[key];
++    const candidateId = candidate.fixtureIds[key];
++    if (COMMITTED_F_GENERATED_FIXTURE_KEYS.has(key)) {
++      if (!candidateId || candidateId.trim().length === 0) {
++        throw new Error(`Committed-F manifest continuity violated: generated fixture "${key}" has no resolved ID.`);
++      }
++      continue;
++    }
++    if (candidateId !== baseId) {
++      throw new Error(`Committed-F manifest continuity violated: deterministic fixture "${key}" was replaced without contract authority.`);
++    }
++  }
++  const allIds = Object.values(candidate.fixtureIds);
++  if (new Set(allIds).size !== allIds.length) {
++    throw new Error("Committed-F manifest continuity violated: candidate fixture IDs collide.");
++  }
++}
++
+ function scenario(
+   manifest: CommittedFManifest,
+   values: Omit<CommittedFScenario, "contractSource">,
+diff --git a/scripts/phase3e2-harness/committed-f-executor.ts b/scripts/phase3e2-harness/committed-f-executor.ts
+index adc3d89..a05e6c1 100644
+--- a/scripts/phase3e2-harness/committed-f-executor.ts
++++ b/scripts/phase3e2-harness/committed-f-executor.ts
+@@ -78,7 +78,9 @@ export interface CommittedFExecutionAdapter {
+     readonly actualUserId: string;
+     readonly marker: string;
+   }): Promise<AuthClosureReceipt>;
+-  readUnexpectedResidue(): Promise<readonly { readonly table: string; readonly id: string }[]>;
++  readUnexpectedResidue(request: {
++    readonly manifest: CommittedFPlan["manifest"];
++  }): Promise<readonly { readonly table: string; readonly id: string }[]>;
+ }
+ 
+ export async function executeCommittedFPlan(
+@@ -252,7 +254,7 @@ export async function executeCommittedFPlan(
+       }
+     }
+     try {
+-      residue = await adapter.readUnexpectedResidue();
++      residue = await adapter.readUnexpectedResidue({ manifest: workingPlan.manifest });
+       assertNoUnexpectedResidue(residue);
+     } catch (error) {
+       cleanupFailures.push(error);
+diff --git a/scripts/phase3e2-harness/r2-concrete-production-adapter.ts b/scripts/phase3e2-harness/r2-concrete-production-adapter.ts
+index ba0012a..d84542e 100644
+--- a/scripts/phase3e2-harness/r2-concrete-production-adapter.ts
++++ b/scripts/phase3e2-harness/r2-concrete-production-adapter.ts
+@@ -23,7 +23,10 @@ import {
+   assertR2OnlyProject,
+   createCommittedFProductionAdapterBundle,
+ } from "./production-adapters";
+-import { COMMITTED_F_PERSONAS, type CleanupInstruction, type CommittedFManifest, type CommittedFPersona } from "./committed-f-contract";
++import {
++  COMMITTED_F_PERSONAS, assertCommittedFManifestContinuity,
++  type CleanupInstruction, type CommittedFManifest, type CommittedFPersona,
++} from "./committed-f-contract";
+ import type { R2ProductionExecutionSupport } from "./r2-production-adapter-bundle";
+ import type { CommittedFScenario, CommittedFRequest, CommittedFFixtureKey } from "./committed-f-contract";
+ import type { ScenarioStateObservation } from "./committed-f-validator";
+@@ -386,15 +389,25 @@ export function createR2ManifestBoundExecutionSupport(
+       return value;
+     },
+     async isOwnedFixtureCreated(request: { readonly instruction: CleanupInstruction; readonly manifest: CommittedFManifest }) {
+-      if (!manifest || request.manifest !== manifest || !request.manifest.fixtureIds || !ruleByKey.size) return false;
++      // Ownership is proven by semantic continuity against the frozen bootstrap
++      // baseline, never by comparing manifest object references: the executor
++      // always calls this with the latest, fully-evolved runtime manifest
++      // (post generated-fixture-ID capture), which is legitimately a different
++      // object from the one captured at bootstrap time. A manifest that is NOT
++      // a legitimate evolution of the baseline is not "nothing to clean up" --
++      // assertCommittedFManifestContinuity throws instead of letting that case
++      // silently masquerade as "not owned".
++      if (!manifest || !ruleByKey.size) return false;
++      assertCommittedFManifestContinuity(manifest, request.manifest);
+       const owned = Object.values(request.manifest.fixtureIds).includes(request.instruction.id);
+       return owned && await ports.revalidateFixtureOwnership(request);
+     },
+-    async readUnexpectedResidue() {
++    async readUnexpectedResidue(request: { readonly manifest: CommittedFManifest }) {
+       if (!manifest) throw new Error("R2 residue read occurred before fixture bootstrap.");
+-      const residue = await ports.readUnexpectedResidue({ manifest });
+-      const retained = await ports.readRetainedReferents({ manifest });
+-      if (retained.some((item) => item.marker !== manifest!.marker)) throw new Error("R2 retained referent is foreign.");
++      assertCommittedFManifestContinuity(manifest, request.manifest);
++      const residue = await ports.readUnexpectedResidue({ manifest: request.manifest });
++      const retained = await ports.readRetainedReferents({ manifest: request.manifest });
++      if (retained.some((item) => item.marker !== request.manifest.marker)) throw new Error("R2 retained referent is foreign.");
+       return residue;
+     },
+   });
+diff --git a/scripts/phase3e2-harness/r2-live-full-composition.test.ts b/scripts/phase3e2-harness/r2-live-full-composition.test.ts
+index 26ef7dc..ad14a8c 100644
+--- a/scripts/phase3e2-harness/r2-live-full-composition.test.ts
++++ b/scripts/phase3e2-harness/r2-live-full-composition.test.ts
+@@ -424,6 +424,46 @@ async function main(): Promise<void> {
+   expect(deleteAttempts > 0, "cleanup must have attempted at least one real DELETE against the fake pg client");
+   expect(deletedUserIds.size === 6, `Auth closure must delete all 6 synthetic users (deleted ${deletedUserIds.size})`);
+ 
++  // === Task #61 -- cleanup ownership now survives manifest evolution =====
++  // Before the manifest-continuity repair, `isOwnedFixtureCreated` compared
++  // manifest object references and ALWAYS rejected cleanup once any of the
++  // 8 generated fixture IDs had been captured (which happens on every real
++  // run, well before this finally-block cleanup executes) -- so
++  // `deleteAttempts` was provably 0 and the assertion above failed outright.
++  // Reaching a nonzero `deleteAttempts` here is a direct regression proof
++  // that cleanup now authorizes against the latest, evolved runtime
++  // manifest rather than the stale bootstrap-time snapshot.
++
++  // === Retention reconciliation: Class B/C referents are disjoint from every
++  // Class-A delete-exact target ==========================================
++  // Retained referents here are `audit_events` evidence rows, which this
++  // fake (like the real trigger-written table) never models as a fixture
++  // INSERT, so their survival cannot be observed through `liveRows`.
++  // Retention protection is instead proven structurally, against the same
++  // frozen contract the real executor consumes: no retained (table, id)
++  // pair may also appear as a Class-A delete-exact cleanup target, and
++  // `cleanupInstruction` (r2-production-adapter-bundle.ts) only issues a
++  // real DELETE for Class A -- so this disjointness is what "retention is
++  // never reclassified as Class A" reduces to for this plan.
++  const retainedReferents = plan.scenarios.flatMap((s) => s.retainedReferents);
++  expect(retainedReferents.length > 0, "the frozen plan must include at least one retained (Class B/C) referent to exercise retention reconciliation");
++  const deleteExactTargets = new Set(
++    plan.scenarios.flatMap((s) => s.cleanupInstructions)
++      .filter((i) => i.allowedOperation === "delete-exact")
++      .map((i) => `${i.table}:${i.id}`),
++  );
++  const reclassified = retainedReferents.filter((referent) => deleteExactTargets.has(`${referent.table}:${referent.id}`));
++  expect(reclassified.length === 0, `no retained referent may also be a Class-A delete-exact target (found ${reclassified.length})`);
++
++  // === Final residue reconciliation: zero unapproved residue, proven directly ===
++  // Independently re-invokes the real production support's residue read
++  // (decoupled from the executor's internal throw/result flow, matching this
++  // file's existing style) using the final evolved manifest, proving cleanup
++  // actually removed every Class-A delete-exact row rather than merely
++  // reporting a receipt.
++  const residueAfterRun = await adapters.executionAdapter.readUnexpectedResidue({ manifest: liveManifest });
++  expect(residueAfterRun.length === 0, `residue reconciliation must independently prove zero unexpected residue using the real production adapters (saw ${residueAfterRun.length})`);
++
+   // === The executor must stop exactly at the documented gap, not an unrelated defect ===
+   expect(executorError !== undefined, "executeCommittedFPlan must not report a silent PASS: the empty-actualMutations gap makes full reconciliation impossible against this real transport");
+   const message = executorError?.message ?? "";
+@@ -432,14 +472,29 @@ async function main(): Promise<void> {
+     || message.includes("result is not an exact zero-residue committed-F result")
+     || message.includes("cleanup did not prove its postcondition");
+   expect(isDocumentedGap, `the executor's throw must be the documented reconciliation/cleanup-ownership gap, not an unrelated wiring defect; got: ${message}`);
++  // Task #61 tightening: now that manifest continuity is repaired, the
++  // remaining documented gap must be the pre-existing, out-of-scope
++  // mutation-observation limitation (F3-F12 "did not reconcile"), never a
++  // cleanup-ownership or residue failure -- those are exactly what this
++  // repair fixes, and the two positive checks above already prove they hold.
++  expect(
++    !message.includes("does not include one typed cleanup receipt per instruction")
++    && !message.includes("result is not an exact zero-residue committed-F result")
++    && !message.includes("cleanup did not prove its postcondition"),
++    `after the Task #61 manifest-continuity repair, the executor must never fail on cleanup-ownership or residue grounds; got: ${message}`,
++  );
+ 
+   // === G1/G2 + 27/27 auxiliary wiring proof (same style as r2-live-composition.test.ts) ===
+-  const auxiliary = createR2AuxiliaryFixtureManifest(manifest);
++  // Uses `liveManifest` (Auth-bound + generated-ID-captured), not the original
++  // `manifest` const: createR2AuxiliaryFixtureManifest requires every persona's
++  // captured Auth identity, which only exists on the manifest the executor
++  // actually evolved to, not the pre-bootstrap manifest this test started from.
++  const auxiliary = createR2AuxiliaryFixtureManifest(liveManifest);
+   expect(Object.keys(auxiliary.records).length === 27, `the auxiliary manifest must derive exactly 27 keys (saw ${Object.keys(auxiliary.records).length})`);
+ 
+   const gConstructionsBefore = clientConstructions.length;
+-  adapters.bindGManifest(manifest);
+-  const gResult = await adapters.gIoAdapter.executeG2({ marker: manifest.marker } as unknown as G2Request);
++  adapters.bindGManifest(liveManifest);
++  const gResult = await adapters.gIoAdapter.executeG2({ marker: liveManifest.marker } as unknown as G2Request);
+   expect(gResult.outcome === "success" || typeof gResult.errorClass === "string", "a bound executeG2 call must resolve with success or a specific errorClass, never an unhandled throw");
+   expect(clientConstructions.length > gConstructionsBefore, "executeG2 must have opened at least one new real pg connection through the fake pg client");
+   expect(clientConstructions.every((cs) => cs.includes(COMMITTED_F_PROJECT_REF)), "every constructed pg client's connection string must reference the R2 project ref");
+diff --git a/scripts/phase3e2-harness/r2-manifest-continuity-repair.test.ts b/scripts/phase3e2-harness/r2-manifest-continuity-repair.test.ts
+new file mode 100644
+index 0000000..6dae774
+--- /dev/null
++++ b/scripts/phase3e2-harness/r2-manifest-continuity-repair.test.ts
+@@ -0,0 +1,390 @@
++// Task #61 -- RUNTIME MANIFEST CONTINUITY + CLEANUP OWNERSHIP REPAIR.
++//
++// Dedicated regression coverage for the defect found (but not fixed) in
++// Task #58R1: `createR2ManifestBoundExecutionSupport`'s cleanup-ownership
++// and residue-read logic used to compare manifest object references
++// (`request.manifest !== manifest`), which is ALWAYS true once any of the 8
++// generated-fixture IDs is captured -- i.e. on every real run, before the
++// finally-block cleanup loop ever executes. That made `isOwnedFixtureCreated`
++// unconditionally return `false`, silently skipping every Class-A cleanup
++// DELETE while reporting no error at all (a silent no-op, not a failure).
++//
++// These tests exercise `createR2ManifestBoundExecutionSupport` and
++// `assertCommittedFManifestContinuity` directly against fake
++// `R2ManifestSupportPorts`, and separately exercise the composed adapter
++// (`composeR2CommittedFExecutionAdapter`) to prove the class-based cleanup
++// branch and the manifest-continuity gate compose correctly with zero real
++// mutation calls for anything that must not be touched.
++//
++// No live Supabase/DB/HTTP/Auth/MFA calls. No migrations. No R2 contact.
++
++import {
++  COMMITTED_F_FIXTURE_KEYS,
++  COMMITTED_F_GENERATED_BINDINGS,
++  COMMITTED_F_PERSONAS,
++  COMMITTED_F_BOOTSTRAP_FIRM_ID,
++  assertCommittedFManifestContinuity,
++  bindCommittedFAuthUser,
++  captureCommittedFGeneratedFixtureId,
++  createCommittedFManifest,
++  type CleanupInstruction,
++  type CommittedFFixtureKey,
++  type CommittedFManifest,
++  type CommittedFPersona,
++} from "./committed-f-contract";
++import {
++  createR2ManifestBoundExecutionSupport,
++  type R2ManifestFixtureRule,
++  type R2ManifestSupportPorts,
++  type R2MaterializedFixtureRow,
++} from "./r2-concrete-production-adapter";
++import { composeR2CommittedFExecutionAdapter } from "./r2-production-adapter-bundle";
++import type { CommittedFAdapterBundle, CleanupReceipt } from "./production-adapters";
++import { COMMITTED_F_PROJECT_REF } from "./committed-f-contract";
++
++let checks = 0;
++function expect(condition: boolean, message: string): void {
++  checks += 1;
++  if (!condition) throw new Error(`FAILED: ${message}`);
++}
++async function rejects(fn: () => Promise<unknown>, message: string): Promise<void> {
++  try {
++    await fn();
++  } catch {
++    checks += 1;
++    return;
++  }
++  throw new Error(`FAILED (expected throw): ${message}`);
++}
++
++const GENERATED_KEYS = Object.values(COMMITTED_F_GENERATED_BINDINGS);
++const RUN_ID = "TASK61CONTINUITYRUN";
++
++const RULES: readonly R2ManifestFixtureRule[] = COMMITTED_F_FIXTURE_KEYS.map((key) => ({
++  key,
++  table: key === "FIRM_A" || key === "FIRM_B" ? "firms" : "committed_f_fixture",
++  firm: "firm-a",
++  retained: false,
++}));
++
++function rowsFor(manifest: CommittedFManifest): readonly R2MaterializedFixtureRow[] {
++  return COMMITTED_F_FIXTURE_KEYS.map((key) => ({
++    key,
++    table: key === "FIRM_A" || key === "FIRM_B" ? "firms" : "committed_f_fixture",
++    id: manifest.fixtureIds[key],
++    marker: manifest.marker,
++    firmId: manifest.fixtureIds.FIRM_A,
++    foreignKeys: {},
++    retained: false,
++    consumers: [],
++  }));
++}
++
++function boundBaseline(runId: string): CommittedFManifest {
++  let manifest = createCommittedFManifest(runId);
++  for (const persona of COMMITTED_F_PERSONAS) {
++    manifest = bindCommittedFAuthUser(manifest, persona, `auth-${runId}-${persona}`);
++  }
++  return manifest;
++}
++
++/** Replays the real 8-capture sequence documented in COMMITTED_F_GENERATED_BINDINGS. */
++function replayGeneratedCaptures(manifest: CommittedFManifest): CommittedFManifest {
++  let next = manifest;
++  for (const key of GENERATED_KEYS) {
++    next = captureCommittedFGeneratedFixtureId(next, key, `runtime-${key}`);
++  }
++  return next;
++}
++
++function makePorts(overrides: Partial<R2ManifestSupportPorts> = {}): R2ManifestSupportPorts & {
++  readonly revalidateCalls: { readonly instruction: CleanupInstruction; readonly manifest: CommittedFManifest }[];
++} {
++  const revalidateCalls: { readonly instruction: CleanupInstruction; readonly manifest: CommittedFManifest }[] = [];
++  return {
++    async bootstrapFixtureGraph(request) {
++      return { manifest: request.manifest, fixtureGraphProvisioned: true as const, rows: rowsFor(request.manifest) };
++    },
++    preflightCommittedF: async () => ({
++      projectRef: COMMITTED_F_PROJECT_REF, projectUrl: "https://fake.example", migration023Sha256: "fake", migration024Absent: true,
++    }),
++    readScenarioObservation: async () => ({ actualMutations: [], actualAuditEvents: [], actualSecurityEventCount: 0 }),
++    readF7SubcheckObservation: async () => ({ actualMutations: [], actualAuditEvents: [], actualSecurityEventCount: 0 }),
++    async revalidateFixtureOwnership(request) {
++      revalidateCalls.push(request);
++      // Models a real per-table existence check: only committed_f_fixture rows
++      // whose ID is a genuine current fixture ID are "found".
++      return request.instruction.table === "committed_f_fixture"
++        && Object.values(request.manifest.fixtureIds).includes(request.instruction.id);
++    },
++    readUnexpectedResidue: async () => [],
++    readRetainedReferents: async () => [],
++    revalidateCalls,
++    ...overrides,
++  };
++}
++
++function instructionFor(
++  manifest: CommittedFManifest,
++  key: CommittedFFixtureKey,
++  overrides: Partial<CleanupInstruction> = {},
++): CleanupInstruction {
++  return {
++    class: "A",
++    table: key === "FIRM_A" || key === "FIRM_B" ? "firms" : "committed_f_fixture",
++    id: manifest.fixtureIds[key],
++    ownerProof: `owned:${key}`,
++    allowedOperation: "delete-exact",
++    postcondition: "row-absent",
++    ...overrides,
++  };
++}
++
++async function bootstrapped(ports: R2ManifestSupportPorts, manifest: CommittedFManifest) {
++  const support = createR2ManifestBoundExecutionSupport(ports, RULES);
++  await support.bootstrapFixtureGraph({ manifest });
++  return support;
++}
++
++async function main(): Promise<void> {
++  // === 1. Defect reproduction: replay the real 8-capture sequence, prove
++  // cleanup authorizes against the latest (Mn) manifest, not the stale M0
++  // bootstrap snapshot. Before the fix, `isOwnedFixtureCreated` compared
++  // `request.manifest !== manifest` by reference, which is true here for
++  // every one of these calls (Mn is a fresh frozen object at every step) --
++  // so the pre-fix code would have returned `false` unconditionally. ===
++  {
++    const ports = makePorts();
++    const m0 = boundBaseline(RUN_ID);
++    const support = await bootstrapped(ports, m0);
++    let mn = m0;
++    for (const key of GENERATED_KEYS) {
++      mn = captureCommittedFGeneratedFixtureId(mn, key, `runtime-${key}`);
++      expect(mn !== m0, `Mn must be reference-distinct from M0 after capturing "${key}" (this is what the old reference check broke on)`);
++      const owned = await support.isOwnedFixtureCreated({ instruction: instructionFor(mn, key), manifest: mn });
++      expect(owned === true, `cleanup ownership for freshly-captured generated key "${key}" must be authorized against the latest manifest`);
++    }
++    // A non-generated (deterministic) fixture must also still be recognized as owned against Mn.
++    const owned = await support.isOwnedFixtureCreated({ instruction: instructionFor(mn, "F1_CASE"), manifest: mn });
++    expect(owned === true, "cleanup ownership for a deterministic (non-generated) fixture must remain authorized against the fully-evolved manifest");
++  }
++
++  // === 2. Stale-M0 negative test: a manifest that is a genuinely foreign
++  // run (not an evolution of the baseline) must FAIL CLOSED (throw), never
++  // silently report "not owned". ===
++  {
++    const ports = makePorts();
++    const m0 = boundBaseline(RUN_ID);
++    const support = await bootstrapped(ports, m0);
++    const foreign = boundBaseline("TASK61FOREIGNRUN");
++    await rejects(
++      () => support.isOwnedFixtureCreated({ instruction: instructionFor(foreign, "F1_CASE"), manifest: foreign }),
++      "a foreign (different runId) manifest must be rejected with a thrown error, not treated as merely unowned",
++    );
++    await rejects(
++      () => support.readUnexpectedResidue({ manifest: foreign }),
++      "a foreign manifest must also be rejected by the residue read, not silently accepted",
++    );
++  }
++
++  // === 3. Generated-ID-replacement test: cleanup must target the manifest's
++  // CURRENT captured ID, never the bootstrap-time placeholder. ===
++  {
++    const ports = makePorts();
++    const m0 = boundBaseline(RUN_ID);
++    const support = await bootstrapped(ports, m0);
++    const placeholderId = m0.fixtureIds.F3_CREATED_CASE;
++    const mn = captureCommittedFGeneratedFixtureId(m0, "F3_CREATED_CASE", "runtime-F3_CREATED_CASE");
++    expect(mn.fixtureIds.F3_CREATED_CASE !== placeholderId, "capture must actually replace the placeholder ID");
++
++    const staleInstruction = instructionFor(m0, "F3_CREATED_CASE", { id: placeholderId });
++    const staleOwned = await support.isOwnedFixtureCreated({ instruction: staleInstruction, manifest: mn });
++    expect(staleOwned === false, "an instruction still targeting the stale placeholder ID must not be considered owned once the manifest has advanced");
++
++    const liveInstruction = instructionFor(mn, "F3_CREATED_CASE");
++    const liveOwned = await support.isOwnedFixtureCreated({ instruction: liveInstruction, manifest: mn });
++    expect(liveOwned === true, "an instruction targeting the live captured ID must be considered owned");
++  }
++
++  // === 4. Manifest-level ownership-mismatch tests: each must be rejected via
++  // the continuity check (thrown), never silently downgraded to "not owned". ===
++  {
++    const ports = makePorts();
++    const m0 = boundBaseline(RUN_ID);
++    const support = await bootstrapped(ports, m0);
++    const mn = replayGeneratedCaptures(m0);
++
++    // wrong run marker / run identity
++    const wrongRunId = { ...mn, runId: "TASK61WRONGRUN" };
++    await rejects(
++      () => support.isOwnedFixtureCreated({ instruction: instructionFor(mn, "F1_CASE"), manifest: wrongRunId }),
++      "a manifest with a mismatched runId must be rejected",
++    );
++
++    const wrongMarker = { ...mn, marker: "WRONGMARKER" };
++    await rejects(
++      () => support.isOwnedFixtureCreated({ instruction: instructionFor(mn, "F1_CASE"), manifest: wrongMarker }),
++      "a manifest with a mismatched run marker must be rejected",
++    );
++
++    // wrong profile owner (Auth binding tampered for one persona)
++    const wrongProfile: CommittedFManifest = {
++      ...mn,
++      auth: { ...mn.auth, admin: { ...mn.auth.admin, actualUserId: "some-other-user-id" } },
++    };
++    await rejects(
++      () => support.isOwnedFixtureCreated({ instruction: instructionFor(mn, "F1_CASE"), manifest: wrongProfile }),
++      "a manifest whose persona Auth binding (profile owner) was altered must be rejected",
++    );
++
++    // wrong firm / bootstrap anchor tamper attempt: FIRM_A is never a generated
++    // key, so replacing its ID must be rejected exactly like any other
++    // unauthorized deterministic-fixture replacement. (COMMITTED_F_BOOTSTRAP_FIRM_ID
++    // itself is a reserved sentinel that manifests must never claim at all --
++    // asserted separately below -- distinct from FIRM_A's own deterministic ID.)
++    expect(mn.fixtureIds.FIRM_A !== COMMITTED_F_BOOTSTRAP_FIRM_ID, "sanity: a manifest's own FIRM_A fixture ID must never equal the reserved bootstrap-anchor sentinel");
++    const wrongFirm: CommittedFManifest = {
++      ...mn,
++      fixtureIds: { ...mn.fixtureIds, FIRM_A: "f9999999-0000-0000-0000-000000000099" },
++    };
++    await rejects(
++      () => support.isOwnedFixtureCreated({ instruction: instructionFor(mn, "F1_CASE"), manifest: wrongFirm }),
++      "a manifest with a replaced bootstrap-anchor firm ID must be rejected",
++    );
++
++    // wrong namespace / fixture key set (extra key injected)
++    const extraKeyFixtureIds = { ...mn.fixtureIds, INJECTED_FOREIGN_KEY: "f0000000-0000-0000-0000-000000000abc" };
++    const wrongNamespace = { ...mn, fixtureIds: extraKeyFixtureIds } as unknown as CommittedFManifest;
++    await rejects(
++      () => support.isOwnedFixtureCreated({ instruction: instructionFor(mn, "F1_CASE"), manifest: wrongNamespace }),
++      "a manifest with an injected foreign fixture key (namespace mismatch) must be rejected",
++    );
++
++    // unauthorized deterministic-id replacement (not one of the 8 generated keys)
++    const unauthorizedReplacement: CommittedFManifest = {
++      ...mn,
++      fixtureIds: { ...mn.fixtureIds, F1_CASE: "f0000000-0000-0000-0000-0000000000f1" },
++    };
++    await rejects(
++      () => support.isOwnedFixtureCreated({ instruction: instructionFor(mn, "F1_CASE"), manifest: unauthorizedReplacement }),
++      "replacing a non-generated fixture's ID without contract authority must be rejected",
++    );
++
++    // sanity: assertCommittedFManifestContinuity itself agrees with all of the above directly
++    await rejects(async () => assertCommittedFManifestContinuity(mn, wrongRunId), "assertCommittedFManifestContinuity must itself reject a wrong runId");
++    await rejects(async () => assertCommittedFManifestContinuity(mn, wrongFirm), "assertCommittedFManifestContinuity must itself reject a tampered bootstrap anchor");
++  }
++
++  // === 5. Instruction-level mismatches: wrong row ID and wrong table must be
++  // rejected (return false), and must never even reach a real ownership
++  // revalidation call for a row that provably cannot be the right one. ===
++  {
++    const ports = makePorts();
++    const m0 = boundBaseline(RUN_ID);
++    const support = await bootstrapped(ports, m0);
++    const mn = replayGeneratedCaptures(m0);
++
++    const wrongId = instructionFor(mn, "F1_CASE", { id: "f0000000-0000-0000-0000-00000000dead" });
++    const callsBefore = ports.revalidateCalls.length;
++    const ownedWrongId = await support.isOwnedFixtureCreated({ instruction: wrongId, manifest: mn });
++    expect(ownedWrongId === false, "an instruction targeting an ID absent from the manifest must not be considered owned");
++    expect(ports.revalidateCalls.length === callsBefore, "an unowned-by-ID instruction must short-circuit before any real ownership revalidation call");
++
++    const wrongTable = instructionFor(mn, "F1_CASE", { table: "some_other_table" });
++    const ownedWrongTable = await support.isOwnedFixtureCreated({ instruction: wrongTable, manifest: mn });
++    expect(ownedWrongTable === false, "an instruction whose table does not match the fixture's real table must not be considered owned");
++  }
++
++  // === 6. Non-Class-A / protected-retained targets must never be mutated,
++  // regardless of ownership outcome, when composed through the full adapter
++  // (composeR2CommittedFExecutionAdapter + a spied cleanup adapter). Zero
++  // real mutation (cleanupClassA) calls for Class B/C/D instructions. ===
++  {
++    const cleanupCalls: CleanupInstruction[] = [];
++    const bundle: CommittedFAdapterBundle = {
++      projectRef: COMMITTED_F_PROJECT_REF,
++      auth: {
++        createSyntheticUser: async () => { throw new Error("not used in this test"); },
++        readSyntheticUserBinding: async () => { throw new Error("not used in this test"); },
++        createAal1Session: async () => { throw new Error("not used in this test"); },
++      } as unknown as CommittedFAdapterBundle["auth"],
++      behavioral: {} as unknown as CommittedFAdapterBundle["behavioral"],
++      evidence: {} as unknown as CommittedFAdapterBundle["evidence"],
++      cleanup: {
++        async cleanupClassA(request) {
++          cleanupCalls.push(...request.targets);
++          const receipts: CleanupReceipt[] = request.targets.map((instruction) => ({
++            instruction, ownershipVerified: true as const, affectedCount: 1 as const, postconditionSatisfied: true,
++          }));
++          return { receipts, unexpectedResidueCount: 0 };
++        },
++      },
++    };
++    const ports = makePorts();
++    const m0 = boundBaseline(RUN_ID);
++    const support = createR2ManifestBoundExecutionSupport(ports, RULES);
++    // `isOwnedFixtureCreated`/`cleanupInstruction` on the composed adapter
++    // delegate straight to `support`/`bundle.cleanup` without touching the
++    // adapter's own bootstrap-tracked manifest, so priming `support` directly
++    // (rather than driving the full `bootstrapCommittedF`, which would also
++    // require a real `bundle.auth`) is sufficient and keeps this test focused
++    // on the cleanup-ownership/composition question it targets.
++    const adapter = composeR2CommittedFExecutionAdapter(bundle, support);
++    await support.bootstrapFixtureGraph({ manifest: m0 });
++
++    for (const [label, instruction] of [
++      ["retain-until-disposal (Class B)", instructionFor(m0, "F1_CASE", { class: "B", allowedOperation: "retain-until-disposal" })],
++      ["never-mutate (Class C)", instructionFor(m0, "F2_CASE", { class: "C", allowedOperation: "never-mutate" })],
++      ["never-mutate (Class D, protected-retained)", instructionFor(m0, "F4_CASE", { class: "D", allowedOperation: "never-mutate" })],
++    ] as const) {
++      const receipt = await adapter.cleanupInstruction({ instruction, manifest: m0 });
++      expect(receipt.action !== "deleted-exact", `a ${label} instruction must never receive a "deleted-exact" receipt`);
++      expect(cleanupCalls.length === 0, `a ${label} instruction must never trigger a real cleanupClassA mutation call`);
++    }
++  }
++
++  // === 7. Silent-no-op regression: a legitimate Class-A instruction against
++  // the fully-evolved runtime manifest must produce a genuine, verified
++  // mutation call -- never "0 mutation calls + reported success". This is
++  // the exact defect: before the fix, this scenario silently skipped
++  // cleanup entirely while reporting no error. ===
++  {
++    const cleanupCalls: CleanupInstruction[] = [];
++    const bundle: CommittedFAdapterBundle = {
++      projectRef: COMMITTED_F_PROJECT_REF,
++      auth: {} as unknown as CommittedFAdapterBundle["auth"],
++      behavioral: {} as unknown as CommittedFAdapterBundle["behavioral"],
++      evidence: {} as unknown as CommittedFAdapterBundle["evidence"],
++      cleanup: {
++        async cleanupClassA(request) {
++          cleanupCalls.push(...request.targets);
++          const receipts: CleanupReceipt[] = request.targets.map((instruction) => ({
++            instruction, ownershipVerified: true as const, affectedCount: 1 as const, postconditionSatisfied: true,
++          }));
++          return { receipts, unexpectedResidueCount: 0 };
++        },
++      },
++    };
++    const ports = makePorts();
++    const m0 = boundBaseline(RUN_ID);
++    const support = createR2ManifestBoundExecutionSupport(ports, RULES);
++    const adapter = composeR2CommittedFExecutionAdapter(bundle, support);
++    await support.bootstrapFixtureGraph({ manifest: m0 });
++    const mn = replayGeneratedCaptures(m0);
++    expect(mn !== m0, "sanity: the runtime manifest at cleanup time must be reference-distinct from the bootstrap manifest, exactly as in the real executor");
++
++    const owned = await adapter.isOwnedFixtureCreated({ instruction: instructionFor(mn, "F3_CREATED_CASE"), manifest: mn });
++    expect(owned === true, "ownership must be authorized for a legitimate Class-A generated fixture against the evolved manifest");
++    const receipt = await adapter.cleanupInstruction({ instruction: instructionFor(mn, "F3_CREATED_CASE"), manifest: mn });
++    expect(receipt.action === "deleted-exact", 'a legitimate Class-A cleanup must produce a "deleted-exact" receipt, never a silent no-op');
++    expect(receipt.postconditionSatisfied === true, "a legitimate Class-A cleanup receipt must prove its postcondition");
++    expect(cleanupCalls.length === 1, `a legitimate Class-A cleanup must trigger exactly one real mutation call (saw ${cleanupCalls.length})`);
++  }
++
++  console.log(`r2-manifest-continuity-repair.test.ts: ${checks} checks passed`);
++}
++
++main().catch((error) => {
++  console.error(error);
++  process.exit(1);
++});
+diff --git a/scripts/phase3e2-harness/r2-production-adapter-bundle.ts b/scripts/phase3e2-harness/r2-production-adapter-bundle.ts
+index c0516ff..4777797 100644
+--- a/scripts/phase3e2-harness/r2-production-adapter-bundle.ts
++++ b/scripts/phase3e2-harness/r2-production-adapter-bundle.ts
+@@ -69,7 +69,9 @@ export interface R2ProductionExecutionSupport {
+     readonly instruction: CommittedFScenario["cleanupInstructions"][number];
+     readonly manifest: CommittedFManifest;
+   }): Promise<boolean>;
+-  readUnexpectedResidue(): Promise<readonly { readonly table: string; readonly id: string }[]>;
++  readUnexpectedResidue(request: {
++    readonly manifest: CommittedFManifest;
++  }): Promise<readonly { readonly table: string; readonly id: string }[]>;
+ }
+ 
+ function assertCredentialPresence(credentials: R2CredentialPresence): void {
+@@ -463,7 +465,7 @@ export function composeR2CommittedFExecutionAdapter(
+         deleted: true,
+       };
+     },
+-    readUnexpectedResidue: () => support.readUnexpectedResidue(),
++    readUnexpectedResidue: (request) => support.readUnexpectedResidue(request),
+   };
+   return Object.freeze(adapter);
+ }

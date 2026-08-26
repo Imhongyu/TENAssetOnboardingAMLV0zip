@@ -1,0 +1,83 @@
+PHASE 3E-2 — TASK #61: RUNTIME MANIFEST CONTINUITY + CLEANUP OWNERSHIP REPAIR
+SCOPE, DEFECT LOCATION, AND FIX DESIGN
+==============================================================================
+
+1. EXACT DEFECT (as found and left unfixed by Task #58R1)
+------------------------------------------------------------
+File: scripts/phase3e2-harness/r2-concrete-production-adapter.ts
+Function: createR2ManifestBoundExecutionSupport (module-closure `manifest`)
+
+  let manifest: CommittedFManifest | undefined;              // set once
+  ...
+  async isOwnedFixtureCreated(request) {
+    if (!manifest || request.manifest !== manifest || ...) return false;
+    ...
+  }
+
+`manifest` is assigned exactly once, inside `bootstrapFixtureGraph`, to the
+Auth-bound manifest that exists BEFORE any of the 8 generated-fixture-id
+captures (F3/F5/F7/F8/F9/F10/F11/F12's created rows). The executor
+(committed-f-executor.ts) replaces its own `workingPlan.manifest` with a new
+`Object.freeze`d object on every one of those captures during normal
+dispatch, then passes that evolved manifest into `isOwnedFixtureCreated`
+during the `finally`-block cleanup phase. Because a fresh frozen object is
+never reference-identical to the one captured at bootstrap, `request.manifest
+!== manifest` is true for EVERY cleanup instruction on every real run (F3 is
+the third scenario, so this is true well before cleanup ever starts) --
+`isOwnedFixtureCreated` unconditionally returns `false`, no Class-A DELETE is
+ever issued, and this happens silently: no exception, no failed check, just
+zero mutation calts and (previously) an unrelated downstream residue-check
+failure masking the real cause.
+
+2. SIBLING INSTANCE (found this task, same root cause)
+------------------------------------------------------------
+The outer `readUnexpectedResidue()` wrapper in the same function closed over
+the identical stale `manifest` when calling `ports.readUnexpectedResidue({
+manifest })` / `ports.readRetainedReferents({ manifest })`. Since the 8
+generated-fixture keys get placeholder deterministic UUIDs at bootstrap that
+are never the real inserted IDs, a residue check keyed off the stale
+snapshot checks the WRONG ids for all 8 generated keys -- making any
+"zero unapproved residue" result unproven, independent of the
+isOwnedFixtureCreated defect. Fixed by the same mechanism (see repair file).
+
+3. FIX DESIGN
+------------------------------------------------------------
+Ownership/continuity is now proven semantically, never by manifest object
+reference:
+
+  assertCommittedFManifestContinuity(baseline, candidate): void   [new,
+    committed-f-contract.ts]
+
+Throws (fails closed) unless `candidate` is a legitimate, monotonic
+evolution of `baseline`: identical runId/marker/projectRef/
+migration023Sha256/migration024Absent; identical Auth bindings for every
+persona (persona/email/marker/actualUserId); identical fixture-key SET; every
+non-generated fixture key byte-identical to baseline; every one of the 8
+generated keys (COMMITTED_F_GENERATED_BINDINGS) simply required non-empty;
+no ID collisions across the candidate's fixture IDs.
+
+This is a hard error, not a boolean "not owned" -- a manifest that fails
+continuity is either foreign/corrupted or an unauthorized mutation, and
+silently treating either as "nothing to clean up" is exactly the failure
+mode being closed. `isOwnedFixtureCreated` and `readUnexpectedResidue` both
+call this before doing anything else; only after it passes do they fall
+through to the existing (legitimate, non-error) "genuinely never created"
+checks -- id-not-in-manifest, or `ports.revalidateFixtureOwnership` (a real
+per-row existence check) returning false.
+
+4. WHY THIS IS NOT SCOPE CREEP
+------------------------------------------------------------
+Both the primary defect and its sibling live in the exact same function
+(`createR2ManifestBoundExecutionSupport`), share the exact same root cause
+(comparing a runtime-evolving manifest against a frozen bootstrap snapshot
+by reference), and are fixed by the exact same mechanism the task spec
+requires (semantic continuity proof, fail-closed). No F1-F12 semantics, no
+committed-f contract structure, no generated-ID capture semantics, no
+immutable-manifest design, no fixture contracts (#49/#51/#52), no transports
+(#58/#58R1), no exact runners (G1/G2), Migration 023, or any Migration 024
+decision were touched. The three interface-widening edits (adding a
+`{ manifest }` parameter to a previously zero-arg `readUnexpectedResidue`)
+are the minimum change needed to let the fixed wrapper receive the caller's
+current manifest instead of reaching back into stale closure state; every
+existing zero-arg test-fake implementation of that interface remains valid
+under TypeScript method bivariance and needed no edits.

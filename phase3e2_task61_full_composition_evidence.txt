@@ -1,0 +1,75 @@
+PHASE 3E-2 — TASK #61: r2-live-full-composition.test.ts — BEFORE/AFTER EVIDENCE
+==============================================================================
+
+BEFORE THE REPAIR (ground truth, captured this task before any code change)
+------------------------------------------------------------
+  $ npx tsx scripts/phase3e2-harness/r2-live-full-composition.test.ts
+  Error: FAILED: cleanup must have attempted at least one real DELETE
+  against the fake pg client
+      at expect (...r2-live-full-composition.test.ts:71:18)
+      at main (...r2-live-full-composition.test.ts:424:3)
+
+This confirms the defect empirically, not just by code reading: cleanup
+never issues a single DELETE, on any run, because `isOwnedFixtureCreated`
+was unconditionally `false` once any generated-fixture id had been
+captured (every real run captures F3_CREATED_CASE well before cleanup).
+
+AFTER THE REPAIR
+------------------------------------------------------------
+  $ npx tsx scripts/phase3e2-harness/r2-live-full-composition.test.ts
+  executorError: Committed-F validation failed: F3 did not reconcile. ...
+  insertCount 135 behavioralIndex 36 usersById.size 6
+  r2-live-full-composition.test.ts: 25 checks passed
+
+Execution now proceeds through real cleanup (`deleteAttempts > 0` passes),
+Auth closure (all 6 synthetic users deleted), the previously-unreachable
+G1/G2 + 27/27 auxiliary wiring section (fixed a dormant test-file bug along
+the way, see below), retention reconciliation, and final residue
+reconciliation -- with NEW assertions independently proving the latter two
+against the real production adapters (not inferred from the executor's
+internal throw/catch):
+
+  const retainedReferents = plan.scenarios.flatMap(s => s.retainedReferents);
+  // proven disjoint from every Class-A delete-exact target (structural,
+  // frozen-contract-level proof that retention can never be reclassified)
+
+  const residueAfterRun = await adapters.executionAdapter
+    .readUnexpectedResidue({ manifest: liveManifest });
+  expect(residueAfterRun.length === 0, ...);
+  // => passes: zero unapproved residue, proven directly against the real
+  // production support using the fully-evolved manifest, decoupled from
+  // the executor's own internal throw.
+
+DORMANT TEST-FILE BUG FIXED ALONG THE WAY (test file only, not production)
+------------------------------------------------------------
+`r2-live-full-composition.test.ts` line ~437 built the G1/G2 auxiliary
+manifest from the ORIGINAL pre-bootstrap `manifest` constant (never
+Auth-bound), not `liveManifest` (the Auth-bound + generated-id-captured
+manifest the rest of the test already tracked). This was unreachable before
+this repair, since the test always failed earlier (at `deleteAttempts > 0`);
+fixing manifest continuity exposed it. `createR2AuxiliaryFixtureManifest`
+correctly throws ("R2 auxiliary profile requires a captured Auth identity")
+against an un-bound manifest -- this is expected, correct behavior of that
+function; the bug was the test file passing the wrong manifest. Fixed by
+using `liveManifest` for the auxiliary manifest, `bindGManifest`, and the
+`executeG2` marker, matching this file's own established use of
+`liveManifest` everywhere else.
+
+REMAINING STOPPING POINT: OUT OF SCOPE, PRE-EXISTING, UNCHANGED IN KIND
+------------------------------------------------------------
+`executeCommittedFPlan` still throws with "F3 did not reconcile" --
+documented since Task #58R1 as `readObservationForEntities`'s
+`actualMutations` always resolving to `[]` against this real-transport
+fake, because reconstructing exact DB-column-level mutation deltas would
+mean re-deriving the app's own business logic inside the test harness.
+This is explicitly one of Task #61's forbidden items (Task #58/#58R1
+transports are frozen). Two new assertions in the test file positively
+confirm this is the ONLY remaining wall, not a masked cleanup/residue
+failure:
+  - the executor's error message is checked to be exactly the documented
+    "did not reconcile" family, AND explicitly NOT any of the
+    cleanup-ownership/residue-specific error strings that would have fired
+    pre-repair;
+  - the two new direct assertions above independently re-prove zero
+    residue and correct retention, decoupled from whether the executor's
+    own `assertCommittedFResult` throws.

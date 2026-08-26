@@ -424,6 +424,46 @@ async function main(): Promise<void> {
   expect(deleteAttempts > 0, "cleanup must have attempted at least one real DELETE against the fake pg client");
   expect(deletedUserIds.size === 6, `Auth closure must delete all 6 synthetic users (deleted ${deletedUserIds.size})`);
 
+  // === Task #61 -- cleanup ownership now survives manifest evolution =====
+  // Before the manifest-continuity repair, `isOwnedFixtureCreated` compared
+  // manifest object references and ALWAYS rejected cleanup once any of the
+  // 8 generated fixture IDs had been captured (which happens on every real
+  // run, well before this finally-block cleanup executes) -- so
+  // `deleteAttempts` was provably 0 and the assertion above failed outright.
+  // Reaching a nonzero `deleteAttempts` here is a direct regression proof
+  // that cleanup now authorizes against the latest, evolved runtime
+  // manifest rather than the stale bootstrap-time snapshot.
+
+  // === Retention reconciliation: Class B/C referents are disjoint from every
+  // Class-A delete-exact target ==========================================
+  // Retained referents here are `audit_events` evidence rows, which this
+  // fake (like the real trigger-written table) never models as a fixture
+  // INSERT, so their survival cannot be observed through `liveRows`.
+  // Retention protection is instead proven structurally, against the same
+  // frozen contract the real executor consumes: no retained (table, id)
+  // pair may also appear as a Class-A delete-exact cleanup target, and
+  // `cleanupInstruction` (r2-production-adapter-bundle.ts) only issues a
+  // real DELETE for Class A -- so this disjointness is what "retention is
+  // never reclassified as Class A" reduces to for this plan.
+  const retainedReferents = plan.scenarios.flatMap((s) => s.retainedReferents);
+  expect(retainedReferents.length > 0, "the frozen plan must include at least one retained (Class B/C) referent to exercise retention reconciliation");
+  const deleteExactTargets = new Set(
+    plan.scenarios.flatMap((s) => s.cleanupInstructions)
+      .filter((i) => i.allowedOperation === "delete-exact")
+      .map((i) => `${i.table}:${i.id}`),
+  );
+  const reclassified = retainedReferents.filter((referent) => deleteExactTargets.has(`${referent.table}:${referent.id}`));
+  expect(reclassified.length === 0, `no retained referent may also be a Class-A delete-exact target (found ${reclassified.length})`);
+
+  // === Final residue reconciliation: zero unapproved residue, proven directly ===
+  // Independently re-invokes the real production support's residue read
+  // (decoupled from the executor's internal throw/result flow, matching this
+  // file's existing style) using the final evolved manifest, proving cleanup
+  // actually removed every Class-A delete-exact row rather than merely
+  // reporting a receipt.
+  const residueAfterRun = await adapters.executionAdapter.readUnexpectedResidue({ manifest: liveManifest });
+  expect(residueAfterRun.length === 0, `residue reconciliation must independently prove zero unexpected residue using the real production adapters (saw ${residueAfterRun.length})`);
+
   // === The executor must stop exactly at the documented gap, not an unrelated defect ===
   expect(executorError !== undefined, "executeCommittedFPlan must not report a silent PASS: the empty-actualMutations gap makes full reconciliation impossible against this real transport");
   const message = executorError?.message ?? "";
@@ -432,14 +472,29 @@ async function main(): Promise<void> {
     || message.includes("result is not an exact zero-residue committed-F result")
     || message.includes("cleanup did not prove its postcondition");
   expect(isDocumentedGap, `the executor's throw must be the documented reconciliation/cleanup-ownership gap, not an unrelated wiring defect; got: ${message}`);
+  // Task #61 tightening: now that manifest continuity is repaired, the
+  // remaining documented gap must be the pre-existing, out-of-scope
+  // mutation-observation limitation (F3-F12 "did not reconcile"), never a
+  // cleanup-ownership or residue failure -- those are exactly what this
+  // repair fixes, and the two positive checks above already prove they hold.
+  expect(
+    !message.includes("does not include one typed cleanup receipt per instruction")
+    && !message.includes("result is not an exact zero-residue committed-F result")
+    && !message.includes("cleanup did not prove its postcondition"),
+    `after the Task #61 manifest-continuity repair, the executor must never fail on cleanup-ownership or residue grounds; got: ${message}`,
+  );
 
   // === G1/G2 + 27/27 auxiliary wiring proof (same style as r2-live-composition.test.ts) ===
-  const auxiliary = createR2AuxiliaryFixtureManifest(manifest);
+  // Uses `liveManifest` (Auth-bound + generated-ID-captured), not the original
+  // `manifest` const: createR2AuxiliaryFixtureManifest requires every persona's
+  // captured Auth identity, which only exists on the manifest the executor
+  // actually evolved to, not the pre-bootstrap manifest this test started from.
+  const auxiliary = createR2AuxiliaryFixtureManifest(liveManifest);
   expect(Object.keys(auxiliary.records).length === 27, `the auxiliary manifest must derive exactly 27 keys (saw ${Object.keys(auxiliary.records).length})`);
 
   const gConstructionsBefore = clientConstructions.length;
-  adapters.bindGManifest(manifest);
-  const gResult = await adapters.gIoAdapter.executeG2({ marker: manifest.marker } as unknown as G2Request);
+  adapters.bindGManifest(liveManifest);
+  const gResult = await adapters.gIoAdapter.executeG2({ marker: liveManifest.marker } as unknown as G2Request);
   expect(gResult.outcome === "success" || typeof gResult.errorClass === "string", "a bound executeG2 call must resolve with success or a specific errorClass, never an unhandled throw");
   expect(clientConstructions.length > gConstructionsBefore, "executeG2 must have opened at least one new real pg connection through the fake pg client");
   expect(clientConstructions.every((cs) => cs.includes(COMMITTED_F_PROJECT_REF)), "every constructed pg client's connection string must reference the R2 project ref");

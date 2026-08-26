@@ -441,6 +441,77 @@ export function captureCommittedFGeneratedFixtureId(
   return Object.freeze({ ...manifest, fixtureIds: Object.freeze(fixtureIds) });
 }
 
+const COMMITTED_F_GENERATED_FIXTURE_KEYS: ReadonlySet<CommittedFFixtureKey> = new Set(
+  Object.values(COMMITTED_F_GENERATED_BINDINGS),
+);
+
+/**
+ * Proves that `candidate` is a legitimate, monotonic runtime evolution of
+ * `baseline` -- the same run, where only the reviewed generated-fixture-ID
+ * capture path (`captureCommittedFGeneratedFixtureId`) has advanced any
+ * fixture ID. This is the semantic replacement for comparing manifest object
+ * references: cleanup ownership and residue reads must trust this function,
+ * never `===`/`!==` on a manifest reference, because a freshly re-bootstrapped
+ * or otherwise foreign manifest can be reference-distinct from the baseline
+ * while still being illegitimate, and the real evolved runtime manifest is
+ * always reference-distinct from the baseline by construction (every capture
+ * returns a new frozen object) while still being exactly the one cleanup must
+ * trust.
+ *
+ * Throws (fails closed) rather than returning false: a manifest that fails
+ * this check is not "nothing to clean up" -- it is either a foreign/corrupted
+ * manifest or an unauthorized mutation, and silently treating either as "not
+ * owned" is exactly the silent-no-op failure mode this function exists to
+ * prevent. Callers that need a legitimate "nothing to do" signal (e.g. no
+ * bootstrap ever happened) must detect that before calling this function.
+ */
+export function assertCommittedFManifestContinuity(
+  baseline: CommittedFManifest,
+  candidate: CommittedFManifest,
+): void {
+  if (
+    candidate.runId !== baseline.runId
+    || candidate.marker !== baseline.marker
+    || candidate.projectRef !== baseline.projectRef
+    || candidate.migration023Sha256 !== baseline.migration023Sha256
+    || candidate.migration024Absent !== baseline.migration024Absent
+  ) {
+    throw new Error("Committed-F manifest continuity violated: candidate manifest does not belong to the baseline run.");
+  }
+  for (const persona of COMMITTED_F_PERSONAS) {
+    const base = baseline.auth[persona];
+    const next = candidate.auth[persona];
+    if (
+      !next || next.persona !== base.persona || next.email !== base.email
+      || next.marker !== base.marker || next.actualUserId !== base.actualUserId
+    ) {
+      throw new Error(`Committed-F manifest continuity violated: Auth binding for persona "${persona}" changed after bootstrap.`);
+    }
+  }
+  const baseKeys = Object.keys(baseline.fixtureIds) as CommittedFFixtureKey[];
+  const candidateKeys = new Set(Object.keys(candidate.fixtureIds));
+  if (baseKeys.length !== candidateKeys.size || !baseKeys.every((key) => candidateKeys.has(key))) {
+    throw new Error("Committed-F manifest continuity violated: fixture key set changed after bootstrap.");
+  }
+  for (const key of baseKeys) {
+    const baseId = baseline.fixtureIds[key];
+    const candidateId = candidate.fixtureIds[key];
+    if (COMMITTED_F_GENERATED_FIXTURE_KEYS.has(key)) {
+      if (!candidateId || candidateId.trim().length === 0) {
+        throw new Error(`Committed-F manifest continuity violated: generated fixture "${key}" has no resolved ID.`);
+      }
+      continue;
+    }
+    if (candidateId !== baseId) {
+      throw new Error(`Committed-F manifest continuity violated: deterministic fixture "${key}" was replaced without contract authority.`);
+    }
+  }
+  const allIds = Object.values(candidate.fixtureIds);
+  if (new Set(allIds).size !== allIds.length) {
+    throw new Error("Committed-F manifest continuity violated: candidate fixture IDs collide.");
+  }
+}
+
 function scenario(
   manifest: CommittedFManifest,
   values: Omit<CommittedFScenario, "contractSource">,

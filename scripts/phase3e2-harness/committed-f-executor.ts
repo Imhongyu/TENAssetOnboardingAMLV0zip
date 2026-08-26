@@ -78,7 +78,9 @@ export interface CommittedFExecutionAdapter {
     readonly actualUserId: string;
     readonly marker: string;
   }): Promise<AuthClosureReceipt>;
-  readUnexpectedResidue(): Promise<readonly { readonly table: string; readonly id: string }[]>;
+  readUnexpectedResidue(request: {
+    readonly manifest: CommittedFPlan["manifest"];
+  }): Promise<readonly { readonly table: string; readonly id: string }[]>;
 }
 
 export async function executeCommittedFPlan(
@@ -252,7 +254,7 @@ export async function executeCommittedFPlan(
       }
     }
     try {
-      residue = await adapter.readUnexpectedResidue();
+      residue = await adapter.readUnexpectedResidue({ manifest: workingPlan.manifest });
       assertNoUnexpectedResidue(residue);
     } catch (error) {
       cleanupFailures.push(error);

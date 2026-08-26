@@ -23,7 +23,10 @@ import {
   assertR2OnlyProject,
   createCommittedFProductionAdapterBundle,
 } from "./production-adapters";
-import { COMMITTED_F_PERSONAS, type CleanupInstruction, type CommittedFManifest, type CommittedFPersona } from "./committed-f-contract";
+import {
+  COMMITTED_F_PERSONAS, assertCommittedFManifestContinuity,
+  type CleanupInstruction, type CommittedFManifest, type CommittedFPersona,
+} from "./committed-f-contract";
 import type { R2ProductionExecutionSupport } from "./r2-production-adapter-bundle";
 import type { CommittedFScenario, CommittedFRequest, CommittedFFixtureKey } from "./committed-f-contract";
 import type { ScenarioStateObservation } from "./committed-f-validator";
@@ -386,15 +389,25 @@ export function createR2ManifestBoundExecutionSupport(
       return value;
     },
     async isOwnedFixtureCreated(request: { readonly instruction: CleanupInstruction; readonly manifest: CommittedFManifest }) {
-      if (!manifest || request.manifest !== manifest || !request.manifest.fixtureIds || !ruleByKey.size) return false;
+      // Ownership is proven by semantic continuity against the frozen bootstrap
+      // baseline, never by comparing manifest object references: the executor
+      // always calls this with the latest, fully-evolved runtime manifest
+      // (post generated-fixture-ID capture), which is legitimately a different
+      // object from the one captured at bootstrap time. A manifest that is NOT
+      // a legitimate evolution of the baseline is not "nothing to clean up" --
+      // assertCommittedFManifestContinuity throws instead of letting that case
+      // silently masquerade as "not owned".
+      if (!manifest || !ruleByKey.size) return false;
+      assertCommittedFManifestContinuity(manifest, request.manifest);
       const owned = Object.values(request.manifest.fixtureIds).includes(request.instruction.id);
       return owned && await ports.revalidateFixtureOwnership(request);
     },
-    async readUnexpectedResidue() {
+    async readUnexpectedResidue(request: { readonly manifest: CommittedFManifest }) {
       if (!manifest) throw new Error("R2 residue read occurred before fixture bootstrap.");
-      const residue = await ports.readUnexpectedResidue({ manifest });
-      const retained = await ports.readRetainedReferents({ manifest });
-      if (retained.some((item) => item.marker !== manifest!.marker)) throw new Error("R2 retained referent is foreign.");
+      assertCommittedFManifestContinuity(manifest, request.manifest);
+      const residue = await ports.readUnexpectedResidue({ manifest: request.manifest });
+      const retained = await ports.readRetainedReferents({ manifest: request.manifest });
+      if (retained.some((item) => item.marker !== request.manifest.marker)) throw new Error("R2 retained referent is foreign.");
       return residue;
     },
   });

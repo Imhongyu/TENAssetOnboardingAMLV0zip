@@ -1,0 +1,632 @@
+PHASE 3E-2 — TASK #61
+RUNTIME MANIFEST CONTINUITY
++ CLEANUP OWNERSHIP REPAIR
+
+LOCAL IMPLEMENTATION + LOCAL VALIDATION ONLY
+
+NO LIVE SUPABASE
+NO REAL HTTP
+NO REAL DATABASE CONNECTION
+NO AUTH/MFA LIVE ACTION
+NO LIVE F1–F12
+NO LIVE G1/G2
+NO MIGRATIONS
+NO DEPLOYMENT
+DO NOT RUN TASK #57
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #58R1 reached the deepest full concrete-composition execution to date:
+
+36 / 36 dispatched requests
+
+with successful scenario audit reconciliation.
+
+It then found one remaining concrete defect in:
+
+scripts/phase3e2-harness/r2-concrete-production-adapter.ts
+
+Current cleanup ownership logic retains/captures the bootstrap-time manifest
+reference.
+
+During legitimate execution, generated live fixture IDs are captured and the
+executor returns a NEW immutable manifest object on each capture.
+
+This occurs repeatedly during a normal run.
+
+The cleanup layer therefore sees a stale bootstrap manifest rather than the
+latest authoritative runtime manifest.
+
+Result:
+
+legitimate cleanup instructions silently no-op
+
+and Class-A synthetic rows could remain after Task #57.
+
+Task #61 must repair ONLY this runtime-manifest continuity / cleanup ownership
+defect.
+
+============================================================
+1. PRESERVE ACCEPTED WORK
+============================================================
+
+Do NOT redesign:
+
+- Task #43 F1–F12 semantics;
+- committed-f contract;
+- generated-ID capture semantics;
+- immutable manifest design;
+- Task #49/#51/#52 fixture contracts;
+- Task #58/#58R1 live transports;
+- Auth/MFA;
+- HTTP;
+- PostgreSQL transport;
+- G1/G2 exact runners;
+- production factory;
+- Migration 023;
+- Migration 024 decision.
+
+Do not make manifests globally mutable merely to solve this issue.
+
+============================================================
+2. PRIMARY INVARIANT
+============================================================
+
+Cleanup authorization must always evaluate against:
+
+THE LATEST AUTHORITATIVE RUNTIME MANIFEST STATE
+
+after all generated fixture-ID captures relevant to that cleanup instruction.
+
+It must NOT rely on:
+
+object reference equality
+
+bootstrap-time manifest identity
+
+stale captured closure state.
+
+============================================================
+3. NO OBJECT-IDENTITY SECURITY CHECK
+============================================================
+
+Search the cleanup/ownership path for checks equivalent to:
+
+manifest === bootstrapManifest
+
+manifest !== capturedManifest
+
+or any other object-reference comparison used as an ownership/security
+decision.
+
+Object identity must not be used as proof of fixture ownership.
+
+Ownership must instead be proven semantically.
+
+============================================================
+4. SEMANTIC OWNERSHIP PROOF
+============================================================
+
+For every cleanup instruction, validate against the current authoritative
+manifest:
+
+fixture key
+
+manifest namespace
+
+table
+
+current resolved row ID
+
+run marker / run attribution
+
+firm owner
+
+profile/user owner if applicable
+
+cleanup class
+
+retention class
+
+dependency/cleanup order.
+
+Only exact:
+
+Class A
+
+targets may proceed.
+
+============================================================
+5. GENERATED-ID CONTINUITY
+============================================================
+
+Trace every path where the executor captures a generated live fixture ID.
+
+Verify the runtime manifest evolves monotonically:
+
+M0
+→ M1
+→ M2
+→ ...
+→ Mn
+
+where each new manifest preserves prior validated bindings and adds/replaces
+only the exact authorized generated-ID binding.
+
+Cleanup must consume:
+
+Mn
+
+or the correct current manifest at cleanup time,
+
+not:
+
+M0.
+
+============================================================
+6. NO GLOBAL MUTABLE MANIFEST
+============================================================
+
+Prefer preserving immutable manifest snapshots.
+
+Allowed design patterns include the narrowest existing equivalent of:
+
+- a current-manifest provider;
+- an explicit runtime manifest state holder;
+- passing latest manifest into cleanup;
+- a monotonic binding registry referenced by cleanup.
+
+Do NOT create a broad globally mutable singleton.
+
+Do NOT allow unrelated callers to arbitrarily replace manifest state.
+
+============================================================
+7. UPDATE AUTHORITY MUST BE NARROW
+============================================================
+
+Only the reviewed generated-fixture-ID capture path may advance the authoritative
+runtime manifest.
+
+Unknown caller:
+
+FAIL.
+
+Unexpected fixture key:
+
+FAIL.
+
+Attempt to replace a deterministic/non-runtime-generated ID without contract
+authority:
+
+FAIL.
+
+============================================================
+8. STALE MANIFEST BEHAVIOR
+============================================================
+
+A stale manifest must never cause:
+
+silent cleanup skip + PASS.
+
+If cleanup cannot prove the current ownership/state:
+
+FAIL CLOSED
+
+with a sanitized explicit reconciliation failure.
+
+Do not silently return success.
+
+============================================================
+9. CLEANUP TRANSPORT STILL REMAINS BOUNDED
+============================================================
+
+Preserve:
+
+exact Class-A allowlist
+
+exact table
+
+exact ID
+
+no CASCADE
+
+no arbitrary SQL
+
+no Class B/C/D deletion
+
+no bootstrap-anchor deletion
+
+no unknown fixture deletion.
+
+This task is NOT permission to relax cleanup safeguards.
+
+============================================================
+10. BOOTSTRAP ANCHOR
+============================================================
+
+The synthetic bootstrap anchor:
+
+f1000000-0000-0000-0000-000000000001
+
+remains:
+
+EXTERNAL_BOOTSTRAP_ANCHOR
+NOT RUN OWNED
+NOT MUTABLE.
+
+Runtime manifest advancement must never convert it into a current-run-owned
+fixture.
+
+============================================================
+11. RETAINED EVIDENCE
+============================================================
+
+Class B/C retained rows remain protected.
+
+Runtime-manifest advancement must not accidentally reclassify retained rows as
+Class A.
+
+Task #61 must preserve exact Task #52 G2 retention behavior.
+
+============================================================
+12. EXACT DEFECT REPRODUCTION TEST
+============================================================
+
+Add a focused regression test reproducing the Task #58R1 defect:
+
+A. construct bootstrap manifest M0;
+
+B. capture generated fixture ID #1 → M1;
+
+C. repeat through the actual generated-ID sequence used by the full run
+   (reported Task #58R1 path includes 8 captures);
+
+D. execute cleanup using the real production cleanup path;
+
+E. prove cleanup resolves ownership from the latest manifest rather than M0.
+
+The test must fail against the pre-Task-61 behavior.
+
+============================================================
+13. STALE-REFERENCE NEGATIVE TEST
+============================================================
+
+Deliberately retain the original M0 reference.
+
+After manifest has advanced to Mn, attempt cleanup through the real adapter.
+
+Expected:
+
+the adapter does NOT authorize based on M0 object identity.
+
+It must use the authoritative current semantic state.
+
+============================================================
+14. GENERATED-ID REPLACEMENT TEST
+============================================================
+
+For every runtime-generated fixture key involved in the actual composition
+path:
+
+verify the current resolved ID after capture equals the newly returned live ID.
+
+Cleanup must target that live ID.
+
+It must not target:
+
+placeholder deterministic ID
+
+bootstrap placeholder
+
+prior captured ID.
+
+============================================================
+15. OWNERSHIP MISMATCH TESTS
+============================================================
+
+Using the latest manifest, verify cleanup rejects:
+
+wrong row ID
+
+wrong table
+
+wrong run marker
+
+wrong firm
+
+wrong profile/user
+
+wrong namespace
+
+non-Class-A target
+
+protected retained target.
+
+No cleanup mutation call should occur.
+
+============================================================
+16. SILENT NO-OP REGRESSION
+============================================================
+
+Add explicit test proving that a legitimate Class-A cleanup instruction cannot
+silently produce:
+
+0 mutation
++
+PASS
+
+because of stale manifest state.
+
+Required outcomes are only:
+
+A. verified cleanup mutation occurred;
+
+or
+
+B. explicit fail-closed error.
+
+Never silent success.
+
+============================================================
+17. FULL 36/36 COMPOSITION RE-RUN
+============================================================
+
+Re-run the same full Task #58R1 concrete-composition test that now reaches:
+
+36 / 36 dispatches.
+
+It must again pass all behavioral/audit reconciliation stages.
+
+Then continue beyond the previous wall into:
+
+cleanup
+
+retention reconciliation
+
+final residue reconciliation.
+
+============================================================
+18. CLEANUP COMPLETION
+============================================================
+
+In the full fake-backed concrete composition verify:
+
+all expected Class-A rows are cleaned
+
+all expected Class-B/C retained rows remain
+
+unexpected mutable residue = 0
+
+unexpected retained referents = 0
+
+missing required retained referents = 0.
+
+============================================================
+19. FINAL RESIDUE
+============================================================
+
+The full local concrete composition must end with:
+
+UNAPPROVED RESIDUE = 0.
+
+This must be observed through the REAL production cleanup/evidence/residue
+adapters over fake low-level I/O.
+
+Do not mock the high-level cleanup result.
+
+============================================================
+20. AUTH CLOSURE
+============================================================
+
+Ensure runtime manifest continuity does not break Auth ownership/closure.
+
+Synthetic Auth deletion must still prove:
+
+captured Auth user ID
+
+email
+
+persona
+
+run marker
+
+current ownership.
+
+============================================================
+21. G1/G2 REGRESSION
+============================================================
+
+Re-run exact G1/G2 paths.
+
+Verify the runtime-manifest repair does not alter:
+
+G1 rollback semantics
+
+G2 committed semantics
+
+Task #52 questionnaire version
+
+G2 retained evidence graph.
+
+============================================================
+22. NO LIVE I/O
+============================================================
+
+All tests remain fake-backed.
+
+Require:
+
+REAL HTTP:
+0
+
+REAL DB:
+0
+
+LIVE AUTH:
+0
+
+LIVE MFA:
+0
+
+LIVE F:
+0
+
+LIVE G1:
+0
+
+LIVE G2:
+0.
+
+============================================================
+23. REGRESSION BASELINE
+============================================================
+
+Re-run all currently accepted Task #58R1 suites.
+
+Task #58R1 reported:
+
+24 / 25 harness test files green
+
+with only the full concrete-composition test stopped at this cleanup defect.
+
+Task #61 PASS requires:
+
+25 / 25 harness test files green
+
+unless the repository now contains a legitimately higher test-file count due
+to Task #61 additions.
+
+Report exact:
+
+files passed / total
+
+assertions passed / total.
+
+============================================================
+24. STATIC VALIDATION
+============================================================
+
+Require:
+
+TypeScript:
+PASS
+
+production build:
+PASS
+
+git diff --check:
+PASS
+
+whitespace:
+PASS
+
+secret scan:
+PASS
+
+static-check-023:
+455 / 455.
+
+Migration 023 SHA remains:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024:
+
+ABSENT.
+
+============================================================
+25. UNIFIED DIFF
+============================================================
+
+Generate a genuine Task #61 diff covering:
+
+runtime manifest-state repair
+
+cleanup ownership repair
+
+tests
+
+any narrow composition changes.
+
+Record:
+
+lines
+
+bytes
+
+SHA-256.
+
+============================================================
+26. REQUIRED ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task61_manifest_continuity_scope.txt
+
+phase3e2_task61_cleanup_ownership_repair.txt
+
+phase3e2_task61_full_composition_evidence.txt
+
+phase3e2_task61_test_matrix.txt
+
+phase3e2_task61_validation.txt
+
+phase3e2_task61_result.txt
+
+plus genuine Task #61 unified diff.
+
+No credentials.
+
+============================================================
+27. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #61 RUNTIME MANIFEST CONTINUITY REPAIR PASS —
+LATEST RUNTIME MANIFEST USED FOR CLEANUP —
+SEMANTIC OWNERSHIP ENFORCED —
+NO SILENT CLEANUP NO-OP —
+FULL 36/36 COMPOSITION + CLEANUP + RESIDUE RECONCILIATION PASS —
+ALL LOCAL HARNESS TESTS PASS —
+ZERO LIVE I/O —
+READY FOR INDEPENDENT TASK #58R1/#61 REVIEW
+
+B.
+
+TASK #61 REPAIR PARTIAL —
+LIVE ACCEPTANCE REMAINS BLOCKED
+
+C.
+
+TASK #61 REPAIR FAIL —
+LIVE ACCEPTANCE REMAINS BLOCKED
+
+D.
+
+TASK #61 SCOPE EXPANSION REQUIRED
+
+============================================================
+28. STOP
+============================================================
+
+If PASS:
+
+STOP.
+
+DO NOT CONTACT R2.
+
+DO NOT RUN TASK #57.
+
+Next gate:
+
+INDEPENDENT ACTUAL-FILE REVIEW OF TASK #58R1 + TASK #61.
+
+Only after that review passes may a tiny real transport smoke test occur.
+
+STOP.

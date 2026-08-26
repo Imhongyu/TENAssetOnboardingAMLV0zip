@@ -1,0 +1,127 @@
+PHASE 3E-2 — TASK #61: TEST MATRIX
+==============================================================================
+
+NEW DEDICATED TEST FILE
+------------------------------------------------------------
+scripts/phase3e2-harness/r2-manifest-continuity-repair.test.ts
+(45 checks, all passing; exercises `createR2ManifestBoundExecutionSupport`,
+`assertCommittedFManifestContinuity`, and `composeR2CommittedFExecutionAdapter`
+directly against fake `R2ManifestSupportPorts`/`CommittedFAdapterBundle`, no
+live Supabase/DB/HTTP/Auth/MFA calls.)
+
+Required category                          | Coverage in this file
+-------------------------------------------- | --------------------------------
+1. Defect-reproduction (replay real 8-      | Section 1: replays all 8
+   capture sequence, prove cleanup uses      | COMMITTED_F_GENERATED_BINDINGS
+   latest manifest not M0)                   | captures from M0; asserts Mn is
+                                              | reference-distinct from M0 at
+                                              | every step (the exact condition
+                                              | the old reference check broke
+                                              | on) AND that ownership is
+                                              | authorized against Mn for both
+                                              | a generated and a deterministic
+                                              | fixture key.
+2. Stale-M0 negative test                    | Section 2: a manifest for a
+                                              | genuinely different run must
+                                              | THROW from isOwnedFixtureCreated
+                                              | and from readUnexpectedResidue
+                                              | (fail closed, not "not owned").
+3. Generated-ID-replacement test              | Section 3: an instruction still
+                                              | targeting the bootstrap-time
+                                              | placeholder ID is rejected
+                                              | (false) once the manifest has
+                                              | advanced; an instruction
+                                              | targeting the live captured ID
+                                              | is accepted (true).
+4. Ownership-mismatch tests (wrong row ID/    | Section 4: wrong runId, wrong
+   table/run marker/firm/profile/namespace/   | marker, wrong profile owner
+   non-Class-A/protected-retained -- all      | (Auth binding tampered), wrong
+   rejected, zero mutation calls)             | firm/bootstrap-anchor tamper,
+                                              | wrong namespace (injected
+                                              | foreign fixture key), and
+                                              | unauthorized deterministic-id
+                                              | replacement -- each rejected by
+                                              | `assertCommittedFManifestContinuity`
+                                              | (verified both indirectly via
+                                              | isOwnedFixtureCreated and
+                                              | directly on the function).
+                                              | Section 5: wrong row ID (absent
+                                              | from manifest) and wrong table
+                                              | rejected (false), with the
+                                              | wrong-ID case additionally
+                                              | proven to short-circuit before
+                                              | any real ownership-revalidation
+                                              | call. Section 6: non-Class-A
+                                              | (B/C/D, "protected-retained")
+                                              | targets composed through the
+                                              | full adapter never produce a
+                                              | "deleted-exact" receipt and
+                                              | never trigger a real
+                                              | cleanupClassA mutation call
+                                              | (zero calls, spied directly).
+5. Silent-no-op regression (legitimate       | Section 7: a legitimate Class-A
+   Class-A instruction must never yield "0    | generated-fixture cleanup
+   mutation + PASS")                          | against the fully-evolved
+                                              | manifest is proven to trigger
+                                              | exactly one real mutation call,
+                                              | with a "deleted-exact" +
+                                              | postcondition-satisfied
+                                              | receipt -- never a silent
+                                              | no-op.
+
+FULL-COMPOSITION TEST EXTENSIONS
+------------------------------------------------------------
+scripts/phase3e2-harness/r2-live-full-composition.test.ts (25 checks, up
+from 21; all passing)
+  - Retention reconciliation: every retained (Class B/C) referent in the
+    frozen plan is proven structurally disjoint from every Class-A
+    delete-exact cleanup target.
+  - Final residue reconciliation: `adapters.executionAdapter
+    .readUnexpectedResidue({ manifest: liveManifest })` independently
+    re-invoked and proven to return zero rows, using the real production
+    adapters and the fully-evolved manifest.
+  - Tightened gap assertion: the executor's remaining failure is proven to
+    be the documented, pre-existing, out-of-scope "did not reconcile"
+    family and explicitly NOT a cleanup-ownership or residue failure.
+
+FULL REGRESSION SWEEP (all 26 harness test files, individually)
+------------------------------------------------------------
+committed-f-local.test.ts                    PASS
+lane2-runtime-bridge.test.ts                 PASS
+live-acceptance-runner.test.ts               PASS
+r2-auxiliary-fixture-manifest.test.ts        PASS
+r2-concrete-production-adapter.test.ts       PASS
+r2-concrete-production-normal-path.test.ts   PASS
+r2-evidence-label.test.ts                    PASS
+r2-fixture-family.test.ts                    PASS
+r2-g1-g2-exact.test.ts                       PASS
+r2-g-ancestry-support.test.ts                PASS
+r2-g-production-wiring.test.ts               PASS
+r2-live-auth-transport.test.ts               PASS
+r2-live-composition.test.ts                  PASS
+r2-live-config.test.ts                       PASS
+r2-live-fixture-transport.test.ts            PASS
+r2-live-full-composition.test.ts             PASS (25 checks)
+r2-live-g-transport.test.ts                  PASS
+r2-live-http-transport.test.ts               PASS
+r2-live-pg.test.ts                           PASS
+r2-live-totp.test.ts                         PASS
+r2-manifest-continuity-repair.test.ts        PASS (45 checks, new)
+r2-production-adapter-bundle.test.ts         PASS
+r2-production-composition.test.ts            PASS
+r2-role-model.test.ts                        PASS
+r2-schema-defect-regression.test.ts          PASS
+task32-local.test.ts                         PASS
+
+26/26 green (was 24/25 green + 1 known-red at the start of this task per
+Task #58R1's baseline note; the file that was red -- r2-live-full-
+composition.test.ts -- is now green with strictly more assertions, and one
+new file was legitimately added).
+
+AUTH CLOSURE AND G1/G2 EXACT-RUNNER REGRESSION CHECK
+------------------------------------------------------------
+r2-live-auth-transport.test.ts, r2-g1-g2-exact.test.ts, r2-g-production-
+wiring.test.ts, r2-live-g-transport.test.ts all pass unchanged; the G1/G2
+section of r2-live-full-composition.test.ts (now reached, previously
+unreachable) passes its own wiring assertions unchanged in substance (only
+the manifest variable feeding it was corrected, per the evidence file).

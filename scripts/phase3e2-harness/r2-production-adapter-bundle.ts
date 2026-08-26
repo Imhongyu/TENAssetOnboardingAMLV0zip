@@ -69,7 +69,9 @@ export interface R2ProductionExecutionSupport {
     readonly instruction: CommittedFScenario["cleanupInstructions"][number];
     readonly manifest: CommittedFManifest;
   }): Promise<boolean>;
-  readUnexpectedResidue(): Promise<readonly { readonly table: string; readonly id: string }[]>;
+  readUnexpectedResidue(request: {
+    readonly manifest: CommittedFManifest;
+  }): Promise<readonly { readonly table: string; readonly id: string }[]>;
 }
 
 function assertCredentialPresence(credentials: R2CredentialPresence): void {
@@ -463,7 +465,7 @@ export function composeR2CommittedFExecutionAdapter(
         deleted: true,
       };
     },
-    readUnexpectedResidue: () => support.readUnexpectedResidue(),
+    readUnexpectedResidue: (request) => support.readUnexpectedResidue(request),
   };
   return Object.freeze(adapter);
 }

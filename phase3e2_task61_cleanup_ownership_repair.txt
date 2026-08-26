@@ -1,0 +1,74 @@
+PHASE 3E-2 — TASK #61: CLEANUP OWNERSHIP REPAIR — IMPLEMENTATION RECORD
+==============================================================================
+
+FILES CHANGED (production code)
+------------------------------------------------------------
+1. scripts/phase3e2-harness/committed-f-contract.ts
+   + `assertCommittedFManifestContinuity(baseline, candidate): void`
+     (exported, pure; see scope file for exact semantics). Added next to
+     `captureCommittedFGeneratedFixtureId`, which it structurally mirrors:
+     both are pure functions that reason about legitimate manifest evolution.
+   + Internal `COMMITTED_F_GENERATED_FIXTURE_KEYS` set (derived from
+     `COMMITTED_F_GENERATED_BINDINGS`) so the continuity check knows which
+     8 keys are exempt from byte-identity and only require non-empty.
+
+2. scripts/phase3e2-harness/r2-concrete-production-adapter.ts
+   - `isOwnedFixtureCreated`: replaced `request.manifest !== manifest` with
+     `assertCommittedFManifestContinuity(manifest, request.manifest)`,
+     followed by the existing (unchanged) "is this id one of the manifest's
+     current fixture ids" + `ports.revalidateFixtureOwnership` checks. The
+     `!manifest || !ruleByKey.size` early `false` return is unchanged
+     (defensive; unreachable given executor gating, since bootstrap always
+     runs before cleanup).
+   - `readUnexpectedResidue`: now takes `(request: { manifest })` instead of
+     zero args; validates continuity against the same frozen baseline, then
+     reads residue/retained-referents using the CALLER'S manifest (the
+     latest evolved one) rather than the stale closure snapshot. This is
+     the fix for the sibling defect: residue for the 8 generated keys is
+     now checked against their real captured ids, not bootstrap-time
+     placeholders.
+
+3. scripts/phase3e2-harness/r2-production-adapter-bundle.ts
+   - `R2ProductionExecutionSupport.readUnexpectedResidue` interface widened
+     to accept `{ readonly manifest: CommittedFManifest }`.
+   - `composeR2CommittedFExecutionAdapter`'s wiring changed from
+     `readUnexpectedResidue: () => support.readUnexpectedResidue()` to
+     `readUnexpectedResidue: (request) => support.readUnexpectedResidue(request)`,
+     threading the caller's manifest through instead of dropping it.
+
+4. scripts/phase3e2-harness/committed-f-executor.ts
+   - `CommittedFExecutionAdapter.readUnexpectedResidue` interface widened
+     to `(request: { manifest })`, matching #3.
+   - Its sole call site (inside the `finally` block, after the cleanup-
+     instruction loop) changed from `adapter.readUnexpectedResidue()` to
+     `adapter.readUnexpectedResidue({ manifest: workingPlan.manifest })` --
+     `workingPlan.manifest` is already the latest evolved manifest at this
+     point (it is what `isOwnedFixtureCreated`/`cleanupInstruction` were
+     already correctly called with), so this now flows the SAME manifest
+     into the residue read that cleanup itself just used.
+
+COMPATIBILITY CHECK (no other files needed edits)
+------------------------------------------------------------
+Every existing test fixture implementing `readUnexpectedResidue()` with zero
+arguments (three in committed-f-local.test.ts, one each in
+r2-concrete-production-normal-path.test.ts and r2-g-ancestry-support.test.ts's
+non-exercised path) remains structurally valid: TypeScript method members
+are compared bivariantly, so a `() => Promise<X>` implementation still
+satisfies a `(request: Y) => Promise<X>` interface member. `tsc --noEmit`
+confirms zero new errors project-wide. `lane2-runtime-bridge.ts`'s bundle
+validator checks method PRESENCE by name only (`typeof bundle.committedF[m]
+!== "function"`), never arity, so it also needed no change.
+
+NOTHING ELSE IN THE FROZEN/FORBIDDEN LIST WAS TOUCHED
+------------------------------------------------------------
+No F1-F12 semantics, committed-f contract shapes (beyond the one additive
+export), generated-ID capture semantics, immutable-manifest design, fixture
+contracts (#49/#51/#52), Task #58/#58R1 transports, Auth/MFA/HTTP/Postgres
+transports, G1/G2 exact runners, "the production factory", Migration 023, or
+any Migration 024 decision. Confirmed via `git diff --check` and the
+production-file list in the unified diff (4 files: committed-f-contract.ts,
+r2-concrete-production-adapter.ts, r2-production-adapter-bundle.ts,
+committed-f-executor.ts -- all narrowly scoped to the continuity mechanism
+and its two call sites), plus one test file extended
+(r2-live-full-composition.test.ts) and one new dedicated test file added
+(r2-manifest-continuity-repair.test.ts).

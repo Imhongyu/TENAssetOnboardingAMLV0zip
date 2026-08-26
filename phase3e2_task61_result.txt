@@ -1,0 +1,117 @@
+PHASE 3E-2 — TASK #61: RUNTIME MANIFEST CONTINUITY + CLEANUP OWNERSHIP REPAIR — RESULT
+==============================================================================
+
+CLASSIFICATION: A — PASS
+------------------------------------------
+(one of the four fixed closing classifications required by the task spec:
+A = PASS, B = PARTIAL/blocked, C = FAIL/blocked, D = scope expansion
+required)
+
+SUMMARY
+---------
+The one defect this task was assigned to repair -- `isOwnedFixtureCreated`
+(and its sibling, the `readUnexpectedResidue` wrapper) in
+`r2-concrete-production-adapter.ts` comparing manifest object references
+instead of proving semantic continuity -- is now fully fixed, via a new
+exported `assertCommittedFManifestContinuity` function
+(committed-f-contract.ts) that fails closed on any non-legitimate manifest
+evolution and succeeds only for the exact evolution the real executor
+produces (Auth-bound, generated-fixture-ids advanced through the reviewed
+capture path, everything else byte-identical).
+
+This is verified three independent ways:
+ 1. A new dedicated test file (r2-manifest-continuity-repair.test.ts, 45
+    checks) covering every required category: defect reproduction (replays
+    the real 8-capture sequence), a stale/foreign-manifest negative test
+    (throws, fail-closed), a generated-ID-replacement test (stale
+    placeholder rejected, live captured ID accepted), a full set of
+    ownership-mismatch tests (wrong run/marker/profile/firm/namespace/
+    unauthorized-deterministic-id-replacement, wrong row ID, wrong table,
+    non-Class-A/protected-retained -- all rejected, zero real mutation
+    calls where applicable), and a silent-no-op regression test (a
+    legitimate Class-A cleanup now always produces exactly one real,
+    verified mutation call -- never a silent skip).
+ 2. Direct, measured before/after evidence on the real (non-mocked)
+    composition path: `r2-live-full-composition.test.ts` failed at
+    "cleanup must have attempted at least one real DELETE" before this
+    repair (proving the defect's real, measurable blast radius: ALL
+    cleanup was silently skipped, not just the 8 generated-key rows), and
+    now reaches, and passes, real cleanup, Auth closure, and the
+    previously-unreachable G1/G2 auxiliary section (25 checks, up from a
+    hard failure).
+ 3. Two new, independent positive assertions in that same test prove --
+    against the real production adapters, using the fully-evolved runtime
+    manifest, decoupled from the executor's internal control flow -- that
+    retention (Class B/C referents) is structurally protected from Class-A
+    reclassification, and that residue reconciliation now genuinely
+    reaches zero unapproved rows.
+
+Full regression: 26/26 harness test files pass individually (was 24 green +
+1 known-red at the start of this task; the previously-red file is now green
+with strictly more coverage, and one new test file was legitimately added).
+Static validation: `tsc` clean, production build passes, `git diff --check`
+clean, secret scan clean, `static-check-023` 455/455 unchanged, Migration
+023 SHA-256 unchanged (810901d484b10431664f60146a61c0b9f5eb053f703d74245618
+edb07baeb46), Migration 024 absent.
+
+WHAT STILL DOES NOT PASS, AND WHY THAT DOES NOT CHANGE THIS CLASSIFICATION
+------------------------------------------------------------
+`r2-live-full-composition.test.ts`'s own call to `executeCommittedFPlan`
+still throws with "Committed-F validation failed: F3 did not reconcile."
+This is a pre-existing, already-documented (since Task #58R1), and
+explicitly out-of-scope limitation: the real-transport fake's
+`readObservationForEntities` always resolves `actualMutations` to `[]`,
+because reconstructing exact DB-column-level mutation deltas in a raw-SQL
+fake would mean re-deriving the application's own business logic inside the
+test harness -- disproportionate, and squarely inside Task #61's forbidden
+list ("Task #58/#58R1 transports" are frozen). This gap is orthogonal to
+manifest continuity: it fires on the F3 scenario's OWN mutation-observation
+check, not on cleanup ownership or residue. The two new direct assertions
+described above independently confirm this by proving cleanup/retention/
+residue are each individually sound using the real adapters, and by
+asserting the executor's failure message is exactly the documented "did not
+reconcile" family and explicitly not any cleanup-ownership or residue
+wording.
+
+Because Task #61's assigned defect is fully repaired, comprehensively
+tested, does not touch anything on the forbidden list, and the remaining
+wall is a different, previously-accepted, explicitly out-of-scope
+limitation -- this is classified PASS for the scope actually assigned, not
+PARTIAL.
+
+BUGS FOUND AND FIXED DURING THIS TASK
+------------------------------------------
+Disclosed in full per the transparency requirement:
+ 1. Primary target (assigned defect): `isOwnedFixtureCreated`'s stale-
+    manifest-reference comparison. Fixed via
+    `assertCommittedFManifestContinuity`.
+ 2. Sibling defect (found this task, same root cause, same function): the
+    `readUnexpectedResidue` wrapper's residue/retained-referent reads also
+    closed over the stale bootstrap manifest, checking the wrong ids for
+    all 8 generated fixture keys. Fixed by the same mechanism, with the
+    interface widened at three layers (support, bundle, executor) so the
+    caller's current manifest is actually threaded through.
+ 3. Test-file-only bug (not production code): `r2-live-full-composition.
+    test.ts` built its G1/G2 auxiliary manifest from the pre-bootstrap,
+    never-Auth-bound `manifest` constant instead of `liveManifest`. This
+    was unreachable before this repair (the test always failed earlier);
+    fixing manifest continuity exposed it. Fixed by using `liveManifest`
+    consistently, matching the rest of the file's own convention.
+
+ARTIFACTS PRODUCED
+---------------------
+ - phase3e2_task61_manifest_continuity_scope.txt
+ - phase3e2_task61_cleanup_ownership_repair.txt
+ - phase3e2_task61_full_composition_evidence.txt
+ - phase3e2_task61_test_matrix.txt
+ - phase3e2_task61_validation.txt
+ - phase3e2_task61_result.txt (this file)
+ - phase3e2_task61_unified_diff.patch (657 lines, 36401 bytes; sha256
+   793c5dce84d74e6c08c946544bccf28522c204399f8afe52249623633b12d332)
+
+NEXT GATE
+-----------
+Per task spec: on a PASS result, this task does NOT connect to R2, does NOT
+run Task #57, and does not attempt any further scope. The next gate is an
+independent file review of the code and artifacts listed above, before any
+live transport smoke test is attempted. STOP.

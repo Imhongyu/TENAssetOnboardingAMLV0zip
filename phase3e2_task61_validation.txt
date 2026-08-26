@@ -1,0 +1,46 @@
+PHASE 3E-2 — TASK #61: VALIDATION SWEEP
+==============================================================================
+
+1. TypeScript (tsc --noEmit -p tsconfig.json)         CLEAN (no output)
+2. Production build (npm run build / next build)      PASS
+     Compiled successfully, TypeScript check finished, all 17 routes +
+     proxy generated with no errors.
+3. git diff --check (whitespace/conflict markers)      CLEAN (exit 0)
+4. Secret scan (grep for key/token/credential patterns
+   across every changed file)                          CLEAN (no matches)
+5. static-check-023 (scripts/static-check-023.ts)       455/455 PASS
+     "✓ All checks passed." -- identical check count to the frozen Task
+     #58R1 baseline; no static-check assertions were added, removed, or
+     modified.
+6. Migration 023 SHA-256 unchanged                      810901d484b10431664f
+     supabase/migrations/023_phase3e2_case_mutation_hardening.sql          60146a61c0b9f5eb053f
+                                                                            703d74245618edb07bae
+                                                                            b46
+     (matches the exact required baseline SHA)
+7. Migration 024 absent                                 CONFIRMED (no file
+                                                          matching *024* in
+                                                          supabase/migrations)
+8. Full harness test-file sweep (26 files, run
+   individually via `npx tsx <file>`)                    26/26 PASS
+     (see phase3e2_task61_test_matrix.txt for the full per-file list)
+
+UNIFIED DIFF
+------------------------------------------------------------
+File: phase3e2_task61_unified_diff.patch (this task's staged changes,
+covering all 4 modified production/executor files, the 1 extended test
+file, and the 1 new test file)
+  Lines:    657
+  Bytes:    36401
+  SHA-256:  793c5dce84d74e6c08c946544bccf28522c204399f8afe52249623633b12d332
+
+git diff --stat (matches the patch contents exactly):
+  scripts/phase3e2-harness/committed-f-contract.ts          | 71 ++++
+  scripts/phase3e2-harness/committed-f-executor.ts           |  6 +-
+  scripts/phase3e2-harness/r2-concrete-production-adapter.ts | 25 +-
+  scripts/phase3e2-harness/r2-live-full-composition.test.ts  | 61 +++-
+  scripts/phase3e2-harness/r2-manifest-continuity-repair.test.ts | 390 ++++
+  scripts/phase3e2-harness/r2-production-adapter-bundle.ts   |  6 +-
+  6 files changed, 546 insertions(+), 13 deletions(-)
+
+No credentials, keys, tokens, connection strings, or other secret material
+appear in this diff or in any of the six Task #61 artifact files.
