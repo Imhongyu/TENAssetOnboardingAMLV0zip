@@ -1,0 +1,97 @@
+PHASE 3E-2 — TASK #40R2
+R2 CONFIGURATION PROVENANCE
+
+FINAL CONFIGURATION CLASSIFICATION
+
+PGRST DB_TX_END CONFIGURATION STATE NOT PROVABLE
+
+This is classification D from the Task #40R2 directive. The one authorized
+read-only R2 catalog connection established part of the role topology, then
+stopped on a verifier-only SQL alias error before database-specific role
+settings and privilege metadata were returned. The no-retry rule prohibits
+another R2 connection in this task.
+
+LOCAL EVIDENCE REVIEW
+
+Task #40R1 proved:
+
+- HTTP POST status: 201;
+- Preference-Applied: return=representation;
+- explicit tx=rollback acknowledgement: absent;
+- independent exact probe row count after the request: 1;
+- exact probe object cleanup: PASS.
+
+The corrected Task #40R1 ACL gate passed. The failure is not a schema, RLS, or
+authorization finding. Task #36 and Task #36R1 require endpoint-level
+rollback capability plus per-request acknowledgement before rollback-isolated
+F3–F12 execution. They also prohibit using a service-role capability probe as
+behavioral-user proof. G1 remains direct database-session transport and G2
+remains committed Lane 2; neither inherits this capability result.
+
+AUTHORIZED R2 READ-ONLY INSPECTION
+
+Target: disposable R2 project mponcjvkshoohlilgjcz only.
+
+The connection used only:
+
+  PHASE3E2_ACCEPTANCE_R2_DATABASE_URL
+
+It executed BEGIN READ ONLY. No HTTP request, database mutation, role change,
+database change, notification, restart, Auth/MFA operation, Storage operation,
+or Task #33 operation occurred.
+
+Partial catalog results returned before the verifier stopped:
+
+- current_user: postgres;
+- current_role: postgres;
+- current_database: postgres;
+- authenticator role exists: true;
+- authenticator role OID: 16487;
+- postgres database OID: 5;
+- authenticator role-level pgrst.* settings: [];
+- authenticator non-pgrst role-setting count: 3;
+- all role-level pgrst.* settings found by the query: [];
+
+The query then failed while ordering the database-role-setting result:
+
+  ERROR: column "role_scope" does not exist
+  LINE 5: ) ORDER BY d.datname, role_scope), '[]'::jsonb)::text
+                               ^
+
+Because ON_ERROR_STOP was enabled, the connection stopped at that point. The
+following required facts were not returned:
+
+- authenticator/postgres database-specific pg_db_role_setting values;
+- any database-specific pgrst.db_tx_end value;
+- the combined effective pgrst.db_tx_end source/value;
+- the relevant current-role privilege result.
+
+No retry was made.
+
+WHAT IS AND IS NOT PROVEN
+
+The authenticator role exists and no role-level pgrst.* setting was observed.
+That does not prove that no database-specific setting exists, nor does it
+prove which PostgREST connection role/database scope is used by the managed
+Data API. The exact conceptual ALTER ROLE target therefore cannot be asserted
+from this run.
+
+The accepted behavior model is:
+
+  db-tx-end = commit-allow-override
+
+which allows an explicit Prefer: tx=rollback request to roll back. Task #40R1
+is consistent with either the default commit behavior or an explicit commit
+configuration, but this read-only review did not distinguish those states.
+
+SECURITY BOUNDARY
+
+No unrelated role secrets or configuration values were exposed. The raw
+database URL and all credential material were excluded from output and
+artifacts.
+
+TASK #40R2 CONSEQUENCE
+
+The R2 configuration provenance and exact managed activation path remain
+unproven. No remediation may be implemented, and rollback-isolated F3–F12
+acceptance remains blocked.

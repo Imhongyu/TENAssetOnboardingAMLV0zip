@@ -1,0 +1,122 @@
+PHASE 3E-2 — TASK #40R2
+REMEDIATION OPTIONS AND ACCEPTANCE ALTERNATIVES
+
+SCOPE
+
+This is a design-only comparison. No option was executed. No role, database,
+PostgREST service, project, migration, source file, Auth/MFA flow, Storage
+object, HTTP endpoint, or Task #33 path was changed.
+
+OPTION A — ACCEPTANCE-ONLY db-tx-end OVERRIDE
+
+Conceptual target:
+
+  pgrst.db_tx_end = 'commit-allow-override'
+
+If a future authorized catalog review proves that the PostgREST connection
+role is authenticator and the relevant database is postgres, the conceptual
+form may be:
+
+  ALTER ROLE authenticator
+  IN DATABASE postgres
+  SET pgrst.db_tx_end = 'commit-allow-override';
+
+That exact scope is not proven here. A different source-proven role/database
+scope may be required. The current review also did not prove whether the
+managed R2 Data API adopts the setting through automatic reload, a Data API
+restart/toggle, a project restart, or another supported mechanism. No NOTIFY or
+restart may be assumed or performed.
+
+Assessment: technically aligned with the reviewed rollback contract, but not
+currently safe to execute because scope, effective value, privilege, version,
+and activation behavior remain unproven.
+
+OPTION B — BOUNDED COMMITTED SYNTHETIC EXECUTION
+
+Redesign F3–F12 as committed synthetic work with exact typed cleanup and
+retained immutable evidence where required.
+
+Strengths:
+
+- can use the existing managed API without claiming rollback;
+- can retain explicit final-state and cleanup evidence;
+- avoids inventing a false tx=rollback receipt.
+
+Limitations:
+
+- it does not validate request-scoped rollback;
+- committed writes increase cleanup and residue risk;
+- it requires an explicit acceptance-contract/governance redesign;
+- it cannot silently replace the current F3–F12 gate.
+
+Assessment: the least infrastructure-dependent fallback, but only as a
+separately approved acceptance architecture with different claims.
+
+OPTION C — DIRECT POSTGRES BEGIN/ROLLBACK
+
+Use independent database sessions with explicit BEGIN and ROLLBACK for
+scenarios that genuinely execute through database sessions.
+
+Strengths:
+
+- provides direct database transaction control;
+- is consistent with the existing G1 transport model where applicable.
+
+Limitations:
+
+- does not validate PostgREST request transaction semantics;
+- does not validate HTTP preference handling;
+- does not validate API session, Auth/AAL, behavioral identity, or endpoint
+  RLS behavior as a PostgREST caller;
+- cannot replace the endpoint capability gate for F3–F12.
+
+Assessment: preserve for G1-style database-session scenarios; not a replacement
+for rollback-isolated PostgREST acceptance.
+
+OPTION D — SELF-HOSTED POSTGREST ACCEPTANCE ENDPOINT
+
+Operate a separately configured PostgREST endpoint with the reviewed
+transaction setting.
+
+Strengths:
+
+- permits controlled configuration and repeatable rollback probing.
+
+Limitations:
+
+- does not prove the managed Supabase Data API behavior;
+- introduces endpoint, deployment, identity, and configuration drift;
+- increases operational effort before Phase 3 handover.
+
+Assessment: useful only for a separately governed compatibility experiment, not
+an equivalence proof for R2.
+
+SECURITY IMPACT OF commit-allow-override
+
+Under the reviewed behavior model:
+
+- ordinary requests without a rollback preference retain normal commit
+  behavior;
+- only an explicit supported tx=rollback preference requests rollback;
+- the setting does not itself bypass RLS;
+- the setting does not alter Auth identity or AAL semantics;
+- it does not grant a caller new table privileges;
+- it changes transaction-end behavior, not authorization policy.
+
+Even so, the setting must remain acceptance-environment-only unless separately
+governed. Production must not inherit an acceptance-specific transaction
+override, and the behavioral request must still prove its own
+Preference-Applied acknowledgement and scenario-specific final state.
+
+RECOMMENDATION
+
+Do not silently select an alternative and do not advance F3–F12. Keep the
+current acceptance blocked under classification C until the R2 configuration
+scope and activation path are proven by a separately authorized read-only
+review.
+
+If governance explicitly requires an alternative before managed remediation,
+select Option B only after rewriting the acceptance claims and cleanup
+contract. Preserve Option C for direct database-session scenarios such as G1;
+do not use it to claim PostgREST rollback support. Do not treat Option D as
+managed-R2 equivalence.

@@ -1,0 +1,87 @@
+PHASE 3E-2 — TASK #40R2 RESULT
+
+FINAL CLASSIFICATION
+
+TASK #40R2 REMEDIATION PATH NOT PROVABLE —
+ACCEPTANCE REMAINS BLOCKED
+
+WHAT WAS REVIEWED
+
+The accepted Task #40R1 evidence and Task #36/36R1 architecture were reviewed.
+They establish that F3–F12 require:
+
+- a disposable-project endpoint capability receipt;
+- explicit Preference-Applied: tx=rollback;
+- genuine scenario-required behavioral sessions;
+- scenario-specific zero-residue/final-state reconciliation.
+
+G1 direct database-session transaction behavior and G2 committed Lane 2
+behavior remain separate and were not redesigned.
+
+ONE AUTHORIZED R2 CONNECTION
+
+Exactly one read-only R2 PostgreSQL connection was opened. It confirmed:
+
+- current user and role: postgres;
+- current database: postgres;
+- authenticator role exists;
+- no role-level pgrst.* settings were observed.
+
+The catalog query then stopped on this verifier error:
+
+  ERROR: column "role_scope" does not exist
+
+Consequently, database-specific role settings, effective pgrst.db_tx_end,
+relevant setting-change privileges, and activation provenance were not proven.
+The no-retry instruction was honored.
+
+LIVE ACTION ACCOUNTING
+
+- Main POC connections: 0.
+- Old-disposable connections: 0.
+- R2 connections: 1.
+- Database mutations: 0.
+- ALTER ROLE: 0.
+- ALTER DATABASE: 0.
+- NOTIFY: 0.
+- Service restarts: 0.
+- HTTP probes: 0.
+- Auth/MFA: 0.
+- Storage: 0.
+- Behavioral acceptance: 0.
+- Task #33 live execution: 0.
+- Migration applications: 0.
+- Source changes: 0.
+- Deployment: 0.
+- Retries: 0.
+
+REMEDIATION CONCLUSION
+
+Option A, acceptance-only commit-allow-override, is conceptually aligned but
+cannot be safely scoped or activated from this run. Option C remains valid only
+for direct database-session scenarios and cannot prove PostgREST behavior.
+Option D would not prove managed Supabase behavior. Option B is the only
+potentially practical fallback, but it requires an explicit acceptance-contract
+redesign and must not be presented as rollback validation.
+
+The recommendation is to keep acceptance blocked rather than silently
+substitute a different claim. If governance requires a fallback, Option B may
+be separately approved as committed synthetic acceptance with exact cleanup.
+
+PRESERVED CONTROLS
+
+- Task #33 remains OPEN / BLOCKED / UNMODIFIED.
+- F3–F12 remain prohibited without the required capability gate.
+- Migrations 001–023 remain unchanged.
+- Migration 024 remains absent.
+- No configuration remediation was implemented.
+- No restart, toggle, notification, HTTP probe, or behavioral execution was
+  performed.
+- No secrets or unrelated role configuration were exposed.
+
+REQUIRED ARTIFACTS
+
+- phase3e2_task40R2_config_provenance.txt
+- phase3e2_task40R2_remediation_options.txt
+- phase3e2_task40R2_activation_reversibility.txt
+- phase3e2_task40R2_result.txt

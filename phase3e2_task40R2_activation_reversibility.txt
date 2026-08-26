@@ -1,0 +1,99 @@
+PHASE 3E-2 — TASK #40R2
+ACTIVATION AND REVERSIBILITY DESIGN
+
+CURRENT STATE
+
+The one authorized R2 read-only catalog connection confirmed that the
+authenticator role exists and returned no role-level pgrst.* settings. It
+stopped before database-specific role settings, effective pgrst.db_tx_end
+value, relevant privileges, and the R2 PostgREST version/activation facts could
+be established.
+
+Therefore:
+
+  db-tx-end reloadability: NOT PROVABLE
+  managed activation method: NOT PROVABLE
+  exact change scope: NOT PROVABLE
+  exact pre-change value: NOT PROVABLE
+
+No NOTIFY, service restart, Data API toggle, project restart, ALTER ROLE,
+ALTER DATABASE, or other configuration action was performed.
+
+CONCEPTUAL CHANGE PATH
+
+Only after a new authorized review proves the connection role and database
+scope, the minimum conceptual acceptance-only change is:
+
+  pgrst.db_tx_end = 'commit-allow-override'
+
+The likely role/database form, if and only if proven by that review, is:
+
+  ALTER ROLE authenticator
+  IN DATABASE postgres
+  SET pgrst.db_tx_end = 'commit-allow-override';
+
+This file does not authorize execution. A different source-proven scope must
+replace that form if the R2 topology requires it.
+
+ACTIVATION DESIGN
+
+The setting must be adopted by the PostgREST/Data API process before
+verification. The current run cannot distinguish among:
+
+- automatic managed PostgREST reload;
+- supported Data API service restart or toggle;
+- project restart;
+- another supported Supabase mechanism;
+- an action not safely controllable by this workflow.
+
+Do not assume that a database-level setting is visible to an already-running
+managed PostgREST process. Do not assume NOTIFY pgrst reloads this setting.
+Any future activation must use a documented, acceptance-environment-only
+managed mechanism and must record the resulting process/configuration state
+without exposing credentials.
+
+VERIFICATION DESIGN
+
+After separately authorized configuration and activation:
+
+1. Reconfirm the exact R2 project and endpoint.
+2. Reconfirm canonical Migrations 001–023 and the structural-equivalence
+   receipt scope.
+3. Recreate only the isolated acceptance probe object under the reviewed
+   owner/ACL/RLS contract.
+4. Confirm zero pre-request rows.
+5. Send exactly one POST with the reviewed tx=rollback preference and
+   return=representation.
+6. Require a successful exact representation and an unambiguous
+   Preference-Applied: tx=rollback acknowledgement.
+7. Independently confirm zero rows for the exact probe ID.
+8. Capture sanitized evidence, then perform controlled exact cleanup.
+9. Mark the capability PASS only if every gate passes.
+
+This capability receipt would remain scoped to the exact R2 project, endpoint,
+configuration, caller category, run, marker, migration hash, and
+structural-equivalence receipt. It would not prove behavioral actor identity,
+AAL, role/tenant authorization, or any F3–F12 scenario.
+
+REVERSIBILITY DESIGN
+
+The exact reversal depends on the proven pre-change source:
+
+- If the setting was absent at the same role/database scope:
+
+    RESET pgrst.db_tx_end
+
+- If an explicit pre-change value existed:
+
+    restore that exact value at the same role/database scope.
+
+Do not use RESET until the pre-change source and value are recorded. The
+preferred final R2 state is normal PostgREST commit behavior unless project
+governance intentionally retains the rollback override. Reversal also requires
+the same managed activation mechanism or a documented equivalent; this was not
+proven in the current run.
+
+CURRENT REVERSIBILITY RESULT
+
+Configuration change path and activation/reversal path: NOT PROVABLE.
+No mutation or activation may occur under Task #40R2.

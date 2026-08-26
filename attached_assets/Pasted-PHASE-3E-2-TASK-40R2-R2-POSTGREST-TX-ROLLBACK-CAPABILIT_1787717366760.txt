@@ -1,0 +1,412 @@
+PHASE 3E-2 — TASK #40R2
+R2 POSTGREST TX-ROLLBACK CAPABILITY
+CONFIGURATION PROVENANCE + REMEDIATION DESIGN
+
+READ-ONLY / LOCAL DESIGN TASK
+
+NO DATABASE MUTATION
+NO ALTER ROLE
+NO ALTER DATABASE
+NO NOTIFY
+NO SERVICE RESTART
+NO POSTGREST PROBE
+NO MIGRATIONS
+NO AUTH/MFA
+NO BEHAVIORAL ACCEPTANCE
+NO TASK #33 MODIFICATION
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #40R1 proved a genuine R2 PostgREST capability result:
+
+HTTP POST:
+201
+
+Preference-Applied:
+return=representation
+
+tx=rollback acknowledgement:
+ABSENT
+
+Independent persisted row count:
+1
+
+Therefore request-scoped rollback is currently NOT enabled.
+
+Probe table cleanup:
+PASS
+
+Task #40R2 must determine the precise configuration state and safest
+acceptance-only remediation path.
+
+Do NOT implement remediation.
+
+============================================================
+1. TARGET
+============================================================
+
+R2 project:
+
+mponcjvkshoohlilgjcz
+
+Use only:
+
+PHASE3E2_ACCEPTANCE_R2_DATABASE_URL
+
+Main POC forbidden:
+
+vwfrvxjiaoqhjaerbwau
+
+Old disposable forbidden:
+
+tllpcjwhqmvfkietzghq
+
+============================================================
+2. AUTHORITATIVE BEHAVIOR MODEL
+============================================================
+
+Use the accepted Task #40R1 evidence plus current PostgREST semantics:
+
+Default transaction end:
+commit
+
+Required acceptance configuration:
+
+db-tx-end = commit-allow-override
+
+which permits:
+
+Prefer: tx=rollback
+
+to roll back a single PostgREST request.
+
+Do not treat the failed Task #40R1 result as a schema/RLS defect.
+
+============================================================
+3. LOCAL EVIDENCE REVIEW
+============================================================
+
+Read:
+
+phase3e2_task40R1_acl_repair.txt
+phase3e2_task40R1_probe_object_evidence.txt
+phase3e2_task40R1_http_evidence.txt
+phase3e2_task40R1_residue_cleanup_evidence.txt
+phase3e2_task40R1_result.txt
+
+Also read:
+
+Task #36
+Task #36R1
+Task #33
+
+accepted architecture artifacts.
+
+Confirm why F3–F12 currently require proven request-scoped rollback support.
+
+============================================================
+4. ONE READ-ONLY R2 CONFIGURATION CONNECTION
+============================================================
+
+Authorize exactly ONE read-only PostgreSQL connection.
+
+Use:
+
+BEGIN READ ONLY;
+
+Inspect only configuration/catalog metadata necessary to establish:
+
+A. whether role:
+
+authenticator
+
+exists;
+
+B. authenticator role-level configuration:
+
+pg_roles.rolconfig
+
+C. database-specific role settings:
+
+pg_db_role_setting
+
+for authenticator / postgres database;
+
+D. any configured:
+
+pgrst.db_tx_end
+
+value;
+
+E. relevant pgrst.* role settings only;
+
+F. relevant privileges allowing the postgres owner role to change pgrst.*
+settings, without changing them.
+
+Do not expose unrelated role secrets/configuration.
+
+COMMIT;
+
+No retry.
+
+============================================================
+5. CURRENT CONFIG CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+PGRST DB_TX_END ABSENT —
+DEFAULT COMMIT BEHAVIOR CONSISTENT WITH TASK #40R1
+
+B.
+
+PGRST DB_TX_END EXPLICITLY COMMIT —
+TASK #40R1 CONSISTENT
+
+C.
+
+PGRST DB_TX_END ALREADY ALLOWS ROLLBACK —
+OBSERVED TASK #40R1 INCONSISTENT / FURTHER REVIEW REQUIRED
+
+D.
+
+CONFIGURATION STATE NOT PROVABLE
+
+============================================================
+6. REMEDIATION CANDIDATE A
+============================================================
+
+Evaluate acceptance-environment-only configuration:
+
+pgrst.db_tx_end = 'commit-allow-override'
+
+at the correct PostgREST connection-role/database scope.
+
+Do NOT execute it.
+
+Determine from actual R2 role topology whether the conceptual form would be:
+
+ALTER ROLE authenticator
+IN DATABASE postgres
+SET pgrst.db_tx_end = 'commit-allow-override';
+
+or another source-proven equivalent.
+
+Do not guess role/scope.
+
+============================================================
+7. ACTIVATION REQUIREMENT
+============================================================
+
+This is critical.
+
+Determine whether db-tx-end is:
+
+reloadable
+or
+non-reloadable
+
+for the PostgREST version/semantics relevant to R2.
+
+If non-reloadable, determine what managed-service action would be required
+for Supabase PostgREST/Data API to adopt the new value.
+
+Possible categories to evaluate:
+
+- automatic managed PostgREST restart;
+- Data API service restart/toggle;
+- project restart;
+- another supported Supabase mechanism;
+- not controllable safely by us.
+
+Do not perform any restart/toggle.
+
+Do not assume NOTIFY pgrst reload config is sufficient if the setting is
+non-reloadable.
+
+============================================================
+8. REVERSIBILITY
+============================================================
+
+Design an exact rollback of the configuration change after Phase3 acceptance.
+
+Preferred final R2 post-acceptance state:
+
+normal PostgREST commit behavior
+
+unless project governance intentionally keeps rollback override enabled.
+
+Determine the exact conceptual reversal:
+
+RESET pgrst.db_tx_end
+
+or restore the exact pre-change value.
+
+No mutation in this task.
+
+============================================================
+9. SECURITY IMPACT REVIEW
+============================================================
+
+Assess:
+
+commit-allow-override
+
+for this disposable acceptance environment.
+
+Determine:
+
+- whether normal requests without tx preference still commit;
+- whether only callers explicitly sending tx=rollback receive rollback;
+- whether enabling it changes RLS evaluation;
+- whether it changes Auth identity semantics;
+- whether it weakens production authorization controls;
+- why it must remain acceptance-environment-only unless separately governed.
+
+Do not confuse rollback preference with authorization bypass.
+
+============================================================
+10. ALTERNATIVE ACCEPTANCE DESIGN
+============================================================
+
+If managed Supabase cannot safely enable db-tx-end, evaluate the existing
+fallback architecture.
+
+At minimum compare:
+
+OPTION A
+Enable commit-allow-override in disposable R2.
+
+OPTION B
+Redesign F3–F12 as bounded committed synthetic execution with exact cleanup
+and retained immutable evidence where necessary.
+
+OPTION C
+Use direct PostgreSQL BEGIN/ROLLBACK for scenarios that genuinely can be
+executed through database sessions, without falsely claiming this validates
+PostgREST behavioral callers.
+
+OPTION D
+Self-host/locally host a PostgREST acceptance endpoint configured for rollback.
+
+Evaluate against:
+
+- genuine Auth/AAL1/AAL2 session behavior;
+- RLS;
+- PostgREST request semantics;
+- evidence quality;
+- cleanup risk;
+- deviation from production;
+- effort before Phase 3 handover.
+
+Recommend one.
+
+============================================================
+11. DO NOT MODIFY TASK #33
+============================================================
+
+Task #33 remains:
+
+OPEN / BLOCKED / UNMODIFIED
+
+Do not implement live binding.
+
+============================================================
+12. REQUIRED ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task40R2_config_provenance.txt
+
+phase3e2_task40R2_remediation_options.txt
+
+phase3e2_task40R2_activation_reversibility.txt
+
+phase3e2_task40R2_result.txt
+
+No source changes.
+
+============================================================
+13. LIVE ACTION ACCOUNTING
+============================================================
+
+MAIN POC CONNECTIONS:
+0
+
+OLD DISPOSABLE CONNECTIONS:
+0
+
+R2 CONNECTIONS:
+1 maximum
+
+DATABASE MUTATIONS:
+0
+
+ALTER ROLE:
+0
+
+ALTER DATABASE:
+0
+
+NOTIFY:
+0
+
+SERVICE RESTARTS:
+0
+
+HTTP PROBES:
+0
+
+AUTH/MFA:
+0
+
+BEHAVIORAL ACCEPTANCE:
+0
+
+TASK #33 LIVE EXECUTION:
+0
+
+============================================================
+14. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #40R2 ROLLBACK-CAPABILITY REMEDIATION DESIGN PASS —
+R2 CONFIGURATION CHANGE PATH PROVEN
+
+B.
+
+TASK #40R2 ALTERNATIVE ACCEPTANCE ARCHITECTURE REQUIRED —
+MANAGED R2 ROLLBACK OVERRIDE NOT SAFELY AVAILABLE
+
+C.
+
+TASK #40R2 REMEDIATION PATH NOT PROVABLE —
+ACCEPTANCE REMAINS BLOCKED
+
+============================================================
+15. NEXT STEP
+============================================================
+
+If A:
+
+report the exact minimum configuration change,
+activation method,
+verification probe,
+and restoration procedure.
+
+DO NOT execute them yet.
+
+If B:
+
+report the recommended replacement acceptance architecture.
+
+STOP.
