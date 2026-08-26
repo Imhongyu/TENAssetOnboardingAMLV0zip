@@ -1,0 +1,100 @@
+PHASE 3E-2 — TASK #41
+FINAL COMMITTED-DISPOSABLE ACCEPTANCE CONTRACT
+
+SCOPE
+
+This contract applies only after a separately implemented and reviewed Task #33
+committed-disposable runtime exists. It does not authorize Task #41 execution.
+
+REQUIRED EVIDENCE PACKAGE
+
+1. R2 environment identity and main-POC/old-disposable isolation accounting.
+2. Canonical Migration 001–023 identity, including Migration 023 SHA-256 and
+   explicit Migration 024 absence.
+3. Frozen run ID, marker, deterministic fixture manifest, and synthetic email
+   domain evidence.
+4. Exact Auth user/profile ownership manifest.
+5. Genuine MFA enrollment/challenge/verification and AAL1/AAL2 session proof.
+6. Per-scenario F3–F12 pre-state, request, outcome, post-state, and exact
+   committed effect ledger.
+7. Per-scenario audit-event and security-event reconciliation.
+8. G1 result under its separate database rollback contract.
+9. G2 result under its separate committed concurrency/evidence contract.
+10. Class A mutable cleanup reconciliation.
+11. Class B/C retained-residue manifest, including every immutable referent.
+12. Final-state manifest and unexpected-residue count.
+13. Auth/profile closure reconciliation.
+14. Secret scan and sanitized artifact manifest.
+
+F3–F12 PASS RULE
+
+Every F3–F12 scenario passes only when:
+
+- the required genuine caller/session/AAL is proven;
+- the approved source request is made through the reviewed behavioral adapter;
+- expected success/denial classification matches;
+- exact approved business delta matches;
+- rejected actions prove zero business delta;
+- exact approved audit/security ledger matches;
+- every changed/retained row is marker/fixture/scenario attributable;
+- required cleanup or retention classification is reconciled;
+- final-state assertion passes.
+
+F3–F12 no longer require request-scoped `tx=rollback`. They must never claim
+that rollback was used or validated.
+
+OVERALL PHASE 3E-2 LIVE ACCEPTANCE PASS
+
+- F3–F12: all PASS;
+- G1: PASS under separate explicit database rollback proof;
+- G2: PASS under separate committed concurrency proof;
+- unexpected mutations: 0;
+- unexpected immutable events: 0;
+- unattributed residue: 0;
+- real/client data: 0;
+- main POC connections/mutations: 0;
+- synthetic Auth/MFA personas: genuine and closed;
+- R2 final state: exactly reconciled.
+
+FAIL / BLOCKED RULES
+
+FAIL:
+
+- an unexpected successful denial-path request;
+- missing or extra approved mutation;
+- missing, extra, or mismatched event;
+- unapproved retained referent/residue;
+- final-state mismatch;
+- cleanup/evidence reconciliation failure.
+
+BLOCKED:
+
+- missing reviewed live adapter;
+- incomplete per-check endpoint/payload/event ledger;
+- unproven session/AAL/MFA identity;
+- failed R2 identity/preflight/manifest/approval gate;
+- undefined cleanup ownership predicate;
+- missing required evidence reader.
+
+CLEANUP_INCOMPLETE:
+
+- exact Class A cleanup or synthetic Auth closure cannot be proven;
+- fixture provisioning was interrupted and cannot be reconciled.
+
+RETAINED EVIDENCE / DISPOSAL
+
+Immutable audit/security evidence is retained exactly with its declared
+synthetic referent graph. It is not deleted to manufacture zero residue.
+R2 remains a disposable evidence environment until Phase 3 closure, evidence
+packaging, and handover checkpoint; only then may the whole project be deleted.
+
+MIGRATION STATUS
+
+If this future contract is implemented and passes, Migration 023 may be
+classified:
+
+  APPLIED / STRUCTURAL PASS / BEHAVIORAL ACCEPTANCE PASS / ACCEPTED
+
+Main POC Migration 023 must not be reapplied. Migration 024 remains absent and
+not required unless a separately approved future design proves a canonical
+production-schema requirement.

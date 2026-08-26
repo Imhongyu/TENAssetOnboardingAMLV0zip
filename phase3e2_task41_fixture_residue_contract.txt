@@ -1,0 +1,123 @@
+PHASE 3E-2 — TASK #41
+FIXTURE, OWNERSHIP, AND BOUNDED-RESIDUE CONTRACT
+
+OWNERSHIP ROOT
+
+Every acceptance object is owned by one frozen manifest:
+
+- run ID and marker;
+- deterministic UUID and fixture key;
+- synthetic Auth user/profile ID where applicable;
+- table/object kind;
+- expected lifecycle disposition;
+- scenario/check attribution;
+- evidence-reconciliation entry.
+
+The existing typed manifest model is the authority. No broad search, wildcard
+cleanup, pre-existing identity fallback, or unmarked fixture is permitted.
+
+AUTHENTICATION OWNERSHIP
+
+For each persona, record before behavioral execution:
+
+- marker-derived `@invalid.example` email;
+- persona;
+- exact Auth user ID and linked profile ID;
+- captured AAL1 session proof;
+- genuine TOTP enrollment/challenge/verification proof;
+- captured AAL2 session subject/origin proof;
+- exact cleanup/closure result.
+
+Service-role administration may create/manage the exact synthetic Auth
+fixtures, but behavioral requests must use only the corresponding genuine user
+session. Cleanup may delete only current-run users whose exact binding has been
+re-read and proven.
+
+FIXTURE GRAPH
+
+Use a current-run two-firm graph, not the R2 bootstrap firm as a mutable test
+fixture:
+
+1. Auth users/profiles;
+2. primary firm/fund and second firm/fund;
+3. separate primary/second and scenario-specific cases;
+4. additional-role grant;
+5. active/inactive/cross-firm configuration and assessment fixtures;
+6. documents, extraction anchors, fields, KYC facts, and PI evidence;
+7. active/removed evidence links.
+
+The second firm is mandatory for tenant-isolation negatives. Each mutable
+scenario gets dedicated fixture IDs so a prior success cannot satisfy a later
+precondition accidentally.
+
+PRE-STATE / DELTA / FINAL-STATE LEDGER
+
+For every F3–F12 check, freeze and retain:
+
+- object inventory before the request;
+- approved expected business changes;
+- approved expected audit delta;
+- approved expected security-event delta;
+- response classification;
+- post-request inventory;
+- cleanup action or retention reason;
+- final-state inventory.
+
+The approved delta is exact: unexpected additional mutation, absent required
+mutation, unexpected event, or unexplained retained object is FAIL.
+
+CLEANUP CLASSES
+
+Class A — SAFE TO CLEAN EXACTLY
+
+Only typed, allowlisted, marker-and-ID-bound mutable artifacts with a
+source-proven dependency order and exact post-delete count zero. Use the
+existing parameterized cleanup architecture; no raw broad DELETE and no
+CASCADE by default.
+
+Class B — RETAIN BECAUSE REFERENCED BY IMMUTABLE EVIDENCE
+
+Any synthetic firm, case, profile, assessment, source object, or link that is
+the non-null referent of approved immutable audit/security evidence. Canonical
+NO ACTION foreign keys mean these anchors cannot be removed without corrupting
+or deleting evidence. Neither the evidence row nor its FK should be mutated
+for cleanup.
+
+Class C — RETAIN UNTIL WHOLE R2 PROJECT DISPOSAL
+
+Soft-remove history, immutable evidence, and their necessary referent graph,
+plus any mutable object whose exact safe deletion is not source-proven. Class C
+is not unbounded residue: every object must have an exact manifest key, marker,
+reason, count, and final-state entry.
+
+FINAL STATE
+
+Future PASS does not require the pre-run global state. It requires:
+
+- all changed/retained objects are current-run attributable;
+- every retained referent has a declared immutable-evidence reason;
+- every audit/security event equals the approved type/count/identity ledger;
+- all Class A items are proven absent;
+- all Class B/C items are listed exactly;
+- unexpected residue count is zero;
+- real/client data count is zero;
+- no pre-existing/unrelated row changed.
+
+TWO CLEANUP LEVELS
+
+Level 1 — post-run hygiene:
+
+Execute only Class A cleanup and exact synthetic Auth closure. Retain Class B/C
+objects and immutable evidence for review.
+
+Level 2 — final disposal:
+
+After Phase 3 closure, evidence packaging, and handover checkpoint, delete the
+entire isolated R2 project as the ultimate residue boundary. Project deletion
+is not proof of any scenario result and must not occur in Task #41.
+
+G2 COMPATIBILITY
+
+G2's already reviewed retained public-evidence graph remains independent. Its
+single declared committed event does not establish F3–F12 event counts, and
+F3–F12 must not alter G2's cleanup or concurrency contract.

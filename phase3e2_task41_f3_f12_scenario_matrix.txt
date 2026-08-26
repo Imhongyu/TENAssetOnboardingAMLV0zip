@@ -1,0 +1,48 @@
+PHASE 3E-2 — TASK #41
+F3–F12 COMMITTED SYNTHETIC SCENARIO MATRIX
+
+STATUS LEGEND
+
+The checks, personas, assurance levels, and abstract operations below are
+source-defined. No F3–F12 live run has occurred. “Implementation gate” means
+Task #33 must provide the exact API/RPC, payload, expected event IDs/counts,
+and manifest-bound final-state query before the scenario may be scheduled.
+
+All authenticated callers are genuine synthetic AAL2 sessions. Denied checks
+must prove rejection and business delta = 0. No scenario may use a service-role
+caller as a behavioral actor.
+
+| Scenario | Purpose / checks | Caller and prerequisite graph | Expected committed result | Audit/security expectation | Cleanup / final-state requirement |
+| --- | --- | --- | --- | --- | --- |
+| F3 | Case-create matrix: authorized create; viewer denial; cross-firm denial. | admin, viewer, secondFirm; AAL2; dedicated primary/second firm, fund, case/profile anchors. | One approved admin create only; denials create no case or related row. | Source-proven positive audit family: CASE_CREATED. No security event is required by the accepted matrix. Exact count/ID and endpoint payload are not yet defined. | Retain the created case and its immutable audit referents until R2 disposal, unless a future source-proven cleanup path preserves evidence. Final ledger must show exactly one approved created case/event and zero denied-path delta. |
+| F4 | Case-details matrix: authorized details update; protected-field denial; cross-firm denial. | relationshipManager and secondFirm; AAL2; F4-dedicated case. | One material permitted update only; protected/cross-firm requests do not change state. | CASE_UPDATED only if the approved patch is material. No required security event is source-defined. Exact patch and count are implementation gates. | Retain updated case/audit referents if immutable event FK blocks deletion. Final state proves exact allowed fields changed and all protected fields unchanged. |
+| F5 | Audit attribution/privacy: case and link audit payloads exclude internal_note and link_note. | complianceOfficer; AAL2; dedicated case, assessment, and evidence-link graph. | Approved source operation(s) commit only as needed to create auditable rows. | “Source audit rows” are required; the current evidence map does not specify event type/count. No required security event is source-defined. | Retain only source audit rows declared in the frozen ledger. Final assertion verifies attribution and absence of internal_note/link_note in every observed payload. Undefined event mapping blocks execution. |
+| F6 | Workflow matrix: authorized transition; viewer denial; invalid-state denial. | complianceOfficer and viewer; AAL2; F6-dedicated workflow-state case. | Exactly one permitted state transition; denied paths do not change case status. | Source-proven positive audit family: CASE_STATUS_CHANGED. No required security event is source-defined. Exact transition and count remain a gate. | Retain transition case/audit referents if required by immutable evidence. Final state proves approved status and no invalid-state/cross-actor delta. |
+| F7 | Five effective-additional-role authorization matrices. | effectiveRole, admin, viewer, relationshipManager, secondFirm; AAL2; dedicated effective-role grant plus PI/CPI targets. | Only approved effective-role/admin RPC operations succeed; all other role/tenant checks mutate nothing. | Successful PI/CPI RPCs require audit evidence, but the source does not enumerate the event types/counts. No required security count is source-defined. | Per-RPC ledger must name every committed target and event. Retain immutable referents only when required; absence/inactive/other-firm effective-role coverage must be explicitly provisioned. |
+| F8 | CPI assessment/config gates: active success; inactive config denial; cross-firm config denial. | complianceOfficer and secondFirm; AAL2; isolated active/inactive/other-firm configuration and assessment fixtures. | One active-config assessment action only; inactive/cross-firm requests create or supersede nothing. | Audit required for successful path; do not reuse G2's CPI_ASSESSMENT_SUPERSEDED count as F8 proof. Exact F8 event type/count is unresolved. | Retain or exactly remove only as predeclared for the selected RPC. Final state proves active-config effect only, with zero negative-path delta. |
+| F9 | DOCUMENT same-case/status matrix: eligible source success; rejected-status and other-case denials. | complianceOfficer; AAL2; isolated assessment, eligible/rejected/other-case document fixtures. | Only eligible same-case DOCUMENT operation succeeds; denied source selections do not link/mutate. | Source-proven positive audit family: CPI_EVIDENCE_LINKED. No required security event is source-defined; exact count/ID is a gate. | Link/assessment/document cleanup disposition must respect restrictive FKs and immutable audit evidence. Final ledger proves one approved link effect and no forbidden link. |
+| F10 | KYC_FACT currentness matrix: current success; stale-extraction and cross-case denials. | complianceOfficer; AAL2; isolated assessment, current/stale KYC fact and extraction anchors. | Only current same-case fact is usable; stale/cross-case checks produce no business delta. | Source-proven positive audit family: CPI_EVIDENCE_LINKED. Security count is not source-defined; exact audit count/ID is a gate. | Retain referent graph where event FKs require it. Final state proves currentness/anchor constraints and zero denial-path effect. |
+| F11 | PI_EVIDENCE currentness matrix: current success; stale-extraction and cross-case denials. | complianceOfficer; AAL2; isolated assessment, current/stale PI evidence and extraction anchors. | Only current same-case evidence is usable; stale/cross-case checks produce no business delta. | Source-proven positive audit family: CPI_EVIDENCE_LINKED. Security count is not source-defined; exact audit count/ID is a gate. | Same committed/evidence rule as F10, with PI-specific manifest targets and exact final assertion. |
+| F12 | Evidence-link integrity: duplicate denial; soft-remove success; eligible relink success. | complianceOfficer; AAL2; dedicated active link, removable link, assessment, and source evidence graph. | Duplicate preserves active link; removal sets soft-history fields; relink creates one eligible active link while preserving removed history. | Source-proven positive audit families: linked/unlinked evidence events. No security count is source-defined; exact event order/count/IDs are a gate. | Never hard-delete history merely to simulate zero residue. Final state proves preserved removed history, exactly one eligible replacement link, and no duplicate active link. |
+
+ORDER AND DEPENDENCIES
+
+Run F3 → F12, hard-stopping on the first failed observation. The only
+intra-scenario ordered state chain is F12 soft-remove → eligible relink.
+F8–F11 depend on their own assessment/source fixture graphs. F3–F7 must not
+share a mutable case with a later scenario; use separate marker-bound fixture
+IDs even where the current abstract executor names `primaryCase`.
+
+REQUIRED IMPLEMENTATION GATE FOR EVERY ROW
+
+Before a future scenario starts, its frozen manifest must contain:
+
+1. exact caller/session subject and AAL;
+2. exact source fixture IDs and pre-state;
+3. exact endpoint/RPC and request payload schema;
+4. exact expected business delta;
+5. exact expected audit/security event ledger;
+6. exact cleanup disposition and final-state assertion.
+
+Any missing element is BLOCKED. A response denial alone never proves zero
+mutation; the post-scenario reconciliation must establish it.

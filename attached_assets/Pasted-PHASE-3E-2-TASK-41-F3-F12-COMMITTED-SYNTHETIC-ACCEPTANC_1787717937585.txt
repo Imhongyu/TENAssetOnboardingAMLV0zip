@@ -1,0 +1,805 @@
+PHASE 3E-2 — TASK #41
+F3–F12 COMMITTED SYNTHETIC ACCEPTANCE CONTRACT REDESIGN
+
+LOCAL DESIGN / SOURCE REVIEW ONLY
+
+NO DATABASE CONNECTION
+NO DATABASE MUTATION
+NO AUTH/MFA
+NO POSTGREST REQUESTS
+NO MIGRATIONS
+NO TASK #33 LIVE EXECUTION
+NO DEPLOYMENT
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #40R1 proved:
+
+R2 PostgREST request-scoped rollback capability:
+NOT AVAILABLE / NOT PROVEN
+
+Observed:
+
+HTTP 201
+Preference-Applied did NOT include tx=rollback
+probe row persisted
+probe infrastructure cleanup PASS
+
+Tasks #40R2/#40R3 established:
+
+pgrst.db_tx_end = commit-allow-override
+
+is conceptually the correct PostgREST configuration, but the supported managed
+activation mechanism for hosted R2 was not sufficiently proven.
+
+The project must NOT falsely claim rollback validation.
+
+Task #41 therefore redesigns F3–F12 acceptance as:
+
+BOUNDED COMMITTED SYNTHETIC EXECUTION
+IN A DISPOSABLE ACCEPTANCE ENVIRONMENT
+
+with:
+
+- exact synthetic ownership;
+- genuine production-like Auth/PostgREST/RLS semantics;
+- deterministic fixture graph;
+- exact expected mutation accounting;
+- bounded cleanup where safe;
+- intentionally retained immutable audit/security evidence where cleanup is
+  impossible or inappropriate;
+- final-state reconciliation;
+- whole-project disposal after Phase 3 closure.
+
+Do NOT implement or execute this design yet.
+
+============================================================
+1. ACCEPTED ENVIRONMENT
+============================================================
+
+R2 project:
+
+mponcjvkshoohlilgjcz
+
+status:
+
+- clean canonical bootstrap 001–023 PASS
+- structural equivalence PASS
+- exactly one synthetic prerequisite firm
+- no real client data
+- disposable acceptance environment
+
+Main POC:
+
+vwfrvxjiaoqhjaerbwau
+
+FORBIDDEN
+
+Old deleted disposable:
+
+tllpcjwhqmvfkietzghq
+
+FORBIDDEN
+
+============================================================
+2. GOVERNANCE CHANGE
+============================================================
+
+Historical Task #36R1 design required:
+
+F3–F12:
+PostgREST tx=rollback acknowledgement per request
+
+That requirement cannot be met in current hosted R2.
+
+Task #41 may propose superseding ONLY this acceptance-execution mechanism.
+
+Do NOT weaken:
+
+- behavioral assertions;
+- Auth/session authenticity;
+- AAL1/AAL2 checks;
+- RLS checks;
+- tenant isolation;
+- mutation authorization;
+- fail-closed behavior;
+- audit/security evidence validation;
+- G1/G2 acceptance requirements.
+
+The change is:
+
+ROLLBACK-ISOLATED SYNTHETIC EXECUTION
+
+→
+
+BOUNDED COMMITTED SYNTHETIC EXECUTION
+IN DISPOSABLE R2
+
+Do not represent these as equivalent mechanisms.
+
+============================================================
+3. SOURCE AUTHORITY
+============================================================
+
+Read:
+
+Task #18 / R3.2 / R3.2.1 harness artifacts
+
+Task #30 / #30R1 evidence
+
+Task #31 live acceptance runner
+
+Task #33 architecture / implementation evidence
+
+Task #34 / #34R1 evidence
+
+Task #35 disposable-environment design
+
+Task #36 / #36R1 rollback design
+
+Task #40 / #40R1 / #40R2 / #40R3 evidence
+
+Canonical migrations 001–023
+
+Current harness source under:
+
+scripts/phase3e2-harness/
+
+Use actual source/evidence as authority.
+
+============================================================
+4. PRESERVE TASK #40 RESULT
+============================================================
+
+Record permanently:
+
+HOSTED R2 POSTGREST TX=ROLLBACK:
+NOT SUPPORTED / NOT PROVEN
+
+Do not rewrite Task #40 history.
+
+Task #41 supersedes only the requirement that F3–F12 must use rollback
+isolation.
+
+============================================================
+5. DISPOSABLE-ENVIRONMENT PRINCIPLE
+============================================================
+
+The new contract may rely on the fact that R2 is:
+
+- synthetic-only;
+- isolated from main POC;
+- isolated from real clients;
+- disposable after acceptance.
+
+Therefore acceptance does NOT require zero global database residue after every
+scenario.
+
+Instead require:
+
+BOUNDED ATTRIBUTABLE RESIDUE
+
+Every committed synthetic row/event must be:
+
+- generated only by the approved acceptance run;
+- attributable to exact run marker;
+- attributable to exact fixture IDs;
+- bounded by an approved manifest;
+- explainable in final reconciliation.
+
+No unattributed residue is allowed.
+
+============================================================
+6. GLOBAL RUN IDENTITY
+============================================================
+
+Design one deterministic acceptance run identity.
+
+Specify:
+
+RUN MARKER
+
+RUN UUID / namespace if required
+
+synthetic email domain
+
+fixture prefix/UUID strategy
+
+Do not use real emails, names, firms, clients or case identifiers.
+
+All scenario-created mutable business rows must be traceable to this run.
+
+============================================================
+7. EXISTING SYNTHETIC FIRM
+============================================================
+
+R2 contains exactly:
+
+firm id:
+f1000000-0000-0000-0000-000000000001
+
+name:
+PHASE3E2 Acceptance Synthetic Firm
+
+short_name:
+P3E2SYN
+
+Determine whether F3–F12 should reuse this accepted synthetic firm.
+
+Prefer reuse unless a scenario specifically requires isolation between tenants.
+
+If multi-tenant isolation scenarios require a second firm, identify it
+explicitly as an acceptance fixture and include it in the bounded fixture
+manifest.
+
+Do NOT create anything in Task #41.
+
+============================================================
+8. F3–F12 SCENARIO INVENTORY
+============================================================
+
+For EACH:
+
+F3
+F4
+F5
+F6
+F7
+F8
+F9
+F10
+F11
+F12
+
+derive from accepted harness/source:
+
+A. behavioral purpose;
+
+B. required caller persona;
+
+C. required authentication state;
+
+D. required AAL:
+
+unauthenticated
+AAL1
+AAL2
+
+E. prerequisite fixture rows;
+
+F. request/API/RPC under test;
+
+G. expected success/failure;
+
+H. expected committed mutations;
+
+I. expected audit_events;
+
+J. expected security_events;
+
+K. cleanup eligibility;
+
+L. final-state assertion.
+
+Produce an exact scenario matrix.
+
+============================================================
+9. GENUINE AUTHENTICATION
+============================================================
+
+Committed acceptance MUST retain the Task #18/R3.2 security principle:
+
+no service-role behavioral impersonation.
+
+Behavioral scenarios requiring authenticated users must use:
+
+genuine synthetic Supabase Auth users
+
+and genuine sessions.
+
+Where AAL2 is required:
+
+genuine TOTP MFA enrollment/challenge/session proof.
+
+Service-role/API secret may be used only for:
+
+- acceptance infrastructure administration;
+- bounded fixture setup where explicitly approved;
+- evidence reads where appropriate;
+
+not to impersonate behavioral callers.
+
+============================================================
+10. AUTH USER OWNERSHIP
+============================================================
+
+Design exact Auth lifecycle ownership.
+
+Each acceptance user must have:
+
+- deterministic synthetic email;
+- run marker linkage;
+- persona;
+- expected AAL behavior;
+- exact owned user ID captured after creation;
+- no ambiguity with pre-existing users.
+
+Deletion/cleanup may operate only on users proven to belong to the current run.
+
+No broad Auth-user searches/deletions.
+
+============================================================
+11. COMMITTED MUTATION MODEL
+============================================================
+
+For successful scenarios that legitimately mutate business state:
+
+allow committed mutations.
+
+Before each scenario freeze:
+
+PRE-STATE
+
+EXPECTED DELTA
+
+EXPECTED AUDIT DELTA
+
+EXPECTED SECURITY-EVENT DELTA
+
+EXPECTED FINAL STATE
+
+After scenario require exact reconciliation.
+
+Unexpected additional mutation:
+
+FAIL.
+
+Missing expected mutation:
+
+FAIL.
+
+============================================================
+12. REJECTED-ACTION MODEL
+============================================================
+
+For scenarios expected to reject a mutation:
+
+require:
+
+request rejected as expected
+
+AND
+
+business-state delta = 0
+
+AND
+
+expected security/audit evidence matches canonical behavior.
+
+Do not assume request rejection automatically proves zero DB mutation.
+
+Verify it.
+
+============================================================
+13. AUDIT / SECURITY EVENTS
+============================================================
+
+Historical architecture established that:
+
+audit_events
+security_events
+
+may contain immutable evidence whose FKs prevent deleting synthetic referents
+without destroying evidence integrity.
+
+Therefore:
+
+DO NOT require deletion of valid immutable acceptance evidence.
+
+Instead classify every generated event as:
+
+EXPECTED RETAINED IMMUTABLE EVIDENCE
+
+or:
+
+UNEXPECTED EVENT
+
+Expected retained events must be:
+
+- count-bounded;
+- attributable to fixture/run identities;
+- reconciled against scenario expectations.
+
+Unexpected events:
+
+FAIL.
+
+============================================================
+14. MUTABLE CLEANUP POLICY
+============================================================
+
+For mutable fixture tables determine per table:
+
+A. SAFE TO CLEAN EXACTLY
+
+B. MUST RETAIN BECAUSE REFERENCED BY IMMUTABLE EVIDENCE
+
+C. RETENTION REQUIRED UNTIL WHOLE R2 PROJECT DISPOSAL
+
+Do not generate raw cleanup SQL.
+
+Reuse the accepted typed/allowlisted cleanup architecture.
+
+No broad DELETE.
+
+No cascade cleanup unless specifically source-proven and approved.
+
+============================================================
+15. FINAL R2 ACCEPTANCE STATE
+============================================================
+
+Unlike rollback-isolated execution, PASS does not require returning R2 to its
+exact pre-run global state.
+
+PASS requires:
+
+1. every mutable difference is expected and attributable;
+
+2. every retained referent exists for an explicit reason;
+
+3. every immutable audit/security event is expected and bounded;
+
+4. no real/client data exists;
+
+5. no unrelated/pre-existing row is changed;
+
+6. no unknown fixture/residue remains;
+
+7. an exact final-state manifest is produced.
+
+The entire R2 project may then be retained temporarily as acceptance evidence
+and later deleted as one unit.
+
+============================================================
+16. F3–F12 ORDERING
+============================================================
+
+Determine whether scenarios have dependencies.
+
+Prefer independent fixtures per scenario unless source logic requires an
+explicit state transition chain.
+
+Specify exact execution order.
+
+Do not let one scenario accidentally satisfy another scenario's precondition.
+
+============================================================
+17. G1
+============================================================
+
+Preserve G1 separately.
+
+If accepted design already uses explicit database:
+
+BEGIN
+...
+ROLLBACK
+
+and this genuinely tests the intended DB concurrency property:
+
+retain that architecture.
+
+Do NOT conflate G1 database transaction rollback with PostgREST tx=rollback.
+
+Document exact distinction.
+
+============================================================
+18. G2
+============================================================
+
+Preserve G2 as committed concurrency acceptance.
+
+Require:
+
+- genuine separate database/catalog connections where designed;
+- exact fixture identity;
+- exact expected committed state;
+- real public audit evidence;
+- retained bounded referent graph;
+- final-state reconciliation.
+
+Do not weaken G2.
+
+============================================================
+19. CLEANUP VS PROJECT DISPOSAL
+============================================================
+
+Design two levels:
+
+LEVEL 1 — POST-RUN HYGIENE
+
+Delete only mutable acceptance artifacts that are safely and exactly removable.
+
+LEVEL 2 — FINAL DISPOSAL
+
+After:
+
+Phase 3 acceptance closure
++
+evidence packaging
++
+handover checkpoint
+
+delete the entire R2 Supabase project when no longer needed.
+
+Project deletion becomes the ultimate residue boundary.
+
+Do not delete R2 during Task #41.
+
+============================================================
+20. ACCEPTANCE SAFETY ADVANTAGE
+============================================================
+
+Compare the committed-disposable approach against forcing hosted tx=rollback.
+
+Evaluate:
+
+- production-like PostgREST behavior;
+- genuine Auth/AAL behavior;
+- RLS fidelity;
+- audit/event fidelity;
+- operational complexity;
+- configuration drift;
+- evidence quality;
+- cleanup risk;
+- handover simplicity.
+
+Determine whether committed disposable execution is now the preferred
+acceptance architecture.
+
+============================================================
+21. TASK #33 IMPACT
+============================================================
+
+Determine exact Task #33 changes required.
+
+Task #33 currently remains:
+
+OPEN / BLOCKED / UNMODIFIED
+
+Identify:
+
+- runtime adapter changes;
+- rollback receipt assumptions to remove;
+- committed execution mode;
+- fixture manifest requirements;
+- evidence reconciliation requirements;
+- cleanup changes;
+- fail-closed guards that must remain.
+
+Do NOT modify Task #33 in Task #41.
+
+============================================================
+22. ACCEPTANCE RUNNER IMPACT
+============================================================
+
+Review:
+
+scripts/phase3e2-harness/live-acceptance.ts
+
+and related files.
+
+Produce exact implementation delta required for committed-disposable mode.
+
+Preserve:
+
+- R2 identity guard;
+- main-POC deny list;
+- exact session identity proof;
+- genuine MFA;
+- bounded fixture IDs;
+- secret redaction;
+- one-run ownership;
+- fail-closed cleanup.
+
+Remove only assumptions that every F3–F12 mutation must receive:
+
+Preference-Applied: tx=rollback.
+
+============================================================
+23. REQUIRED FINAL ACCEPTANCE EVIDENCE
+============================================================
+
+Define exact final evidence package.
+
+At minimum:
+
+environment identity
+
+canonical migration hashes
+
+Auth user fixture manifest
+
+MFA fixture manifest
+
+scenario F3–F12 result matrix
+
+G1 result
+
+G2 result
+
+pre/post/final state manifests
+
+audit-event reconciliation
+
+security-event reconciliation
+
+mutable cleanup reconciliation
+
+retained residue manifest
+
+unexpected-residue count
+
+expected:
+0
+
+secret scan
+
+main-POC isolation accounting
+
+============================================================
+24. ACCEPTANCE PASS CONTRACT
+============================================================
+
+Overall future Phase3E2 live acceptance PASS requires:
+
+F3–F12:
+all PASS
+
+G1:
+PASS
+
+G2:
+PASS
+
+unexpected mutations:
+0
+
+unexpected immutable events:
+0
+
+unattributed residue:
+0
+
+real/client data:
+0
+
+main POC connections:
+0
+
+main POC mutations:
+0
+
+Auth/MFA personas:
+genuine and proven
+
+R2 final state:
+exactly reconciled
+
+============================================================
+25. MIGRATION 023 ACCEPTANCE
+============================================================
+
+If the redesigned live acceptance subsequently passes:
+
+Migration 023 may be classified:
+
+APPLIED / STRUCTURAL PASS / BEHAVIORAL ACCEPTANCE PASS / ACCEPTED
+
+Main POC Migration 023 itself must not be reapplied.
+
+============================================================
+26. MIGRATION 024
+============================================================
+
+Migration 024 remains:
+
+ABSENT / NOT REQUIRED
+
+unless Task #41 proves the committed acceptance architecture itself requires
+new canonical production schema.
+
+Acceptance-only fixture/evidence mechanics must NOT automatically become
+Migration 024.
+
+============================================================
+27. REQUIRED ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task41_committed_acceptance_architecture.txt
+
+phase3e2_task41_f3_f12_scenario_matrix.txt
+
+phase3e2_task41_fixture_residue_contract.txt
+
+phase3e2_task41_task33_runner_delta.txt
+
+phase3e2_task41_final_acceptance_contract.txt
+
+phase3e2_task41_result.txt
+
+No implementation/source changes.
+
+============================================================
+28. LIVE ACTION ACCOUNTING
+============================================================
+
+DATABASE CONNECTIONS:
+0
+
+DATABASE QUERIES:
+0
+
+DATABASE MUTATIONS:
+0
+
+HTTP REQUESTS:
+0
+
+AUTH/MFA:
+0
+
+MIGRATIONS:
+0
+
+TASK #33 MODIFICATIONS:
+0
+
+BEHAVIORAL ACCEPTANCE:
+0
+
+DEPLOYMENTS:
+0
+
+============================================================
+29. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #41 COMMITTED DISPOSABLE ACCEPTANCE REDESIGN PASS —
+F3–F12 ROLLBACK REQUIREMENT SUPERSEDED —
+READY FOR TASK #33 LIVE-RUNTIME IMPLEMENTATION REPAIR
+
+B.
+
+TASK #41 COMMITTED ACCEPTANCE REQUIRES ADDITIONAL ARCHITECTURE WORK —
+TASK #33 REMAINS BLOCKED
+
+C.
+
+TASK #41 COMMITTED ACCEPTANCE CONTRACT NOT SAFE —
+PHASE 3 ACCEPTANCE REMAINS BLOCKED
+
+============================================================
+30. GOVERNANCE NOTE
+============================================================
+
+Historical Task #40R1 remains valid:
+
+HOSTED R2 TX=ROLLBACK NOT PROVEN.
+
+Do not erase or reinterpret it as PASS.
+
+If Task #41 passes, append a superseding acceptance-design decision:
+
+F3–F12 will use bounded committed synthetic execution in disposable R2 rather
+than request-scoped rollback.
+
+STOP.

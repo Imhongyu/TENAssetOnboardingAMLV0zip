@@ -1,0 +1,129 @@
+PHASE 3E-2 — TASK #41
+COMMITTED DISPOSABLE ACCEPTANCE ARCHITECTURE
+
+STATUS
+
+Local design and source review only. No database connection, query, mutation,
+Auth/MFA action, PostgREST request, migration, Task #33 execution, source
+change, or deployment occurred.
+
+GOVERNANCE DECISION UNDER REVIEW
+
+Task #40R1 remains permanently valid:
+
+  HOSTED R2 POSTGREST tx=rollback: NOT SUPPORTED / NOT PROVEN
+
+Task #41 proposes to supersede only the F3–F12 execution mechanism:
+
+  rollback-isolated synthetic execution
+  ->
+  bounded committed synthetic execution in disposable R2
+
+This is not an equivalence claim. It does not weaken behavioral assertions,
+genuine Auth/MFA, AAL checks, RLS, tenant isolation, authorization,
+fail-closed behavior, audit/security validation, G1, or G2.
+
+COMMITTED-DISPOSABLE MODEL
+
+Each F3–F12 scenario receives a frozen, manifest-bound pre-state, approved
+expected business delta, approved audit/security delta, and expected final
+state. Successful requests may commit. Rejected requests must prove both the
+expected rejection and zero business-state delta. An unexpected write, event,
+or retained row fails the run.
+
+The disposal boundary changes from global zero residue after every request to
+bounded attributable residue:
+
+- every committed row/event has the exact run marker and manifest identity;
+- every retained row/event has an approved reason and bounded count;
+- no unrelated or unattributed residue is allowed;
+- immutable audit/security rows are never cleanup targets;
+- R2 is retained through evidence packaging and then deleted as one disposable
+  project after Phase 3 closure.
+
+RUN IDENTITY
+
+Use the current harness identity model rather than inventing a parallel one:
+
+- root: one approved fresh run ID satisfying the narrow existing run-ID grammar;
+- run marker: `PHASE3E2_TEST_<runId>`;
+- user/profile/fixture IDs: SHA-256-derived deterministic UUIDs from
+  `phase3e2:<runId>:<label>`;
+- synthetic email: `<lowercase-marker>-<persona>@invalid.example`;
+- all fixture labels, object names, and evidence records: marker-bound.
+
+The run ID is generated once and then frozen. Derivation is deterministic after
+that point. No real email, name, firm, client, or case identifier is allowed.
+
+FIRM DECISION
+
+The pre-existing R2 prerequisite firm
+`f1000000-0000-0000-0000-000000000001` is an environment bootstrap anchor, not
+a current-run-owned mutable fixture. It must not be used as an F3–F12 mutable
+case/assessment/evidence anchor because it lacks current-run manifest ownership.
+
+Task #33 must instead provision:
+
+- one current-run primary synthetic firm; and
+- one current-run second synthetic firm.
+
+The second firm is mandatory for the existing cross-tenant F3, F4, F6, F8–F11
+coverage. The prerequisite firm may remain as untouched environment evidence;
+it is not a fallback identity or cleanup target.
+
+FIXTURE AND EXECUTION ORDER
+
+Provision dependencies in this order:
+
+1. exact synthetic Auth users and profiles;
+2. primary and second run-owned firms/funds;
+3. independent run-owned cases through the approved post-023 case API;
+4. role grants, questionnaire/configuration, and CPI assessment anchors;
+5. document/extraction/field/KYC/PI source fixtures;
+6. evidence links and scenario-specific transition fixtures.
+
+Schedule F3 through F12 in existing order and stop after the first failed
+observation. Do not allow one scenario to satisfy another's precondition:
+
+- F3, F4, F5, and F6 need distinct mutable case fixtures;
+- F7 needs its own effective-role grant and PI/CPI targets;
+- F8–F11 need isolated assessment/source graphs;
+- F12's soft-remove then relink is an explicit ordered chain inside F12 only.
+
+Genuine behavioral sessions remain mandatory. Service-role capability is limited
+to approved infrastructure setup, exact fixture administration, and evidence
+reads; it must never impersonate a behavioral caller.
+
+EVENT AND FINAL-STATE RULE
+
+The canonical source proves some audit event families, but it does not define
+all F3–F12 endpoint contracts or exact event counts. Before any live run, the
+Task #33 implementation must freeze a typed per-check effect ledger:
+
+- request/API/RPC and exact payload shape;
+- expected response classification;
+- exact created, updated, soft-removed, and retained fixture IDs;
+- expected audit/security type, identity, and count;
+- cleanup disposition;
+- final-state query/assertion.
+
+An unspecified event count, endpoint, payload, or ownership predicate is a
+BLOCKED configuration, not an invitation to infer or waive the assertion.
+
+G1 AND G2
+
+G1 remains a distinct two-session database BEGIN/ROLLBACK concurrency proof.
+It is not PostgREST tx=rollback evidence and is not changed.
+
+G2 remains the separately reviewed committed concurrency path: Session A
+commits, Session B observes then rolls back, exact removable business effects
+are cleaned, and bounded public evidence is retained. F3–F12 must not weaken,
+reuse, or overwrite G2's plan or assertions.
+
+PREFERRED ARCHITECTURE
+
+Committed execution in disposable R2 is preferred over forcing an unproven
+hosted PostgREST configuration because it preserves genuine managed PostgREST,
+Auth/AAL, RLS, and event behavior with no configuration drift. It has higher
+fixture/evidence reconciliation cost, which is accepted only with the explicit
+typed ledger, retained-residue manifest, and final whole-project disposal.

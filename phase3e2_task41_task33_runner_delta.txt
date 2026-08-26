@@ -1,0 +1,127 @@
+PHASE 3E-2 — TASK #41
+TASK #33 / ACCEPTANCE RUNNER IMPLEMENTATION DELTA
+
+STATUS
+
+This is an implementation design only. Task #33 remains:
+
+  OPEN / BLOCKED / UNMODIFIED
+
+No source file was changed in Task #41.
+
+WHAT CHANGES
+
+Supersede only the requirement that F3–F12 receive
+`Preference-Applied: tx=rollback`. Do not alter F1/F2, G1, G2, catalog checks,
+live identity guards, approval gates, genuine session requirements, or
+fail-closed cleanup.
+
+The current source marks F3–F12 `rollback-isolated` and `auditSafe:false`.
+The future Task #33 repair must add an explicit committed-disposable execution
+mode for F3–F12. It must not merely disable the rollback gate or relabel the
+existing G2 plan.
+
+REQUIRED TYPE / PLAN DESIGN
+
+Add a separate typed plan, for example
+`BoundedCommittedSyntheticPlan`, rather than weakening
+`BoundedCommittedConcurrencyPlan`:
+
+- per-scenario/check pre-state and expected committed business effects;
+- exact fixture IDs and run marker;
+- typed retained immutable evidence, including permitted synthetic referent
+  graph;
+- exact event type/count/identity ledger;
+- cleanup class (A, B, or C);
+- exact final-state manifest and unexpected-residue count.
+
+The current G2 plan intentionally requires residual business rows = 0 and
+rejects retained evidence that references synthetic cleanup targets. That is
+correct for G2 and cannot be loosened globally for F3–F12. The new F plan must
+have its own validator and must require every retained synthetic referent to be
+explicitly declared and bounded.
+
+SOURCE AREAS TO CHANGE IN A FUTURE TASK #33 REPAIR
+
+1. `acceptance-design.ts`
+
+Introduce the committed-disposable F3–F12 lane and replace the global
+`auditRollbackRequired()` policy with a lane-aware policy. Preserve catalog,
+F1/F2 rollback-isolated, G1 rollback, and G2 committed distinctions.
+
+2. `live-acceptance.ts`
+
+Add explicit F3–F12 committed-plan admission and fail closed unless:
+
+- R2 identity and main-POC deny list pass;
+- frozen run manifest and approval bind exactly;
+- all required scenario implementations exist;
+- every F check has a complete effect/evidence/cleanup ledger;
+- required Auth/MFA adapters and final-state readers exist.
+
+Keep current hard-stop scheduling, exact cleanup attempt after partial
+provisioning/failure, migration 023 identity, Migration 024 absence, and
+redacted output.
+
+3. `stages.ts`
+
+Retain `assertRollbackLaneReady()` for actual rollback lanes. Add an isolated
+validator for committed F3–F12 plans; it must reject undefined endpoints,
+unmapped event counts, unknown fixture IDs, missing ownership predicates,
+unbounded retained graph entries, and nonzero unattributed residue.
+
+4. `runtime-factory.ts`
+
+Replace the current G2-only `defaultLane2Plan()` usage for F scenarios with a
+reviewed committed-F plan factory. Preserve the production factory rule that
+every side-effecting dependency is explicitly supplied; never permit local
+in-memory defaults to yield a live PASS.
+
+5. `scenario-executor.ts`
+
+Extend `ScenarioRequest`/response observation with committed-effect metadata
+or an equivalent typed request contract. Keep selected genuine behavioral
+session injection, no “try as admin” fallback, expected-denial evaluation, and
+first-failure stop. Implement concrete source-approved API/RPC mappings for
+every abstract F operation before live scheduling.
+
+6. `fixture-provisioner.ts`, `cleanup-design.ts`, `cleanup-adapter.ts`
+
+Provision the dedicated per-scenario two-firm graph. Keep exact UUID/marker
+ownership checks and typed cleanup ordering. Add Class A/B/C handling, but
+never target audit/security events or use broad/cascade cleanup. Reconcile
+retained evidence and referents before Auth closure/final PASS.
+
+7. `concurrency-design.ts`
+
+Do not change G1's two-session rollback semantics or G2's
+commit-observe-rollback-cleanup timeline. F3–F12 committed execution needs a
+separate timeline and must not reuse either concurrency proof.
+
+REQUIRED LIVE ADAPTERS
+
+A future reviewed adapter bundle must provide:
+
+- R2-only preflight and identity guard;
+- exact synthetic Auth user lifecycle plus genuine AAL1/AAL2/TOTP sessions;
+- manifest-bound fixture provisioner/store;
+- user-session PostgREST/RPC scenario IO;
+- G2 IO;
+- catalog-verified Class A cleanup;
+- audit/security/final-state evidence reader;
+- exact Auth/profile closure reader.
+
+CURRENT BLOCKERS
+
+Before Task #33 implementation can be approved, define from source:
+
+- endpoint/RPC and payload for every abstract F operation;
+- per-check exact audit/security type, count, and identity;
+- each fixture table's marker/ownership predicate and cleanup class;
+- retained referent graph for every immutable event;
+- F1/F2 execution treatment, which Task #41 intentionally does not supersede.
+
+The managed `db_tx_end` activation issue is no longer a prerequisite for the
+redesigned committed F3–F12 path, but it remains relevant to any still
+rollback-isolated path. No live adapter may be wired until the above contract
+is implemented and independently reviewed.

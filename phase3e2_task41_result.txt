@@ -1,0 +1,85 @@
+PHASE 3E-2 — TASK #41 RESULT
+
+FINAL CLASSIFICATION
+
+TASK #41 COMMITTED ACCEPTANCE REQUIRES ADDITIONAL ARCHITECTURE WORK —
+TASK #33 REMAINS BLOCKED
+
+DECISION
+
+The bounded committed synthetic execution model is the correct replacement
+candidate for F3–F12 in disposable R2. It preserves genuine managed
+Auth/PostgREST/RLS semantics and avoids falsely claiming hosted
+request-scoped rollback.
+
+It is not yet safe to declare ready for Task #33 implementation because the
+current accepted harness keeps F operations abstract and does not define every
+concrete endpoint/payload, exact immutable event ledger, retained referent
+graph, or table-level ownership/cleanup predicate needed for committed
+execution. The existing G2 final-state model also cannot simply be reused:
+it intentionally forbids retained synthetic referents and must remain intact.
+
+PRESERVED TASK #40 RESULT
+
+HOSTED R2 POSTGREST tx=rollback remains NOT SUPPORTED / NOT PROVEN.
+Task #41 does not rewrite or reinterpret Task #40 history.
+
+WHAT TASK #41 ESTABLISHED
+
+- F3–F12 may be redesigned from rollback isolation to committed disposable
+  execution only with exact manifest-bound reconciliation.
+- R2's bootstrap firm must not become a mutable current-run fixture; a
+  current-run two-firm graph is required for tenant-isolation coverage.
+- Genuine synthetic Auth users, real sessions, AAL1/AAL2, and TOTP proof remain
+  mandatory.
+- Immutable evidence may be retained with an exact attributable referent graph;
+  no unattributed residue is allowed.
+- G1 and G2 remain separate and unchanged.
+- F3–F12 must not silently bypass rollback gates; they need a separate typed
+  committed plan and independently reviewed live adapters.
+
+REMAINING DESIGN / IMPLEMENTATION GATES
+
+1. Map every abstract F3–F12 operation to a source-approved API/RPC and exact
+   payload.
+2. Freeze exact expected audit/security event type, count, and identity per
+   check; F5, F7, and F8 are notably under-specified today.
+3. Define the exact retained referent graph and cleanup class per fixture table.
+4. Add a separate committed-F plan/type/validator without weakening G2.
+5. Implement the reviewed R2 live adapter bundle for Auth/MFA, behavioral
+   sessions, fixtures, scenario IO, evidence reads, cleanup, and final state.
+6. Resolve F1/F2 treatment separately; Task #41 intentionally supersedes only
+   F3–F12 rollback requirements.
+7. Independently review implementation before any live run.
+
+TASK #33
+
+OPEN / BLOCKED / UNMODIFIED
+
+TASK #41 ARTIFACTS
+
+- phase3e2_task41_committed_acceptance_architecture.txt
+- phase3e2_task41_f3_f12_scenario_matrix.txt
+- phase3e2_task41_fixture_residue_contract.txt
+- phase3e2_task41_task33_runner_delta.txt
+- phase3e2_task41_final_acceptance_contract.txt
+- phase3e2_task41_result.txt
+
+LIVE ACTION ACCOUNTING
+
+- Database connections: 0.
+- Database queries: 0.
+- Database mutations: 0.
+- HTTP requests: 0.
+- Auth/MFA operations: 0.
+- Migrations: 0.
+- Task #33 modifications: 0.
+- Behavioral acceptance: 0.
+- Deployments: 0.
+- Source changes: 0.
+
+PRESERVATION
+
+Task #40/R1/R2/R3 evidence remains unchanged. Migrations 001–023 remain
+unchanged; Migration 024 remains absent. No production, client, or acceptance
+project data was accessed or changed.
