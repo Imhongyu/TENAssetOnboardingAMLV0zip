@@ -44,7 +44,7 @@ const result = (): CommittedFOperationResult => ({
 function fakeConfiguration(calls: string[], identity = "user-1"): R2ConcreteProductionAdapterConfiguration {
   const proof = {
     actualUserId: identity, email: "marker-viewer@invalid.example", persona: "viewer" as const,
-    marker: "MARKER", firm: "firm-a" as const, profileId: "profile-viewer",
+    marker: "MARKER", firm: "firm-a" as const, profileId: "profile-viewer", profileUserId: identity,
     primaryRole: "VIEWER", additionalRoles: [] as readonly string[],
   };
   const rpc = (name: string) => async () => { calls.push(name); return result(); };

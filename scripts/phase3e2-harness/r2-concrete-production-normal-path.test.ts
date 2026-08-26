@@ -85,7 +85,10 @@ class ConcretePorts {
               if (!active) throw new Error("password failure");
               aal = "aal1"; return { accessToken: `fake-token-${active.persona}` };
             },
-            currentIdentity: async () => { if (!active) throw new Error("no identity"); return active; },
+            currentIdentity: async () => {
+              if (!active) throw new Error("no identity");
+              return { ...active, profileUserId: active.actualUserId };
+            },
             enrollTotp: async () => ({ factorId: "factor", secret: "secret" }),
             challengeTotp: async () => ({ challengeId: "challenge" }),
             verifyTotp: async () => { aal = "aal2"; },

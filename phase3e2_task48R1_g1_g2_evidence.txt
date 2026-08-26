@@ -1,0 +1,21 @@
+PHASE 3E-2 — TASK 48R1 G1 / G2 EVIDENCE
+========================================
+
+Concrete local primitives added:
+- runR2G1RollbackScenario performs explicit BEGIN, ordered named operations, named
+  assertions, and guaranteed ROLLBACK with no commit path.
+- runR2G2CommittedTimeline opens exactly two distinct connection identities, executes
+  an explicit supplied timeline, commits, and checks supplied final mutation/audit/
+  referent/residue values.
+
+Why this is not a completion claim:
+- No accepted source artifact supplies the exact G1 operation/assertion order or the
+  G2 timeline, expected committed state, audit contract, retained referents, and
+  residue contract required by Task 48R1.
+- The existing artifacts describe high-level intended behavior but expressly do not
+  provide a complete executable timeline/final reconciliation contract.
+
+Result:
+The harness now has inert, typed orchestration primitives for a future approved plan.
+It does not have an approved plan to run, so G1/G2 production semantics cannot be
+truthfully certified complete.

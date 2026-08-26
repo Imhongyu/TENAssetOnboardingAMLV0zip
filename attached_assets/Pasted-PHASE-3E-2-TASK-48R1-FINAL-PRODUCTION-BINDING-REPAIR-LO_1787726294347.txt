@@ -1,0 +1,967 @@
+PHASE 3E-2 — TASK #48R1
+FINAL PRODUCTION-BINDING REPAIR
+
+LOCAL IMPLEMENTATION + LOCAL VALIDATION ONLY
+
+NO LIVE SUPABASE
+NO DATABASE CONNECTION
+NO REAL HTTP
+NO LIVE AUTH/MFA
+NO STORAGE
+NO LIVE F1–F12
+NO LIVE G1/G2
+NO MIGRATIONS
+NO DEPLOYMENT
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #48 independent actual-file review returned:
+
+TASK #48 FINAL PRODUCTION-BINDING REVIEW FAIL —
+CONCRETE REPAIR REQUIRED
+
+The review found three remaining blocking issues:
+
+1. behavioral session identity proof is incomplete;
+2. fixture/evidence/reconciliation support is still pass-through;
+3. G1/G2 concrete production semantics remain incomplete.
+
+Task #48R1 must repair ONLY these findings.
+
+Do NOT redesign:
+
+- Task #43 normative F1–F12 contract;
+- committed-F executor;
+- Lane 2 orchestration;
+- production factory seam;
+- environment identity rules;
+- Migration 023;
+- Migration 024 decision.
+
+============================================================
+1. ACCEPTED IMPLEMENTATION TO PRESERVE
+============================================================
+
+Preserve the already accepted/reviewed work:
+
+- concrete Auth transport logic;
+- concrete HTTP/PostgREST/RPC transport logic;
+- production runtime-factory seam;
+- normal Lane 2 production composition;
+- F1–F12 normative mappings;
+- F7 five independent subchecks;
+- F8 creation semantics;
+- live activation fail-closed boundary;
+- R2 allow-list;
+- main POC / old-disposable deny-list;
+- one-attempt behavioral mutation rule;
+- no service-role behavioral fallback.
+
+Do not rewrite these merely for style.
+
+============================================================
+2. COMPLETE BEHAVIORAL SESSION IDENTITY
+============================================================
+
+The production session proof must include and validate ALL:
+
+Auth user ID
+
+synthetic email
+
+persona
+
+profile ID
+
+firm ID
+
+run marker
+
+AAL level
+
+session/token ownership
+
+A behavioral action must not proceed unless all required identity fields are
+proven against the frozen current-run manifest.
+
+============================================================
+3. EMAIL PROOF
+============================================================
+
+Do not infer email merely from the expected fixture.
+
+The production Auth/session adapter must obtain or validate the actual returned
+authenticated identity.
+
+Require:
+
+actual email == frozen synthetic email
+
+Mismatch:
+
+FAIL CLOSED
+
+============================================================
+4. PROFILE PROOF
+============================================================
+
+The production session proof must bind the authenticated Auth user to the exact
+application profile used for acceptance.
+
+Require source-approved proof of:
+
+profile ID
+
+profile.user_id / Auth-user relationship
+
+profile firm
+
+role/persona mapping
+
+Do not merely accept profile ID passed in by the plan.
+
+The profile relationship must be observed/reconciled through the production
+evidence/data adapter.
+
+============================================================
+5. FIRM / PERSONA PROOF
+============================================================
+
+Before every behavioral request prove:
+
+session user
+→ exact profile
+→ exact firm
+→ exact persona/role
+→ required AAL
+
+Cross-tenant behavioral scenarios must explicitly prove the caller remains
+bound to its own firm while targeting the other-firm fixture.
+
+============================================================
+6. AAL PROOF
+============================================================
+
+AAL must continue to be derived from the actual Auth/session result.
+
+Do not accept:
+
+origin labels
+
+expected plan values
+
+mock metadata
+
+as production proof.
+
+Tests may fake the transport response, but must exercise the same production
+validation logic.
+
+============================================================
+7. SESSION-PROOF FAILURES
+============================================================
+
+Add tests for:
+
+wrong email
+
+wrong Auth user ID
+
+wrong profile ID
+
+profile bound to wrong Auth user
+
+wrong firm
+
+wrong persona
+
+wrong run marker
+
+AAL1 when AAL2 required
+
+missing AAL
+
+missing profile evidence
+
+ambiguous profile evidence
+
+Every case:
+
+behavioral request count = 0
+
+============================================================
+8. FIXTURE ADAPTER MUST NOT BE PASS-THROUGH
+============================================================
+
+The production fixture adapter must independently enforce the frozen Task #43
+fixture manifest.
+
+Transport ports may perform low-level I/O, but production adapter logic must
+validate:
+
+fixture key
+
+table
+
+exact deterministic ID
+
+run marker
+
+owner firm
+
+owner profile
+
+FK parents
+
+retention class
+
+allowed scenario consumers
+
+before passing an operation to transport.
+
+Unknown/unmanifested fixture:
+
+FAIL.
+
+============================================================
+9. FIXTURE MATERIALIZATION
+============================================================
+
+Implement concrete production logic for:
+
+preflightCommittedF
+
+two-firm graph materialization
+
+profile creation/binding
+
+role/additional-role binding
+
+dependent business fixture materialization
+
+runtime Auth-user-ID binding
+
+post-materialization verification
+
+The adapter must not simply call:
+
+transport.createFixture(input)
+
+with unchecked arbitrary input.
+
+============================================================
+10. FIXTURE POSTCONDITION
+============================================================
+
+After fake-transport materialization, production logic must verify the returned
+row/identity matches:
+
+expected table
+
+expected ID
+
+expected firm
+
+expected owner/profile
+
+expected run marker
+
+expected FK relationship
+
+Any discrepancy:
+
+FAIL.
+
+============================================================
+11. BOOTSTRAP FIRM PROTECTION
+============================================================
+
+Hard-protect:
+
+f1000000-0000-0000-0000-000000000001
+
+Production fixture/cleanup logic must reject attempts to:
+
+claim it as run-owned
+
+update it
+
+delete it
+
+use it as Firm A/B
+
+============================================================
+12. EVIDENCE ADAPTER MUST NOT BE PASS-THROUGH
+============================================================
+
+Low-level evidence transport may retrieve bounded rows.
+
+The concrete production evidence adapter must independently validate and
+normalize the results into the exact acceptance observation model.
+
+It must enforce:
+
+exact fixture IDs
+
+exact actor
+
+exact firm
+
+exact scenario
+
+exact event family
+
+exact counts
+
+expected metadata
+
+forbidden metadata
+
+retention class
+
+run attribution
+
+============================================================
+13. AUDIT EVENT RECONCILIATION
+============================================================
+
+Implement actual production reconciliation rather than returning transport data
+unchanged.
+
+For each scenario compare:
+
+EXPECTED AUDIT CONTRACT
+vs
+OBSERVED EVENTS
+
+Fail on:
+
+missing event
+
+extra event
+
+wrong actor
+
+wrong firm
+
+wrong case/assessment/evidence ID
+
+wrong event type
+
+wrong count
+
+wrong required metadata.
+
+============================================================
+14. F5 PRIVACY
+============================================================
+
+Production reconciliation must structurally parse audit payloads and prove:
+
+internal_note
+
+and:
+
+link_note
+
+are absent from prohibited payload locations.
+
+No plain string-only approximation.
+
+============================================================
+15. SECURITY EVENT RECONCILIATION
+============================================================
+
+Where Task #43 expects:
+
+0 security events
+
+concrete production logic must verify:
+
+observed attributable count = 0.
+
+Unexpected attributable security event:
+
+FAIL.
+
+============================================================
+16. OWNERSHIP VALIDATION
+============================================================
+
+Implement concrete ownership validation before cleanup.
+
+Must prove from observed state:
+
+table
+
+row ID
+
+run marker
+
+firm
+
+profile/user where applicable
+
+cleanup class
+
+Ownership must not be accepted solely because it appears in the expected plan.
+
+============================================================
+17. RETAINED REFERENT RECONCILIATION
+============================================================
+
+Concrete logic must compare observed retained rows against the approved Class
+B/C manifest.
+
+For every retained row require:
+
+exact table
+
+exact ID
+
+scenario
+
+run marker
+
+reason
+
+expected immutable-event relationship
+
+Unexpected retained row:
+
+FAIL.
+
+Missing required referent:
+
+FAIL.
+
+============================================================
+18. UNEXPECTED RESIDUE
+============================================================
+
+Production residue reconciliation must detect and fail on:
+
+unmanifested fixture
+
+unexpected mutable row
+
+duplicate fixture
+
+wrong owner
+
+cross-run fixture
+
+unexpected Auth user
+
+unexpected retained referent
+
+missing expected retained referent
+
+PASS requires:
+
+UNEXPECTED RESIDUE = 0
+
+============================================================
+19. CLEANUP
+============================================================
+
+Production cleanup logic must remain typed and exact.
+
+Only Class A.
+
+Before every low-level delete call:
+
+re-read/re-prove ownership.
+
+Do not expose transport delete directly to committed-F plans.
+
+No raw SQL.
+
+No CASCADE.
+
+============================================================
+20. G1 CONCRETE PRODUCTION SEMANTICS
+============================================================
+
+Task #48 found G1 semantics incomplete.
+
+Implement actual production G1 orchestration above injected DB transport.
+
+The adapter must explicitly model:
+
+connection acquisition
+
+BEGIN
+
+required G1 operations
+
+required concurrency/timing order from the accepted G1 contract
+
+state assertions
+
+ROLLBACK
+
+final rollback verification
+
+No PostgREST tx=rollback.
+
+============================================================
+21. G1 ERROR PATH
+============================================================
+
+On any G1 error:
+
+attempt the exact source-approved rollback/closure path
+
+do not commit
+
+do not silently retry scenario
+
+return sanitized failure.
+
+Tests must observe transaction call order.
+
+============================================================
+22. G1 TESTS
+============================================================
+
+Use fake DB connection transport with observable calls.
+
+Verify at minimum:
+
+BEGIN occurs
+
+expected operations occur in correct order
+
+assertions occur
+
+ROLLBACK occurs
+
+COMMIT never occurs
+
+failure still invokes required rollback
+
+wrong timeline/state fails
+
+no PostgREST transport involved.
+
+============================================================
+23. G2 CONCRETE PRODUCTION SEMANTICS
+============================================================
+
+Task #48 found G2 semantics incomplete.
+
+Implement concrete G2 orchestration above injected connection/evidence ports.
+
+Preserve accepted G2 requirements:
+
+two genuinely independent DB connection abstractions
+
+bounded deterministic fixture IDs
+
+exact concurrency timeline
+
+expected committed mutation
+
+exact final-state equality
+
+real public audit evidence contract
+
+retained referent graph
+
+no broad cleanup
+
+============================================================
+24. G2 INDEPENDENT CONNECTION PROOF
+============================================================
+
+The production logic must require two distinct connection identities/handles.
+
+If both logical lanes resolve to the same connection identity:
+
+FAIL BEFORE G2.
+
+Do not merely accept two variables referencing one transport.
+
+============================================================
+25. G2 TIMELINE
+============================================================
+
+Encode and validate the accepted G2 timeline explicitly.
+
+Do not reduce G2 to:
+
+callA()
+callB()
+checkResult()
+
+without proving the required concurrency/interleaving contract.
+
+Use the existing accepted G2 source/timeline artifacts as authority.
+
+============================================================
+26. G2 COMMIT CONTRACT
+============================================================
+
+G2 remains COMMITTED.
+
+Production logic must verify:
+
+expected committed final row state
+
+expected audit evidence
+
+expected retained referents
+
+no unexpected mutation
+
+no unexpected residue.
+
+Do not roll G2 back merely to simplify cleanup.
+
+============================================================
+27. G2 TESTS
+============================================================
+
+Using observable fake connections test:
+
+distinct connections PASS
+
+same connection identity FAIL
+
+correct interleaving PASS
+
+wrong interleaving FAIL
+
+expected commit state PASS
+
+unexpected state FAIL
+
+expected audit evidence PASS
+
+audit mismatch FAIL
+
+retained-referent mismatch FAIL
+
+unexpected residue FAIL.
+
+============================================================
+28. COMMITTED-F EXECUTOR INTEGRATION
+============================================================
+
+Do not bypass the existing executor.
+
+The improved:
+
+session proof
+
+fixture logic
+
+evidence reconciliation
+
+ownership
+
+residue
+
+cleanup
+
+must be wired into the existing:
+
+CommittedFExecutionAdapter
+
+composition.
+
+No parallel acceptance executor.
+
+============================================================
+29. PRODUCTION FACTORY
+============================================================
+
+Preserve the reviewed production factory seam.
+
+Update only adapter dependencies required for the repaired session /
+fixture/evidence / G1/G2 capabilities.
+
+Construction remains inert:
+
+real network = 0
+
+DB = 0
+
+Auth = 0
+
+MFA = 0.
+
+============================================================
+30. MOCKED PRODUCTION PRIMARY PATH
+============================================================
+
+Re-run the full mocked production path:
+
+runLane2Acceptance
+→ executeAcceptanceFlow
+→ production factory
+→ concrete adapters
+→ committed-F executor
+→ F1–F12
+→ G1 boundary
+→ G2 boundary
+→ final reconciliation.
+
+Use fake injected transports only.
+
+============================================================
+31. DO NOT WEAKEN TRANSPORT BOUNDARY
+============================================================
+
+Transport layers may be low-level.
+
+But the adapter must enforce acceptance semantics.
+
+A fake transport returning arbitrary data must NOT automatically produce PASS.
+
+Tests must show malformed transport results are rejected by concrete production
+logic.
+
+============================================================
+32. REDACTION
+============================================================
+
+Task #48 specifically reviewed redaction substance.
+
+Preserve or strengthen structural redaction.
+
+Test secret-bearing failures through the repaired:
+
+session
+
+fixture
+
+evidence
+
+G1
+
+G2
+
+paths.
+
+No raw secret material in diagnostic output.
+
+============================================================
+33. UNIFIED DIFF
+============================================================
+
+Regenerate a genuine unified diff after Task #48R1.
+
+It must cover all current relevant source/test changes from:
+
+Task #46
+Task #46R1
+Task #47R1
+Task #48R1
+
+including untracked files.
+
+Verify current checksum.
+
+============================================================
+34. REGRESSION SUITES
+============================================================
+
+Re-run all current suites.
+
+At minimum retain:
+
+mocked-production baseline:
+17 / 17 or legitimate expanded successor count
+
+committed-F:
+57 / 57
+
+Task #45:
+5 / 5
+
+Task #32:
+33 / 33
+
+runner:
+38 / 38
+
+plus all Task #47R1 tests.
+
+All must PASS.
+
+============================================================
+35. NEW TASK #48R1 TEST GROUPS
+============================================================
+
+Report exact counts for:
+
+session identity completeness
+
+profile-binding
+
+fixture-manifest enforcement
+
+fixture postconditions
+
+audit reconciliation
+
+security reconciliation
+
+ownership
+
+retained referents
+
+residue
+
+cleanup revalidation
+
+G1 transaction semantics
+
+G2 connection identity
+
+G2 timeline
+
+G2 final-state/evidence
+
+malformed transport rejection
+
+secret redaction.
+
+No listed group may have zero executed tests.
+
+============================================================
+36. STATIC VALIDATION
+============================================================
+
+Run:
+
+TypeScript no-emit
+
+production build
+
+Migration 023 static validation
+
+Expected:
+455 / 455
+
+git diff --check
+
+whitespace checks
+
+secret scans.
+
+============================================================
+37. MIGRATION GOVERNANCE
+============================================================
+
+Migration 023 must remain:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024:
+
+ABSENT.
+
+============================================================
+38. LIVE ACTION ACCOUNTING
+============================================================
+
+Must remain:
+
+DB connections:
+0
+
+real HTTP:
+0
+
+live Auth:
+0
+
+live MFA:
+0
+
+Storage:
+0
+
+live F:
+0
+
+live G1:
+0
+
+live G2:
+0
+
+migrations:
+0
+
+deployments:
+0.
+
+============================================================
+39. REQUIRED ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task48R1_repair_scope.txt
+
+phase3e2_task48R1_session_fixture_evidence.txt
+
+phase3e2_task48R1_g1_g2_evidence.txt
+
+phase3e2_task48R1_test_matrix.txt
+
+phase3e2_task48R1_validation.txt
+
+phase3e2_task48R1_result.txt
+
+plus refreshed genuine unified diff.
+
+============================================================
+40. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #48R1 FINAL PRODUCTION-BINDING REPAIR PASS —
+SESSION IDENTITY COMPLETE —
+FIXTURE/EVIDENCE CONTRACT ENFORCED —
+G1/G2 PRODUCTION SEMANTICS COMPLETE —
+FULL LOCAL VALIDATION PASS —
+READY FOR FINAL RE-REVIEW
+
+B.
+
+TASK #48R1 REPAIR PARTIAL —
+LIVE ACTIVATION REMAINS BLOCKED
+
+C.
+
+TASK #48R1 REPAIR FAIL —
+LIVE ACTIVATION REMAINS BLOCKED
+
+D.
+
+TASK #48R1 SCOPE EXPANSION REQUIRED
+
+============================================================
+41. NEXT STEP
+============================================================
+
+If PASS:
+
+STOP IMPLEMENTATION.
+
+DO NOT ACTIVATE R2.
+
+The only next step is a focused independent re-review of the three Task #48
+blocking findings.
+
+STOP.

@@ -23,7 +23,10 @@ import {
   assertR2OnlyProject,
   createCommittedFProductionAdapterBundle,
 } from "./production-adapters";
-import type { CleanupInstruction, CommittedFManifest, CommittedFPersona } from "./committed-f-contract";
+import { COMMITTED_F_PERSONAS, type CleanupInstruction, type CommittedFManifest, type CommittedFPersona } from "./committed-f-contract";
+import type { R2ProductionExecutionSupport } from "./r2-production-adapter-bundle";
+import type { CommittedFScenario, CommittedFRequest, CommittedFFixtureKey } from "./committed-f-contract";
+import type { ScenarioStateObservation } from "./committed-f-validator";
 
 export interface R2AdminAuthTransport {
   createSyntheticUser(request: AuthUserCreation & { readonly password: string }): Promise<{ readonly actualUserId: string }>;
@@ -35,9 +38,12 @@ export interface R2AdminAuthTransport {
   }): Promise<{ readonly deleted: true }>;
 }
 
+export interface R2SessionIdentityProof extends BindingProof {
+  readonly profileUserId: string;
+}
 export interface R2UserAuthTransport {
   signInWithPassword(request: { readonly email: string; readonly password: string }): Promise<{ readonly accessToken: string }>;
-  currentIdentity(): Promise<BindingProof>;
+  currentIdentity(): Promise<R2SessionIdentityProof>;
   enrollTotp(): Promise<{ readonly factorId: string; readonly secret: string }>;
   challengeTotp(request: { readonly factorId: string }): Promise<{ readonly challengeId: string }>;
   verifyTotp(request: { readonly factorId: string; readonly challengeId: string; readonly code: string }): Promise<void>;
@@ -158,6 +164,140 @@ export function createR2G2IndependentConnectionPair(factory: R2G2ConnectionFacto
   }
   return Object.freeze([first, second]);
 }
+export interface R2G1OrderedTransactionTransport extends R2G1TransactionTransport {
+  runNamedOperation(name: string): Promise<void>;
+  assertNamedState(name: string): Promise<void>;
+}
+export async function runR2G1RollbackScenario(
+  transport: R2G1OrderedTransactionTransport,
+  operations: readonly string[],
+  assertions: readonly string[],
+): Promise<void> {
+  await transport.begin();
+  try {
+    for (const operation of operations) await transport.runNamedOperation(operation);
+    for (const assertion of assertions) await transport.assertNamedState(assertion);
+  } finally {
+    await transport.rollback();
+  }
+}
+export interface R2G2TimelineTransport extends R2G2IndependentConnectionTransport {
+  runStep(step: string): Promise<void>;
+  commit(): Promise<void>;
+  readFinal(): Promise<{ readonly mutation: string; readonly audit: string; readonly referent: string; readonly residueCount: number }>;
+}
+export async function runR2G2CommittedTimeline(
+  factory: { openIndependentConnection(): R2G2TimelineTransport },
+  timeline: readonly { readonly connection: 1 | 2; readonly step: string }[],
+  expected: { readonly mutation: string; readonly audit: string; readonly referent: string },
+): Promise<void> {
+  const [first, second] = createR2G2IndependentConnectionPair(factory) as readonly [R2G2TimelineTransport, R2G2TimelineTransport];
+  for (const item of timeline) await (item.connection === 1 ? first : second).runStep(item.step);
+  await first.commit();
+  const final = await first.readFinal();
+  if (final.mutation !== expected.mutation || final.audit !== expected.audit || final.referent !== expected.referent || final.residueCount !== 0) {
+    throw new Error("R2 G2 committed final state does not reconcile.");
+  }
+}
+
+/** A row materialized by a deliberately narrow fixture reader, never SQL. */
+export interface R2MaterializedFixtureRow {
+  readonly key: CommittedFFixtureKey;
+  readonly table: string;
+  readonly id: string;
+  readonly marker: string;
+  readonly firmId: string;
+  readonly ownerProfileId?: string;
+  readonly foreignKeys: Readonly<Record<string, string>>;
+  readonly retained: boolean;
+  readonly consumers: readonly string[];
+}
+export interface R2ManifestSupportPorts {
+  bootstrapFixtureGraph(request: { readonly manifest: CommittedFManifest }): Promise<{
+    readonly manifest: CommittedFManifest; readonly fixtureGraphProvisioned: true; readonly rows: readonly R2MaterializedFixtureRow[];
+  }>;
+  preflightCommittedF(): ReturnType<R2ProductionExecutionSupport["preflightCommittedF"]>;
+  readScenarioObservation(scenario: CommittedFScenario): Promise<ScenarioStateObservation>;
+  readF7SubcheckObservation(request: CommittedFRequest): Promise<ScenarioStateObservation>;
+  revalidateFixtureOwnership(request: { readonly manifest: CommittedFManifest; readonly instruction: CleanupInstruction }): Promise<boolean>;
+  readUnexpectedResidue(request: { readonly manifest: CommittedFManifest }): Promise<readonly { readonly table: string; readonly id: string }[]>;
+  readRetainedReferents(request: { readonly manifest: CommittedFManifest }): Promise<readonly { readonly table: string; readonly id: string; readonly marker: string }[]>;
+}
+export interface R2ManifestFixtureRule {
+  readonly key: CommittedFFixtureKey;
+  readonly table: string;
+  readonly firm: "firm-a" | "firm-b";
+  readonly retained: boolean;
+}
+function assertObservation(scenario: CommittedFScenario, value: ScenarioStateObservation): void {
+  if (value.actualSecurityEventCount !== 0) throw new Error("R2 evidence observed an unexpected security event.");
+  const expectedAudit = scenario.expectedAuditEvents;
+  if (value.actualAuditEvents.length !== expectedAudit.length) throw new Error("R2 evidence audit count diverges from the frozen scenario.");
+  for (const expected of expectedAudit) {
+    if (!value.actualAuditEvents.some((actual) => actual.eventType === expected.eventType
+      && actual.actorUserId === expected.actorUserId && actual.firmId === expected.firmId
+      && actual.entityType === expected.entityType && actual.entityId === expected.entityId)) {
+      throw new Error("R2 evidence is missing an exact expected audit event.");
+    }
+  }
+  const sensitive = expectedAudit.flatMap((event) => event.forbiddenValueTokens);
+  if (sensitive.some((token) => JSON.stringify(value.actualAuditEvents).includes(token))) {
+    throw new Error("R2 evidence contains a privacy sentinel.");
+  }
+}
+/** Converts low-level bounded readers into the existing executor support surface. */
+export function createR2ManifestBoundExecutionSupport(
+  ports: R2ManifestSupportPorts,
+  rules: readonly R2ManifestFixtureRule[],
+): R2ProductionExecutionSupport {
+  const ruleByKey = new Map(rules.map((rule) => [rule.key, rule]));
+  let manifest: CommittedFManifest | undefined;
+  return Object.freeze({
+    async bootstrapFixtureGraph(request: { readonly manifest: CommittedFManifest }) {
+      const result = await ports.bootstrapFixtureGraph(request);
+      if (result.fixtureGraphProvisioned !== true || result.manifest.projectRef !== request.manifest.projectRef
+        || result.manifest.marker !== request.manifest.marker || result.manifest.runId !== request.manifest.runId) {
+        throw new Error("R2 fixture bootstrap returned a foreign manifest.");
+      }
+      if (result.rows.length !== Object.keys(request.manifest.fixtureIds).length) throw new Error("R2 fixture graph is incomplete or ambiguous.");
+      for (const row of result.rows) {
+        const rule = ruleByKey.get(row.key);
+        if (!rule || row.id !== request.manifest.fixtureIds[row.key] || row.table !== rule.table
+          || row.marker !== request.manifest.marker || row.retained !== rule.retained
+          || row.firmId !== request.manifest.fixtureIds[rule.firm === "firm-a" ? "FIRM_A" : "FIRM_B"]
+          || !Array.isArray(row.consumers)) {
+          throw new Error("R2 materialized fixture row is malformed or out of manifest bounds.");
+        }
+      }
+      if (COMMITTED_F_PERSONAS.some((persona) => !result.manifest.auth[persona].actualUserId)) {
+        throw new Error("R2 fixture graph has unresolved Auth identities.");
+      }
+      manifest = result.manifest;
+      return { manifest: result.manifest, fixtureGraphProvisioned: true as const };
+    },
+    preflightCommittedF: () => ports.preflightCommittedF(),
+    async readScenarioObservation(scenario: CommittedFScenario) {
+      const value = await ports.readScenarioObservation(scenario); assertObservation(scenario, value); return value;
+    },
+    async readF7SubcheckObservation(request: CommittedFRequest) {
+      const value = await ports.readF7SubcheckObservation(request);
+      if (value.actualSecurityEventCount !== 0) throw new Error("R2 F7 evidence observed a security event.");
+      return value;
+    },
+    async isOwnedFixtureCreated(request: { readonly instruction: CleanupInstruction; readonly manifest: CommittedFManifest }) {
+      if (!manifest || request.manifest !== manifest || !request.manifest.fixtureIds || !ruleByKey.size) return false;
+      const owned = Object.values(request.manifest.fixtureIds).includes(request.instruction.id);
+      return owned && await ports.revalidateFixtureOwnership(request);
+    },
+    async readUnexpectedResidue() {
+      if (!manifest) throw new Error("R2 residue read occurred before fixture bootstrap.");
+      const residue = await ports.readUnexpectedResidue({ manifest });
+      const retained = await ports.readRetainedReferents({ manifest });
+      if (retained.some((item) => item.marker !== manifest!.marker)) throw new Error("R2 retained referent is foreign.");
+      return residue;
+    },
+  });
+}
 
 export interface R2ConcreteProductionAdapterConfiguration {
   readonly projectRef: string;
@@ -199,8 +339,16 @@ function assertIdentity(expected: StoredIdentity, actual: BindingProof): void {
   if (
     actual.actualUserId !== expected.actualUserId || actual.email !== expected.email
     || actual.persona !== expected.persona || actual.marker !== expected.marker
+    || actual.profileId !== expected.proof.profileId
+    || actual.firm !== expected.proof.firm
     || actual.firm !== expectedFirm || !actual.profileId
   ) throw new Error("R2 Auth identity proof is not bound to the synthetic user.");
+}
+function assertSessionIdentity(expected: StoredIdentity, actual: R2SessionIdentityProof): void {
+  assertIdentity(expected, actual);
+  if (actual.profileUserId !== actual.actualUserId) {
+    throw new Error("R2 session profile is not owned by the authenticated user.");
+  }
 }
 
 function sessionFor(identity: StoredIdentity, aal: "aal1" | "aal2"): CommittedFSession {
@@ -280,13 +428,13 @@ export function createR2ConcreteProductionAdapterBundle(
         }
         const user = sessionTransports.get(session);
         if (!user) throw new Error("missing user transport");
-        assertIdentity(known, await user.currentIdentity());
+        assertSessionIdentity(known, await user.currentIdentity());
         const factor = await user.enrollTotp();
         if (!factor.factorId || !factor.secret) throw new Error("missing factor");
         const challenge = await user.challengeTotp({ factorId: factor.factorId });
         if (!challenge.challengeId) throw new Error("missing challenge");
         await user.verifyTotp({ factorId: factor.factorId, challengeId: challenge.challengeId, code: configuration.auth.totpCode(factor.secret) });
-        assertIdentity(known, await user.currentIdentity());
+        assertSessionIdentity(known, await user.currentIdentity());
         if (await user.currentAal() !== "aal2") throw new Error("missing AAL2");
         const aal2 = sessionFor(known, "aal2");
         liveSessions.add(aal2);
@@ -308,11 +456,20 @@ export function createR2ConcreteProductionAdapterBundle(
       });
     },
   };
-  const requireSession = (session: CommittedFSession, requireAal2 = false): void => {
+  const requireSession = async (session: CommittedFSession, requireAal2 = false): Promise<void> => {
     if (!liveSessions.has(session) || session.clientKind !== "user-session"
       || (requireAal2 && (session.aal !== "aal2" || session.origin !== "post-mfa"))) {
       throw new Error("R2 behavioral call requires an adapter-issued session at the required AAL.");
     }
+    const known = identities.get(session.persona);
+    const user = sessionTransports.get(session);
+    if (!known || !user || session.userId !== known.actualUserId || session.marker !== known.marker || session.firm !== known.proof.firm) {
+      throw new Error("R2 behavioral session ownership proof is incomplete.");
+    }
+    try {
+      assertSessionIdentity(known, await user.currentIdentity());
+      if (await user.currentAal() !== session.aal) throw new Error("AAL changed.");
+    } catch { throw new Error("R2 behavioral session identity proof failed."); }
   };
   const dispatch = (session: CommittedFSession, method: "GET" | "PATCH" | "POST", path: string, body?: Readonly<Record<string, unknown>>, requireAal2 = true) =>
     one(session, () => {
@@ -325,7 +482,7 @@ export function createR2ConcreteProductionAdapterBundle(
       });
     }, requireAal2);
   const one = async (session: CommittedFSession, call: () => Promise<CommittedFOperationResult>, requireAal2 = true) => {
-    requireSession(session, requireAal2);
+    await requireSession(session, requireAal2);
     try {
       return redactOperation(await call());
     } catch {

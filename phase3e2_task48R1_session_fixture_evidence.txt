@@ -1,0 +1,23 @@
+PHASE 3E-2 — TASK 48R1 SESSION / FIXTURE / EVIDENCE
+====================================================
+
+Session repair present:
+- The concrete session transport returns actual authenticated identity and current AAL.
+- Every authenticated behavioral dispatch re-proves the synthetic user ID, email,
+  persona, run marker, profile ID, profile-to-user relation, firm, AAL, and
+  adapter-private token/session ownership before sending one HTTP request.
+- A mismatch fails before the behavioral transport is called.
+
+Fixture/evidence repair limit:
+- createR2ManifestBoundExecutionSupport supplies manifest/row/ownership/referent/
+  residue validation primitives over narrow injected ports.
+- It deliberately requires caller-provided R2ManifestFixtureRule entries because the
+  frozen manifest has no source-approved complete key-to-table/FK/owner/profile/
+  retention/consumer map.
+- The repository’s closest fixture graph artifacts explicitly identify those missing
+  mappings as not provable. A complete concrete materializer/reconciler cannot be
+  implemented without a new authoritative schema artifact.
+
+Result:
+Session proof is strengthened locally. Complete fixture/evidence contract enforcement
+remains blocked by missing normative source data; it is not safe to infer it.

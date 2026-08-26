@@ -1,0 +1,24 @@
+PHASE 3E-2 — TASK 48R1 TEST MATRIX
+===================================
+
+Executed local validation:
+- TypeScript no-emit: PASS.
+- Existing concrete adapter test: 15 / 15 PASS.
+- Existing concrete normal production-factory path: 5 / 5 PASS.
+
+Current concrete session-path coverage:
+- Auth user, email, persona, marker, firm, profile identity, profile-user ownership,
+  AAL proof, adapter-issued session ownership, authenticated HTTP dispatch, no retry,
+  and nested key-name redaction.
+
+Not executed as complete Task 48R1 groups:
+- Full fixture-manifest materialization/postcondition suite.
+- Full audit/security/ownership/referent/residue reconciliation suite.
+- Complete G1 transaction order/error suite.
+- Complete G2 identity/timeline/committed final-state suite.
+- All-class secret-bearing failure suite.
+
+Reason:
+No approved source provides the complete fixture graph or exact G1/G2 timeline/final
+state required to write truthful contract tests. Invented mappings or expected results
+would not be evidence of the frozen Task 43 contract.

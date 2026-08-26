@@ -1,0 +1,25 @@
+PHASE 3E-2 — TASK 48R1 REPAIR SCOPE
+====================================
+
+Mode: local implementation and local validation only.
+
+Accepted work preserved:
+- Concrete Auth, MFA, HTTP/PostgREST/RPC, and production-factory seam behavior.
+- Frozen F1–F12 contract, executor, Lane 2 orchestration, R2 allow-list, and
+  fail-closed live-activation boundary.
+- Migration 023 and the decision that migration 024 remains absent.
+
+Implemented local repair slice:
+- Session transport identity is re-proved before behavioral dispatch, including exact
+  synthetic user, email, persona, marker, firm, profile ID, profile-to-user relation,
+  current AAL, and adapter-private session/token ownership.
+- Manifest-bound support and G1/G2 orchestration primitives were added over injected,
+  inert low-level transports.
+
+Scope-expansion gate:
+The repository has no authoritative complete fixture graph schema or G1/G2 timeline:
+the necessary per-fixture table/FK/owner/profile/retention/consumer mapping and exact
+committed concurrency/final-state contract are missing. This task must not invent them.
+Accordingly, no claim of complete production binding or live readiness is made.
+
+No live service, database, Auth/MFA, Storage, migration, or deployment action occurred.
