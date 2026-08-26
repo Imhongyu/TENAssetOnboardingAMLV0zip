@@ -16,3 +16,4 @@
 - [Phase 3E-2 — Case Mutation Hardening](phase3e2-mutation-hardening.md) — Migration 023 (1758 lines, SHA 810901d4): R7+R9–R12 complete; 455/455 checks pass; R12: verified canonical LF, exact-token sigs (RETURNS … LANGUAGE), bodies-first priv stripping, locateNotExistsRegion IF-depth ordering.
 - [Phase 3E-2 acceptance architecture](phase3e2-r2-architecture.md) — use a separate disposable project for behavior; preserve exact G2 evidence anchors until environment disposal.
 - [Acceptance schema authority boundary](acceptance-schema-authority.md) — never infer fixture-graph or G1/G2 contracts from partial artifacts; require a frozen authoritative mapping/timeline.
+- [fn_supersede_cpi_assessment firm-wide version lookup](cpi-supersede-rpc-scope.md) — its questionnaire_version_id re-lookup is firm-wide, not chain-scoped; raw-SQL harnesses must set it themselves for a truly dedicated chain.

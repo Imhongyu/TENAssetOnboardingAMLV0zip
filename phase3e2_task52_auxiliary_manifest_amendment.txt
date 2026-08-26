@@ -1,0 +1,162 @@
+PHASE 3E-2 — TASK 52 AUXILIARY MANIFEST AMENDMENT
+===================================================
+
+STATUS: FROZEN GOVERNANCE CONTRACT. ADDITIVE ONLY. NO TASK 51 KEY CHANGED.
+
+============================================================
+1. RESULTING MANIFEST DEFINITION (Section 20)
+============================================================
+Conceptually:
+
+  R2AuxiliaryFixtureManifest =
+    Task51AuxiliaryBase (17 keys, unchanged: FUND_A, FUND_B,
+      PROFILE_ADMIN, PROFILE_COMPLIANCE_OFFICER, PROFILE_RELATIONSHIP_MANAGER,
+      PROFILE_VIEWER, PROFILE_EFFECTIVE_ROLE, PROFILE_SECOND_FIRM,
+      QUESTIONNAIRE_A_ACTIVE, QUESTIONNAIRE_A_INACTIVE, QUESTIONNAIRE_B_ACTIVE,
+      DOCUMENT_EXTRACTION_CURRENT, DOCUMENT_EXTRACTION_STALE,
+      EFFECTIVE_ROLE_GRANT, G1_LOCKED_ASSESSMENT, G2_PRIOR_ASSESSMENT,
+      G2_SUCCESSOR_ASSESSMENT)
+    +
+    Task52GDedicatedAncestrySupplement (10 keys, new: G1_CASE,
+      G1_PI_CLASSIFICATION_CONFIG, G1_PI_CASE_CLASSIFICATION,
+      G1_CPI_SCOPE_CONFIG, G1_QUESTIONNAIRE_VERSION, G2_CASE,
+      G2_PI_CLASSIFICATION_CONFIG, G2_PI_CASE_CLASSIFICATION,
+      G2_CPI_SCOPE_CONFIG, G2_QUESTIONNAIRE_VERSION)
+
+Both halves remain provenance-distinguishable (each record keeps a
+`frozenBy: 'TASK51' | 'TASK52'` style provenance tag at implementation time);
+this txt amendment does not rewrite any Task 51 artifact — the Task 51 files
+(auxiliary_fixture_boundary.txt, fixture_classification_matrix.txt,
+cross_manifest_reference_rules.txt, adapter_contract_delta.txt, result.txt)
+are left exactly as Task 51 produced them.
+
+============================================================
+2. R2AuxiliaryFixtureKey EXTENSION
+============================================================
+The closed union gains exactly 10 new members:
+  G1_CASE | G1_PI_CLASSIFICATION_CONFIG | G1_PI_CASE_CLASSIFICATION |
+  G1_CPI_SCOPE_CONFIG | G1_QUESTIONNAIRE_VERSION |
+  G2_CASE | G2_PI_CLASSIFICATION_CONFIG | G2_PI_CASE_CLASSIFICATION |
+  G2_CPI_SCOPE_CONFIG | G2_QUESTIONNAIRE_VERSION
+
+CommittedFFixtureKey and CommittedFManifest are NOT extended and NOT
+modified in any way by this amendment, per Task 52 Section 3.
+
+============================================================
+3. EXPECTED TOTAL COUNT (Section 21 arithmetic)
+============================================================
+- existing Task 51 auxiliary keys = 17
+- new Task 52 G ancestry keys = 10
+- combined auxiliary keys = 17 + 10 = 27
+
+============================================================
+4. CROSS-MANIFEST COLLISION CHECK (Section 22)
+============================================================
+Textual (key-name) collision check performed by inspection against all 74
+existing Task 49 classifications (57 CommittedF + 17 Task 51 auxiliary):
+- None of the 10 new key names duplicates any of the 57 CommittedF keys.
+- None of the 10 new key names duplicates any of the 17 Task 51 auxiliary
+  keys.
+- The 10 new key names are pairwise distinct from each other.
+=> CommittedF keys ∩ combined auxiliary keys = empty [verified by inspection].
+=> Task51 keys ∩ Task52 new keys = empty [verified by inspection].
+
+ID collision check (deterministic, implementation-time obligation):
+All new IDs use deterministicUuid(runId, "fixture:<KEY>") — the same
+convention as every other fixture in both manifests [S, Task 49 GLOBAL
+IDENTITY rule]. Because the derivation domain is keyed by the exact KEY
+string and the 10 new KEY strings are textually unique (shown above), the
+resulting IDs are unique by construction, identical in kind to how Task 51
+established its own 17 IDs. The actual implementation (Task 50 resumption)
+must still execute the following as a runtime assertion, not skip it:
+  CommittedF IDs ∩ combined auxiliary IDs = empty
+  Task51 IDs ∩ Task52 new IDs = empty
+  Task52 new IDs unique internally
+  no ID equals the bootstrap anchor f1000000-0000-0000-0000-000000000001
+Any violation found at runtime is TASK #52 UNSAFE retroactively and must
+halt the acceptance run, per Section 10.
+
+============================================================
+5. BOOTSTRAP FIRM (Section 11)
+============================================================
+f1000000-0000-0000-0000-000000000001 (EXTERNAL_BOOTSTRAP_ANCHOR) is not
+referenced by any of the 10 new fixtures, is not a G1 parent, not a G2
+parent, not current-run owned, and not a Class A cleanup target. No mutation
+of it occurs or is implied anywhere in this amendment.
+
+============================================================
+6. OWNER FIRM / PROFILE STRATEGY (Sections 12-13)
+============================================================
+- Every new fixture in both chains is owned by FIRM_A. No implicit or
+  incidental use of FIRM_B — FIRM_B is not referenced by either chain.
+- Profile ownership: every new row that requires a profile actor
+  (cases.assigned_to/created_by, pi_case_classifications.selected_by,
+  cpi_assessments.created_by) uses PROFILE_ADMIN — a Task 51 auxiliary
+  fixture whose Task 49 consumer set already includes "G1/G2 context." No
+  new profile fixture or Auth binding is introduced; the actual Supabase
+  Auth user ID PROFILE_ADMIN resolves to remains runtime-captured exactly as
+  Task 49/51 already defined it. No Auth fixture key is added to
+  CommittedFManifest.
+
+============================================================
+7. CONFIG CHAIN (Section 14)
+============================================================
+Exact IDs, parent/child relationships, and active/effective status for the
+config/classification/version/scope hierarchy are frozen per-fixture in
+phase3e2_task52_g_parent_fk_matrix.txt and
+phase3e2_task52_g_fixture_consumer_cleanup_matrix.txt. Summary:
+- config = pi_classification_config (G1/G2 dedicated rows; is_active=true;
+  cpi_status='CPI_APPLICABLE').
+- classification = pi_case_classifications (G1/G2 dedicated rows;
+  superseded_at/superseded_by NULL).
+- scope = cpi_scope_config (G1/G2 dedicated rows; is_active=true).
+- version = cpi_questionnaire_versions (G1/G2 dedicated rows; is_active=true,
+  effective_to=NULL).
+- firm ownership: FIRM_A throughout, for every row in both chains.
+
+============================================================
+8. G1/G2 ASSESSMENT RELATIONSHIP (Sections 15-16)
+============================================================
+Frozen exactly in phase3e2_task52_g_parent_fk_matrix.txt (FK columns) and
+phase3e2_task52_g_parent_chain_manifest.txt Sections 2-3 (full narrative,
+including the fn_supersede_cpi_assessment column-copy justification for why
+G2_SUCCESSOR_ASSESSMENT's questionnaire_version_id is copied from the
+dedicated chain rather than re-derived). G1's and G2's timelines,
+assertions, rollback semantics, connection model, and audit/security
+contract are unchanged from Task 49 — this amendment supplies only the
+missing ancestry a valid row in each chain requires to exist.
+
+============================================================
+9. VALIDATION CHECKLIST (Section 29)
+============================================================
+- every required G1 ancestor has a key + ID rule: YES (5 keys, Section 2 of
+  the parent-chain manifest).
+- every required G2 ancestor has a key + ID rule: YES (5 keys, Section 3 of
+  the parent-chain manifest).
+- canonical FKs exact: YES (verified against migrations 012/014 source,
+  not inferred).
+- no F fixture reuse where prohibited: YES (Section 7 of the FK matrix;
+  only shared roots FIRM_A/FUND_A/PROFILE_ADMIN are referenced, and Task 49
+  already authorizes those as G1/G2 consumers).
+- no key collision / no ID collision: YES by inspection + deterministic
+  construction (Section 4 above); runtime assertion still required at
+  implementation time.
+- exact ownership: YES (FIRM_A throughout; PROFILE_ADMIN throughout).
+- exact consumer: YES (G1_ONLY or G2_ONLY per key; no F1-F12 consumer).
+- exact cleanup class: YES (Class A for all of G1's chain and for
+  G2_SUCCESSOR_ASSESSMENT; Class B/C for G2's ancestry chain and
+  G2_PRIOR_ASSESSMENT, per the RESTRICT-FK derivation in the
+  consumer/cleanup matrix).
+- exact materialization order / cleanup order: YES (both matrices above).
+- G1/G2 timelines unchanged: YES — no field in phase3e2_task49_g1_exact_
+  contract.txt or phase3e2_task49_g2_exact_contract.txt was edited.
+- all 17 Task 51 keys unchanged: YES — phase3e2_task51_*.txt files were not
+  modified by this task.
+- CommittedFManifest / CommittedFFixtureKey unchanged: YES — not touched.
+- no migration change: YES — Migration 023 SHA unchanged
+  (810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46);
+  Migration 024 absent; no other migration file was edited.
+- no implementation source change: YES — this task wrote governance .txt
+  artifacts only; no .ts source file was touched.
+- no unresolved parent-chain field: YES — every FK, class, consumer, and
+  ownership field for all 10 new keys is resolved above.

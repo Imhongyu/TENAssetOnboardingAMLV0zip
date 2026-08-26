@@ -1,0 +1,81 @@
+PHASE 3E-2 — TASK 52 -> TASK 50 ADAPTER CONTRACT DELTA
+========================================================
+
+STATUS: GOVERNANCE SPECIFICATION ONLY. NOT IMPLEMENTED BY THIS TASK.
+
+============================================================
+1. WHAT TASK 50 MUST STILL DO WHEN IT RESUMES
+============================================================
+Task 50 previously implemented (already in source, unaffected by this
+governance task):
+- r2-auxiliary-fixture-manifest.ts (the 17 Task 51 keys, typed refs,
+  combined view, validators) — 6/6 tests passing.
+- r2-g1-g2-exact.test.ts + the executeR2G1T0T8 / executeR2G2T0T10 runner
+  functions in r2-concrete-production-adapter.ts — 4/4 tests passing, but
+  using simplified/empty parent arrays for the G1/G2 assessment fixtures
+  (the exact gap this task closes).
+
+Task 50's remaining, now-unblocked scope is narrow:
+1. Extend R2AuxiliaryFixtureKey / R2AuxiliaryFixtureManifest with the 10
+   Task 52 keys exactly as specified in
+   phase3e2_task52_auxiliary_manifest_amendment.txt and
+   phase3e2_task52_g_parent_fk_matrix.txt. Keep the 17 Task 51 keys byte-for-
+   byte unchanged.
+2. Replace the current empty-parents G1/G2 assessment fixture data in
+   r2-concrete-production-adapter.ts with the real dedicated ancestry
+   (case/config/classification/scope/version references) from the frozen FK
+   matrix.
+3. Extend createR2ManifestBoundExecutionSupport (or equivalent) to
+   materialize the new ancestry in the frozen order before each of
+   executeR2G1T0T8 / executeR2G2T0T10 runs, and to run the frozen cleanup
+   order afterward (Class A deletion for G1's whole chain and for
+   G2_SUCCESSOR_ASSESSMENT's removable effect only; no deletion for G2's
+   Class B/C ancestry).
+4. Add the collision/ownership/FK/consumer/cleanup-class assertions listed
+   in Section 29 of the auxiliary manifest amendment as executable checks,
+   not just documentation.
+5. Extend the evidence/residue reconciliation reader to expect exactly the
+   retained-referent table in Section 3 of
+   phase3e2_task52_g_fixture_consumer_cleanup_matrix.txt for G2, and zero
+   residue for G1.
+
+Task 50 must NOT reopen Auth/HTTP/session/factory work, and must NOT change
+the G1/G2 timelines, connection model, or audit/security contract — all of
+that remains exactly as Task 49 froze it.
+
+============================================================
+2. NEW TYPED REFERENCE FIELDS (specification only)
+============================================================
+Conceptually, the existing typed reference surface
+(CommittedFixtureRef, AuxiliaryFixtureRef, AuthPersonaRef, CombinedFixtureRef)
+needs no new *kind* of reference — AuxiliaryFixtureRef already models "a
+reference into the auxiliary manifest by key." The delta is that
+AuxiliaryFixtureRef's underlying key type must be widened from the current
+17-member R2AuxiliaryFixtureKey to the 27-member combined key set, and the
+G1/G2 fixture record shapes must gain real `parents: AuxiliaryFixtureRef[] |
+AuthPersonaRef[]` arrays (replacing today's empty arrays) populated per the
+FK matrix, e.g.:
+
+  G1_LOCKED_ASSESSMENT.parents = [
+    { kind: 'auxiliary', key: 'G1_CASE' },
+    { kind: 'auxiliary', key: 'G1_PI_CASE_CLASSIFICATION' },
+    { kind: 'auxiliary', key: 'G1_CPI_SCOPE_CONFIG' },
+    { kind: 'auxiliary', key: 'G1_QUESTIONNAIRE_VERSION' },
+    { kind: 'authPersona', key: 'PROFILE_ADMIN' },
+  ]
+
+  G2_PRIOR_ASSESSMENT.parents / G2_SUCCESSOR_ASSESSMENT.parents = the
+  equivalent G2_* set, both pointing at the SAME ancestry fixtures (shared
+  chain, not shared with G1).
+
+No new reference *kind* is required; only new *members* of the existing key
+union and populated parent arrays.
+
+============================================================
+3. WHAT IS EXPLICITLY OUT OF SCOPE FOR THIS DELTA
+============================================================
+- No change to CommittedFFixtureKey, CommittedFManifest, or the committed-F
+  executor.
+- No change to the production factory seam, R2 allow-list, or Migration 023.
+- No live database/HTTP/Auth/MFA action — this remains a fully local,
+  disposable, synthetic-fixture harness.

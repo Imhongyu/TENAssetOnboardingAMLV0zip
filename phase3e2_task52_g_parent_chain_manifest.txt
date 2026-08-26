@@ -1,0 +1,201 @@
+PHASE 3E-2 — TASK 52
+G1/G2 DEDICATED PARENT-CHAIN AUXILIARY FIXTURE CONTRACT CLOSURE
+G_PARENT_CHAIN_MANIFEST
+
+STATUS: FROZEN GOVERNANCE CONTRACT. GOVERNANCE ONLY — NO IMPLEMENTATION.
+Notation: S = SOURCE-PROVEN (canonical migration/schema or Task 49 text/RPC body);
+N = TASK52-NORMATIVE (this task's explicit closure decision).
+
+============================================================
+0. AUTHORITY USED
+============================================================
+- [S] supabase/migrations/012_pi_financial_evidence_monetary.sql
+  (pi_classification_config, pi_case_classifications).
+- [S] supabase/migrations/014_cpi_assessment_readiness.sql
+  (cpi_scope_config, cpi_questionnaire_versions, cpi_assessments,
+  fn_supersede_cpi_assessment body).
+- [S] phase3e2_task49_g1_exact_contract.txt, phase3e2_task49_g2_exact_contract.txt,
+  phase3e2_task49_executable_fixture_manifest.txt,
+  phase3e2_task49_fixture_fk_consumer_cleanup_matrix.txt.
+- [S] phase3e2_task51_auxiliary_fixture_boundary.txt,
+  phase3e2_task51_fixture_classification_matrix.txt.
+- Migration 023 SHA confirmed unchanged: 810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46.
+  Migration 024 confirmed ABSENT. No schema change made or required by this task.
+
+============================================================
+1. WHY THE GAP IS REAL (canonical FK graph, not inference)
+============================================================
+- [S] cpi_assessments has four NOT NULL non-root FK columns:
+  case_id -> cases, pi_case_classification_id -> pi_case_classifications,
+  cpi_scope_config_id -> cpi_scope_config, questionnaire_version_id ->
+  cpi_questionnaire_versions. All four ON DELETE RESTRICT.
+- [S] pi_case_classifications itself has a NOT NULL FK
+  classification_config_id -> pi_classification_config, ON DELETE RESTRICT.
+  This grandparent is schema-required and was not named by Task 49's G1
+  shorthand ("case/config/classification/version"), where "config" in that
+  shorthand denotes cpi_scope_config (the CPI "scope config" table) and
+  "classification" denotes pi_case_classifications — leaving
+  pi_classification_config as an unnamed but mandatory grandparent.
+- [S] Firm A's pi_classification_config / cpi_questionnaire_versions /
+  cpi_scope_config seed DO-blocks in migrations 012/014 only ever populated
+  rows for "the one firm found by migration" at migration-apply time (the
+  disposable project's bootstrap firm), never for FIRM_A, which is a
+  deterministic fixture created at test-run time, after migrations were
+  applied. FIRM_A therefore has zero pre-existing rows in any of these three
+  tables; every ancestor must be an explicit fixture, exactly as Task 49
+  already did for the F8/F5/F7/etc. families.
+- [S] fn_supersede_cpi_assessment's INSERT for the successor row copies
+  pi_case_classification_id and cpi_scope_config_id verbatim from the prior
+  row, but re-selects questionnaire_version_id via
+  `WHERE firm_id = ... AND is_active = true AND effective_to IS NULL
+  ORDER BY effective_from DESC LIMIT 1` — a FIRM-WIDE lookup, not scoped to
+  the dedicated chain. If G2 called this RPC as-is, and FIRM_A already has
+  another active questionnaire version (QUESTIONNAIRE_A_ACTIVE, frozen by
+  Task 51), the successor's questionnaire_version_id could silently resolve
+  to that Task 51 auxiliary fixture instead of a dedicated G2 version,
+  contradicting the "no F1-F12 / no shared-fixture reuse" requirement.
+- [N] Resolution: Task 49's own G1/G2 text ("narrowly provisioned acceptance
+  database role, not an F-suite browser session or service-role
+  impersonation") and ADAPTER-INPUT sections ("bounded operation/lock/timeout
+  primitives" for G1; "ordered operation/commit/observe/rollback/cleanup
+  primitives" for G2) establish that G1/G2 issue raw SQL under the acceptance
+  role, not literal calls to fn_create_cpi_assessment /
+  fn_supersede_cpi_assessment (those SECURITY DEFINER RPCs require a real
+  auth.uid()/AAL2 JWT context that a raw acceptance-role connection does not
+  carry). This is confirmed, not assumed: the RPCs would reject a raw
+  connection outright with "not authenticated." G2's raw WRITE step therefore
+  has full column-level control and mirrors the RPC's committed-state
+  contract (INSERT successor + UPDATE prior.superseded_at/superseded_by +
+  INSERT one audit_events row) while explicitly copying
+  questionnaire_version_id from the same dedicated chain instead of
+  re-deriving a firm-wide "currently active" version. This closes the gap
+  without inventing new G1/G2 semantics: T3-T4 timeline and final-state
+  equality fields defined by Task 49 are unchanged.
+
+============================================================
+2. NEW G1 ANCESTRY (5 new keys; G1_ONLY; none shared with G2)
+============================================================
+All keys use deterministicUuid(runId, "fixture:<KEY>") per the frozen Task 49
+rule [S]. Firm owner is FIRM_A for all five (reused root, not a new fixture).
+
+- G1_CASE [N]
+  Table: cases. Parents: firm_id -> FIRM_A [reused], fund_id -> FUND_A
+  [reused; FUND_A's consumer set already includes "G1/G2" per the Task 49
+  FK/consumer matrix], assigned_to/created_by -> PROFILE_ADMIN [reused;
+  PROFILE_* consumer set already includes "G1/G2 context"].
+  Marker-bearing synthetic case name/reference.
+
+- G1_PI_CLASSIFICATION_CONFIG [N]
+  Table: pi_classification_config. Parent: firm_id -> FIRM_A [reused].
+  Dedicated classification_code (distinct marker-bearing code, not one of
+  the nine TAML-seeded catalogue codes), pi_tier='CORPORATE',
+  cpi_status='CPI_APPLICABLE' [N; required so a CPI assessment against it is
+  schema-coherent], is_active=true.
+
+- G1_PI_CASE_CLASSIFICATION [N]
+  Table: pi_case_classifications. Parents: firm_id -> FIRM_A [reused],
+  case_id -> G1_CASE, classification_config_id -> G1_PI_CLASSIFICATION_CONFIG,
+  selected_by -> PROFILE_ADMIN [reused]. superseded_at/superseded_by both NULL
+  (single active classification; satisfies uq_pi_case_classification_active
+  trivially since G1_CASE has no other classification).
+
+- G1_CPI_SCOPE_CONFIG [N]
+  Table: cpi_scope_config. Parent: firm_id -> FIRM_A [reused]. Dedicated
+  scope_code (distinct from any F8/other scope code), is_active=true.
+
+- G1_QUESTIONNAIRE_VERSION [N]
+  Table: cpi_questionnaire_versions. Parent: firm_id -> FIRM_A [reused].
+  Dedicated version_code, is_active=true, effective_to=NULL. [N] Because
+  G1's assessment is never committed (T7 double-rollback, T8 exact T0
+  equality), no live RPC ever performs the firm-wide "most recent active"
+  lookup against it; it exists solely as a schema-required, never-queried-by-
+  RPC parent. No collision risk with QUESTIONNAIRE_A_ACTIVE arises for G1.
+
+Leaf (already frozen by Task 51, unchanged by this task):
+- G1_LOCKED_ASSESSMENT: cpi_assessments row. Parents: firm_id -> FIRM_A
+  [reused], case_id -> G1_CASE, pi_case_classification_id ->
+  G1_PI_CASE_CLASSIFICATION, cpi_scope_config_id -> G1_CPI_SCOPE_CONFIG,
+  questionnaire_version_id -> G1_QUESTIONNAIRE_VERSION, created_by ->
+  PROFILE_ADMIN [reused]. assessment_key: fresh dedicated deterministic UUID
+  value (own value, not shared with any other assessment). Committed once
+  during setup so it exists as a lockable row before G1-T1; never mutated
+  and durably committed again after that (both G1 transactions roll back).
+
+============================================================
+3. NEW G2 ANCESTRY (5 new keys; G2_ONLY; separate from G1's chain)
+============================================================
+Firm owner FIRM_A for all five (reused root). G2_PRIOR_ASSESSMENT and
+G2_SUCCESSOR_ASSESSMENT (already frozen leaves) share this ONE ancestry set —
+"same case/scope/assessment_key chain" per Task 49 — but the chain itself is
+dedicated to G2 only, never to G1, per Section 8 analysis below.
+
+- G2_CASE [N] — table cases; same parent shape as G1_CASE (FIRM_A/FUND_A/
+  PROFILE_ADMIN, all reused roots), distinct dedicated case identity from
+  G1_CASE.
+- G2_PI_CLASSIFICATION_CONFIG [N] — table pi_classification_config; parent
+  firm_id -> FIRM_A [reused]; distinct dedicated classification_code from
+  G1's; pi_tier='CORPORATE'; cpi_status='CPI_APPLICABLE'; is_active=true.
+- G2_PI_CASE_CLASSIFICATION [N] — table pi_case_classifications; parents
+  case_id -> G2_CASE, classification_config_id -> G2_PI_CLASSIFICATION_CONFIG,
+  selected_by -> PROFILE_ADMIN [reused].
+- G2_CPI_SCOPE_CONFIG [N] — table cpi_scope_config; parent firm_id -> FIRM_A
+  [reused]; distinct dedicated scope_code from G1's and from any F8 scope.
+  This is the "scope" referenced by Task 49's G2 shorthand
+  ("case/scope/assessment_key") and is what uq_cpi_assessment_active_scope
+  (firm_id, case_id, cpi_scope_config_id WHERE superseded_at IS NULL)
+  actually keys on.
+- G2_QUESTIONNAIRE_VERSION [N] — table cpi_questionnaire_versions; parent
+  firm_id -> FIRM_A [reused]; distinct dedicated version_code from G1's;
+  is_active=true; effective_to=NULL. [N] Per Section 1 above, G2's raw WRITE
+  step copies this dedicated version's ID directly into
+  G2_SUCCESSOR_ASSESSMENT.questionnaire_version_id rather than re-deriving a
+  firm-wide "currently active" version, so no ambiguity or collision with
+  QUESTIONNAIRE_A_ACTIVE arises despite both being simultaneously "active"
+  rows for FIRM_A.
+
+Leaves (already frozen by Task 51, unchanged by this task):
+- G2_PRIOR_ASSESSMENT: cpi_assessments row. Parents: firm_id -> FIRM_A
+  [reused], case_id -> G2_CASE, pi_case_classification_id ->
+  G2_PI_CASE_CLASSIFICATION, cpi_scope_config_id -> G2_CPI_SCOPE_CONFIG,
+  questionnaire_version_id -> G2_QUESTIONNAIRE_VERSION, created_by ->
+  PROFILE_ADMIN [reused]. Own dedicated assessment_key value
+  (G2_ASSESSMENT_KEY_VALUE, defined below). superseded_at/superseded_by NULL
+  at G2-T0, set at G2-T4 per the frozen G2 exact contract.
+- G2_SUCCESSOR_ASSESSMENT: cpi_assessments row inserted at G2-T3, same firm/
+  case_id/pi_case_classification_id/cpi_scope_config_id/
+  questionnaire_version_id/assessment_key as G2_PRIOR_ASSESSMENT [N; mirrors
+  fn_supersede_cpi_assessment's own INSERT column-copy pattern for
+  pi_case_classification_id and cpi_scope_config_id, extended per Section 1
+  to questionnaire_version_id for the reason given there]. created_by ->
+  PROFILE_ADMIN (attributed as "G2 Session A profile" per the frozen G2
+  audit contract). superseded_at NULL throughout (never itself superseded).
+
+Not a table row (documented for completeness, does not add to the fixture
+count): G2_ASSESSMENT_KEY_VALUE [N] — one frozen deterministic UUID literal,
+derived the same deterministicUuid(runId, "fixture:G2_ASSESSMENT_KEY") way,
+stored directly in both G2_PRIOR_ASSESSMENT.assessment_key and
+G2_SUCCESSOR_ASSESSMENT.assessment_key columns. It has no table of its own
+and is not a G_PARENT_CHAIN fixture; it is a shared column value.
+
+============================================================
+4. G1 VS G2 SHARING DETERMINATION (Section 8 of the Task 52 brief)
+============================================================
+[N] Default NOT-shared is preserved. Task 49 uses the word "dedicated"
+independently for G1's chain and for G2's chain, and never states that a G1
+fixture may serve G2 or vice versa. Sharing would also let a rollback-only
+G1 mutation attempt (even though blocked/rolled back) execute against rows
+that a separate, real-committing G2 scenario depends on for its retained
+audit referent — a correctness/isolation risk with no textual permission to
+accept. Therefore every one of the 10 new keys is classified exactly
+G1_ONLY or G2_ONLY (see per-key tags above); none is G1_G2_SHARED.
+
+============================================================
+5. EXPECTED TOTAL COUNT (Section 21)
+============================================================
+- Existing Task 51 auxiliary keys: 17.
+- New Task 52 G ancestry keys: 10 (5 G1 + 5 G2).
+- Combined auxiliary keys: 17 + 10 = 27.
+- G1_LOCKED_ASSESSMENT, G2_PRIOR_ASSESSMENT, G2_SUCCESSOR_ASSESSMENT were
+  already counted in the 17; they are not re-counted here.
+- G2_ASSESSMENT_KEY_VALUE is not a fixture key and is excluded from the
+  count (Section 3, final paragraph).

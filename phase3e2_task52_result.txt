@@ -1,0 +1,106 @@
+PHASE 3E-2 — TASK 52 RESULT
+============================
+
+TASK #52 G1/G2 DEDICATED PARENT-CHAIN CONTRACT PASS —
+AUXILIARY G ANCESTRY FROZEN —
+NO FIXTURE GRAPH GAPS REMAIN —
+TASK #50 IMPLEMENTATION MAY RESUME
+
+============================================================
+SUMMARY
+============================================================
+- Derived the exact canonical FK graph for cpi_assessments (migration 014)
+  and its ancestors pi_case_classifications / pi_classification_config
+  (migration 012), cpi_scope_config, cpi_questionnaire_versions (migration
+  014) directly from migration source — not inferred.
+- Froze 10 new dedicated auxiliary fixture keys (5 for G1, 5 for G2) that
+  supply the ancestry Task 49 required but never named an explicit key for:
+  G1_CASE, G1_PI_CLASSIFICATION_CONFIG, G1_PI_CASE_CLASSIFICATION,
+  G1_CPI_SCOPE_CONFIG, G1_QUESTIONNAIRE_VERSION, G2_CASE,
+  G2_PI_CLASSIFICATION_CONFIG, G2_PI_CASE_CLASSIFICATION,
+  G2_CPI_SCOPE_CONFIG, G2_QUESTIONNAIRE_VERSION.
+- Discovered and resolved, from canonical RPC source (fn_supersede_cpi_
+  assessment), a real latent contract risk: the live RPC's firm-wide "most
+  recently active questionnaire version" lookup could have silently bound
+  G2's successor row to the Task 51 QUESTIONNAIRE_A_ACTIVE fixture instead
+  of a dedicated G2 version. Resolved by confirming (from Task 49's own
+  "narrowly provisioned acceptance database role" language and ADAPTER-INPUT
+  "primitives" wording) that G1/G2 use raw SQL under a scoped role, not
+  literal RPC calls, so the harness has full column-level control and can
+  copy the dedicated version deterministically — closing the gap without
+  altering G1/G2 timelines or semantics.
+- Classified every new fixture's table, deterministic ID rule, FK parents,
+  owner firm/profile, consumer (G1_ONLY or G2_ONLY, no sharing, no F1-F12
+  consumer), cleanup class, materialization order, cleanup order, and
+  final-state expectation. G1's whole chain is Class A (fully disposable).
+  G2's ancestry chain is forced Class B/C by the same ON DELETE RESTRICT
+  FKs that already make G2_PRIOR_ASSESSMENT Class B — derived mechanically,
+  not guessed, and consistent with Task 49's own "B/C by the fixture matrix"
+  language.
+- Verified: all 17 Task 51 auxiliary keys, IDs, ownership, consumers, and
+  cleanup classes left byte-for-byte unchanged. CommittedFFixtureKey and
+  CommittedFManifest untouched. No migration file modified; Migration 023
+  SHA-256 confirmed unchanged
+  (810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46);
+  Migration 024 confirmed absent.
+- Static-check count note (Section 27): the Migration 023 static checker
+  currently reports 456/456, not the 455/455 recorded by earlier Task
+  44/45/47R1 artifacts. Traced via `git log` on scripts/static-check-023.ts:
+  the most recent commit touching that script (prior to this session)
+  added the R12-3 "total REVOKE/GRANT count" assertions for five CPI/PI
+  functions — a checker/test-suite expansion, not a Migration 023 change.
+  Migration 023's own SHA-256 is unchanged across that commit and across
+  this entire session. This is CHECKER EXPANSION, not
+  STATIC_CHECK_COUNT_PROVENANCE_PENDING.
+
+============================================================
+COMBINED AUXILIARY MANIFEST TOTALS
+============================================================
+- Task 51 base: 17 keys.
+- Task 52 supplement: 10 keys.
+- Combined: 27 keys.
+- Collision check (key names): 0 overlaps against 57 CommittedF keys, 0
+  overlaps against the 17 Task 51 keys, 0 internal duplicates among the 10
+  new keys (verified by inspection of every existing key list).
+- ID collision check: deterministic by construction
+  (deterministicUuid(runId, "fixture:<KEY>") keyed on unique KEY strings);
+  runtime assertion still required at Task 50 implementation time per
+  Section 4 of the auxiliary manifest amendment.
+
+============================================================
+REQUIRED ARTIFACTS (all six written this task)
+============================================================
+- phase3e2_task52_g_parent_chain_manifest.txt
+- phase3e2_task52_g_parent_fk_matrix.txt
+- phase3e2_task52_g_fixture_consumer_cleanup_matrix.txt
+- phase3e2_task52_auxiliary_manifest_amendment.txt
+- phase3e2_task52_task50_adapter_delta.txt
+- phase3e2_task52_result.txt (this file)
+
+============================================================
+LIVE ACTION ACCOUNTING
+============================================================
+DB CONNECTIONS: 0
+DB QUERIES: 0
+HTTP: 0
+AUTH/MFA: 0
+LIVE F: 0
+LIVE G1: 0
+LIVE G2: 0
+MIGRATIONS: 0
+DEPLOYMENTS: 0
+IMPLEMENTATION SOURCE CHANGES: 0
+
+============================================================
+NEXT STEP
+============================================================
+Resume Task 50 strictly for:
+- adding the Task 52 auxiliary G ancestry supplement (10 keys) to
+  r2-auxiliary-fixture-manifest.ts;
+- replacing the empty-parents G1/G2 fixture data in
+  r2-concrete-production-adapter.ts with the real ancestry;
+- finishing FK/consumer/cleanup enforcement and evidence/residue
+  reconciliation against those exact fixtures, per
+  phase3e2_task52_task50_adapter_delta.txt.
+Do not reopen Auth/HTTP/session/factory work. Do not change G1/G2
+timelines.

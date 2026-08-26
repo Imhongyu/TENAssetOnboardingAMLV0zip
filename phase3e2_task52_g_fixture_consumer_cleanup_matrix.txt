@@ -1,0 +1,115 @@
+PHASE 3E-2 — TASK 52 G FIXTURE CONSUMER / CLEANUP MATRIX
+==========================================================
+
+Notation: S = SOURCE-PROVEN; N = TASK52-NORMATIVE.
+
+============================================================
+1. G1 CHAIN — ALL CLASS A (fully disposable; G1 never durably commits a
+   mutation, so nothing in its dedicated chain becomes a retained referent)
+============================================================
+| Key | Consumer | Class | Retention reason |
+| --- | --- | --- | --- |
+| G1_CASE | G1 only | A | none; deleted after post-rollback proof |
+| G1_PI_CLASSIFICATION_CONFIG | G1 only | A | none |
+| G1_PI_CASE_CLASSIFICATION | G1 only | A | none |
+| G1_CPI_SCOPE_CONFIG | G1 only | A | none |
+| G1_QUESTIONNAIRE_VERSION | G1 only | A | none |
+| G1_LOCKED_ASSESSMENT (unchanged leaf) | G1 only | A | none; T8 exact T0 equality, then child-first deletion |
+
+MATERIALIZATION ORDER (Section 17) — respects every RESTRICT FK above:
+1. G1_CASE, G1_PI_CLASSIFICATION_CONFIG, G1_CPI_SCOPE_CONFIG,
+   G1_QUESTIONNAIRE_VERSION (no interdependency; any relative order) —
+   these additionally depend only on the pre-existing FIRM_A/FUND_A/
+   PROFILE_ADMIN roots.
+2. G1_PI_CASE_CLASSIFICATION (needs G1_CASE + G1_PI_CLASSIFICATION_CONFIG).
+3. G1_LOCKED_ASSESSMENT (needs G1_CASE, G1_PI_CASE_CLASSIFICATION,
+   G1_CPI_SCOPE_CONFIG, G1_QUESTIONNAIRE_VERSION). Must be committed here,
+   before G1-T1, so it exists as a lockable row.
+
+CLEANUP ORDER (Section 18) — reverse-dependency-safe, all Class A:
+1. G1_LOCKED_ASSESSMENT.
+2. G1_PI_CASE_CLASSIFICATION.
+3. G1_CASE, G1_PI_CLASSIFICATION_CONFIG, G1_CPI_SCOPE_CONFIG,
+   G1_QUESTIONNAIRE_VERSION (now childless; any relative order).
+This slots into the existing Task 49 global cleanup order's
+"Class A assessments -> Class A classifications/configs/versions ->
+Class A cases" buckets, refined by the local ordering above (assessment,
+then classification, then config/scope/version, then case) so no RESTRICT
+FK is ever violated.
+
+============================================================
+2. G2 CHAIN — split by fate: dedicated ancestry is forced RETAINED
+   (Class B/C) because G2_PRIOR_ASSESSMENT (Class B) still references it
+   via ON DELETE RESTRICT even after cleanup; G2_SUCCESSOR_ASSESSMENT and
+   its removable effects remain Class A.
+============================================================
+| Key | Consumer | Class | Retention reason |
+| --- | --- | --- | --- |
+| G2_CASE | G2 only | B [N] | directly referenced by retained G2_PRIOR_ASSESSMENT.case_id; RESTRICT FK forces retention |
+| G2_PI_CLASSIFICATION_CONFIG | G2 only | C [N] | indirect (one hop via G2_PI_CASE_CLASSIFICATION); retained as config-history ancestor, same pattern as F8_INACTIVE_CONFIG-style indirect config rows |
+| G2_PI_CASE_CLASSIFICATION | G2 only | B [N] | directly referenced by retained G2_PRIOR_ASSESSMENT.pi_case_classification_id; RESTRICT FK forces retention |
+| G2_CPI_SCOPE_CONFIG | G2 only | B [N] | directly referenced by retained G2_PRIOR_ASSESSMENT.cpi_scope_config_id; RESTRICT FK forces retention |
+| G2_QUESTIONNAIRE_VERSION | G2 only | B [N] | directly referenced by retained G2_PRIOR_ASSESSMENT.questionnaire_version_id; RESTRICT FK forces retention |
+| G2_PRIOR_ASSESSMENT (unchanged leaf) | G2 only | B [S] | CPI_ASSESSMENT_SUPERSEDED audit event refers to it (per Task 49 G2 contract) |
+| G2_SUCCESSOR_ASSESSMENT (unchanged leaf) | G2 only | A [S] | Class A after required B observation/rollback and exact cleanup of its removable business effect; the row itself is the "removable successor business effect" the G2 contract requires cleaned at G2-T7 |
+
+[N] Derivation note: this B/C split for the new ancestry was not optional —
+it follows mechanically from ON DELETE RESTRICT on every one of
+cpi_assessments' four ancestor FKs plus the frozen fact that
+G2_PRIOR_ASSESSMENT itself is Class B (retained). A retained row's RESTRICT
+parents cannot be deleted without first deleting the retained row, which
+Task 49 forbids. This matches the G2 exact contract's own text: "required
+immutable parent config/case chain (B/C by the fixture matrix)" — Task 49
+already anticipated exactly this outcome without spelling out which fields
+land on B vs C; this task freezes that split using the same direct-FK-vs-
+indirect-FK distinction the F8 config family already uses (active/directly-
+referenced = B, one-hop-removed catalogue-like ancestor = C).
+
+MATERIALIZATION ORDER — identical shape to G1, using the G2 keys:
+1. G2_CASE, G2_PI_CLASSIFICATION_CONFIG, G2_CPI_SCOPE_CONFIG,
+   G2_QUESTIONNAIRE_VERSION (any relative order; each depends only on
+   FIRM_A/FUND_A/PROFILE_ADMIN).
+2. G2_PI_CASE_CLASSIFICATION (needs G2_CASE + G2_PI_CLASSIFICATION_CONFIG).
+3. G2_PRIOR_ASSESSMENT (needs all four G2 ancestor fixtures) — committed
+   before G2-T0.
+4. G2_SUCCESSOR_ASSESSMENT — inserted at G2-T3 inside A's transaction,
+   referencing the same four ancestor fixtures (copied from prior).
+
+CLEANUP ORDER — only the Class A successor and its removable business
+effect are ever deleted; the four ancestor fixtures and G2_PRIOR_ASSESSMENT
+are never deleted by normal cleanup (RESTRICT-pinned retained rows):
+1. G2_SUCCESSOR_ASSESSMENT's removable business effect (Section 18: "declared
+   removable successor business effect" per the G2 exact contract; this is
+   the successor row's mutable footprint beyond the audit trail — the
+   G2-T7 cleanup step).
+2. No further deletion in this chain. G2_CASE, G2_PI_CLASSIFICATION_CONFIG,
+   G2_PI_CASE_CLASSIFICATION, G2_CPI_SCOPE_CONFIG, G2_QUESTIONNAIRE_VERSION,
+   and G2_PRIOR_ASSESSMENT all remain (Class B/C), exactly as the existing
+   global cleanup order already expects for retained referents.
+
+============================================================
+3. RETAINED REFERENTS TABLE (Section 19)
+============================================================
+| Table | ID (fixture key) | Referencing event family | Retention class | Reason | Disposal boundary |
+| --- | --- | --- | --- | --- | --- |
+| cases | G2_CASE | CPI_ASSESSMENT_SUPERSEDED (via case_id column, not metadata) | B | RESTRICT parent of retained prior assessment | disposable-project teardown only |
+| pi_classification_config | G2_PI_CLASSIFICATION_CONFIG | none directly; indirect ancestor of retained classification | C | RESTRICT parent of G2_PI_CASE_CLASSIFICATION | disposable-project teardown only |
+| pi_case_classifications | G2_PI_CASE_CLASSIFICATION | none directly; RESTRICT parent of retained assessment | B | RESTRICT parent of retained prior assessment | disposable-project teardown only |
+| cpi_scope_config | G2_CPI_SCOPE_CONFIG | none directly; RESTRICT parent of retained assessment | B | RESTRICT parent of retained prior assessment | disposable-project teardown only |
+| cpi_questionnaire_versions | G2_QUESTIONNAIRE_VERSION | none directly; RESTRICT parent of retained assessment | B | RESTRICT parent of retained prior assessment | disposable-project teardown only |
+| cpi_assessments | G2_PRIOR_ASSESSMENT | CPI_ASSESSMENT_SUPERSEDED (audit_events.entity_id = successor id; new_value.old_assessment_id = prior id) | B | frozen Task 49 G2 audit contract | disposable-project teardown only |
+
+"Disposable-project teardown only" mirrors the existing Task 49/51 convention
+for every other Class B/C retained row in this harness: these rows are never
+deleted by application-level cleanup; they are only ever discarded when the
+whole disposable acceptance project is torn down.
+
+============================================================
+4. CONSUMER MATRIX SUMMARY (Section 23)
+============================================================
+- Every new key's sole business-scenario consumer is G1 or G2 as tagged
+  above; none has an F1-F12 consumer, matching Section 23's default
+  expectation.
+- Every new key is a consumer of cleanup (subject to the ordering above) and
+  of evidence/residue reconciliation (it must appear, or explicitly not
+  appear, in the final retained-graph/residue check for its scenario).

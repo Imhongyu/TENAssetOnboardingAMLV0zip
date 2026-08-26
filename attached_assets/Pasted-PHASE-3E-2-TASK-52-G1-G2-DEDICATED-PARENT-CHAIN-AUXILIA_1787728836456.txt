@@ -1,0 +1,720 @@
+PHASE 3E-2 — TASK #52
+G1/G2 DEDICATED PARENT-CHAIN
+AUXILIARY FIXTURE CONTRACT CLOSURE
+
+GOVERNANCE / CONTRACT ONLY
+
+NO IMPLEMENTATION SOURCE CHANGES
+NO LIVE SUPABASE
+NO DATABASE CONNECTION
+NO DATABASE QUERY
+NO HTTP
+NO AUTH/MFA
+NO MIGRATIONS
+NO DEPLOYMENT
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #50 resumed after Task #51 but correctly stopped again with:
+
+TASK #50 SCOPE EXPANSION REQUIRED
+
+The remaining authoritative gap is now narrow:
+
+Task #49 requires:
+
+- G1_LOCKED_ASSESSMENT; and
+- G2 prior/successor assessments
+
+to use dedicated parent-chain fixtures and explicitly prohibits reuse of
+F1–F12 fixtures.
+
+Task #51 froze a separate 17-key R2 auxiliary namespace, but that namespace
+contains the G assessment leaves without all dedicated required ancestry.
+
+The missing ancestry includes the canonical required parent chain such as:
+
+- case
+- config
+- classification
+- version
+- scope
+
+and any additional parent fixture that the actual canonical FK graph proves is
+required.
+
+Task #52 must freeze those missing auxiliary fixture keys/IDs/relationships.
+
+Do not implement them yet.
+
+============================================================
+1. PRESERVE FROZEN F CONTRACT
+============================================================
+
+Do NOT modify:
+
+CommittedFFixtureKey
+
+CommittedFManifest
+
+Task #43 F1–F12 normative semantics
+
+F1–F12 fixture identities
+
+F request IDs
+
+committed-F executor semantics.
+
+No G fixture may reuse an F fixture where Task #49 forbids reuse.
+
+============================================================
+2. TASK #51 REMAINS AUTHORITATIVE
+============================================================
+
+Preserve all 17 existing Task #51 auxiliary fixture keys exactly.
+
+Do not rename them.
+
+Do not change their IDs.
+
+Do not change ownership.
+
+Do not change consumers.
+
+Do not change cleanup classes.
+
+Task #52 is an ADDITIVE auxiliary-manifest amendment only.
+
+============================================================
+3. AUTHORIZED AUXILIARY NAMESPACE EXPANSION
+============================================================
+
+Task #52 is explicitly authorized to add ONLY the auxiliary keys necessary for
+the dedicated G1/G2 parent chains proven by:
+
+- Task #49 G1 contract;
+- Task #49 G2 contract;
+- canonical schema/FKs.
+
+It may extend:
+
+R2AuxiliaryFixtureKey
+
+and:
+
+R2AuxiliaryFixtureManifest
+
+ONLY with those exact new G ancestry fixtures.
+
+It must NOT extend:
+
+CommittedFFixtureKey
+
+or:
+
+CommittedFManifest.
+
+============================================================
+4. AUTHORITY
+============================================================
+
+Use:
+
+A. canonical migration/schema source;
+
+B. phase3e2_task49_g1_exact_contract.txt;
+
+C. phase3e2_task49_g2_exact_contract.txt;
+
+D. phase3e2_task49_executable_fixture_manifest.txt;
+
+E. phase3e2_task49_fixture_fk_consumer_cleanup_matrix.txt;
+
+F. Task #51 auxiliary-boundary artifacts.
+
+Every frozen field must be marked:
+
+SOURCE-PROVEN
+
+or
+
+TASK52-NORMATIVE.
+
+Do not invent historical provenance.
+
+============================================================
+5. DERIVE THE EXACT REQUIRED G1 ANCESTRY
+============================================================
+
+Starting from:
+
+G1_LOCKED_ASSESSMENT
+
+walk the actual canonical FK graph upward.
+
+Freeze every dedicated parent fixture required for a valid G1 assessment.
+
+At minimum verify whether dedicated G1 fixtures are required for:
+
+CASE
+
+CONFIG
+
+CLASSIFICATION
+
+VERSION
+
+SCOPE
+
+and any other schema-required ancestor.
+
+Do not assume this list is complete.
+
+The canonical FK graph is authoritative.
+
+============================================================
+6. DERIVE THE EXACT REQUIRED G2 ANCESTRY
+============================================================
+
+Starting from:
+
+G2_PRIOR_ASSESSMENT
+
+and:
+
+G2_SUCCESSOR_ASSESSMENT
+
+walk the canonical FK graph upward.
+
+Freeze every dedicated parent fixture required for valid G2 assessments.
+
+Determine from Task #49 + canonical schema whether:
+
+- prior and successor share one dedicated G2 parent chain; or
+- separate parent rows are required.
+
+Do not guess.
+
+Freeze the result explicitly.
+
+============================================================
+7. NO F FIXTURE REUSE
+============================================================
+
+For each G1/G2 parent fixture explicitly state:
+
+F_FIXTURE_REUSE = FORBIDDEN
+
+where Task #49 requires dedicated G fixtures.
+
+Validation must prove no deterministic ID equals an F1–F12 fixture ID.
+
+============================================================
+8. G1 VS G2 SHARING
+============================================================
+
+Determine whether any dedicated G1 fixture may also be used by G2.
+
+Default must NOT be assumed.
+
+Freeze explicitly for every parent fixture:
+
+G1_ONLY
+
+G2_ONLY
+
+or
+
+G1_G2_SHARED
+
+Only choose SHARED if Task #49/source permits it.
+
+============================================================
+9. FREEZE EACH NEW AUXILIARY FIXTURE
+============================================================
+
+For every newly added Task #52 key freeze:
+
+AUXILIARY FIXTURE KEY
+
+TABLE
+
+DETERMINISTIC ID
+
+PRIMARY KEY COLUMN
+
+RUN ATTRIBUTION METHOD
+
+OWNER FIRM
+
+OWNER PROFILE/USER IF APPLICABLE
+
+PARENT FK COLUMN(S)
+
+PARENT FIXTURE KEY(S)
+
+CHILDREN RELEVANT TO CLEANUP
+
+CONSUMER:
+G1 / G2 / BOTH
+
+MUTABILITY
+
+CLEANUP CLASS:
+A / B / C / D
+
+RETENTION REASON
+
+EXPECTED IMMUTABLE EVENT REFERENCES
+
+MATERIALIZATION ORDER
+
+CLEANUP ORDER
+
+FINAL-STATE EXPECTATION
+
+No field may remain unresolved.
+
+============================================================
+10. DETERMINISTIC ID RULE
+============================================================
+
+Freeze concrete deterministic IDs for every new Task #52 fixture.
+
+Require collision checks against:
+
+- all 57 CommittedF fixture IDs;
+- all existing 17 Task #51 auxiliary fixture IDs;
+- all other new Task #52 IDs;
+- bootstrap anchor.
+
+Any collision:
+
+TASK #52 UNSAFE.
+
+============================================================
+11. BOOTSTRAP FIRM
+============================================================
+
+Bootstrap firm remains:
+
+f1000000-0000-0000-0000-000000000001
+
+classification:
+
+EXTERNAL_BOOTSTRAP_ANCHOR
+
+It must not become:
+
+G1 parent
+
+G2 parent
+
+current-run owned
+
+Class A cleanup target
+
+unless Task #49 expressly requires reference to it without ownership.
+
+No mutation.
+
+============================================================
+12. OWNER FIRM STRATEGY
+============================================================
+
+Freeze exact owner firm for the entire G1 parent graph.
+
+Freeze exact owner firm for the entire G2 parent graph.
+
+Ensure parent/child ownership is internally coherent.
+
+No implicit use of Firm A/Firm B merely because they already exist.
+
+Use Task #49 authority.
+
+============================================================
+13. PROFILE / USER OWNERSHIP
+============================================================
+
+Where canonical schema requires profile/user ownership:
+
+freeze exact auxiliary profile binding or runtime Auth binding relationship.
+
+Actual Supabase Auth user ID remains runtime-generated.
+
+Do not create an Auth fixture key inside CommittedFManifest.
+
+============================================================
+14. CONFIG CHAIN
+============================================================
+
+For any dedicated config/classification/version/scope hierarchy, freeze exact:
+
+config ID
+
+classification ID
+
+version ID
+
+scope ID
+
+parent/child relationship
+
+active/inactive status if relevant
+
+effective/current status if relevant
+
+firm ownership.
+
+Use real canonical column names.
+
+============================================================
+15. G1 ASSESSMENT RELATIONSHIP
+============================================================
+
+Freeze exactly how:
+
+G1_LOCKED_ASSESSMENT
+
+references its new dedicated parent chain.
+
+Record all relevant FK values and required state.
+
+Do not change the G1 timeline or purpose.
+
+============================================================
+16. G2 PRIOR / SUCCESSOR RELATIONSHIP
+============================================================
+
+Freeze exactly how:
+
+G2_PRIOR_ASSESSMENT
+
+and:
+
+G2_SUCCESSOR_ASSESSMENT
+
+reference the dedicated G2 chain.
+
+Freeze exact expected relationship between:
+
+prior
+
+successor
+
+config/version/scope ancestry
+
+active/current/superseded state
+
+using Task #49 authority.
+
+Do not change G2 semantics.
+
+============================================================
+17. MATERIALIZATION ORDER
+============================================================
+
+Freeze one exact topological materialization order for all newly added G
+ancestry fixtures.
+
+The order must respect actual FKs.
+
+No implementation should need to discover order dynamically.
+
+============================================================
+18. CLEANUP ORDER
+============================================================
+
+Freeze one exact reverse/dependency-safe cleanup order for Class A G fixtures.
+
+Explicitly identify any G fixtures that are:
+
+Class B
+
+Class C
+
+Class D
+
+and therefore must not be removed by normal Class A cleanup.
+
+============================================================
+19. RETAINED REFERENTS
+============================================================
+
+For every G row required to remain because immutable evidence references it,
+freeze:
+
+table
+
+ID
+
+referencing audit/security event family
+
+retention class
+
+reason
+
+project-disposal boundary.
+
+============================================================
+20. COMBINED AUXILIARY MANIFEST VERSION
+============================================================
+
+Define the resulting auxiliary manifest as conceptually:
+
+Task51AuxiliaryBase
++
+Task52GDedicatedAncestrySupplement
+
+The implementation may expose these as one immutable combined auxiliary view,
+but provenance must remain distinguishable.
+
+Do not rewrite Task #51 artifacts.
+
+============================================================
+21. EXPECTED TOTAL COUNT
+============================================================
+
+Record:
+
+existing Task #51 auxiliary keys = 17
+
+new Task #52 G ancestry keys = N
+
+combined auxiliary keys = 17 + N
+
+Require exact arithmetic validation.
+
+Do not hard-code N before deriving the real FK graph.
+
+============================================================
+22. CROSS-MANIFEST COLLISION CHECK
+============================================================
+
+Validate:
+
+CommittedF keys ∩ combined auxiliary keys = empty
+
+CommittedF IDs ∩ combined auxiliary IDs = empty
+
+Task51 keys ∩ Task52 new keys = empty
+
+Task51 IDs ∩ Task52 new IDs = empty
+
+Task52 new IDs unique internally.
+
+============================================================
+23. CONSUMER MATRIX
+============================================================
+
+Produce exact consumer matrix for every new Task #52 fixture:
+
+G1
+G2
+cleanup
+evidence
+residue reconciliation
+
+No F1–F12 consumer unless Task #49 explicitly requires F-support.
+
+Given the current blocker, dedicated G ancestry should normally have no F
+business-scenario consumer.
+
+============================================================
+24. ADAPTER CONTRACT DELTA
+============================================================
+
+Specify the exact narrow implementation delta needed to resume Task #50.
+
+Expected conceptual change:
+
+R2ProductionExecutionSupport receives the combined immutable auxiliary manifest
+containing:
+
+existing Task #51 auxiliary fixtures
++
+new Task #52 dedicated G ancestry fixtures.
+
+Specify any new typed reference fields required.
+
+Do not implement.
+
+============================================================
+25. G1/G2 CONTRACT IMMUTABILITY
+============================================================
+
+Task #52 may supply missing fixture ancestry only.
+
+It must NOT change:
+
+G1 T0–T8 timeline
+
+G1 assertions
+
+G1 rollback semantics
+
+G2 T0–T10 timeline
+
+G2 connection model
+
+G2 commit semantics
+
+G2 final-state contract
+
+G2 audit/security contract.
+
+============================================================
+26. MIGRATION GOVERNANCE
+============================================================
+
+No schema change.
+
+Migration 023 SHA must remain:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024:
+
+ABSENT.
+
+============================================================
+27. STATIC CHECK COUNT NOTE
+============================================================
+
+Current Task #50 report states Migration 023 static validation:
+
+456 / 456 PASS
+
+while earlier accepted baselines used:
+
+455 / 455 PASS.
+
+Because Migration 023 SHA is unchanged, Task #52 must NOT alter Migration 023.
+
+Record only whether the extra static assertion comes from a checker/test-suite
+expansion.
+
+If source evidence cannot establish why the count changed, record:
+
+STATIC_CHECK_COUNT_PROVENANCE_PENDING
+
+This is not permission to modify migration source.
+
+============================================================
+28. REQUIRED ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task52_g_parent_chain_manifest.txt
+
+phase3e2_task52_g_parent_fk_matrix.txt
+
+phase3e2_task52_g_fixture_consumer_cleanup_matrix.txt
+
+phase3e2_task52_auxiliary_manifest_amendment.txt
+
+phase3e2_task52_task50_adapter_delta.txt
+
+phase3e2_task52_result.txt
+
+No implementation source changes.
+
+============================================================
+29. VALIDATION
+============================================================
+
+PASS requires:
+
+- every required G1 ancestor has a key + ID;
+- every required G2 ancestor has a key + ID;
+- canonical FKs are exact;
+- no F fixture reuse where prohibited;
+- no key collision;
+- no ID collision;
+- exact ownership;
+- exact consumer;
+- exact cleanup class;
+- exact materialization order;
+- exact cleanup order;
+- G1/G2 timelines unchanged;
+- all 17 Task #51 keys unchanged;
+- CommittedFManifest unchanged;
+- CommittedFFixtureKey unchanged;
+- no migration change;
+- no implementation source change;
+- no unresolved parent-chain field.
+
+============================================================
+30. LIVE ACTION ACCOUNTING
+============================================================
+
+DB CONNECTIONS:
+0
+
+DB QUERIES:
+0
+
+HTTP:
+0
+
+AUTH/MFA:
+0
+
+LIVE F:
+0
+
+LIVE G1:
+0
+
+LIVE G2:
+0
+
+MIGRATIONS:
+0
+
+DEPLOYMENTS:
+0
+
+IMPLEMENTATION SOURCE CHANGES:
+0
+
+============================================================
+31. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #52 G1/G2 DEDICATED PARENT-CHAIN CONTRACT PASS —
+AUXILIARY G ANCESTRY FROZEN —
+NO FIXTURE GRAPH GAPS REMAIN —
+TASK #50 IMPLEMENTATION MAY RESUME
+
+B.
+
+TASK #52 G PARENT-CHAIN CONTRACT UNSAFE —
+TASK #50 REMAINS BLOCKED
+
+============================================================
+32. NEXT STEP
+============================================================
+
+If PASS:
+
+STOP.
+
+Resume Task #50 only for:
+
+- adding the Task #52 auxiliary G ancestry supplement;
+- finishing FK/consumer/cleanup enforcement;
+- finishing evidence/residue reconciliation against those exact fixtures.
+
+Do not reopen Auth/HTTP/session/factory work.
+
+Do not change G1/G2 timelines.
+
+STOP.

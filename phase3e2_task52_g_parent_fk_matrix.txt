@@ -1,0 +1,41 @@
+PHASE 3E-2 — TASK 52 G PARENT FK MATRIX
+========================================
+
+Notation: S = SOURCE-PROVEN; N = TASK52-NORMATIVE. Column names are the actual
+canonical column names from migrations 012 and 014.
+
+| Fixture key | Table | Exact FK columns -> parent | Non-FK identity fields |
+| --- | --- | --- | --- |
+| G1_CASE | cases | firm_id -> FIRM_A; fund_id -> FUND_A; assigned_to -> PROFILE_ADMIN; created_by -> PROFILE_ADMIN [S schema / N reused-root choice] | marker-bearing synthetic case name |
+| G1_PI_CLASSIFICATION_CONFIG | pi_classification_config | firm_id -> FIRM_A [S] | classification_code (dedicated, UNIQUE(firm_id, classification_code)); pi_tier='CORPORATE'; cpi_status='CPI_APPLICABLE' [N] |
+| G1_PI_CASE_CLASSIFICATION | pi_case_classifications | firm_id -> FIRM_A; case_id -> G1_CASE; classification_config_id -> G1_PI_CLASSIFICATION_CONFIG; selected_by -> PROFILE_ADMIN [S schema] | classification_code copied from G1_PI_CLASSIFICATION_CONFIG.classification_code [S; column is a snapshot, not a second FK] |
+| G1_CPI_SCOPE_CONFIG | cpi_scope_config | firm_id -> FIRM_A [S] | scope_code (dedicated, UNIQUE(firm_id, scope_code)) |
+| G1_QUESTIONNAIRE_VERSION | cpi_questionnaire_versions | firm_id -> FIRM_A [S] | version_code (dedicated, UNIQUE(firm_id, version_code)); effective_to=NULL; is_active=true |
+| G1_LOCKED_ASSESSMENT (leaf, unchanged) | cpi_assessments | firm_id -> FIRM_A; case_id -> G1_CASE; pi_case_classification_id -> G1_PI_CASE_CLASSIFICATION; cpi_scope_config_id -> G1_CPI_SCOPE_CONFIG; questionnaire_version_id -> G1_QUESTIONNAIRE_VERSION; created_by -> PROFILE_ADMIN [S schema] | assessment_key = dedicated own value; superseded_at/superseded_by NULL throughout [S per G1 contract] |
+| G2_CASE | cases | firm_id -> FIRM_A; fund_id -> FUND_A; assigned_to -> PROFILE_ADMIN; created_by -> PROFILE_ADMIN [S schema / N reused-root choice] | marker-bearing synthetic case name, distinct from G1_CASE |
+| G2_PI_CLASSIFICATION_CONFIG | pi_classification_config | firm_id -> FIRM_A [S] | classification_code (dedicated, distinct from G1's); pi_tier='CORPORATE'; cpi_status='CPI_APPLICABLE' [N] |
+| G2_PI_CASE_CLASSIFICATION | pi_case_classifications | firm_id -> FIRM_A; case_id -> G2_CASE; classification_config_id -> G2_PI_CLASSIFICATION_CONFIG; selected_by -> PROFILE_ADMIN [S schema] | classification_code snapshot from G2_PI_CLASSIFICATION_CONFIG [S] |
+| G2_CPI_SCOPE_CONFIG | cpi_scope_config | firm_id -> FIRM_A [S] | scope_code (dedicated, distinct from G1's and any F8 scope) |
+| G2_QUESTIONNAIRE_VERSION | cpi_questionnaire_versions | firm_id -> FIRM_A [S] | version_code (dedicated, distinct from G1's); effective_to=NULL; is_active=true |
+| G2_PRIOR_ASSESSMENT (leaf, unchanged) | cpi_assessments | firm_id -> FIRM_A; case_id -> G2_CASE; pi_case_classification_id -> G2_PI_CASE_CLASSIFICATION; cpi_scope_config_id -> G2_CPI_SCOPE_CONFIG; questionnaire_version_id -> G2_QUESTIONNAIRE_VERSION; created_by -> PROFILE_ADMIN [S schema] | assessment_key = G2_ASSESSMENT_KEY_VALUE; superseded_at/superseded_by set at G2-T4 [S per G2 contract] |
+| G2_SUCCESSOR_ASSESSMENT (leaf, unchanged) | cpi_assessments | firm_id -> FIRM_A; case_id -> G2_CASE (copied from prior); pi_case_classification_id -> G2_PI_CASE_CLASSIFICATION (copied from prior); cpi_scope_config_id -> G2_CPI_SCOPE_CONFIG (copied from prior); questionnaire_version_id -> G2_QUESTIONNAIRE_VERSION (copied from prior, see Section 1 of the parent-chain manifest for why this diverges from the live RPC's own re-derivation); created_by -> PROFILE_ADMIN [S schema for the copy pattern, N for the version-column source] | assessment_key = G2_ASSESSMENT_KEY_VALUE (same as prior); superseded_at/superseded_by NULL throughout [S per G2 contract] |
+
+FIRM-COHERENCE RULE [N]
+- Every FK above resolves to a row already owned by FIRM_A (either a reused
+  root fixture or a new Task 52 fixture also owned by FIRM_A). No FK in
+  either chain ever points to FIRM_B, the bootstrap anchor, or any F1-F12
+  fixture. This satisfies the "no F1-F12 fixture reuse" and
+  "internally coherent ownership" requirements simultaneously.
+
+F-FIXTURE REUSE STATEMENT (Section 7)
+- F_FIXTURE_REUSE = FORBIDDEN for every dedicated node above (G1_CASE,
+  G1_PI_CLASSIFICATION_CONFIG, G1_PI_CASE_CLASSIFICATION, G1_CPI_SCOPE_CONFIG,
+  G1_QUESTIONNAIRE_VERSION, G2_CASE, G2_PI_CLASSIFICATION_CONFIG,
+  G2_PI_CASE_CLASSIFICATION, G2_CPI_SCOPE_CONFIG, G2_QUESTIONNAIRE_VERSION).
+  Each must be validated at implementation time by asserting its deterministic
+  ID is not equal to any of the 57 CommittedF fixture IDs. The only fixtures
+  these chains touch that are NOT newly dedicated are the shared roots FIRM_A,
+  FUND_A, PROFILE_ADMIN — which Task 49's own FK/consumer matrix already
+  lists as valid G1/G2 consumers, so referencing them is not "F1-F12 fixture
+  reuse" in the forbidden sense (they are two-firm-root/persona fixtures,
+  not F1-F12 business-scenario fixtures).
