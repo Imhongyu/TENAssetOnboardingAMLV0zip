@@ -1,0 +1,19 @@
+PHASE 3E-2 — TASK 50 FIXTURE / EVIDENCE REPAIR
+===============================================
+
+NOT IMPLEMENTED because the required fixture identity boundary is unavailable.
+
+Task 49 requires concrete validation of every auxiliary fixture's exact key, table,
+deterministic ID, marker attribution, firm/profile owner, FK graph, consumers,
+mutability, cleanup class, retention reason, immutable references, and final state.
+
+The existing frozen source contract defines only COMMITTED_F_FIXTURE_KEYS and
+CommittedFManifest.fixtureIds. It does not contain the Task 49 auxiliary keys, so
+the production adapter cannot receive or validate those rows without either:
+
+1. extending the frozen CommittedFFixtureKey/CommittedFManifest contract; or
+2. adding a separately approved auxiliary fixture-manifest input to the executor and
+   production factory boundary.
+
+Both decisions are outside the allowed Task 50 scope. No inferred IDs, rows, FK
+relationships, or evidence results were fabricated.

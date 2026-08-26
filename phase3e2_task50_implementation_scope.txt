@@ -1,0 +1,18 @@
+PHASE 3E-2 — TASK 50 IMPLEMENTATION SCOPE
+==========================================
+
+STATUS: BLOCKED BEFORE IMPLEMENTATION.
+
+Task 50 correctly preserves the frozen F1–F12 contract, but Task 49 requires
+additional manifest-bound fixtures that the frozen F contract cannot represent:
+FUND_A, FUND_B, six PROFILE_* keys, three QUESTIONNAIRE_* keys,
+DOCUMENT_EXTRACTION_CURRENT, DOCUMENT_EXTRACTION_STALE, EFFECTIVE_ROLE_GRANT,
+G1_LOCKED_ASSESSMENT, G2_PRIOR_ASSESSMENT, and G2_SUCCESSOR_ASSESSMENT.
+
+The current CommittedFManifest.fixtureIds is typed to Record<CommittedFFixtureKey,
+string>, and COMMITTED_F_FIXTURE_KEYS excludes those auxiliary keys. Creating their
+IDs outside that manifest would violate Task 49's exact-manifest and no-inference
+rules. Adding them would modify the frozen F contract, which Task 50 expressly forbids.
+
+No Task 50 implementation source, tests, migration, or runtime configuration was
+changed. No live action occurred.

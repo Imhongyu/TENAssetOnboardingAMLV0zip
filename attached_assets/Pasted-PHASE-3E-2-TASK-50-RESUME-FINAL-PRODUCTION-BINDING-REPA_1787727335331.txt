@@ -1,0 +1,880 @@
+PHASE 3E-2 — TASK #50
+RESUME FINAL PRODUCTION-BINDING REPAIR
+USING FROZEN TASK #49 AUTHORITY
+
+LOCAL IMPLEMENTATION + LOCAL VALIDATION ONLY
+
+NO LIVE SUPABASE
+NO DATABASE CONNECTION
+NO REAL HTTP
+NO LIVE AUTH/MFA
+NO STORAGE
+NO LIVE F1–F12
+NO LIVE G1/G2
+NO MIGRATIONS
+NO DEPLOYMENT
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #48R1 stopped with:
+
+TASK #48R1 SCOPE EXPANSION REQUIRED
+
+because authoritative details were missing for:
+
+- fixture table/FK/owner/consumer/retention enforcement;
+- G1 exact execution timeline/assertions;
+- G2 exact execution timeline/final-state/evidence contract.
+
+Task #49 has now closed those gaps:
+
+TASK #49 FIXTURE + G1/G2 NORMATIVE CONTRACT PASS —
+NO AUTHORITATIVE CONTRACT GAPS REMAIN —
+TASK #48R1 IMPLEMENTATION REPAIR MAY RESUME
+
+Task #50 must resume ONLY the implementation areas that Task #48R1 could not
+safely finish.
+
+Do not reopen already accepted Auth/HTTP/factory work.
+
+============================================================
+1. AUTHORITATIVE TASK #49 ARTIFACTS
+============================================================
+
+Read and treat as frozen implementation authority:
+
+phase3e2_task49_executable_fixture_manifest.txt
+
+phase3e2_task49_fixture_fk_consumer_cleanup_matrix.txt
+
+phase3e2_task49_g1_exact_contract.txt
+
+phase3e2_task49_g2_exact_contract.txt
+
+phase3e2_task49_adapter_input_delta.txt
+
+phase3e2_task49_result.txt
+
+For fields marked:
+
+SOURCE-PROVEN
+
+preserve source semantics exactly.
+
+For fields marked:
+
+TASK49-NORMATIVE
+
+implement those explicit normative decisions exactly.
+
+Do not infer alternative values.
+
+============================================================
+2. PRESERVE PRIOR REPAIR WORK
+============================================================
+
+Preserve valid Task #47R1 / #48R1 work already implemented for:
+
+- Auth administration;
+- password sign-in;
+- MFA lifecycle;
+- session identity;
+- concrete PostgREST;
+- typed RPC;
+- production factory seam;
+- R2 identity enforcement;
+- service-role fallback prohibition;
+- live activation dormancy;
+- secret redaction.
+
+Modify these only if necessary to integrate the Task #49 frozen contracts.
+
+Do not rewrite them for style.
+
+============================================================
+3. FIXTURE MANIFEST ENFORCEMENT
+============================================================
+
+Implement actual production validation from:
+
+phase3e2_task49_executable_fixture_manifest.txt
+
+For each manifest fixture enforce:
+
+fixture key
+
+table
+
+deterministic ID
+
+run attribution
+
+owner firm
+
+owner profile/user if applicable
+
+FK parents
+
+consumer check(s)
+
+mutability
+
+cleanup class
+
+retention reason
+
+final-state expectation.
+
+The concrete adapter must reject any fixture not present in the frozen Task #49
+manifest.
+
+============================================================
+4. FK VALIDATION
+============================================================
+
+Implement the exact FK relationships from:
+
+phase3e2_task49_fixture_fk_consumer_cleanup_matrix.txt
+
+Before fixture materialization validate:
+
+parent fixture exists in manifest
+
+parent table matches
+
+parent ID matches
+
+owner relationship is valid
+
+fixture creation order respects dependencies.
+
+After fake transport materialization validate returned relationships match the
+manifest.
+
+Mismatch:
+
+FAIL CLOSED.
+
+============================================================
+5. CONSUMER ENFORCEMENT
+============================================================
+
+A fixture may only be used by the scenarios/checks authorized in Task #49.
+
+If F5 attempts to consume a fixture authorized only for F9, for example:
+
+FAIL.
+
+No generic cross-scenario fixture reuse unless manifest explicitly permits it.
+
+============================================================
+6. CLEANUP CLASS ENFORCEMENT
+============================================================
+
+Implement exact Task #49 cleanup classes.
+
+Class A:
+eligible for exact cleanup
+
+Class B:
+retain due to immutable evidence
+
+Class C:
+retain until R2 disposal
+
+Class D:
+must not be mutated
+
+Before cleanup re-prove:
+
+fixture ID
+
+table
+
+run ownership
+
+firm/profile ownership
+
+cleanup class
+
+FK safety
+
+approved cleanup order.
+
+Do not use broad cleanup.
+
+============================================================
+7. BOOTSTRAP FIRM PROTECTION
+============================================================
+
+Preserve hard protection of:
+
+f1000000-0000-0000-0000-000000000001
+
+It must remain:
+
+PRE-EXISTING BOOTSTRAP ANCHOR
+NOT RUN OWNED
+NOT MUTABLE
+
+Task #50 tests must prove attempts to update/delete/claim it fail.
+
+============================================================
+8. EVIDENCE RECONCILIATION
+============================================================
+
+Implement actual adapter-layer reconciliation rather than pass-through.
+
+For each scenario compare transport observations to frozen expectations:
+
+business state
+
+audit events
+
+security events
+
+retained referents
+
+final state.
+
+Transport data must be treated as untrusted input until validated.
+
+============================================================
+9. AUDIT VALIDATION
+============================================================
+
+Validate exact Task #43/#49 audit contracts:
+
+event type
+
+count
+
+actor
+
+firm
+
+case/assessment/evidence identity
+
+required metadata
+
+forbidden metadata
+
+retention relationship.
+
+Extra or missing attributable event:
+
+FAIL.
+
+============================================================
+10. F5 PRIVACY
+============================================================
+
+Retain structural payload validation proving forbidden fields such as:
+
+internal_note
+
+link_note
+
+are absent where prohibited.
+
+Use parsed/structured payload inspection.
+
+============================================================
+11. SECURITY EVENTS
+============================================================
+
+Where normative expected count is zero:
+
+observed attributable security events must equal 0.
+
+Any unexpected attributable event:
+
+FAIL.
+
+============================================================
+12. RETAINED REFERENT RECONCILIATION
+============================================================
+
+Use Task #49 retained-referent definitions.
+
+For every retained row validate:
+
+table
+
+ID
+
+scenario
+
+run marker
+
+retention class
+
+reason
+
+immutable-event relationship.
+
+Unknown retained row:
+
+FAIL.
+
+Missing expected retained row:
+
+FAIL.
+
+============================================================
+13. UNEXPECTED RESIDUE
+============================================================
+
+Implement final detection for:
+
+unmanifested fixture
+
+wrong owner
+
+duplicate fixture
+
+cross-run fixture
+
+unexpected mutable row
+
+unexpected Auth user
+
+unapproved retained referent
+
+missing required retained referent
+
+incorrect cleanup result.
+
+PASS requires:
+
+UNEXPECTED RESIDUE = 0.
+
+============================================================
+14. G1 IMPLEMENTATION AUTHORITY
+============================================================
+
+Use only:
+
+phase3e2_task49_g1_exact_contract.txt
+
+Implement the exact frozen G1 production runner over injected fake DB transport.
+
+Do not reinterpret the timeline.
+
+============================================================
+15. G1 CONNECTION / TRANSACTION MODEL
+============================================================
+
+Implement exact:
+
+number of connections
+
+connection ownership
+
+transaction ownership
+
+isolation/locking assumptions if frozen
+
+step order
+
+assertions
+
+ROLLBACK
+
+post-rollback verification.
+
+No PostgREST tx=rollback.
+
+============================================================
+16. G1 TIMELINE
+============================================================
+
+Encode the exact Task #49 G1 timeline as explicit steps/state transitions.
+
+Tests must observe the exact call/order contract.
+
+Do not collapse it into a generic:
+
+runTransaction(callback)
+
+if doing so hides required sequencing evidence.
+
+============================================================
+17. G1 FINAL ASSERTIONS
+============================================================
+
+Validate:
+
+pre-state
+
+in-transaction expected state
+
+operation success/rejection
+
+audit/security behavior if required
+
+post-ROLLBACK state
+
+residue expectation.
+
+Wrong state:
+
+FAIL.
+
+============================================================
+18. G1 ERROR PATH
+============================================================
+
+On any G1 failure:
+
+follow the exact Task #49 failure/rollback contract.
+
+No commit.
+
+No automatic scenario retry.
+
+Return sanitized failure.
+
+============================================================
+19. G2 IMPLEMENTATION AUTHORITY
+============================================================
+
+Use only:
+
+phase3e2_task49_g2_exact_contract.txt
+
+Implement the exact frozen committed G2 runner over injected fake independent
+connection transports.
+
+============================================================
+20. G2 CONNECTION INDEPENDENCE
+============================================================
+
+Require the exact number of distinct connection identities frozen by Task #49.
+
+If two lanes share a connection identity when distinct sessions are required:
+
+FAIL BEFORE MUTATION.
+
+============================================================
+21. G2 TIMELINE
+============================================================
+
+Encode the exact frozen Task #49 timeline explicitly.
+
+The test must prove the specified:
+
+start order
+
+interleaving/synchronization
+
+commit decisions
+
+final reads
+
+audit read
+
+retained-referent reconciliation.
+
+No vague "run concurrently" abstraction.
+
+============================================================
+22. G2 COMMITTED DELTA
+============================================================
+
+Validate the exact Task #49 final business state:
+
+rows
+
+IDs
+
+status/active flags
+
+old/new relationship
+
+counts
+
+values
+
+committed winner/current state.
+
+Any mismatch:
+
+FAIL.
+
+============================================================
+23. G2 AUDIT / SECURITY EVIDENCE
+============================================================
+
+Validate exact:
+
+audit event type(s)
+
+count(s)
+
+actor
+
+firm
+
+record relationship
+
+metadata
+
+and security-event contract.
+
+Do not accept approximate matching.
+
+============================================================
+24. G2 RETAINED REFERENTS
+============================================================
+
+Validate every required retained row and relationship from Task #49.
+
+Unexpected/missing referent:
+
+FAIL.
+
+============================================================
+25. G2 FINAL-STATE EQUALITY
+============================================================
+
+Produce machine-verifiable exact equality/reconciliation against the frozen
+Task #49 final-state contract.
+
+Unexpected residue:
+
+0 required.
+
+============================================================
+26. ADAPTER INPUT DELTA
+============================================================
+
+Apply:
+
+phase3e2_task49_adapter_input_delta.txt
+
+to the existing production support interface.
+
+Add only the support fields/methods Task #49 proved necessary.
+
+Do not introduce broad generic input objects.
+
+============================================================
+27. EXECUTOR INTEGRATION
+============================================================
+
+Wire repaired fixture/evidence/G1/G2 behavior into the current:
+
+CommittedFExecutionAdapter
+
+production composition.
+
+Do not create a parallel executor.
+
+Do not weaken executor validation.
+
+============================================================
+28. NORMAL PRODUCTION-COMPOSITION PATH
+============================================================
+
+The full mocked-production integration must remain:
+
+runLane2Acceptance
+→ executeAcceptanceFlow
+→ production runtime factory
+→ concrete production bundle
+→ production support
+→ committed-F executor
+→ F-suite reconciliation
+→ G1
+→ G2
+→ global final-state reconciliation.
+
+No local deterministic fallback.
+
+============================================================
+29. MALFORMED TRANSPORT TESTS
+============================================================
+
+Add tests proving adapter validation rejects fake transport results with:
+
+wrong table
+
+wrong ID
+
+wrong owner
+
+wrong FK
+
+wrong run marker
+
+wrong retention class
+
+wrong event count
+
+wrong G1 timeline
+
+wrong G1 post-rollback state
+
+shared G2 connection identity
+
+wrong G2 timeline
+
+wrong G2 final state
+
+wrong retained referent.
+
+Transport success must not automatically mean acceptance PASS.
+
+============================================================
+30. TASK #48 BLOCKER CLOSURE TESTS
+============================================================
+
+Specifically prove all Task #48 blockers now closed:
+
+A. SESSION IDENTITY COMPLETE
+
+B. FIXTURE / EVIDENCE CONTRACT ENFORCED
+
+C. G1 PRODUCTION SEMANTICS COMPLETE
+
+D. G2 PRODUCTION SEMANTICS COMPLETE
+
+For each, add direct local tests and report exact counts.
+
+============================================================
+31. EXISTING REGRESSIONS
+============================================================
+
+Re-run all current applicable suites.
+
+At minimum preserve PASS for:
+
+committed-F:
+57 / 57
+
+Task #45 bridge:
+5 / 5
+
+Task #32:
+33 / 33
+
+runner:
+38 / 38
+
+Task #47R1 suites
+
+current mocked-production suite
+
+all Task #48R1 partial tests.
+
+Do not delete tests.
+
+============================================================
+32. NEW TASK #50 TEST GROUPS
+============================================================
+
+Report exact PASS / total for:
+
+fixture manifest enforcement
+
+FK validation
+
+fixture consumer enforcement
+
+cleanup-class enforcement
+
+fixture postcondition validation
+
+audit reconciliation
+
+security-event reconciliation
+
+retained referent reconciliation
+
+unexpected residue
+
+G1 connection/timeline
+
+G1 rollback/post-state
+
+G1 failure handling
+
+G2 connection independence
+
+G2 timeline
+
+G2 committed delta
+
+G2 audit/security
+
+G2 retained referents
+
+G2 final-state equality
+
+malformed transport rejection.
+
+No required group may be zero tests.
+
+============================================================
+33. STATIC VALIDATION
+============================================================
+
+Run:
+
+TypeScript no-emit
+
+production build
+
+Migration 023 static checker
+
+Expected:
+455 / 455 PASS
+
+git diff --check
+
+whitespace validation
+
+secret-pattern scans.
+
+============================================================
+34. UNIFIED DIFF
+============================================================
+
+Refresh the genuine unified diff covering current relevant implementation
+changes through Task #50.
+
+Include tracked and untracked source/tests.
+
+Record:
+
+lines
+bytes
+SHA-256
+
+Verify checksum against current content.
+
+============================================================
+35. MIGRATION GOVERNANCE
+============================================================
+
+Migration 023 must remain:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024:
+
+ABSENT.
+
+============================================================
+36. LIVE ACTION ACCOUNTING
+============================================================
+
+Must remain exactly:
+
+real DB connections:
+0
+
+real HTTP:
+0
+
+live Auth:
+0
+
+live MFA:
+0
+
+Storage:
+0
+
+live F:
+0
+
+live G1:
+0
+
+live G2:
+0
+
+migrations:
+0
+
+deployments:
+0.
+
+============================================================
+37. REQUIRED ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task50_implementation_scope.txt
+
+phase3e2_task50_fixture_evidence_repair.txt
+
+phase3e2_task50_g1_g2_implementation.txt
+
+phase3e2_task50_test_matrix.txt
+
+phase3e2_task50_validation.txt
+
+phase3e2_task50_result.txt
+
+plus refreshed genuine unified diff.
+
+============================================================
+38. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #50 FINAL PRODUCTION-BINDING IMPLEMENTATION PASS —
+TASK #49 FIXTURE CONTRACT ENFORCED —
+G1/G2 EXACT CONTRACT IMPLEMENTED —
+TASK #48 BLOCKERS CLOSED LOCALLY —
+FULL LOCAL VALIDATION PASS —
+READY FOR FOCUSED INDEPENDENT RE-REVIEW
+
+B.
+
+TASK #50 IMPLEMENTATION PARTIAL —
+LIVE ACTIVATION REMAINS BLOCKED
+
+C.
+
+TASK #50 IMPLEMENTATION FAIL —
+LIVE ACTIVATION REMAINS BLOCKED
+
+D.
+
+TASK #50 SCOPE EXPANSION REQUIRED
+
+============================================================
+39. NEXT STEP
+============================================================
+
+If PASS:
+
+STOP IMPLEMENTATION.
+
+DO NOT ACTIVATE R2.
+
+Next step:
+
+FOCUSED INDEPENDENT RE-REVIEW
+
+Review ONLY:
+
+1. session identity completeness;
+2. fixture/evidence contract enforcement;
+3. G1 exact production semantics;
+4. G2 exact production semantics;
+5. final production-factory composition boundary.
+
+No live execution yet.
+
+STOP.

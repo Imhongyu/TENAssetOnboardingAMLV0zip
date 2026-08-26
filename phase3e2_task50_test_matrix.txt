@@ -1,0 +1,19 @@
+PHASE 3E-2 — TASK 50 TEST MATRIX
+================================
+
+Task 50 implementation groups: NOT RUN.
+
+The following groups cannot be truthfully executed until the fixture-manifest input
+boundary is authorized:
+- fixture manifest and FK enforcement;
+- consumer and cleanup-class enforcement;
+- fixture postcondition validation;
+- audit/security/referent/residue reconciliation;
+- G1 exact production timeline and rollback/post-state;
+- G2 connection independence, timeline, committed delta, evidence, referents, and
+  final-state equality;
+- malformed transport rejection for the auxiliary graph.
+
+Existing prior local tests were not deleted or reinterpreted as Task 50 evidence.
+No Task 50 test was added because a test using invented auxiliary IDs would validate
+the wrong contract.

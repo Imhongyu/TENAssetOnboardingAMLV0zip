@@ -1,0 +1,18 @@
+PHASE 3E-2 — TASK 50 G1 / G2 IMPLEMENTATION
+============================================
+
+NOT IMPLEMENTED because the same frozen-input incompatibility prevents a truthful
+production binding.
+
+The existing local adapter has generic typed G1/G2 primitives, but Task 50 requires
+them to consume the exact Task 49 dedicated fixture identities and complete final
+evidence graph. The frozen executor/support contract does not carry the required
+auxiliary fixture manifest.
+
+Required unblocking decision:
+- authorize the auxiliary fixture-manifest input as an explicit reviewed support
+  boundary without changing F1–F12; or
+- authorize extending the frozen CommittedFManifest/CommittedFFixtureKey contract.
+
+No G1/G2 implementation source was changed. No database connection, HTTP, Auth/MFA,
+migration, live acceptance, or deployment action occurred.
