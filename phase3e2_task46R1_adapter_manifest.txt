@@ -1,0 +1,23 @@
+Phase 3E-2 Task 46R1 adapter manifest
+
+R2 bundle identity:
+- Explicit project reference and HTTPS URL are validated by the dormant R2 constructor.
+- Credential presence is validated as booleans only; no secret value is read or logged.
+- The production bundle constructor does not construct a network client or perform I/O.
+
+Narrow injected ports:
+- Auth: synthetic user create/read binding/delete, AAL1 session, post-MFA AAL2 upgrade.
+- Behavioral: dedicated case, readiness, assessment, evidence-link, and evidence-unlink methods.
+- Evidence: bounded snapshot and event-ledger methods.
+- Cleanup: Class A exact-target cleanup only.
+- Execution support: fixture bootstrap, preflight, scenario/F7 observations, ownership, and residue reads.
+
+Safety properties:
+- No generic HTTP, SQL, PostgREST, or RPC escape hatch is introduced.
+- Every known F request ID has a specific dispatcher branch; unknown IDs throw.
+- Every dispatched request retains the frozen one-attempt guard.
+- Mutating behavior branches require a genuine manifest-bound user session.
+- F2 unauthenticated read is the only explicit no-session branch.
+- Auth closure re-reads and verifies ownership before deletion.
+- Bootstrap returns an exact persona/ID/marker/email inventory; fixture bootstrap may not alter it.
+- A partially created Auth inventory is compensated in reverse order if fixture bootstrap fails.

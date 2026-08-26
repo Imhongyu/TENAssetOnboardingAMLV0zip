@@ -1,0 +1,25 @@
+Phase 3E-2 Task 46R1 composition evidence
+
+Composition entry point:
+- composeR2CommittedFExecutionAdapter(bundle, support)
+
+Bootstrap sequence:
+1. Create one owned synthetic Auth user per committed-F persona.
+2. Bind each returned runtime Auth ID into the committed-F manifest.
+3. Hand the bound manifest to the injected fixture/bootstrap support and verify it returns every exact Auth ID, marker, and email unchanged.
+4. Execute F1-F12 using typed bundle methods and session proofs.
+
+Failure-safe lifecycle:
+- Bootstrap compensates every successfully created owned Auth user if fixture setup or identity validation fails.
+- The executor consumes the authoritative created-user inventory and closes every listed user in finally, even when preflight or an early request fails before all personas receive sessions.
+- Legacy local adapters return no created-user inventory and retain their session-owned cleanup model.
+
+Executor and Lane 2 handoff correction:
+- Executor request-session checks and final result validation use the post-bootstrap working plan.
+- The normal Lane 2 runner validates its supplied plan before execution, then validates the returned result against its resolved manifest.
+- This permits runtime-created Auth identities while retaining strict result, run, project, cleanup, and zero-residue validation.
+
+Normal runner proof:
+- The dedicated offline composition test injects this adapter into executeCommittedF on the reviewed test runtime.
+- G1/G2 continue through their existing separate reviewed test runtime paths.
+- The runner reports PASS and schedules REQUIRED_LANE2_SCENARIO_IDS plus all 12 committed-F scenarios.

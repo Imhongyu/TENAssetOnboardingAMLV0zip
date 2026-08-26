@@ -35,7 +35,11 @@ import {
   MIGRATION_023_SHA256,
   type PersonaKey,
 } from "./types";
-import type { CommittedFPlan, CommittedFResult } from "./committed-f-contract";
+import {
+  createCommittedFPlanFromManifest,
+  type CommittedFPlan,
+  type CommittedFResult,
+} from "./committed-f-contract";
 import { assertCommittedFPlan, assertCommittedFResult } from "./committed-f-validator";
 import {
   executeCommittedFPlan,
@@ -506,7 +510,14 @@ async function executeAcceptanceFlow(
       })();
       assertCommittedFPlan(committedPlan);
       const committedF = await runtime.executeCommittedF(context);
-      assertCommittedFResult(committedPlan, committedF);
+      // Production bootstrap owns the runtime Auth IDs, so the executor may
+      // resolve the supplied plan to a manifest with newly captured IDs.
+      // Validate the initial plan before execution and the result against the
+      // result's own resolved manifest after execution.
+      assertCommittedFResult(
+        createCommittedFPlanFromManifest(committedF.resolvedManifest),
+        committedF,
+      );
       counts.scheduled += 12;
       counts.passed += 12;
     }

@@ -1,0 +1,21 @@
+Phase 3E-2 Task 46R1 repair scope
+
+Implemented an explicit, injected R2 committed-F executor composition.
+
+In scope:
+- Runtime Auth user creation and exact returned-ID binding during bootstrap.
+- AAL1 session creation, post-MFA AAL2 upgrade, and manifest-bound session checks.
+- Exhaustive typed dispatch for frozen F1-F12 request IDs, including all five F7 requests.
+- Narrow support ports for bootstrap fixtures, preflight, observations, ownership checks, and residue reads.
+- Class A exact cleanup through the cleanup adapter; non-mutable retained classes remain non-mutating.
+- Auth ownership proof before deletion.
+- Exact created-Auth inventory validation and compensation on bootstrap failure.
+- Closure of every R2-created Auth user on preflight and early-request failure.
+- Normal Lane 2 orchestration test using the composed adapter for committed-F.
+- Resolved-manifest validation after bootstrap-created Auth IDs are captured.
+
+Out of scope and intentionally unchanged:
+- Production factory registration remains dormant and fail-closed.
+- No local deterministic bundle is used by the new production composition test.
+- G1 and G2 semantics remain independent from F1-F12.
+- No live network, Supabase, PostgreSQL, Auth/MFA, Storage, migration, deployment, or secret read occurred.

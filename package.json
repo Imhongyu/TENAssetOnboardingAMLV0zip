@@ -10,7 +10,8 @@
     "phase3e2:task32-local": "tsx scripts/phase3e2-harness/task32-local.test.ts",
     "phase3e2:task44-local": "tsx scripts/phase3e2-harness/committed-f-local.test.ts",
     "phase3e2:task45-bridge-local": "tsx scripts/phase3e2-harness/lane2-runtime-bridge.test.ts",
-    "phase3e2:task46-production-bundle-local": "tsx scripts/phase3e2-harness/r2-production-adapter-bundle.test.ts"
+    "phase3e2:task46-production-bundle-local": "tsx scripts/phase3e2-harness/r2-production-adapter-bundle.test.ts",
+    "phase3e2:task46r1-production-composition-local": "tsx scripts/phase3e2-harness/r2-production-composition.test.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.4",

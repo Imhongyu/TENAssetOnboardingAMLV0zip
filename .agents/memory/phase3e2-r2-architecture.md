@@ -165,3 +165,28 @@ types, validators, narrow production adapters, fixture/reconciliation support,
 and local tests. It must remain offline until that implementation receives
 actual-file review; G1/G2 semantics, Migration 023, and Migration-024 absence
 remain unchanged.
+
+When committed-F bootstrap creates synthetic Auth users, every execution-stage
+session and result validation must use the bootstrap-resolved manifest rather
+than the caller's initial manifest.
+
+**Why:** The initial manifest cannot know provider-assigned Auth IDs. Comparing
+post-bootstrap sessions or results to it rejects valid owned identities even
+when the exact caller/AAL/tenant checks pass.
+
+**How to apply:** Validate the initial plan before side effects, bind returned
+Auth IDs during bootstrap, then reconstruct and validate the working plan from
+the resolved manifest for request sessions, cleanup, and final result checks.
+
+Bootstrap-created Auth users need an explicit authoritative ownership inventory
+that is validated against the resolved manifest and closed on every failure
+path.
+
+**Why:** Session-based cleanup misses users created before a failed fixture
+bootstrap, preflight, or early request. Treating all resolved IDs as owned also
+asks local adapters to delete identities they never created.
+
+**How to apply:** A creating adapter returns the exact persona/ID/marker/email
+inventory after bootstrap. On bootstrap failure it compensates its partial
+inventory itself; afterward the executor closes that inventory in `finally`.
+Adapters without such an inventory retain session-owned cleanup behavior.

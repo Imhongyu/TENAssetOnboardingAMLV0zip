@@ -12,6 +12,7 @@ import type { CleanupInstruction } from "./committed-f-contract";
 
 export interface BindingProof {
   readonly actualUserId: string;
+  readonly email: string;
   readonly persona: CommittedFPersona;
   readonly marker: string;
   readonly firm: "firm-a" | "firm-b";

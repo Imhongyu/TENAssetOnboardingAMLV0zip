@@ -1,0 +1,19 @@
+Phase 3E-2 Task 46R1 offline test matrix
+
+Dedicated production composition:
+- npm run phase3e2:task46r1-production-composition-local
+- 17 / 17 PASS
+- Covers bootstrap Auth binding, AAL1/AAL2 sessions, all frozen typed requests, F7 subchecks, cleanup, Auth closure, residue, unknown request rejection, normal Lane 2 aggregation, and no network fallback.
+- Fault injection proves closure of every created Auth ID after fixture-bootstrap failure, preflight failure, and an early request failure.
+
+Existing regressions:
+- tsx scripts/phase3e2-harness/live-acceptance-runner.test.ts — 38 / 38 PASS
+- npm run phase3e2:task32-local — 33 / 33 PASS
+- npm run phase3e2:task44-local — 57 / 57 PASS
+- npm run phase3e2:task45-bridge-local — 5 / 5 PASS
+- npm run phase3e2:task46-production-bundle-local — 6 / 6 PASS
+- npx tsc --noEmit — PASS
+
+Connectivity:
+- All tests were local synthetic/mock execution.
+- Real network attempts: 0.

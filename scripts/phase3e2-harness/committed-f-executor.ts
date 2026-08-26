@@ -10,6 +10,7 @@ import type {
   ScenarioReconciliation,
 } from "./committed-f-contract";
 import {
+  COMMITTED_F_PERSONAS,
   COMMITTED_F_GENERATED_BINDINGS,
   COMMITTED_F_PROJECT_REF,
   captureCommittedFGeneratedFixtureId,
@@ -37,6 +38,12 @@ export interface CommittedFExecutionAdapter {
   }): Promise<{
     readonly manifest: CommittedFPlan["manifest"];
     readonly fixtureGraphProvisioned: true;
+    readonly createdAuthUsers?: readonly {
+      readonly persona: CommittedFPersona;
+      readonly actualUserId: string;
+      readonly marker: string;
+      readonly email: string;
+    }[];
   }>;
   preflightCommittedF(): Promise<{
     readonly projectRef: string;
@@ -80,7 +87,7 @@ export async function executeCommittedFPlan(
 ): Promise<CommittedFResult> {
   assertCommittedFPlan(plan, { requireBoundAuth: false });
   const sessions = new Map<string, CommittedFSession>();
-  const createdAuth = new Map<CommittedFPersona, CommittedFSession>();
+  const sessionOwnedAuth = new Map<CommittedFPersona, CommittedFSession>();
   const proofs: CallerAalProof[] = [];
   const receipts: RequestReceipt[] = [];
   const reconciliations: ScenarioReconciliation[] = [];
@@ -91,6 +98,13 @@ export async function executeCommittedFPlan(
   let stageFailure: unknown;
   const cleanupFailures: unknown[] = [];
   let workingPlan = plan;
+  let preflightEstablished = false;
+  let createdAuthUsers: readonly {
+    readonly persona: CommittedFPersona;
+    readonly actualUserId: string;
+    readonly marker: string;
+    readonly email: string;
+  }[] = [];
 
   try {
     const bootstrap = await adapter.bootstrapCommittedF({ manifest: plan.manifest });
@@ -99,6 +113,25 @@ export async function executeCommittedFPlan(
     }
     workingPlan = createCommittedFPlanFromManifest(bootstrap.manifest);
     assertCommittedFPlan(workingPlan);
+    createdAuthUsers = bootstrap.createdAuthUsers ?? [];
+    const authClosureTargets = preflightEstablished
+      ? COMMITTED_F_PERSONAS.map((persona) => ({
+        persona,
+        actualUserId: workingPlan.manifest.auth[persona].actualUserId as string,
+        marker: workingPlan.manifest.auth[persona].marker,
+        email: workingPlan.manifest.auth[persona].email,
+      }))
+      : createdAuthUsers;
+    for (const created of authClosureTargets) {
+      const resolved = workingPlan.manifest.auth[created.persona];
+      if (
+        resolved.actualUserId !== created.actualUserId
+        || resolved.marker !== created.marker
+        || resolved.email !== created.email
+      ) {
+        throw new Error("Committed-F bootstrap created-Auth inventory diverges from the resolved manifest.");
+      }
+    }
     const preflight = await adapter.preflightCommittedF();
     assertCommittedFEnvironment(preflight.projectRef, preflight.projectUrl);
     if (
@@ -108,6 +141,7 @@ export async function executeCommittedFPlan(
     ) {
       throw new Error("Committed-F runtime preflight did not establish the frozen R2/migration identity.");
     }
+    preflightEstablished = true;
     for (const scenarioId of plan.scenarios.map((scenario) => scenario.id)) {
       let scenario = workingPlan.scenarios.find((item) => item.id === scenarioId);
       if (!scenario) throw new Error(`Resolved committed-F scenario ${scenarioId} is unavailable.`);
@@ -121,8 +155,8 @@ export async function executeCommittedFPlan(
             aal: request.requiredAal as "aal1" | "aal2",
           });
           sessions.set(sessionKey, session);
-          createdAuth.set(session.persona, session);
-          assertRequestSession(request, session, plan.manifest);
+          sessionOwnedAuth.set(session.persona, session);
+          assertRequestSession(request, session, workingPlan.manifest);
           proofs.push(Object.freeze({
             requestId: request.requestId,
             persona: session.persona,
@@ -133,7 +167,7 @@ export async function executeCommittedFPlan(
             genuineUserSession: true,
           }));
         } else {
-          assertRequestSession(request, null, plan.manifest);
+          assertRequestSession(request, null, workingPlan.manifest);
         }
         const receipt = await adapter.executeRequest({ scenario, request, session });
         assertRequestReceipt(request, receipt);
@@ -183,23 +217,35 @@ export async function executeCommittedFPlan(
   } catch (error) {
     stageFailure = error;
   } finally {
-    for (const scenario of workingPlan.scenarios) {
-      for (const instruction of scenario.cleanupInstructions) {
-        try {
-          if (await adapter.isOwnedFixtureCreated({ instruction, manifest: workingPlan.manifest })) {
-            cleanupReceipts.push(await adapter.cleanupInstruction({ instruction, manifest: workingPlan.manifest }));
+    if (preflightEstablished) {
+      for (const scenario of workingPlan.scenarios) {
+        for (const instruction of scenario.cleanupInstructions) {
+          try {
+            if (await adapter.isOwnedFixtureCreated({ instruction, manifest: workingPlan.manifest })) {
+              cleanupReceipts.push(await adapter.cleanupInstruction({ instruction, manifest: workingPlan.manifest }));
+            }
+          } catch (error) {
+            cleanupFailures.push(error);
           }
-        } catch (error) {
-          cleanupFailures.push(error);
         }
       }
     }
-    for (const [persona, session] of createdAuth) {
+    const authClosureTargets = createdAuthUsers.length > 0
+      ? createdAuthUsers
+      : preflightEstablished
+        ? [...sessionOwnedAuth.values()].map((session) => ({
+          persona: session.persona,
+          actualUserId: session.userId,
+          marker: session.marker,
+          email: workingPlan.manifest.auth[session.persona].email,
+        }))
+        : [];
+    for (const created of authClosureTargets) {
       try {
         authClosureReceipts.push(await adapter.closeAuthUser({
-          persona,
-          actualUserId: session.userId,
-          marker: workingPlan.marker,
+          persona: created.persona,
+          actualUserId: created.actualUserId,
+          marker: created.marker,
         }));
       } catch (error) {
         cleanupFailures.push(error);
@@ -238,6 +284,6 @@ export async function executeCommittedFPlan(
       scenarios: reconciliations.map((item) => ({ id: item.scenarioId, passed: item.passed })),
     }),
   });
-  assertCommittedFResult(plan, result);
+  assertCommittedFResult(workingPlan, result);
   return result;
 }

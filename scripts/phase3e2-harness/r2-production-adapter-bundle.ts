@@ -12,14 +12,25 @@ import type {
   StateSnapshot,
   EventLedger,
 } from "./production-adapters";
+import type { CommittedFExecutionAdapter } from "./committed-f-executor";
 import type {
+  AuthClosureReceipt,
   CommittedFManifest,
   CommittedFPersona,
   CommittedFRequest,
+  CommittedFScenario,
   ExpectedMutation,
   ObservedAuditEvent,
+  RequestReceipt,
 } from "./committed-f-contract";
-import { assertR2OnlyProject, createCommittedFProductionAdapterBundle } from "./production-adapters";
+import type { ScenarioStateObservation } from "./committed-f-validator";
+import {
+  assertBehavioralSession,
+  assertR2OnlyProject,
+  createCommittedFProductionAdapterBundle,
+  requestFromScenario,
+} from "./production-adapters";
+import { COMMITTED_F_PERSONAS, bindCommittedFAuthUser } from "./committed-f-contract";
 
 export interface R2CredentialPresence {
   readonly adminKeyPresent: boolean;
@@ -40,6 +51,25 @@ export interface R2ProductionAdapterConfiguration {
   readonly behavioral: R2BehavioralPorts;
   readonly evidence: R2EvidencePorts;
   readonly cleanup: R2CleanupPorts;
+}
+
+export interface R2ProductionExecutionSupport {
+  bootstrapFixtureGraph(request: {
+    readonly manifest: CommittedFManifest;
+  }): Promise<{ readonly manifest: CommittedFManifest; readonly fixtureGraphProvisioned: true }>;
+  preflightCommittedF(): Promise<{
+    readonly projectRef: string;
+    readonly projectUrl: string;
+    readonly migration023Sha256: string;
+    readonly migration024Absent: boolean;
+  }>;
+  readScenarioObservation(scenario: CommittedFScenario): Promise<ScenarioStateObservation>;
+  readF7SubcheckObservation(request: CommittedFRequest): Promise<ScenarioStateObservation>;
+  isOwnedFixtureCreated(request: {
+    readonly instruction: CommittedFScenario["cleanupInstructions"][number];
+    readonly manifest: CommittedFManifest;
+  }): Promise<boolean>;
+  readUnexpectedResidue(): Promise<readonly { readonly table: string; readonly id: string }[]>;
 }
 
 function assertCredentialPresence(credentials: R2CredentialPresence): void {
@@ -103,6 +133,339 @@ export function constructDormantR2ProductionBundle(
     reason: "DORMANT_UNTIL_EXPLICIT_REVIEWED_ACTIVATION",
     bundle: createDormantR2ProductionAdapterBundle(configuration),
   });
+}
+
+function stringField(payload: Readonly<Record<string, unknown>>, key: string): string {
+  const value = payload[key];
+  if (typeof value !== "string" || value.length === 0) {
+    throw new Error(`Committed-F typed request is missing ${key}.`);
+  }
+  return value;
+}
+
+function nullableStringField(payload: Readonly<Record<string, unknown>>, key: string): string | null {
+  const value = payload[key];
+  if (value === null || value === undefined) return null;
+  return stringField(payload, key);
+}
+
+function recordPayload(payload: Readonly<Record<string, unknown>>, key: string): Readonly<Record<string, unknown>> {
+  const value = payload[key];
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error(`Committed-F typed request is missing object field ${key}.`);
+  }
+  return value as Readonly<Record<string, unknown>>;
+}
+
+function endpointCaseId(endpoint: string): string {
+  const caseId = endpoint.match(/id=eq\.([^&]+)/)?.[1];
+  if (!caseId) throw new Error("Committed-F REST request has no exact case ID.");
+  return caseId;
+}
+
+function operationReceipt(result: CommittedFOperationResult): RequestReceipt {
+  return result.receipt;
+}
+
+async function verifyAndDeleteOwnedAuthUser(
+  auth: CommittedFAdapterBundle["auth"],
+  request: {
+    readonly persona: CommittedFPersona;
+    readonly actualUserId: string;
+    readonly marker: string;
+    readonly email: string;
+  },
+): Promise<void> {
+  const binding = await auth.readSyntheticUserBinding({
+    actualUserId: request.actualUserId,
+    marker: request.marker,
+    persona: request.persona,
+  });
+  if (
+    binding.actualUserId !== request.actualUserId
+    || binding.persona !== request.persona
+    || binding.marker !== request.marker
+    || binding.email !== request.email
+  ) {
+    throw new Error("R2 Auth ownership proof failed before deletion.");
+  }
+  const deleted = await auth.deleteOwnedSyntheticUser({
+    actualUserId: request.actualUserId,
+    marker: request.marker,
+    persona: request.persona,
+  });
+  if (deleted.deleted !== true) throw new Error("R2 Auth deletion receipt was not exact.");
+}
+
+/**
+ * Composes the narrow R2 bundle into the executor contract. All non-bundle
+ * capabilities are explicit support ports; nothing is inferred from the
+ * environment and no generic request/SQL/RPC escape hatch is exposed.
+ */
+export function composeR2CommittedFExecutionAdapter(
+  bundle: CommittedFAdapterBundle,
+  support: R2ProductionExecutionSupport,
+): CommittedFExecutionAdapter {
+  let manifest: CommittedFManifest | undefined;
+  const sessions = new Map<CommittedFPersona, CommittedFSession>();
+
+  const adapter: CommittedFExecutionAdapter = {
+    async bootstrapCommittedF(request) {
+      let boundManifest = request.manifest;
+      const created = new Map<CommittedFPersona, string>();
+      try {
+        for (const persona of COMMITTED_F_PERSONAS) {
+          const binding = request.manifest.auth[persona];
+          const result = await bundle.auth.createSyntheticUser({
+            persona,
+            email: binding.email,
+            marker: binding.marker,
+          });
+          created.set(persona, result.actualUserId);
+          boundManifest = bindCommittedFAuthUser(boundManifest, persona, result.actualUserId);
+        }
+        const bootstrapped = await support.bootstrapFixtureGraph({ manifest: boundManifest });
+        for (const persona of COMMITTED_F_PERSONAS) {
+          const original = request.manifest.auth[persona];
+          const actualUserId = created.get(persona);
+          const returned = bootstrapped.manifest.auth[persona];
+          if (
+            !actualUserId
+            || returned.actualUserId !== actualUserId
+            || returned.marker !== original.marker
+            || returned.email !== original.email
+          ) {
+            throw new Error("R2 fixture bootstrap altered an exact synthetic Auth binding.");
+          }
+        }
+        manifest = bootstrapped.manifest;
+        return {
+          ...bootstrapped,
+          createdAuthUsers: COMMITTED_F_PERSONAS.map((persona) => ({
+            persona,
+            actualUserId: created.get(persona) as string,
+            marker: request.manifest.auth[persona].marker,
+            email: request.manifest.auth[persona].email,
+          })),
+        };
+      } catch (error) {
+        const cleanupFailures: unknown[] = [];
+        for (const persona of [...COMMITTED_F_PERSONAS].reverse()) {
+          const actualUserId = created.get(persona);
+          if (!actualUserId) continue;
+          try {
+            const binding = request.manifest.auth[persona];
+            await verifyAndDeleteOwnedAuthUser(bundle.auth, {
+              persona,
+              actualUserId,
+              marker: binding.marker,
+              email: binding.email,
+            });
+          } catch (cleanupError) {
+            cleanupFailures.push(cleanupError);
+          }
+        }
+        if (cleanupFailures.length > 0) {
+          throw new Error("R2 bootstrap failed and synthetic Auth compensation was incomplete.");
+        }
+        throw error;
+      }
+    },
+    preflightCommittedF: () => support.preflightCommittedF(),
+    async createUserSession(request) {
+      if (!manifest) throw new Error("Committed-F session requested before bootstrap.");
+      const existing = sessions.get(request.persona);
+      if (request.aal === "aal1") {
+        const aal1 = await bundle.auth.createAal1Session({ persona: request.persona });
+        assertBehavioralSession(aal1, manifest);
+        sessions.set(request.persona, aal1);
+        return aal1;
+      }
+      const aal1 = existing ?? await bundle.auth.createAal1Session({ persona: request.persona });
+      assertBehavioralSession(aal1, manifest);
+      const aal2 = await bundle.auth.upgradeToAal2({ persona: request.persona, session: aal1 });
+      assertBehavioralSession(aal2, manifest);
+      if (aal2.aal !== "aal2" || aal2.origin !== "post-mfa") {
+        throw new Error("Committed-F AAL2 proof is not post-MFA.");
+      }
+      sessions.set(request.persona, aal2);
+      return aal2;
+    },
+    async executeRequest(request) {
+      if (!manifest) throw new Error("Committed-F request received before bootstrap.");
+      assertR2MutationAttempt(request.request);
+      const isUnauthenticatedRead = request.request.requestId === "F2-unauthenticated-read";
+      const typed = isUnauthenticatedRead
+        ? request.request
+        : requestFromScenario(request.request, request.session, manifest);
+      const payload = typed.payload;
+      let result: CommittedFOperationResult;
+      switch (request.request.requestId) {
+        case "F1-direct-case-update":
+          if (!request.session) throw new Error("F1 requires a genuine user session.");
+          result = await bundle.behavioral.patchCaseDirectDmlDenied({
+            session: request.session,
+            caseId: endpointCaseId(request.request.endpoint),
+            attemptedClientName: stringField(payload, "client_name"),
+          });
+          break;
+        case "F2-unauthenticated-read":
+        case "F2-viewer-aal1-read":
+        case "F2-viewer-aal2-read":
+        case "F2-second-firm-aal2-read":
+          result = await bundle.behavioral.readCaseProjection({
+            session: request.session,
+            caseId: endpointCaseId(request.request.endpoint),
+          });
+          break;
+        case "F3-admin-create":
+        case "F3-viewer-create-denial":
+        case "F3-second-firm-create-denial":
+          if (!request.session) throw new Error("F3 requires a genuine user session.");
+          result = await bundle.behavioral.createCase({ session: request.session, payload });
+          break;
+        case "F4-rm-update":
+        case "F4-protected-status-denial":
+        case "F4-cross-firm-denial":
+        case "F5-case-note-update": {
+          if (!request.session) throw new Error("Case update requires a genuine user session.");
+          result = await bundle.behavioral.updateCaseDetails({
+            session: request.session,
+            caseId: stringField(payload, "p_case_id"),
+            patch: recordPayload(payload, "p_patch"),
+          });
+          break;
+        }
+        case "F5-link-note-create":
+        case "F7-effective-role-success":
+        case "F7-second-firm-denial":
+        case "F9-current-success":
+        case "F9-stale-denial":
+        case "F9-other-case-denial":
+        case "F10-current-success":
+        case "F10-stale-denial":
+        case "F10-other-case-denial":
+        case "F11-current-success":
+        case "F11-stale-denial":
+        case "F11-other-case-denial":
+        case "F12-duplicate-denial":
+        case "F12-relink":
+          if (!request.session) throw new Error("Evidence linking requires a genuine user session.");
+          result = await bundle.behavioral.linkCpiEvidence({
+            session: request.session,
+            assessmentId: stringField(payload, "p_cpi_assessment_id"),
+            configItemId: stringField(payload, "p_config_item_id"),
+            sourceType: stringField(payload, "p_source_type") as "DOCUMENT" | "KYC_FACT" | "PI_EVIDENCE",
+            sourceId: stringField(payload, "p_source_id"),
+            linkNote: nullableStringField(payload, "p_link_note"),
+          });
+          break;
+        case "F6-co-transition":
+        case "F6-viewer-denial":
+        case "F6-noop-denial":
+          if (!request.session) throw new Error("Status transition requires a genuine user session.");
+          result = await bundle.behavioral.transitionCaseStatus({
+            session: request.session,
+            caseId: stringField(payload, "p_case_id"),
+            newStatus: stringField(payload, "p_new_status"),
+          });
+          break;
+        case "F7-viewer-denial":
+          if (!request.session) throw new Error("Readiness response requires a genuine user session.");
+          result = await bundle.behavioral.recordReadinessResponse({
+            session: request.session,
+            assessmentId: stringField(payload, "p_cpi_assessment_id"),
+            itemId: stringField(payload, "p_config_item_id"),
+            responseStatus: stringField(payload, "p_response_status"),
+            responseValue: nullableStringField(payload, "p_response_value"),
+          });
+          break;
+        case "F7-rm-denial":
+          if (!request.session) throw new Error("Decision-maker operation requires a genuine user session.");
+          result = await bundle.behavioral.manageDecisionMaker({
+            session: request.session,
+            operation: stringField(payload, "p_operation"),
+            assessmentId: stringField(payload, "p_cpi_assessment_id"),
+            payload,
+          });
+          break;
+        case "F7-admin-remove-success":
+        case "F12-remove":
+          if (!request.session) throw new Error("Evidence removal requires a genuine user session.");
+          result = await bundle.behavioral.removeCpiEvidenceLink({
+            session: request.session,
+            linkId: stringField(payload, "p_cpi_evidence_link_id"),
+          });
+          break;
+        case "F8-active-create":
+        case "F8-inactive-config-denial":
+        case "F8-cross-firm-config-denial":
+          if (!request.session) throw new Error("Assessment creation requires a genuine user session.");
+          result = await bundle.behavioral.createCpiAssessment({
+            session: request.session,
+            caseId: stringField(payload, "p_case_id"),
+            classificationId: stringField(payload, "p_pi_case_classification_id"),
+            scopeConfigId: stringField(payload, "p_cpi_scope_config_id"),
+            effectiveDate: stringField(payload, "p_effective_date"),
+            reviewDate: nullableStringField(payload, "p_review_date"),
+          });
+          break;
+        default:
+          throw new Error(`Unknown committed-F request ID: ${request.request.requestId}`);
+      }
+      return operationReceipt(result);
+    },
+    readScenarioObservation: (scenario) => support.readScenarioObservation(scenario),
+    readF7SubcheckObservation: (request) => support.readF7SubcheckObservation(request),
+    isOwnedFixtureCreated: (request) => support.isOwnedFixtureCreated(request),
+    async cleanupInstruction(request) {
+      if (request.instruction.class === "A") {
+        const result = await bundle.cleanup.cleanupClassA({
+          manifest: request.manifest,
+          targets: [request.instruction],
+        });
+        const receipt = result.receipts[0];
+        if (!receipt || !receipt.postconditionSatisfied) {
+          throw new Error("R2 Class A cleanup did not prove its postcondition.");
+        }
+        return {
+          class: request.instruction.class,
+          table: request.instruction.table,
+          id: request.instruction.id,
+          ownershipVerified: true,
+          action: "deleted-exact",
+          postconditionSatisfied: true,
+        };
+      }
+      return {
+        class: request.instruction.class,
+        table: request.instruction.table,
+        id: request.instruction.id,
+        ownershipVerified: true,
+        action: request.instruction.allowedOperation === "never-mutate"
+          ? "not-mutate" : "retained-for-disposal",
+        postconditionSatisfied: true,
+      };
+    },
+    async closeAuthUser(request): Promise<AuthClosureReceipt> {
+      if (!manifest) throw new Error("Auth closure requested before bootstrap.");
+      const expected = manifest.auth[request.persona];
+      await verifyAndDeleteOwnedAuthUser(bundle.auth, {
+        persona: request.persona,
+        actualUserId: request.actualUserId,
+        marker: request.marker,
+        email: expected.email,
+      });
+      return {
+        persona: request.persona,
+        actualUserId: request.actualUserId,
+        ownershipVerified: true,
+        deleted: true,
+      };
+    },
+    readUnexpectedResidue: () => support.readUnexpectedResidue(),
+  };
+  return Object.freeze(adapter);
 }
 
 export interface R2SessionProof {
