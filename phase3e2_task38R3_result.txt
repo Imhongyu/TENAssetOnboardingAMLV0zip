@@ -1,10 +1,11 @@
 PHASE 3E-2 — TASK #38R3
 DISPOSABLE DATABASE CONNECTIVITY DIAGNOSTIC
+LATEST AUTHORIZED RERUN
 FINAL RESULT
 
 A. AUTHORIZATION BOUNDARY
 -------------------------
-Task #38R3 authorized at most one disposable psql connectivity attempt after
+Task #38R3 authorized exactly one disposable psql connectivity attempt after
 the local URI structure gate. It prohibited migration application, database
 mutation, main-POC access, Auth/MFA, Storage, rollback probes, and behavioral
 acceptance.
@@ -13,35 +14,36 @@ B. TARGET
 ---------
 - required disposable project reference: tllpcjwhqmvfkietzghq
 - forbidden main-POC project reference: vwfrvxjiaoqhjaerbwau
+- local target binding: PASS
 - credential value printed: NO
 
 C. LOCAL URI VALIDATION
 -----------------------
-Passed:
+All required checks passed:
+
 - postgres/postgresql scheme
 - disposable project identity present
 - main-POC identity absent
-- username/project identity consistency
-
-Failed:
-- database name must be postgres
-- session pooler port must be 5432
-- hostname must be a Supabase pooler hostname
-- sslmode=require must be present
+- database name is postgres
+- session pooler port is 5432
+- hostname is a Supabase pooler hostname
+- username matches postgres.<project-ref>
+- sslmode=require
 
 D. CONNECTION / SQL RESULT
 --------------------------
-- disposable connection attempts: 0
-- psql invocations: 0
-- PostgreSQL session established: NO
-- SQL execution: NO
-- PostgreSQL/psql error code: NOT AVAILABLE
-- server/client error text: NOT AVAILABLE
-- failure phase: LOCAL URI STRUCTURE VALIDATION BEFORE CONNECTION
+- disposable connection attempts: 1
+- psql invocations: 1
+- PostgreSQL session established: YES
+- SQL execution: SUCCEEDED
+- connectivity_ok: 1
+- server_version: 17.6
+- server_version_num: 170006
+- database_name: postgres
+- database_user: postgres
 
-The authorized connectivity SQL was not sent because the target validation
-gate failed. No retry, reconnect, pooler switch, direct IPv6 fallback, or
-automatic secret change was attempted.
+The exact authorized query and sanitized execution details are recorded in
+phase3e2_task38R3_sanitized_diagnostic.txt.
 
 E. MIGRATION / SECURITY ACCOUNTING
 ----------------------------------
@@ -58,18 +60,19 @@ E. MIGRATION / SECURITY ACCOUNTING
 
 F. REQUIRED R3 ARTIFACTS
 ------------------------
-Created exactly:
+The three R3 evidence files are present:
 
 - phase3e2_task38R3_connection_preflight.txt
 - phase3e2_task38R3_sanitized_diagnostic.txt
 - phase3e2_task38R3_result.txt
 
-No migration, application source, configuration, secret, historical evidence,
-database dump, or credential-bearing artifact was created or modified.
+No migration, application source, configuration, secret, database dump, or
+credential-bearing artifact was created or modified.
 
 G. FINAL CLASSIFICATION
 -----------------------
-DISPOSABLE DATABASE TARGET VALIDATION FAIL —
-NO CONNECTION ATTEMPTED
+DISPOSABLE DATABASE CONNECTIVITY PASS —
+TASK #38 BOOTSTRAP MAY BE RE-AUTHORIZED
 
-STOP. Bootstrap remains blocked.
+This result authorizes no migration action under R3. Do not apply migrations
+unless a separate bootstrap authorization is provided.

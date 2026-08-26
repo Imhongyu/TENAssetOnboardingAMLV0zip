@@ -1,50 +1,55 @@
 PHASE 3E-2 — TASK #38R3
 DISPOSABLE DATABASE CONNECTIVITY PREFLIGHT
+LATEST AUTHORIZED RERUN
 
 STATUS
 ------
-FAIL — STOPPED BEFORE CONNECTION
+PASS — CLEARED FOR ONE READ-ONLY CONNECTIVITY ATTEMPT
 
 1. AUTHORIZED TARGET
 --------------------
 - disposable project reference: tllpcjwhqmvfkietzghq
 - forbidden main-POC reference: vwfrvxjiaoqhjaerbwau
-- credential used for local inspection: PHASE3E2_ACCEPTANCE_DATABASE_URL
+- credential inspected locally: PHASE3E2_ACCEPTANCE_DATABASE_URL
 - credential value printed: NO
 
 2. LOCAL URI STRUCTURE GATE
 ---------------------------
-The acceptance credential was parsed locally without printing its value.
+The updated acceptance credential was parsed locally without printing its
+value.
 
 Check                                      Result
 -----------------------------------------  ------
 postgres/postgresql scheme                 PASS
 disposable project identity present        PASS
 main-POC identity absent                   PASS
-database name is postgres                  FAIL
-session pooler port is 5432                FAIL
-hostname is Supabase pooler hostname       FAIL
+database name is postgres                  PASS
+session pooler port is 5432                PASS
+hostname is Supabase pooler hostname       PASS
 username matches postgres.<project-ref>   PASS
-sslmode=require                            FAIL
+sslmode=require                            PASS
 
-The actual parsed values for failed checks are intentionally not recorded.
-No full URI, password, host, credential-bearing query parameter, token, or
-credential value was printed or written.
+The target is positively bound to the disposable project. No full URI,
+password, host value, credential-bearing query parameter, or token was
+printed or written.
 
-3. STOP DECISION
-----------------
-The URI structure is invalid under the Task #38R3 gate. The failure occurred
-before any database connection attempt.
+3. AUTHORIZED NEXT ACTION
+-------------------------
+The local gate passed. Exactly one bounded psql invocation was authorized and
+executed using:
 
-Required response:
+-X
+-v ON_ERROR_STOP=1
+-w
+- bounded connection timeout
 
-DISPOSABLE DATABASE TARGET VALIDATION FAIL —
-NO CONNECTION ATTEMPTED
+The invocation was limited to the prescribed read-only connectivity SQL.
+No catalog/application query, migration, or mutation was authorized.
 
-4. LIVE ACCOUNTING AT STOP
---------------------------
+4. LIVE ACCOUNTING
+------------------
 - main-POC connections: 0
-- disposable connection attempts: 0
+- disposable connection attempts: 1
 - database mutations: 0
 - migration applications: 0
 - Auth/MFA operations: 0
@@ -52,5 +57,5 @@ NO CONNECTION ATTEMPTED
 - rollback probes: 0
 - behavioral acceptance runs: 0
 
-No automatic secret change, pooler-mode switch, direct IPv6 fallback, retry,
-reconnect, query, or migration application was performed.
+No retry, reconnect, pooler-mode switch, direct IPv6 fallback, or automatic
+secret change was performed.
