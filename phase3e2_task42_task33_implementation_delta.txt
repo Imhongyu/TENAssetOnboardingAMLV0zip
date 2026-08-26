@@ -1,0 +1,67 @@
+PHASE 3E-2 — TASK #42
+PROPOSED TASK #33 FILE-BY-FILE IMPLEMENTATION DELTA
+
+STATUS
+
+Design only. No file below was modified by Task #42.
+
+MODIFY
+
+- `acceptance-design.ts`: add a distinct committed-disposable F1-F12 lane
+  policy only after each check passes completeness review; preserve catalog,
+  G1 rollback, G2 committed concurrency, and F1/F2 source-specific handling.
+- `scenario-executor.ts`: replace opaque operation strings only with reviewed
+  typed request contracts; extend responses with exact mutation/event/final
+  state receipts; retain selected genuine session checks and first failure stop.
+- `stages.ts`: add dedicated `CommittedFPlan` and validator. Do not relax
+  `BoundedCommittedConcurrencyPlan` or G2 residual restrictions.
+- `live-acceptance.ts`: gate before any runtime creation on per-check
+  completeness, R2 identity, 023 hash, 024 absence, deterministic collision
+  checks, adapter coverage, and reviewed approval; aggregate final manifest.
+- `runtime-factory.ts`: require explicit production adapter bundle and
+  committed-F plan; preserve blocked CLI/in-memory non-live behavior.
+- `types.ts`: distinguish deterministic non-Auth IDs from actual captured Auth
+  IDs; add scenario-isolated fixture labels and retained-referent descriptors.
+- `fixture-provisioner.ts`: implement reviewed two-firm, per-scenario DAG;
+  capture actual Auth/profile bindings; forbid bootstrap reuse.
+- `provisioning-design.ts`: retain authentic AAL1/AAL2 lifecycle but expose
+  redacted ownership/session proof required by committed-F validator.
+- `cleanup-design.ts` / `cleanup-adapter.ts`: add Classes A/B/C/D,
+  event-referent reconciliation, final unexpected-residue failure; do not
+  weaken existing immutable-evidence guard.
+
+UNCHANGED IN SEMANTICS
+
+- `concurrency-design.ts`: G1 stays explicit BEGIN/ROLLBACK; G2 stays its
+  approved commit/observe/rollback model.
+- `safety.ts`: preserve run authorization, marker scope, redaction, and
+  project deny-list semantics. Add only a review-approved field if required;
+  no relaxation.
+
+ADD
+
+- `committed-f-contract.ts`: conceptual plan/result models, per-check request
+  contract, mutation/event expectations, retention, and final-state assertion.
+- `committed-f-validator.ts`: independent validation of caller/AAL/outcome,
+  exact deltas/events, ownership, cleanup, retained graph, and residue zero.
+- `production-adapters.ts` (or focused equivalent modules): R2-only Auth/MFA,
+  user table/RPC, fixture, snapshot, evidence, cleanup, and reconciliation
+  adapters with forbidden-power boundaries.
+- Local tests following the repository test convention: schema validation,
+  caller/AAL mismatch, expected denial/success mismatch, mutation/event
+  mismatch, ownership/cleanup/referent failure, secret redaction, R2 allow
+  list, main/old project deny lists, and G1/G2 semantic regression.
+
+IMPLEMENTATION ADMISSION GATE
+
+Do not start the above work until every F1-F12 row has endpoint, payload,
+caller, AAL, preconditions, response, business delta, audit/security delta,
+cleanup class, and final-state assertion source-proven or explicitly
+source-proven NONE. Task #42 finds that gate is not met.
+
+MIGRATION 024
+
+No new production schema is required for the proposed acceptance runner,
+types, adapters, manifests, or local validators. Migration 024 remains
+ABSENT / NOT REQUIRED. If implementation discovers a production-schema need,
+stop for separate architecture review.

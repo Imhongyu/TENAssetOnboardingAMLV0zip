@@ -1,0 +1,1109 @@
+PHASE 3E-2 — TASK #42
+EXACT F1–F12 COMMITTED ACCEPTANCE CONTRACT
++ PRODUCTION ADAPTER SPECIFICATION
+
+LOCAL SOURCE / DESIGN REVIEW ONLY
+
+NO DATABASE CONNECTION
+NO DATABASE QUERY
+NO DATABASE MUTATION
+NO HTTP REQUEST
+NO AUTH/MFA
+NO MIGRATIONS
+NO TASK #33 SOURCE MODIFICATION
+NO LIVE ACCEPTANCE
+NO DEPLOYMENT
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #41 concluded:
+
+TASK #41 COMMITTED ACCEPTANCE REQUIRES ADDITIONAL ARCHITECTURE WORK —
+TASK #33 REMAINS BLOCKED
+
+Task #42 must remove that architecture ambiguity.
+
+The goal is to derive an exact, source-approved committed acceptance contract
+for:
+
+F1
+F2
+F3
+F4
+F5
+F6
+F7
+F8
+F9
+F10
+F11
+F12
+
+and the exact production adapter interfaces required by Task #33.
+
+This task is DESIGN / SOURCE REVIEW ONLY.
+
+Do NOT implement Task #33 yet.
+
+============================================================
+1. ACCEPTED GOVERNANCE STATE
+============================================================
+
+R2:
+
+mponcjvkshoohlilgjcz
+
+Main POC:
+
+vwfrvxjiaoqhjaerbwau
+FORBIDDEN
+
+Old disposable:
+
+tllpcjwhqmvfkietzghq
+FORBIDDEN
+
+Canonical migrations:
+
+001–023
+
+Migration 023 SHA:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024:
+
+ABSENT / NOT REQUIRED
+
+Task #33:
+
+OPEN / BLOCKED / UNMODIFIED
+
+Task #39:
+
+STRUCTURAL EQUIVALENCE PASS
+
+Task #40R1:
+
+HOSTED R2 POSTGREST tx=rollback
+NOT SUPPORTED / NOT PROVEN
+
+Task #41:
+
+committed disposable acceptance is the preferred replacement candidate,
+but exact source-approved scenario and adapter contracts are incomplete.
+
+============================================================
+2. SOURCE AUTHORITY
+============================================================
+
+Inspect actual repository source and accepted evidence.
+
+At minimum:
+
+scripts/phase3e2-harness/
+
+Task #18 R3.2 / R3.2.1 artifacts
+
+Task #30 / #30R1 artifacts
+
+Task #31 artifacts and:
+
+scripts/phase3e2-harness/live-acceptance.ts
+
+Task #33 artifacts/source
+
+Task #34 / #34R1
+
+Task #35
+
+Task #36 / #36R1
+
+Task #40 / R1 / R2 / R3
+
+Task #41 artifacts
+
+Canonical migrations 001–023
+
+Do not infer endpoints, payloads, event names, or cleanup behavior from chat
+summaries if actual source exists.
+
+============================================================
+3. FIRST OBJECTIVE — RECOVER F1–F12 DEFINITIONS
+============================================================
+
+For EACH:
+
+F1–F12
+
+find the historical accepted definition.
+
+Record:
+
+CHECK ID
+
+ORIGINAL PURPOSE
+
+ORIGINAL EXECUTION LANE
+
+ORIGINAL CALLER PERSONA
+
+ORIGINAL AUTH STATE
+
+ORIGINAL AAL STATE
+
+ORIGINAL API / RPC / SQL OPERATION
+
+ORIGINAL EXPECTED RESULT
+
+ORIGINAL EXPECTED MUTATION
+
+ORIGINAL EXPECTED AUDIT/SECURITY EVIDENCE
+
+ORIGINAL CLEANUP MODEL
+
+SOURCE FILE / ARTIFACT
+
+If any check definition is ambiguous:
+
+mark:
+
+NOT PROVABLE
+
+Do not invent a replacement silently.
+
+============================================================
+4. F1 / F2 SPECIAL HANDLING
+============================================================
+
+Task #41 explicitly did NOT supersede F1/F2.
+
+Determine exactly what F1 and F2 test.
+
+Classify each as one of:
+
+A. LOCAL / STATIC
+
+B. READ-ONLY LIVE
+
+C. AUTH / SESSION PRECONDITION
+
+D. MUTATING BEHAVIORAL CHECK
+
+E. OTHER SOURCE-PROVEN CATEGORY
+
+Then determine whether F1/F2 should:
+
+- remain unchanged;
+- execute before committed F3–F12;
+- use separate fixtures;
+- use no fixtures;
+- require genuine Auth/MFA.
+
+Do not force F1/F2 into the committed mutation model unless source requires it.
+
+============================================================
+5. EXACT F3–F12 ENDPOINT CONTRACT
+============================================================
+
+For EACH F3–F12 identify exact:
+
+transport:
+PostgREST table
+RPC
+Supabase Auth
+direct PostgreSQL
+other
+
+HTTP method / RPC invocation
+
+schema
+
+table/function name
+
+argument names
+
+argument types
+
+request payload shape
+
+required headers
+
+caller token/session requirements
+
+expected HTTP/status or SQL outcome
+
+expected error class/message pattern where rejected
+
+Do not implement calls.
+
+Produce source citations by repository path + line/statement context.
+
+============================================================
+6. GENUINE CALLER MATRIX
+============================================================
+
+For EACH F-check identify the exact persona.
+
+Use source-proven role names.
+
+For each persona record:
+
+synthetic email pattern
+
+profile/application role
+
+firm ownership
+
+additional roles if applicable
+
+required AAL:
+
+unauthenticated
+AAL1
+AAL2
+
+whether MFA enrollment required
+
+whether separate user required
+
+whether user can be reused across scenarios safely
+
+Do NOT collapse personas merely to reduce setup work.
+
+============================================================
+7. RUN-OWNED TWO-FIRM GRAPH
+============================================================
+
+Task #41 established that the bootstrap synthetic firm is NOT safe as the
+mutable current-run fixture.
+
+Design an exact run-owned two-firm graph.
+
+Firm A:
+current-run tenant A
+
+Firm B:
+current-run tenant B
+
+Requirements:
+
+- deterministic fixture IDs;
+- clearly synthetic names;
+- no real client data;
+- explicit run marker attribution;
+- exact intended cross-tenant relationships;
+- no dependency on bootstrap firm for mutable test activity.
+
+The existing bootstrap firm:
+
+f1000000-0000-0000-0000-000000000001
+
+must remain untouched unless a source-proven read-only prerequisite requires
+reference to it.
+
+Do not create firms in Task #42.
+
+============================================================
+8. COMPLETE FIXTURE GRAPH
+============================================================
+
+For every F-check derive all prerequisite rows.
+
+At minimum consider:
+
+firms
+profiles
+profile_additional_roles
+funds
+cases
+case_holds
+case_exceptions
+case_exception_events
+PI/CPI objects
+AML objects
+documents
+screening objects
+CDD objects
+other source-proven dependencies
+
+Produce one fixture DAG:
+
+NODE
+TABLE
+FIXTURE ID
+OWNER FIRM
+OWNER USER
+RUN MARKER
+CREATED FOR CHECK(S)
+FK PARENTS
+EXPECTED RETENTION CLASS
+
+No actual insertion.
+
+============================================================
+9. EXACT UUID / ID STRATEGY
+============================================================
+
+Design deterministic acceptance fixture IDs.
+
+Requirements:
+
+- collision-resistant within R2;
+- clearly recognizable as acceptance fixtures;
+- exact mapping from fixture name to UUID;
+- no overlap with bootstrap firm;
+- no overlap with historical Task #40 probe ID;
+- no random runtime IDs where deterministic IDs are technically possible.
+
+For Auth user IDs:
+
+do NOT assume user UUID can be preselected if Supabase Auth generates it.
+
+Instead freeze:
+
+synthetic email
+persona
+run marker
+
+and capture actual returned user ID into the run manifest.
+
+============================================================
+10. EXACT AUDIT EVENT CONTRACT
+============================================================
+
+For each F1–F12 determine whether canonical behavior creates:
+
+audit_events
+
+If YES, derive exact:
+
+event_type / action field
+
+actor identity
+
+firm_id
+
+case_id
+
+profile/user relationship where applicable
+
+expected count
+
+minimum / exact count semantics
+
+payload fields that must be asserted
+
+payload fields that must NOT be relied upon
+
+immutable retention requirement
+
+Source authority must be:
+
+migration/function/trigger source
+
+not guesswork.
+
+If exact count cannot be proven:
+
+state why.
+
+Do not weaken to "some audit event exists" unless canonical source genuinely
+makes exact count nondeterministic.
+
+============================================================
+11. EXACT SECURITY EVENT CONTRACT
+============================================================
+
+Repeat Section 10 for:
+
+security_events
+
+For each check specify:
+
+expected event type
+
+expected count
+
+actor/session identity
+
+firm/case linkage
+
+AAL/security reason
+
+whether event is mandatory or must be absent
+
+retention requirement
+
+============================================================
+12. EXPECTED BUSINESS MUTATION DELTA
+============================================================
+
+For EACH F-check produce:
+
+PRE-STATE
+
+ACTION
+
+EXPECTED BUSINESS DELTA
+
+EXPECTED AUDIT DELTA
+
+EXPECTED SECURITY DELTA
+
+EXPECTED FINAL STATE
+
+For rejected scenarios require:
+
+business delta = 0
+
+and exact expected audit/security behavior.
+
+For successful scenarios:
+
+enumerate every intended changed row and changed field where source permits
+exact determination.
+
+============================================================
+13. CLEANUP CLASSIFICATION
+============================================================
+
+For every table touched by F1–F12 classify:
+
+CLASS A
+SAFE EXACT CLEANUP
+
+CLASS B
+RETAIN REFERENT BECAUSE IMMUTABLE AUDIT/SECURITY EVIDENCE REFERENCES IT
+
+CLASS C
+RETAIN UNTIL R2 PROJECT DISPOSAL
+
+CLASS D
+MUST NEVER BE MUTATED BY ACCEPTANCE
+
+For each classification record WHY.
+
+No raw SQL cleanup.
+
+============================================================
+14. RETAINED REFERENT GRAPH
+============================================================
+
+Design exact retained graph required after committed acceptance.
+
+For every retained mutable referent specify:
+
+TABLE
+
+ID
+
+WHY RETAINED
+
+IMMUTABLE EVENT REFERENCES
+
+EXPECTED COUNT
+
+RUN MARKER LINK
+
+PROJECT-DISPOSAL BOUNDARY
+
+The retained graph must be finite and enumerable.
+
+"Anything created by the test" is NOT acceptable.
+
+============================================================
+15. UNEXPECTED RESIDUE DEFINITION
+============================================================
+
+Define unexpected residue precisely.
+
+Examples include:
+
+- fixture not in frozen manifest;
+- wrong firm ownership;
+- wrong actor linkage;
+- extra audit event;
+- extra security event;
+- mutable row retained without approved retention reason;
+- missing expected referent;
+- unexpected Auth user;
+- duplicate fixture;
+- cross-run collision.
+
+Future acceptance PASS requires:
+
+unexpected residue = 0
+
+============================================================
+16. COMMITTED-F PLAN TYPE
+============================================================
+
+Design a dedicated committed F1–F12 plan type.
+
+Do NOT reuse G2's plan type if that weakens or conflates G2 semantics.
+
+Define conceptual fields such as:
+
+runMarker
+
+scenarioId
+
+callerPersona
+
+requiredAal
+
+fixtureIds
+
+preconditions
+
+requestContract
+
+expectedResult
+
+expectedMutations
+
+expectedAuditEvents
+
+expectedSecurityEvents
+
+cleanupClass
+
+retainedReferents
+
+finalStateAssertions
+
+Do not implement TypeScript yet.
+
+============================================================
+17. COMMITTED-F RESULT TYPE
+============================================================
+
+Design the corresponding result structure.
+
+Include:
+
+scenario status
+
+caller identity proof
+
+AAL proof
+
+request outcome
+
+mutation reconciliation
+
+audit reconciliation
+
+security reconciliation
+
+cleanup result
+
+retained-residue result
+
+unexpected-residue count
+
+sanitized diagnostic
+
+No secrets.
+
+============================================================
+18. VALIDATOR CONTRACT
+============================================================
+
+Design a validator independent from G2.
+
+It must fail if:
+
+- caller identity wrong;
+- AAL wrong;
+- expected rejection succeeds;
+- expected success rejects;
+- unexpected business mutation exists;
+- expected mutation missing;
+- event count mismatch;
+- wrong event identity;
+- cleanup exceeds manifest ownership;
+- retained referent not approved;
+- unexpected residue exists.
+
+Do not silently normalize security-relevant differences.
+
+============================================================
+19. ADAPTER INVENTORY
+============================================================
+
+Determine exact production adapters Task #33 requires.
+
+At minimum analyze:
+
+A. Auth admin adapter
+
+B. Auth user creation/deletion adapter
+
+C. Auth password sign-in adapter
+
+D. MFA enroll/challenge/verify adapter
+
+E. behavioral session/token adapter
+
+F. PostgREST table request adapter
+
+G. RPC request adapter
+
+H. direct database/catalog evidence adapter
+
+I. fixture creation adapter
+
+J. state snapshot adapter
+
+K. audit/security evidence reader
+
+L. typed cleanup adapter
+
+M. final reconciliation adapter
+
+N. G1 adapter
+
+O. G2 adapter
+
+For each specify exact responsibilities and forbidden powers.
+
+============================================================
+20. SERVICE-ROLE BOUNDARY
+============================================================
+
+Freeze exactly where elevated credentials are permitted.
+
+Allowed candidate uses:
+
+- synthetic Auth administration;
+- bounded fixture creation;
+- bounded evidence reads;
+- exact cleanup;
+- administrative reconciliation.
+
+Forbidden:
+
+using service_role to execute a behavioral scenario whose purpose is to test
+authenticated/AAL/RLS caller behavior.
+
+For every F-check state which credential executes the actual action.
+
+============================================================
+21. AUTH / MFA LIFECYCLE
+============================================================
+
+Design exact future sequence:
+
+CREATE synthetic user
+
+capture returned user ID
+
+verify email/persona/run marker ownership
+
+sign in AAL1
+
+where needed enroll TOTP
+
+challenge/verify TOTP
+
+prove AAL2 session
+
+execute scenario
+
+revalidate identity before destructive cleanup
+
+delete Auth user only if exact run ownership is still proven
+
+Do not persist:
+
+password
+TOTP secret
+access token
+refresh token
+
+Artifacts may record only redacted ownership/evidence.
+
+============================================================
+22. SESSION IDENTITY PROOF
+============================================================
+
+Reuse the accepted Task #18/R3.2 principle.
+
+Before each behavioral action prove:
+
+user ID
+
+email
+
+firm/profile relationship
+
+persona
+
+AAL level
+
+session belongs to current synthetic run
+
+Do not rely merely on "login succeeded."
+
+============================================================
+23. POSTGREST / RPC ADAPTER CONTRACT
+============================================================
+
+For behavioral actions:
+
+use genuine user access tokens.
+
+The adapter must:
+
+- bind exact R2 API host;
+- reject main POC / old disposable refs;
+- attach correct bearer token;
+- send exact source-derived payload;
+- capture sanitized response;
+- never print credentials;
+- never substitute service_role on caller failure;
+- never retry mutating requests unless future contract explicitly permits it.
+
+============================================================
+24. RETRY POLICY
+============================================================
+
+Design fail-closed retry rules.
+
+Default:
+
+mutating behavioral request:
+1 attempt
+
+Auth user creation:
+1 attempt unless exact idempotency ownership is provable
+
+MFA enrollment:
+bounded source-proven lifecycle only
+
+cleanup:
+exact typed operation, no broad retry loops
+
+G1/G2:
+retain their existing accepted attempt rules
+
+No automatic "fix and retry."
+
+============================================================
+25. F1–F12 ORDER
+============================================================
+
+Derive the safest execution order.
+
+Requirements:
+
+- fixture dependencies explicit;
+- rejected scenarios cannot be contaminated by earlier successful state;
+- cross-tenant checks use separate exact fixtures;
+- AAL1/AAL2 transitions explicit;
+- no scenario accidentally changes another scenario's expected pre-state.
+
+If scenarios should be grouped by persona or fixture graph, prove why.
+
+============================================================
+26. G1 PRESERVATION
+============================================================
+
+G1 remains:
+
+explicit database transaction
+BEGIN
+...
+ROLLBACK
+
+Validate its existing exact architecture.
+
+Task #42 must state:
+
+G1 IS NOT CHANGED BY COMMITTED F3–F12 REDESIGN
+
+unless actual source proves a required integration change.
+
+============================================================
+27. G2 PRESERVATION
+============================================================
+
+G2 remains committed concurrency acceptance.
+
+Freeze:
+
+two independent connections where required
+
+expected committed changes
+
+real public audit evidence
+
+retained referent reconciliation
+
+existing final-state contract
+
+Task #42 must NOT weaken G2 to reuse F-scenario abstractions.
+
+Shared lower-level adapters are allowed only if behavioral semantics remain
+unchanged.
+
+============================================================
+28. FINAL-STATE MANIFEST
+============================================================
+
+Design one exact post-run manifest containing:
+
+Auth users created/deleted/retained
+
+MFA enrollments cleaned
+
+firms
+
+profiles
+
+funds
+
+cases
+
+holds
+
+exceptions
+
+PI/CPI/AML rows
+
+audit events
+
+security events
+
+G1 residue
+
+G2 residue
+
+mutable cleaned rows
+
+retained referents
+
+unexpected rows
+
+Expected:
+
+UNEXPECTED = 0
+
+============================================================
+29. TASK #33 EXACT IMPLEMENTATION DELTA
+============================================================
+
+Produce a file-by-file proposed delta for Task #33.
+
+For each existing file under:
+
+scripts/phase3e2-harness/
+
+state:
+
+UNCHANGED
+
+MODIFY
+
+ADD
+
+and exact purpose.
+
+At minimum identify:
+
+- live-acceptance.ts changes;
+- runtime factory changes;
+- adapter registrations;
+- committed-F plan/result types;
+- validators;
+- fixture manifest;
+- cleanup/reconciliation support;
+- Auth/MFA adapters;
+- PostgREST/RPC adapters;
+- evidence readers.
+
+Do not change files yet.
+
+============================================================
+30. LOCAL TEST REQUIREMENTS
+============================================================
+
+Define the tests required before any future live binding.
+
+At minimum:
+
+- committed-F plan schema validation;
+- caller/persona mismatch rejection;
+- AAL mismatch rejection;
+- expected mutation mismatch rejection;
+- event count mismatch rejection;
+- cross-tenant fixture ownership;
+- cleanup ownership enforcement;
+- retained-referent validation;
+- unexpected residue failure;
+- secret redaction;
+- main-POC deny-list;
+- old-disposable deny-list;
+- G1 unchanged;
+- G2 unchanged.
+
+============================================================
+31. F1–F12 CONTRACT COMPLETENESS GATE
+============================================================
+
+For EACH F1–F12 require all:
+
+endpoint / operation:
+PROVEN
+
+payload:
+PROVEN
+
+caller persona:
+PROVEN
+
+AAL:
+PROVEN
+
+preconditions:
+PROVEN
+
+expected response:
+PROVEN
+
+expected business delta:
+PROVEN
+
+audit contract:
+PROVEN or explicitly source-proven NONE
+
+security contract:
+PROVEN or explicitly source-proven NONE
+
+cleanup/retention class:
+PROVEN
+
+final-state assertion:
+PROVEN
+
+If any critical field remains NOT PROVABLE:
+
+Task #33 implementation must remain blocked.
+
+============================================================
+32. MIGRATION 024
+============================================================
+
+Determine whether this exact committed acceptance architecture requires any
+new production schema.
+
+Expected:
+
+NO
+
+If acceptance-only runner/types/adapters/fixtures are sufficient:
+
+Migration 024 remains:
+
+ABSENT / NOT REQUIRED
+
+If production schema would genuinely be required:
+
+STOP and classify separate architecture review required.
+
+============================================================
+33. REQUIRED ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task42_f1_f12_exact_contract.txt
+
+phase3e2_task42_fixture_graph_and_cleanup.txt
+
+phase3e2_task42_event_contract.txt
+
+phase3e2_task42_adapter_specification.txt
+
+phase3e2_task42_task33_implementation_delta.txt
+
+phase3e2_task42_result.txt
+
+No source implementation changes.
+
+============================================================
+34. LIVE ACTION ACCOUNTING
+============================================================
+
+DATABASE CONNECTIONS:
+0
+
+DATABASE QUERIES:
+0
+
+DATABASE MUTATIONS:
+0
+
+HTTP REQUESTS:
+0
+
+AUTH/MFA:
+0
+
+MIGRATIONS:
+0
+
+TASK #33 SOURCE MODIFICATIONS:
+0
+
+LIVE ACCEPTANCE:
+0
+
+DEPLOYMENTS:
+0
+
+============================================================
+35. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #42 EXACT COMMITTED ACCEPTANCE CONTRACT PASS —
+F1–F12 FULLY SOURCE-PROVEN —
+TASK #33 IMPLEMENTATION READY
+
+B.
+
+TASK #42 PARTIAL CONTRACT —
+SPECIFIC F-CHECKS REMAIN NOT PROVABLE —
+TASK #33 REMAINS BLOCKED
+
+C.
+
+TASK #42 COMMITTED ACCEPTANCE ARCHITECTURE UNSAFE —
+PHASE 3 ACCEPTANCE REMAINS BLOCKED
+
+============================================================
+36. NEXT STEP
+============================================================
+
+If A:
+
+Task #33 implementation repair may proceed next.
+
+The next implementation task must still:
+
+- be local only first;
+- add committed-F types/validators/adapters;
+- preserve G1;
+- preserve G2;
+- add local tests;
+- perform no live acceptance until implementation review passes.
+
+STOP.

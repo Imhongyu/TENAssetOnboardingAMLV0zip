@@ -131,3 +131,21 @@ does not prove a supported hosted Data API/PostgREST restart mechanism.
 rollback-isolated F3–F12 blocked until a separately authorized, documented
 managed activation path is proven; reset the same database-specific setting
 after acceptance unless governance explicitly retains it.
+
+Committed disposable F1–F12 acceptance is a viable replacement candidate for
+the unsupported request-scoped rollback path, but it may be implemented only
+after every check has a source-approved request, caller/AAL, exact business
+delta, audit/security count, cleanup class, retained-referent graph, and
+final-state assertion.
+
+**Why:** The accepted harness fixes scenario intent, personas, AAL states, and
+some canonical RPC/event families, but several checks still use abstract
+operation labels with no complete wire payload, event ledger, or cleanup
+mapping. Treating those gaps as harmless would permit unreviewed committed
+business effects and immutable evidence.
+
+**How to apply:** Use a new committed-F plan/result/validator rather than
+weakening the existing G2 concurrency plan. Preserve G1 database rollback and
+G2 committed-concurrency semantics. Block implementation and live binding for
+any check with a NOT PROVABLE critical field; use only a run-owned two-firm
+fixture graph and retain immutable-event referents exactly until disposal.

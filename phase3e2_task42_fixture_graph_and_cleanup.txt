@@ -1,0 +1,102 @@
+PHASE 3E-2 — TASK #42
+RUN-OWNED FIXTURE DAG, IDENTIFIER, AND CLEANUP CONTRACT
+
+RUN ID / IDENTIFIER RULE
+
+Use one approved fresh run ID and the existing marker convention:
+`PHASE3E2_TEST_<runId>`. For non-Auth fixtures use the existing deterministic
+derivation `SHA-256("phase3e2:<runId>:fixture:<key>")`, formatted as a UUID
+(`types.ts:110+`). The bootstrap firm UUID and historical Task #40 probe UUID
+are excluded by preflight collision checks.
+
+The current type manifest derives candidate Auth/profile IDs, but Task #42
+does not permit assuming a hosted Auth user ID can be chosen. Future provision
+must freeze persona/email/marker first and capture the actual returned Auth
+user ID; profile binding and destructive cleanup must use that captured ID
+(`provisioning-design.ts:310-343`).
+
+TWO-FIRM ROOT
+
+Firm A = `primaryFirm`, current-run synthetic tenant A.
+Firm B = `secondFirm`, current-run synthetic tenant B.
+
+Both use deterministic non-Auth fixture UUIDs, marker-bearing synthetic names,
+and no real client data. Firm B exists solely for exact tenant-isolation
+coverage. The R2 bootstrap firm
+`f1000000-0000-0000-0000-000000000001` is Class D and is never a mutable
+acceptance fixture.
+
+SOURCE-PROVEN FIXTURE DAG
+
+The following dependencies are the accepted manifest graph
+(`types.ts:170-196`). A concrete fixture creator/table mapping is not yet
+implemented for every kind, so table entries marked NOT PROVABLE cannot be
+used for a live Task #33 binding.
+
+| Node / deterministic label | Table or source kind | Firm | Created for | FK / manifest parents | Class |
+| --- | --- | --- | --- | --- | --- |
+| persona users / profiles | auth.users + profiles (actual Auth IDs captured) | A or B | F1-F12 | run marker/persona binding | A unless event-referenced |
+| primaryFirm / secondFirm | firms | A / B | F1-F12 tenant roots | none | B/C when event referent |
+| primaryFund / secondFund | funds | A / B | F3/F4/F6 | respective firm | B/C |
+| primaryCase / secondCase | cases | A / B | F1-F6/F8-F11 | firm + fund | B/C |
+| questionnaireVersion / inactiveQuestionnaireVersion | cpi questionnaire version | A | F8 | primaryFirm | A/C; table writer mapping NOT PROVABLE |
+| activeConfig / inactiveConfig | cpi_scope_config | A | F8-F11 | primaryFirm + questionnaireVersion | A/C |
+| otherFirmConfig | cpi_scope_config | B | F8 cross-tenant | secondFirm + questionnaireVersion per existing graph | A/C; cross-firm parent relation needs source review |
+| activeAssessment / supersededAssessment | cpi_assessments | A | F7-F12 / G2 | primaryFirm + primaryCase + activeConfig | B/C |
+| documentEligible / documentRejected | documents | A | F9-F11 | primaryFirm + primaryCase | C; documents are regulatory records |
+| documentOtherCase | documents | B case relationship per manifest | F9 denial | primaryFirm + secondCase (accepted graph) | C; ownership relation needs live-binding proof |
+| documentExtractionCurrent / Stale | extraction kind; exact table NOT PROVABLE here | A | F10/F11 | documentEligible | A/C |
+| documentFieldCurrent / Stale | document-field kind; exact table NOT PROVABLE here | A | KYC/PI prerequisites | matching extraction | A/C |
+| kycCurrent / kycStale | KYC fact kind | A | F10 | primary case/document/extraction | B/C |
+| piCurrent / piStale | PI evidence kind | A | F11 | primary case/document/extraction | B/C |
+| activeEvidenceLink / removedEvidenceLink | CPI evidence link | A | F5/F7/F9-F12 | primaryFirm + assessment + source rows | B/C |
+| effectiveRoleGrant | profile additional-role kind | A | F7 | primaryFirm; persona profile is Auth-owned | A/C |
+
+SAFE EXECUTION ORDER
+
+1. Validate R2 identity, canonical Migration 023 SHA, Migration 024 absence,
+   run ID collision absence, and static F-contract completeness.
+2. Create exact synthetic Auth users; capture returned IDs; bind run/persona.
+3. Provision Firm A/B, funds, independent scenario cases, and role grants.
+4. Provision CPI config/assessment and evidence source graph.
+5. Create genuine AAL1 sessions, enroll/challenge/verify MFA, and obtain
+   AAL2 sessions.
+6. Run F1 then F2 before committed F3-F12. F1/F2 use anchor fixtures but must
+   not write business data; F3-F12 use scenario-isolated mutable targets.
+7. Run F3-F12 only after their exact per-check ledger is complete.
+8. Reconcile events/final state, perform Class A hygiene, retain Class B/C,
+   close exact owned Auth users, and retain R2 until final disposal.
+
+CLEANUP CLASSES
+
+Class A — exact cleanup permitted only when manifest ID + marker + ownership
+read all match, dependency order is source-proven, and no immutable event
+references the row. Synthetic Auth users/profiles are Class A only after
+`fetchUserBinding` proves the actual created ID/marker/persona.
+
+Class B — retain current-run mutable referent because an approved immutable
+audit/security event has a non-null FK/reference to it. The canonical event
+FK policy is NO ACTION; do not delete/mutate the event or null attribution.
+
+Class C — retain until whole R2 disposal: documents/regulatory immutable data,
+soft-remove evidence history, and any row whose source-proven exact removal is
+absent or whose event relation cannot be safely removed.
+
+Class D — never mutate: bootstrap firm, main-POC/old-disposable identities,
+all real/non-manifest data, canonical migrations, immutable audit/security
+rows, and any fixture whose ownership predicate fails.
+
+RETAINED REFERENT RULE
+
+Every retained object must be listed with table/kind, exact ID, marker, owning
+firm, creator/check, immutable event IDs, reason, and count. “Anything the
+test created” is invalid. The current harness cannot yet enumerate this graph
+for F3-F12 because several event contracts are NOT PROVABLE.
+
+UNEXPECTED RESIDUE = 0
+
+Unexpected residue includes a non-manifest fixture; wrong run marker/firm/user;
+extra/missing event; duplicate fixture; object retained without B/C reason;
+missing required event referent; unexpected Auth user; cross-run collision; or
+any real/unrelated data change. This definition also includes a created object
+whose post-state cannot be reconciled.

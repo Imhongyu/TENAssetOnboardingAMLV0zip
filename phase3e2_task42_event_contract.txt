@@ -1,0 +1,74 @@
+PHASE 3E-2 — TASK #42
+AUDIT / SECURITY EVENT CONTRACT
+
+AUTHORITY
+
+`phase3e2_024_task34R1_behavioral_evidence_map.txt:19-35` is the accepted
+F-scenario evidence summary. Migration 023 `fn_audit_case_changes` defines
+CASE_CREATED / CASE_UPDATED / CASE_STATUS_CHANGED case-trigger behavior; CPI
+functions define their own audit behavior. `security_events` are written only
+through a privileged SECURITY DEFINER logging function; the accepted F map
+declares no public security row as an F behavioral assertion.
+
+ACTION-SCOPED EVENT LEDGER
+
+| Check | Audit contract | Exact count status | Security contract | Retention |
+| --- | --- | --- | --- | --- |
+| F1 | NONE on expected direct-DML denial | proven action expectation | NONE | none from action |
+| F2 | NONE on reads/denials | proven action expectation | NONE | none from action |
+| F3 | CASE_CREATED after positive `fn_create_case` insert | one per one source-proven successful insert; concrete approved request still absent | NONE | immutable audit requires case/firm/actor reconciliation |
+| F4 | CASE_UPDATED only for a material permitted patch | NOT PROVABLE until exact patch is frozen | NONE | retain if exact event exists |
+| F5 | source case/link audit payload rows; internal_note/link_note must be absent | NOT PROVABLE: no source operation/count selected | NONE | NOT PROVABLE until F5 source events are selected |
+| F6 | CASE_STATUS_CHANGED after valid transition | one per one approved status update only; status path not selected | NONE | retain if event exists |
+| F7 | audit on successful PI/CPI RPCs | NOT PROVABLE: generic five checks are unmapped | NONE | NOT PROVABLE |
+| F8 | audit on successful classification/assessment path | NOT PROVABLE: create vs supersede and event not selected | NONE | NOT PROVABLE |
+| F9 | CPI_EVIDENCE_LINKED on eligible DOCUMENT link | event family proven; exact request/event count must be frozen | NONE | retain link/assessment/document referents if event binds them |
+| F10 | CPI_EVIDENCE_LINKED on eligible KYC_FACT link | event family proven; exact request/event count must be frozen | NONE | retain exact event referents |
+| F11 | CPI_EVIDENCE_LINKED on eligible PI_EVIDENCE link | event family proven; exact request/event count must be frozen | NONE | retain exact event referents |
+| F12 | linked/unlinked event families for successful remove/relink | NOT PROVABLE: canonical exact strings/order/count not recovered by accepted scenario source | NONE | preserve soft history and approved event referents |
+
+ACTOR / LINKAGE RULE
+
+For a future genuine behavioral request, the audit actor must reconcile to the
+session subject derived from `auth.uid()` where canonical trigger/function
+source says it captures the JWT caller. Firm/case linkage must equal the exact
+manifest fixture(s) selected by the check. If a canonical event row has a
+nullable linkage, the frozen per-check contract must say whether NULL or an
+exact UUID is expected; it may not accept either silently.
+
+PAYLOAD RULE
+
+Assert only source-stable fields:
+
+- event type/action;
+- event identity and exact approved count;
+- actor/user linkage where source supplies it;
+- firm/case linkage where source supplies it;
+- F5 exclusion of `internal_note` and `link_note`.
+
+Do not rely on unbounded JSON payload shape, timestamps, sequence-generated
+case numbers, response bodies, or incidental implementation details unless the
+canonical function/trigger explicitly fixes them.
+
+SECURITY EVENT BOUNDARY
+
+The F action contract is NONE, not “ignore any security row.” Auth/MFA
+lifecycle actions may have their own separate security evidence and must be
+manifested/reconciled outside the F action delta. If any F behavior itself
+produces an unexpected security row, it is unexpected residue and FAIL.
+
+EXACT-COUNT GATE
+
+An event family name alone is insufficient for committed acceptance. Before a
+future F3-F12 execution, each successful request must declare:
+
+1. exact event type;
+2. exact expected count;
+3. actor / firm / case / object linkage;
+4. stable payload assertions and prohibited fields;
+5. event ID capture strategy; and
+6. immutable referent retention set.
+
+F4, F5, F7, F8, and F12 fail this gate today; F3/F6/F9/F10/F11 require the
+concrete request ledger before they can pass it. Therefore no F check is ready
+for committed execution today.

@@ -1,0 +1,114 @@
+PHASE 3E-2 — TASK #42
+PRODUCTION ADAPTER SPECIFICATION
+
+GLOBAL GUARD
+
+Every adapter binds only the approved R2 project reference and refuses the
+main POC and old disposable references. It redacts secrets/tokens/passwords/
+TOTP material and records only sanitized receipts. A failure never falls back
+to another project, another caller, or service_role behavioral execution.
+
+A. AUTH ADMIN / USER LIFECYCLE ADAPTER
+
+Responsibilities: create one marker/persona-bound synthetic user; read exact
+binding; delete only actual returned user ID after revalidation.
+Allowed power: service-role Auth administration only.
+Forbidden: preselecting hosted Auth IDs; deleting based only on email/marker;
+executing F behavior.
+
+B. PASSWORD SIGN-IN / BEHAVIORAL SESSION ADAPTER
+
+Responsibilities: obtain genuine AAL1 session for exact synthetic persona and
+produce session identity receipt.
+Forbidden: persistent token/password artifacts, anonymous substitution, role
+impersonation, or service-role token use.
+
+C. MFA LIFECYCLE ADAPTER
+
+Responsibilities: bounded enroll, challenge, verify, AAL2 identity proof, and
+exact owned-factor cleanup/closure.
+Forbidden: persisting TOTP secret/challenge/access/refresh material, enrolling
+unowned factors, or treating login success as AAL2 proof.
+
+D. USER POSTGREST TABLE ADAPTER
+
+Responsibilities: execute source-approved table read/write requests with the
+selected genuine user token; capture sanitized status/response classification.
+Forbidden: implicit retries for mutations, caller substitution, main-POC host,
+or service-role execution.
+Task #42 finding: F1/F2 concrete table request contracts are NOT PROVABLE yet.
+
+E. USER RPC ADAPTER
+
+Responsibilities: invoke only named canonical RPC with exact argument
+names/types and current persona token; capture response/error category.
+Known candidates: `fn_create_case`, `fn_update_case_details`,
+`fn_transition_case_workflow_status`, `fn_create_cpi_assessment`,
+`fn_supersede_cpi_assessment`, `fn_link_cpi_evidence`,
+`fn_remove_cpi_evidence_link`, and selected PI/CPI RPCs.
+Forbidden: guessing operation mappings/payloads, automatic retry, direct DML
+substitution, or service-role fallback.
+
+F. FIXTURE PROVISIONING ADAPTER
+
+Responsibilities: create only frozen manifest-owned run data in dependency
+order; record actual IDs and creators.
+Allowed power: narrowly reviewed elevated fixture creation only.
+Forbidden: bootstrap-firm reuse, real data, broad discovery, unmarked rows, or
+creation when preflight/contract is incomplete.
+
+G. SNAPSHOT / FINAL-STATE ADAPTER
+
+Responsibilities: take exact pre/post/final inventories for declared fixture
+IDs, changed fields, and marker-bound relations.
+Allowed power: bounded evidence reads.
+Forbidden: querying unbounded client data or accepting an incomplete snapshot.
+
+H. AUDIT / SECURITY EVIDENCE ADAPTER
+
+Responsibilities: read exact marker/fixture/event ledger, reconcile count,
+identity, actor, and referents.
+Forbidden: creating/altering/deleting audit/security rows, treating “some
+event exists” as success, or ignoring extra events.
+
+I. TYPED CLEANUP ADAPTER
+
+Responsibilities: Class A exact cleanup after ownership re-read; return
+CLEANED/ALREADY_ABSENT/CLEANUP_INCOMPLETE and preserve immutable evidence.
+Forbidden: raw broad SQL, wildcard deletes, cascade-by-default, audit/security
+deletion, or Class B/C cleanup.
+
+J. RECONCILIATION ADAPTER
+
+Responsibilities: join user, fixture, business delta, audit/security,
+cleanup, retained referent, and unexpected-residue results into one verdict.
+Forbidden: normalization of security-relevant mismatch or PASS with unknowns.
+
+K. G1 ADAPTER
+
+Responsibilities: retain existing two independent database transaction:
+BEGIN / lock / conflicting bounded timeout / ROLLBACK / ROLLBACK.
+Forbidden: PostgREST rollback claim or committed-F substitution.
+
+L. G2 ADAPTER
+
+Responsibilities: retain existing dedicated two-session committed concurrency:
+Session A commit, Session B observe then rollback, exact cleanup and retained
+public evidence reconciliation.
+Forbidden: use of committed-F plan as a replacement or relaxation of G2.
+
+SERVICE-ROLE BOUNDARY
+
+Service_role is permitted only for synthetic Auth administration, narrowly
+approved fixture administration, bounded evidence reads, exact cleanup, and
+administrative reconciliation. Each F1-F12 behavioral request uses the genuine
+selected user session; direct-DML service-role checks, if the historical F1
+matrix is restored, are a separately specified principal probe—not a substitute
+for the viewer/AAL2 behavioral check.
+
+RETRY POLICY
+
+Mutating behavioral requests: one attempt. Auth create: one attempt unless the
+actual returned binding proves safe idempotent recovery. MFA: only bounded
+source-proven lifecycle recovery. Cleanup: one exact typed operation with
+reconciliation, never an unbounded loop. G1/G2 keep their accepted policies.

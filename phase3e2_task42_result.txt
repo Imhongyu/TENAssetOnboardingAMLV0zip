@@ -1,0 +1,74 @@
+PHASE 3E-2 — TASK #42 RESULT
+
+FINAL CLASSIFICATION
+
+TASK #42 PARTIAL CONTRACT —
+SPECIFIC F-CHECKS REMAIN NOT PROVABLE —
+TASK #33 REMAINS BLOCKED
+
+WHAT IS SOURCE-PROVEN
+
+- F1 is an expected-denial direct-DML behavioral check; F2 is an AAL/tenant
+  read matrix with no business/audit/security action delta.
+- The current executor fixes the F1-F12 personas, AAL states, expected
+  success/denial outcomes, and fixture keys.
+- Canonical RPC signatures are available for case create/update/workflow,
+  CPI assessment create/supersede, and CPI evidence link/removal.
+- CASE_CREATED, CASE_UPDATED-when-material, CASE_STATUS_CHANGED, and several
+  CPI evidence audit families are source-named.
+- F actions have no required public security-event assertion.
+- The accepted manifest defines a run-owned two-firm dependency graph and
+  deterministic non-Auth fixture IDs.
+- G1 and G2 remain separate and unchanged.
+- Migration 024 is not required by acceptance-runner architecture.
+
+BLOCKING NOT-PROVABLE ITEMS
+
+- F1 all-principal direct-DML transport/payload/result contract;
+- F2 exact PostgREST read request/projection/error contract;
+- F3 exact approved payload, wire result, and retained graph;
+- F4 exact material patch/protected-key/error/final-field contract;
+- F5 concrete operation and exact audit event ledger;
+- F7 mapping of five checks to concrete PI/CPI RPCs/payloads/events;
+- F8 create-versus-supersede selection and exact assessment/event ledger;
+- F9-F11 exact config/source request values, response/error, counts and
+  retained graph;
+- F12 exact linked/unlinked event strings/order/count and relink contract;
+- complete table-level fixture creator/ownership/cleanup mapping.
+
+TASK #33
+
+OPEN / BLOCKED / UNMODIFIED.
+
+Task #33 implementation must not begin merely because candidate function
+signatures were recovered. It needs an approved exact contract for every
+critical F field and an independent implementation review before any live
+binding.
+
+TASK #42 ARTIFACTS
+
+- phase3e2_task42_f1_f12_exact_contract.txt
+- phase3e2_task42_fixture_graph_and_cleanup.txt
+- phase3e2_task42_event_contract.txt
+- phase3e2_task42_adapter_specification.txt
+- phase3e2_task42_task33_implementation_delta.txt
+- phase3e2_task42_result.txt
+
+LIVE ACTION ACCOUNTING
+
+DATABASE CONNECTIONS: 0
+DATABASE QUERIES: 0
+DATABASE MUTATIONS: 0
+HTTP REQUESTS: 0
+AUTH/MFA: 0
+MIGRATIONS: 0
+TASK #33 SOURCE MODIFICATIONS: 0
+LIVE ACCEPTANCE: 0
+DEPLOYMENTS: 0
+
+PRESERVATION
+
+Canonical migrations 001-023 remain unchanged. Migration 023 SHA remains
+`810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46`.
+Migration 024 remains absent. Task #40/R1/R2/R3 and Task #41 evidence remains
+unchanged. No R2/main-POC/old-disposable connection or mutation occurred.

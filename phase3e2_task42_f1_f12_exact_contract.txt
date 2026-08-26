@@ -1,0 +1,202 @@
+PHASE 3E-2 — TASK #42
+F1–F12 SOURCE-RECOVERY AND COMMITTED-ACCEPTANCE CONTRACT
+
+SCOPE AND RESULT
+
+Local source/design review only. This document recovers what the accepted
+source proves and labels missing critical facts NOT PROVABLE. It is not a live
+binding specification and does not authorize Task #33 implementation.
+
+SOURCE BASIS
+
+- `scripts/phase3e2-harness/acceptance-design.ts:21-32`
+- `scripts/phase3e2-harness/scenario-executor.ts:104-157`
+- `phase3e2_023_task30R1_acceptance_matrix.txt:60+`
+- `phase3e2_024_task34R1_behavioral_evidence_map.txt:19-35`
+- Migration 014 and Migration 023 function/trigger definitions.
+
+F1 — DIRECT CASE DML DENIAL
+
+Purpose: direct cases DML is denied for authenticated, anon, and service-role
+principals in the historical matrix. Current executor executes a viewer AAL2
+direct-case-DML denial check.
+Lane: originally authenticated-transactional / rollback-isolated; audit-safe.
+Category: D, mutating behavioral check that is expected to be denied.
+Caller/state: historical principal matrix is broader than current executor;
+current source proves viewer/AAL2 only.
+Mutation/evidence: success is prohibited; business delta = 0; audit = NONE;
+security = NONE for the action.
+Cleanup: no committed F1 fixture delta is permitted; F1 uses a case anchor.
+NOT PROVABLE: exact table method, payload, anon/service-role execution shape,
+HTTP/SQL outcome, and error pattern. A committed implementation must not claim
+to cover the historical all-principal matrix until those are frozen.
+
+F2 — CASE READ AAL / TENANT MATRIX
+
+Purpose: genuine AAL1 cannot read; AAL2 same-firm can read; AAL2 cross-firm
+cannot read.
+Lane: originally authenticated-transactional / rollback-isolated; audit-safe.
+Category: B, read-only live, with C genuine session/AAL preconditions.
+Caller/state: viewer/AAL1 denial; viewer/AAL2 same-firm success; secondFirm
+persona/AAL2 cross-firm denial (`scenario-executor.ts:105-109`).
+Mutation/evidence: business delta = 0; audit = NONE; security = NONE for the
+read action. It needs a primary case plus primary/second firm profiles.
+Cleanup: no F2 action cleanup; session lifecycle remains exact/owned.
+NOT PROVABLE: exact PostgREST table/select/projection/request headers and
+exact rejection message/status. The function-free read transport is abstract
+as `case-read` in the current executor.
+
+F3 — CASE CREATE MATRIX
+
+Purpose: authorized create with viewer and cross-firm denials.
+Lane: originally rollback-isolated; proposed candidate committed-disposable.
+Caller/state: admin/AAL2 success; viewer/AAL2 denial; secondFirm/AAL2 denial.
+Operation proven: `public.fn_create_case` is SECURITY DEFINER and returns UUID:
+`p_client_name TEXT`, `p_client_type public.client_type`, `p_fund_id UUID
+DEFAULT NULL`, `p_subscription_amount NUMERIC DEFAULT NULL`,
+`p_subscription_currency TEXT DEFAULT 'USD'`, `p_assigned_to UUID DEFAULT
+NULL`, `p_internal_note TEXT DEFAULT NULL`
+(Migration 023:84-96).
+Result/delta: one approved caller inserts one case in caller firm with Draft
+status; denial paths have business delta = 0. The exact request values and
+created fixture assignment are NOT PROVABLE.
+Audit/security: source trigger proves CASE_CREATED on an INSERT
+(Migration 023:593+; evidence map:21); security action contract is NONE.
+Cleanup: created case and event referents require a retained-graph decision.
+NOT PROVABLE: exact HTTP/RPC wire format, selected positive payload, exact
+status/error patterns, and exact retained referent inventory.
+
+F4 — CASE DETAIL UPDATE MATRIX
+
+Purpose: permitted detail update; protected-field and cross-firm denials.
+Caller/state: relationshipManager/AAL2 success; relationshipManager/AAL2
+protected-field denial; secondFirm/AAL2 cross-firm denial.
+Operation proven: `public.fn_update_case_details(p_case_id UUID, p_patch
+JSONB) RETURNS UUID` (Migration 023:214-221).
+Result/delta: one material allowed patch must change only approved fields;
+denied patches have business delta = 0.
+Audit/security: CASE_UPDATED only for material change is source-proven;
+security action contract is NONE (evidence map:22).
+NOT PROVABLE: exact allowed JSON patch, protected key set used in this check,
+wire format, rejection pattern, and whether the selected positive patch is
+material. Therefore exact event count/final field ledger is not yet proven.
+
+F5 — AUDIT ATTRIBUTION / PRIVACY
+
+Purpose: case and evidence-link audit payloads exclude `internal_note` and
+`link_note`.
+Caller/state: complianceOfficer/AAL2; case and link fixtures are required.
+Operation: abstract `audit-payload-attribution`; no concrete request/RPC is
+selected by the scenario executor.
+Result/delta: source audit rows must be attributable to the caller and omit
+the protected note fields.
+Audit/security: required “source audit rows”; no security action event.
+NOT PROVABLE: operation, transport, payload, event type/count/identity,
+whether F5 creates new evidence or reads earlier rows, and final-state delta.
+F5 is a critical blocking gap.
+
+F6 — WORKFLOW TRANSITION MATRIX
+
+Purpose: role/state/tenant/AAL workflow gate.
+Caller/state: complianceOfficer/AAL2 success; viewer/AAL2 denial;
+complianceOfficer/AAL2 invalid-state denial.
+Operation proven: `public.fn_transition_case_workflow_status(p_case_id UUID,
+p_new_status public.case_status) RETURNS UUID` (Migration 023:434-441).
+Result/delta: one valid status change only; denied paths have business delta=0.
+Audit/security: CASE_STATUS_CHANGED on successful status change; security
+action contract is NONE (evidence map:24).
+NOT PROVABLE: selected initial/final statuses, exact transition rule under
+test, error patterns, RPC wire payload, exact count and retained final case.
+
+F7 — EFFECTIVE ADDITIONAL-ROLE AUTHORIZATION
+
+Purpose: five authorization matrix checks for an effective additional role.
+Caller/state: effectiveRole/AAL2 success; viewer/AAL2 denial;
+relationshipManager/AAL2 denial; secondFirm/AAL2 denial; admin/AAL2 success.
+Operation: abstract `additional-role-authorization`.
+Source context: Migration 023 defines PI/CPI related RPCs including
+`fn_set_pi_case_classification`, `fn_record_cpi_readiness_response`,
+`fn_manage_cpi_decision_maker`, `fn_link_cpi_evidence`, and
+`fn_remove_cpi_evidence_link`; the executor does not map the five checks to
+these functions or name five concrete payloads.
+Audit/security: successful PI/CPI RPCs require audit evidence; security
+action contract is NONE (evidence map:25).
+NOT PROVABLE: exact operation-to-RPC mapping, arguments, target graph,
+event types/counts, final rows, error patterns, and cleanup. F7 is blocking.
+
+F8 — CPI ASSESSMENT / CONFIG GATES
+
+Purpose: active config success; inactive config and cross-firm denials.
+Caller/state: complianceOfficer/AAL2 success and inactive denial; secondFirm/
+AAL2 cross-firm denial.
+Operations available in canonical source:
+`fn_create_cpi_assessment(p_case_id UUID, p_pi_case_classification_id UUID,
+p_cpi_scope_config_id UUID, p_effective_date DATE, p_review_date DATE
+DEFAULT NULL) RETURNS UUID` (Migration 014:667-677), and
+`fn_supersede_cpi_assessment(p_old_assessment_id UUID, p_effective_date DATE,
+p_review_date DATE DEFAULT NULL) RETURNS UUID` (Migration 014:837-845).
+NOT PROVABLE: which function is selected for each F8 check; exact PI
+classification/config/date payloads; expected assessment state; exact audit
+event type/count; rejection patterns; and retained graph. Do not borrow G2’s
+CPI_ASSESSMENT_SUPERSEDED event as F8 proof.
+
+F9 — DOCUMENT EVIDENCE LINK MATRIX
+
+Purpose: same-case eligible document success; rejected-status and other-case
+denials.
+Caller/state: complianceOfficer/AAL2 for all three checks.
+Operation available: `fn_link_cpi_evidence(p_cpi_assessment_id UUID,
+p_config_item_id UUID, p_source_type TEXT, p_source_id UUID, p_link_note TEXT
+DEFAULT NULL) RETURNS UUID`, where source type includes DOCUMENT
+(Migration 023:1297-1307).
+Result/delta: one eligible same-case link only; denials have business delta=0.
+Audit/security: CPI_EVIDENCE_LINKED is source-named for successful F9;
+security action contract is NONE (evidence map:27).
+NOT PROVABLE: concrete config-item ID, exact document status allowlist request
+values, wire status/error patterns, and exact source event count/retention set.
+
+F10 — KYC FACT EVIDENCE LINK MATRIX
+
+Purpose: current same-case KYC success; stale-extraction and cross-case denials.
+Caller/state: complianceOfficer/AAL2.
+Operation available: the same `fn_link_cpi_evidence` signature with
+`p_source_type = 'KYC_FACT'` (Migration 023:1297-1307).
+Audit/security: CPI_EVIDENCE_LINKED on success; no security action event
+(evidence map:28).
+NOT PROVABLE: exact KYC anchoring/currentness rows and config item, request
+values, error patterns, exact count, and retained graph.
+
+F11 — PI EVIDENCE LINK MATRIX
+
+Purpose: current same-case PI evidence success; stale-extraction and cross-case
+denials.
+Caller/state: complianceOfficer/AAL2.
+Operation available: the same `fn_link_cpi_evidence` signature with
+`p_source_type = 'PI_EVIDENCE'` (Migration 023:1297-1307).
+Audit/security: CPI_EVIDENCE_LINKED on success; no security action event
+(evidence map:29).
+NOT PROVABLE: exact PI currentness/anchor fixture, config item, request,
+error pattern, exact count, and retained graph.
+
+F12 — DUPLICATE / REMOVE / RELINK / HISTORY
+
+Purpose: active duplicate denial, soft removal success, preserved history, and
+eligible relink success.
+Caller/state: complianceOfficer/AAL2 for all checks.
+Operations available: `fn_link_cpi_evidence(...) RETURNS UUID` and
+`fn_remove_cpi_evidence_link(p_cpi_evidence_link_id UUID) RETURNS VOID`
+(Migration 023:1297-1307; 1604-1610).
+Result/delta: duplicate denial leaves active link unchanged; removal performs
+source-defined soft history; relink creates an eligible active link while
+retaining removed history.
+Audit/security: linked/unlinked successful-path audit families are required;
+security action contract is NONE (evidence map:30).
+NOT PROVABLE: exact event type strings/count/order, exact relink source/config
+payload, error patterns, and complete retained referent graph.
+
+COMPLETENESS GATE
+
+All twelve checks have persona/AAL/outcome intent recovered. F1-F12 do NOT all
+have source-proven endpoint, payload, expected error, exact business delta,
+audit-count, retention class, and final-state assertion. Task #33 therefore
+remains blocked.
