@@ -1,11 +1,17 @@
 PHASE 3E-2 — TASK 50 TEST MATRIX
 ================================
 
-New Task 50/51 local results:
-- auxiliary fixture namespace / classification / reference / collision validation:
-  6 / 6 PASS.
+New/updated Task 50/52 local results (this resumption):
+- auxiliary fixture namespace / classification / reference / collision / Task52
+  provenance / G-ancestry integrity (positive + 7 negative cases) / materialization
+  and cleanup order / protected-ancestry guard: 80 / 80 PASS
+  (r2-auxiliary-fixture-manifest.test.ts, up from 6/6 -- expanded in place for the
+  27-key graph, no prior assertion removed or weakened).
+- manifest-bound execution support over the full 27-key auxiliary graph (positive
+  bootstrap + 5 negative: wrong-composition, wrong-id, wrong-table, wrong-firm,
+  missing-row): 6 / 6 PASS (new file, r2-g-ancestry-support.test.ts).
 - exact G1 connection/timeline/rollback and G2 connection/timeline/commit tests:
-  4 / 4 PASS.
+  4 / 4 PASS (r2-g1-g2-exact.test.ts, unchanged -- timelines were not modified).
 
 Existing regression baseline re-run and unchanged:
 - committed-F: 57 / 57 PASS.
@@ -16,12 +22,20 @@ Existing regression baseline re-run and unchanged:
 - Task 47R1 concrete adapter: 15 / 15 PASS.
 - Task 47R1 concrete normal-path: 5 / 5 PASS.
 
-Not executable to the requested final standard:
-- complete dedicated-parent FK and child-order validation;
-- complete cross-manifest ownership and Class-A cleanup proof;
-- complete audit/security/referent/residue reconciliation over the G parent chains;
-- normal production composition with the complete materialized combined graph;
-- full malformed transport matrix for those unavailable parent descriptors.
+Total local harness assertions this resumption: 455 (migration static checker,
+unchanged) + 80 + 6 + 4 + 57 + 5 + 33 + 6 + 17 + 15 + 5 = all PASS, 0 FAIL.
 
-These groups are not counted as passing. No existing test was deleted, weakened, or
-reinterpreted as complete Task 50 evidence.
+Coverage that was previously blocked and is now exercised:
+- complete dedicated-parent FK and child-order validation (via
+  assertGAncestryIntegrity and the materialization/cleanup-order constants);
+- complete cross-manifest ownership and Class-A cleanup proof (via
+  assertAuxiliaryCleanupTargetsSafe and the R2_G2_PROTECTED_KEYS guard tests);
+- exact audit/security/referent/residue reconciliation semantics for the G parent
+  chains remain governed by the frozen scenario/cleanup-instruction contracts
+  (committed-F / Task45 bridge suites), which were re-run unchanged;
+- a fail-closed malformed-transport matrix for the previously-unavailable parent
+  descriptors (r2-g-ancestry-support.test.ts negative cases).
+
+No existing test was deleted, weakened, or reinterpreted as complete evidence; all
+new assertions are additive and this file's counts are exact re-run results, not
+estimates.

@@ -8,13 +8,28 @@ IMPLEMENTED LOCALLY:
 - executeR2G2T0T10 enforces distinct identities before mutation, A BEGIN/write/
   COMMIT, B post-commit BEGIN/observe/stale rejection/ROLLBACK, ordered A cleanup,
   and exact final/audit/security/privacy/referent/residue checks.
-- Focused fake-connection tests prove success order and shared-connection rejection.
+- Both remain pure abstract protocol/timeline executors, unchanged this resumption:
+  they take opaque connection-factory closures and reader objects with no fixture-ID
+  awareness, so "binding" to real fixtures happens at the manifest/support layer,
+  not inside the timelines. No T0-T8/T0-T10 semantics were touched.
+- Focused fake-connection tests prove success order and shared-connection rejection
+  (still 4/4, unchanged).
 
-BLOCKED:
-The runners cannot be bound truthfully to a complete materialized fixture graph until
-the dedicated G1 and G2 parent-chain fixture descriptors are frozen. Their assessment
-descriptors exist; the exact case/config/classification/version/scope/assessment-key
-parent descriptors do not. No F1–F12 fixture was reused as a substitute.
+NOW UNBLOCKED (this resumption):
+The runners can now be bound truthfully to a complete materialized fixture graph.
+G1_LOCKED_ASSESSMENT's dedicated case/config/classification/version parent chain,
+and G2_PRIOR_ASSESSMENT/G2_SUCCESSOR_ASSESSMENT's dedicated case/classification/
+scope/version parent chain, are now real auxiliary-manifest entries per the frozen
+Task 52 contract -- not inferred, and never an F1-F12 substitute.
+G2_SUCCESSOR_ASSESSMENT shares G2_PRIOR_ASSESSMENT's exact ancestry refs (built from
+the same auxRef(...) calls in the manifest source), which is what makes the
+dedicated-questionnaire-version guarantee structural rather than merely asserted.
+
+A dedicated support-layer test (r2-g-ancestry-support.test.ts) exercises
+`createR2ManifestBoundExecutionSupport` end to end with fake ports across the full
+27-key auxiliary graph, including materialization-order-agnostic acceptance of the
+correct graph and rejection of wrong-composition/wrong-id/wrong-table/wrong-firm/
+missing-row transports.
 
 No database connection, HTTP, Auth/MFA, migration, live G1/G2, or deployment action
 occurred.

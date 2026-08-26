@@ -28,7 +28,7 @@ import type { R2ProductionExecutionSupport } from "./r2-production-adapter-bundl
 import type { CommittedFScenario, CommittedFRequest, CommittedFFixtureKey } from "./committed-f-contract";
 import type { ScenarioStateObservation } from "./committed-f-validator";
 import {
-  createR2CombinedFixtureView, validateCombinedFixtureRef,
+  createR2CombinedFixtureView, validateCombinedFixtureRef, combinedFixtureRefSignature,
   type CombinedFixtureRef, type R2AuxiliaryFixtureManifest, type R2AuxiliaryFixtureKey,
 } from "./r2-auxiliary-fixture-manifest";
 
@@ -361,6 +361,17 @@ export function createR2ManifestBoundExecutionSupport(
             throw new Error("R2 auxiliary materialization violates its frozen graph rule.");
           }
           for (const parent of row.parents) validateCombinedFixtureRef(view, parent);
+          // Individually-valid parent refs are not enough: a transport could submit the right COUNT of
+          // otherwise-valid refs while swapping or omitting one (e.g. right length, wrong composition).
+          // Compare the exact parent-key SET against the frozen manifest so that is rejected too.
+          const expectedParentSignatures = new Set(expected.parents.map(combinedFixtureRefSignature));
+          const actualParentSignatures = new Set(row.parents.map(combinedFixtureRefSignature));
+          if (
+            actualParentSignatures.size !== expectedParentSignatures.size
+            || ![...expectedParentSignatures].every((signature) => actualParentSignatures.has(signature))
+          ) {
+            throw new Error("R2 auxiliary materialization submitted a parent set that does not match its frozen ancestry.");
+          }
         }
       }
       return { manifest: result.manifest, fixtureGraphProvisioned: true as const };

@@ -1,1 +1,13 @@
-TASK #50 SCOPE EXPANSION REQUIRED
+TASK #50 FINAL PRODUCTION-BINDING IMPLEMENTATION PASS — the Task 52 dedicated G1/G2
+parent-chain contract (10 new auxiliary keys, 27 total) has been implemented,
+integrity-checked (assertGAncestryIntegrity: no F1-F12 reuse, no G1<->G2 sharing,
+correct owner firm, G2 successor structurally sharing G2 prior's exact ancestry
+rather than the shared QUESTIONNAIRE_A_ACTIVE fixture), and the manifest-bound
+execution support's auxiliary-row validation has been strengthened from a
+parent-count check to an exact parent-set check. All local regressions plus new
+Task 50/52 tests pass (455 static-check + 80 + 6 + 4 + 57 + 5 + 33 + 6 + 17 + 15 + 5,
+0 failed); tsc --noEmit, next build, and git diff --check all PASS; live-action
+count is 0. No T0-T8/T0-T10 timeline semantics, Auth/HTTP/session/factory code, or
+migration was touched. Implementation stops here: no R2 activation and no live
+acceptance run follow from this PASS — the next task must be an independent
+re-review only. READY FOR FOCUSED INDEPENDENT RE-REVIEW

@@ -1,22 +1,41 @@
 PHASE 3E-2 — TASK 50 IMPLEMENTATION SCOPE
 ==========================================
 
-STATUS: PARTIAL LOCAL IMPLEMENTATION; SCOPE EXPANSION REQUIRED.
+STATUS: FINAL PRODUCTION-BINDING IMPLEMENTATION COMPLETE.
 
 Task 51 resolved the original manifest-boundary blocker without changing the frozen
-F1–F12 manifest. Task 50 then added a separate 17-key R2 auxiliary namespace, typed
-combined references, immutable combined-view checks, materialized auxiliary-row
-validation, and explicit local G1/G2 timeline runners.
+F1-F12 manifest, adding a 17-key R2 auxiliary namespace, typed combined references,
+immutable combined-view checks, materialized auxiliary-row validation, and explicit
+local G1/G2 timeline runners.
 
-The remaining blocker is a distinct fixture-graph identity gap:
-- G1_LOCKED_ASSESSMENT requires a dedicated G1 case/config/classification/version
-  parent chain and cannot reuse an F1–F12 fixture.
-- G2_PRIOR_ASSESSMENT and G2_SUCCESSOR_ASSESSMENT require a dedicated Firm-A
-  case/scope/assessment_key parent chain and cannot reuse an F1–F12 fixture.
-- Neither the frozen committed-F keys nor the frozen 17-key auxiliary namespace
-  provides manifest-bound keys/IDs and ownership/FK/class/retention descriptors for
-  those dedicated parents.
+Task 52 then froze the previously-missing dedicated G-ancestry contract as pure
+governance (no code): 10 new auxiliary keys (5 per G-scenario) giving G1_LOCKED_ASSESSMENT
+and G2_PRIOR_ASSESSMENT/G2_SUCCESSOR_ASSESSMENT a real case/config/classification/
+scope/version parent chain, entirely dedicated to G1 or G2, never reusing F1-F12,
+never shared between G1 and G2.
 
-Creating unrepresented parent rows would violate the frozen no-inference rule.
-Task 50 therefore stops before claiming complete FK, cleanup, evidence, or
-normal-composition enforcement. No live action occurred.
+This resumption (Task 50 continuation) implements that frozen Task 52 contract:
+- The auxiliary manifest now carries all 27 keys (17 Task51 base + 10 Task52
+  supplement) with a `provenance` tag distinguishing the two groups.
+- G1_LOCKED_ASSESSMENT, G2_PRIOR_ASSESSMENT, and G2_SUCCESSOR_ASSESSMENT now carry
+  their real 6-parent ancestry (firm, case, classification, scope, version, admin)
+  instead of only a firm parent.
+- G2_SUCCESSOR_ASSESSMENT is constructed from the exact same ancestry references as
+  G2_PRIOR_ASSESSMENT (same case/classification/scope/version keys), so it cannot
+  drift onto the shared QUESTIONNAIRE_A_ACTIVE fixture by construction, not just by
+  assertion.
+- `assertGAncestryIntegrity` fails closed at manifest-construction time (and again
+  inside `createR2CombinedFixtureView`) on: a missing ancestry parent, a parent with
+  the right key but wrong id, an F1-F12 fixture substituted into G1 or G2, a
+  cross-lane G1<->G2 parent, a wrong owner firm, or a G2 successor rebound to a
+  shared questionnaire version.
+- `createR2ManifestBoundExecutionSupport`'s auxiliary-row validation was strengthened
+  from a parent-COUNT check to an exact parent-SET check, so a materialized row with
+  the right number of otherwise-valid parents but the wrong composition (a swapped or
+  duplicated parent) is now also rejected, not just individually-invalid refs.
+- Materialization/cleanup ordering and G2's protected-ancestry guard are now explicit,
+  exported, and enforced by `assertAuxiliaryCleanupTargetsSafe`.
+
+No unrepresented parent was invented and no F1-F12 fixture was reused; every new key
+and edge traces directly to the frozen phase3e2_task52_*.txt authority. No live
+database, HTTP, Auth/MFA, Storage, migration, or deployment action occurred.

@@ -1,0 +1,642 @@
+RESUME PHASE 3E-2 — TASK #50
+AFTER TASK #52 G-PARENT-CHAIN CONTRACT PASS
+
+Task #52 has passed:
+
+TASK #52 G1/G2 DEDICATED PARENT-CHAIN CONTRACT PASS —
+AUXILIARY G ANCESTRY FROZEN —
+NO FIXTURE GRAPH GAPS REMAIN —
+TASK #50 IMPLEMENTATION MAY RESUME
+
+Continue the EXISTING Task #50 implementation from its current working tree.
+
+LOCAL IMPLEMENTATION + LOCAL VALIDATION ONLY.
+
+NO LIVE SUPABASE.
+NO REAL DATABASE CONNECTION.
+NO REAL HTTP.
+NO LIVE AUTH/MFA.
+NO STORAGE.
+NO LIVE F1–F12.
+NO LIVE G1/G2.
+NO MIGRATIONS.
+NO DEPLOYMENT.
+
+============================================================
+1. DO NOT REOPEN PASSED WORK
+============================================================
+
+Preserve the existing passing implementation for:
+
+- concrete Auth/MFA/session adapters;
+- PostgREST/RPC adapters;
+- production factory seam;
+- separate Task #51 auxiliary namespace;
+- combined-manifest support already implemented;
+- G1 T0–T8 runner;
+- G2 T0–T10 runner;
+- live activation fail-closed boundary.
+
+Do not rewrite those areas unless strictly necessary for Task #52 integration.
+
+Existing focused G runner tests that already pass must remain intact:
+
+G1:
+6 / 6 PASS
+
+G2:
+4 / 4 PASS
+
+============================================================
+2. TASK #52 IS NOW FROZEN AUTHORITY
+============================================================
+
+Read and implement exactly from:
+
+phase3e2_task52_g_parent_chain_manifest.txt
+
+phase3e2_task52_g_parent_fk_matrix.txt
+
+phase3e2_task52_g_fixture_consumer_cleanup_matrix.txt
+
+phase3e2_task52_auxiliary_manifest_amendment.txt
+
+phase3e2_task52_task50_adapter_delta.txt
+
+phase3e2_task52_result.txt
+
+Do not infer alternative G ancestry.
+
+============================================================
+3. AUXILIARY MANIFEST COUNT
+============================================================
+
+Existing Task #51 auxiliary keys:
+
+17
+
+New Task #52 dedicated G ancestry keys:
+
+10
+
+Required combined auxiliary key count:
+
+27
+
+Preserve the two provenance groups internally:
+
+Task51 base:
+17
+
+Task52 G ancestry supplement:
+10
+
+Do not merge auxiliary keys into CommittedFFixtureKey.
+
+============================================================
+4. FROZEN COMMITTED-F BOUNDARY
+============================================================
+
+Do NOT modify:
+
+CommittedFFixtureKey
+
+CommittedFManifest
+
+Task #43 F1–F12 semantics
+
+F1–F12 fixture identities.
+
+Required collision rules:
+
+57 committed-F keys
+∩
+27 auxiliary keys
+
+=
+EMPTY
+
+and all deterministic IDs must remain unique.
+
+============================================================
+5. ADD THE 10 TASK #52 G ANCESTRY FIXTURES
+============================================================
+
+Implement the exact frozen five-fixture dedicated ancestry for G1 and the exact
+five-fixture dedicated ancestry for G2.
+
+Use the exact Task #52:
+
+keys
+
+tables
+
+deterministic IDs
+
+FK columns
+
+owner firm
+
+materialization order
+
+cleanup class
+
+consumer
+
+retention rule
+
+final-state expectation.
+
+Do not substitute any F1–F12 fixture.
+
+============================================================
+6. FIRM OWNERSHIP
+============================================================
+
+Preserve Task #52 authority:
+
+all dedicated G ancestry is owned by FIRM_A.
+
+Validate ownership consistently through the complete G parent/assessment graph.
+
+============================================================
+7. CPI ASSESSMENT PARENT GRAPH
+============================================================
+
+Enforce the actual canonical CPI assessment ancestry frozen by Task #52,
+including the required dedicated relationships for:
+
+case
+
+classification
+
+scope config
+
+questionnaire version
+
+and the classification's own required:
+
+pi_classification_config
+
+parent.
+
+Do not use Task #49 shorthand in place of the real canonical FK graph.
+
+============================================================
+8. MATERIALIZATION ORDER
+============================================================
+
+Use the exact Task #52 topological order.
+
+The production support layer must validate parent availability before child
+materialization.
+
+Fake transport returning a row with:
+
+wrong parent ID
+
+wrong table
+
+wrong firm
+
+wrong deterministic ID
+
+must cause FAIL CLOSED.
+
+============================================================
+9. G1 CLEANUP
+============================================================
+
+Preserve Task #52 classification:
+
+G1 dedicated parent chain:
+Class A as frozen
+
+G1 assessment:
+use its frozen Task #49/#52 classification.
+
+Implement exact dependency-safe cleanup order.
+
+Before each Class A mutation re-prove:
+
+table
+
+ID
+
+run ownership
+
+FIRM_A ownership
+
+cleanup class
+
+FK safety.
+
+No CASCADE.
+
+No raw SQL cleanup API exposed to acceptance plan.
+
+============================================================
+10. G2 RETENTION
+============================================================
+
+Preserve Task #52 finding that G2 ancestry is retained as Class B/C where the
+canonical RESTRICT relationships require retention with the prior assessment
+and immutable evidence.
+
+Do NOT force-delete the G2 parent chain to achieve zero physical rows.
+
+Final PASS means:
+
+zero UNAPPROVED residue
+
+not:
+
+zero retained approved evidence graph.
+
+============================================================
+11. G2 QUESTIONNAIRE VERSION
+============================================================
+
+Critical Task #52 finding:
+
+Do NOT allow G2 successor questionnaire_version_id to be implicitly selected
+from the firm's most recently active version.
+
+For the G2 acceptance lane, use the dedicated Task #52 questionnaire-version
+fixture explicitly as required by the frozen G2 contract.
+
+Do not call fn_supersede_cpi_assessment merely for convenience if doing so
+would re-derive the version and violate the dedicated-fixture contract.
+
+============================================================
+12. G1/G2 TRANSPORT SCOPE
+============================================================
+
+Preserve Task #52's confirmed execution model:
+
+G1/G2 use the scoped acceptance database role / direct SQL transaction boundary
+defined by the frozen G contracts.
+
+This authorization applies ONLY to the G1/G2 controlled acceptance runners.
+
+It does NOT authorize direct-DB fallback for F1–F12 behavioral execution.
+
+F-suite behavioral calls must remain genuine user-session PostgREST/RPC paths.
+
+============================================================
+13. G1 TIMELINE
+============================================================
+
+Do not change the existing passing:
+
+T0–T8
+
+implementation.
+
+Integrate the new dedicated G1 fixture ancestry around it.
+
+Re-run its existing tests.
+
+============================================================
+14. G2 TIMELINE
+============================================================
+
+Do not change the existing passing:
+
+T0–T10
+
+implementation except where strictly needed to bind the Task #52 dedicated
+fixtures.
+
+Preserve:
+
+independent connections
+
+committed semantics
+
+explicit dedicated questionnaire version
+
+final-state contract
+
+audit evidence
+
+retained referents.
+
+============================================================
+15. EVIDENCE RECONCILIATION
+============================================================
+
+Finish production-layer reconciliation using the full:
+
+57 committed-F
++
+27 auxiliary
+
+validation universe.
+
+Observed transport data remains untrusted.
+
+Validate exact expected:
+
+business rows
+
+audit events
+
+security events
+
+ownership
+
+retained referents
+
+cleanup class
+
+run attribution
+
+final state.
+
+============================================================
+16. RETAINED REFERENTS
+============================================================
+
+For all G2 Class B/C rows verify:
+
+exact expected ID
+
+table
+
+reason
+
+run attribution
+
+immutable-event relationship
+
+retention class.
+
+Unknown retained row:
+
+FAIL.
+
+Missing expected retained row:
+
+FAIL.
+
+============================================================
+17. RESIDUE
+============================================================
+
+Final residue reconciliation must fail on:
+
+unmanifested fixture
+
+unexpected mutable row
+
+wrong owner
+
+duplicate fixture
+
+cross-run fixture
+
+unexpected Auth user
+
+unapproved retained row
+
+missing required retained row.
+
+Required:
+
+UNAPPROVED RESIDUE = 0
+
+============================================================
+18. TASK #48 BLOCKER CLOSURE
+============================================================
+
+After Task #52 integration explicitly verify all prior Task #48 blockers:
+
+A. session identity completeness:
+PASS
+
+B. fixture/evidence enforcement:
+PASS
+
+C. G1 exact semantics:
+PASS
+
+D. G2 exact semantics:
+PASS
+
+Do not claim closure from interface shape alone.
+
+============================================================
+19. NEGATIVE TESTS
+============================================================
+
+At minimum add/retain tests that reject:
+
+missing Task #52 parent
+
+wrong G parent ID
+
+wrong G parent FK
+
+F fixture substituted into G1
+
+F fixture substituted into G2
+
+wrong owner firm
+
+G1 cleanup order violation
+
+attempted cleanup of protected G2 retained ancestry
+
+G2 successor bound to QUESTIONNAIRE_A_ACTIVE instead of dedicated G2 version
+
+same G2 connection identity
+
+wrong G2 final state
+
+missing G2 retained referent
+
+unexpected G residue.
+
+============================================================
+20. REGRESSIONS
+============================================================
+
+Require all existing relevant suites PASS.
+
+Preserve at minimum:
+
+committed-F:
+57 / 57
+
+Task #45:
+5 / 5
+
+Task #32:
+33 / 33
+
+production construction:
+6 / 6
+
+mocked production:
+17 / 17 or legitimate expanded successor
+
+all Task #47R1 / #48R1 partial suites
+
+G1:
+6 / 6
+
+G2:
+4 / 4
+
+plus all new Task #50/52 integration tests.
+
+============================================================
+21. STATIC VALIDATION
+============================================================
+
+Current authoritative static-check baseline is now:
+
+456 / 456 PASS
+
+The extra assertion has been proven to be checker-logic expansion, not a
+Migration 023 source change.
+
+Migration 023 SHA must remain:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024 remains:
+
+ABSENT
+
+Also require:
+
+TypeScript no-emit PASS
+
+production build PASS
+
+git diff --check PASS
+
+whitespace PASS
+
+secret scans PASS.
+
+============================================================
+22. UNIFIED DIFF
+============================================================
+
+Refresh the genuine Task #50 implementation diff.
+
+Include:
+
+Task #50 source/test work
+
+Task #51 implementation consequences
+
+Task #52 implementation consequences
+
+all relevant untracked files.
+
+Record:
+
+lines
+
+bytes
+
+SHA-256
+
+and verify checksum.
+
+============================================================
+23. LIVE ACTION ACCOUNTING
+============================================================
+
+Must remain:
+
+real DB connections:
+0
+
+real HTTP:
+0
+
+live Auth:
+0
+
+live MFA:
+0
+
+Storage:
+0
+
+live F:
+0
+
+live G1:
+0
+
+live G2:
+0
+
+migrations:
+0
+
+deployments:
+0
+
+Live R2 activation remains disabled.
+
+============================================================
+24. TASK #50 ARTIFACTS
+============================================================
+
+Update the existing Task #50 artifacts rather than creating a new architecture
+task.
+
+Ensure the final Task #50 evidence records:
+
+- Task #51 auxiliary boundary;
+- Task #52 ten-key G supplement;
+- combined auxiliary count = 27;
+- exact G1/G2 fixture implementation;
+- evidence/cleanup/residue reconciliation;
+- all test counts;
+- current unified-diff checksum;
+- live-operation count = 0.
+
+============================================================
+25. FINAL CLASSIFICATION
+============================================================
+
+If everything passes, return exactly:
+
+TASK #50 FINAL PRODUCTION-BINDING IMPLEMENTATION PASS —
+TASK #49 FIXTURE CONTRACT ENFORCED —
+TASK #51 AUXILIARY MANIFEST BOUNDARY ENFORCED —
+TASK #52 G-PARENT CONTRACT ENFORCED —
+G1/G2 EXACT CONTRACT IMPLEMENTED —
+TASK #48 BLOCKERS CLOSED LOCALLY —
+FULL LOCAL VALIDATION PASS —
+READY FOR FOCUSED INDEPENDENT RE-REVIEW
+
+If another normative authority gap appears:
+
+TASK #50 SCOPE EXPANSION REQUIRED
+
+Do not invent missing behavior.
+
+============================================================
+26. STOP
+============================================================
+
+If PASS:
+
+STOP IMPLEMENTATION.
+
+DO NOT ACTIVATE R2.
+
+DO NOT RUN LIVE ACCEPTANCE.
+
+The next task will be a focused independent actual-file re-review only.
+
+STOP.

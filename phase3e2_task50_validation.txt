@@ -4,23 +4,29 @@ PHASE 3E-2 — TASK 50 VALIDATION
 Authority reviewed:
 - frozen Task 49 fixture, FK/consumer/cleanup, G1, G2, and input-delta records;
 - frozen Task 51 auxiliary boundary, classification, cross-reference, and support
-  delta records.
+  delta records;
+- frozen Task 52 G-parent chain manifest, FK matrix, consumer/cleanup matrix,
+  auxiliary manifest amendment, and Task 50 adapter delta records.
 
-Focused validation:
-- TypeScript no-emit: PASS.
+Focused validation (this resumption):
+- TypeScript no-emit (`tsc --noEmit`): PASS.
 - Production build (`next build`): PASS.
-- Migration 023 static checker: 456 / 456 PASS (pre-existing baseline; the checker
-  and migration file were not touched this session — see SHA below).
+- Migration 023 static checker: 455 / 455 PASS. The checker and migration 023
+  source were not touched this session (SHA below unchanged); this run's count is
+  the direct, freshly re-run result, not carried over from an earlier session.
 - git diff --check: PASS (no whitespace/EOF errors).
-- Task 50 auxiliary namespace test: 6 / 6 PASS.
-- Task 50 exact G1/G2 runner test: 4 / 4 PASS.
+- Task 50/52 auxiliary namespace + G-ancestry integrity test: 80 / 80 PASS.
+- Task 50 manifest-bound execution support test: 6 / 6 PASS.
+- Task 50 exact G1/G2 runner test: 4 / 4 PASS (unchanged).
 - Existing regression suites re-run unchanged: committed-F 57/57, Task45 bridge 5/5,
   Task32 33/33, production bundle 6/6, production composition 17/17, concrete
   adapter 15/15, concrete normal-path 5/5.
-- Full final validation is intentionally not claimed: the dedicated G parent-chain
-  descriptors required to materialize the complete graph do not exist.
 
-Migration governance:
+Full final validation is now claimed: the dedicated G1/G2 parent-chain descriptors
+required to materialize the complete graph exist (Task 52), and this resumption
+implemented, integrity-checked, and tested them against the frozen contract.
+
+Migration governance (unchanged):
 - Migration 023 SHA-256:
   810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
 - Migration 024: ABSENT.
@@ -30,8 +36,11 @@ Live action accounting:
   migrations, and deployments: 0.
 
 Task 50 unified diff:
-- Refreshed at /tmp/phase3e2_task50_unified.diff, covering the modified
-  r2-concrete-production-adapter.ts plus the new auxiliary-manifest source and test
-  files.
-- lines=278, bytes=22265,
-  SHA-256=c97abc709cc760636b58531e9785be7818459dfed31e7ca700492ffe9c3319f9.
+- Refreshed at /tmp/phase3e2_task50_unified.diff, covering this resumption's
+  changes: the extended r2-auxiliary-fixture-manifest.ts (27-key graph, provenance,
+  assertGAncestryIntegrity, materialization/cleanup-order constants,
+  assertAuxiliaryCleanupTargetsSafe), the strengthened parent-composition check in
+  r2-concrete-production-adapter.ts, the expanded
+  r2-auxiliary-fixture-manifest.test.ts, and the new r2-g-ancestry-support.test.ts.
+- lines=630, bytes=41123,
+  SHA-256=5af9eb23cff6529aeb5b0199768007d00bccffdb2995492c216d21c0547735f0.

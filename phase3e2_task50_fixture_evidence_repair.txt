@@ -1,19 +1,35 @@
 PHASE 3E-2 — TASK 50 FIXTURE / EVIDENCE REPAIR
 ===============================================
 
-IMPLEMENTED LOCALLY:
-- Separate immutable R2 auxiliary fixture namespace with the frozen 17 keys.
-- Typed COMMITTED_F, R2_AUXILIARY, and COMMITTED_F_AUTH references.
-- Run/marker, namespace/key/ID, collision, and bootstrap-anchor fail-closed checks.
-- Auxiliary materialization validation for table, ID, marker, firm/profile owner,
-  cleanup class, consumers, final state, and typed known-parent references.
-- Focused malformed-manifest tests for unknown references, collision, foreign run,
-  bootstrap claim, and incomplete Auth identity.
+IMPLEMENTED LOCALLY (this resumption, extending Task 51's base):
+- The R2 auxiliary fixture namespace now carries the full frozen 27 keys (17 Task51
+  base + 10 Task52 dedicated G-ancestry supplement), tagged with a `provenance`
+  field ("TASK51" | "TASK52") so the two authorities stay distinguishable.
+- Typed COMMITTED_F, R2_AUXILIARY, and COMMITTED_F_AUTH references, unchanged.
+- Run/marker, namespace/key/ID, collision, and bootstrap-anchor fail-closed checks,
+  unchanged and still enforced inside `createR2CombinedFixtureView`.
+- G1_LOCKED_ASSESSMENT, G2_PRIOR_ASSESSMENT, and G2_SUCCESSOR_ASSESSMENT now carry
+  their real ancestor parent arrays (previously firm-only); the three new
+  case/config/scope/version leaf tables (cases, pi_classification_config,
+  pi_case_classifications, cpi_scope_config, cpi_questionnaire_versions) are mapped
+  correctly per key.
+- A new `assertGAncestryIntegrity` function fails closed on any violation of the
+  dedicated-chain contract (missing parent, wrong parent id, F-suite substitution,
+  cross-lane sharing, wrong owner firm, or successor rebinding to a shared version),
+  called both at manifest construction and inside `createR2CombinedFixtureView`.
+- `createR2ManifestBoundExecutionSupport`'s auxiliary materialization validation was
+  strengthened from a parent-count check to an exact parent-SET (signature) check,
+  closing the "right count, wrong composition" fail-open gap.
+- Explicit, exported materialization order (`R2_G1_MATERIALIZATION_ORDER`,
+  `R2_G2_MATERIALIZATION_ORDER`), cleanup order (`R2_G1_CLEANUP_ORDER` is the exact
+  reverse of G1's materialization order; `R2_G2_CLEANUP_ORDER` touches only the
+  disposable successor), and a `assertAuxiliaryCleanupTargetsSafe` guard that fails
+  closed on any attempt to clean up G2's protected retained ancestry
+  (`R2_G2_PROTECTED_KEYS`).
 
-BLOCKED:
-Full FK, child-first Class-A cleanup, retained-referent, unexpected-residue, and
-normal-production-composition reconciliation cannot be finalized because the frozen
-manifest has no descriptor for the dedicated G1/G2 parent chains. A missing parent
-cannot be represented as an arbitrary string, an inferred row, or a reused F fixture.
+STILL OUT OF SCOPE (unchanged, by design):
+Live database materialization, real HTTP/Auth/MFA transports, and the production
+adapter bundle's Auth/behavioral/cleanup composition were not touched -- Task 52's
+adapter delta explicitly scoped those out, and this resumption honored that scope.
 
 No inferred graph row, broad cleanup, or live transport was used.
