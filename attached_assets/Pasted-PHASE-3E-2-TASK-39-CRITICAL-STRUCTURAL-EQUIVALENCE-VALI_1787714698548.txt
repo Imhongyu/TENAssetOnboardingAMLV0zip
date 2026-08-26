@@ -1,0 +1,943 @@
+PHASE 3E-2 — TASK #39
+CRITICAL STRUCTURAL EQUIVALENCE VALIDATION
+
+READ-ONLY ACCEPTANCE VALIDATION ONLY
+
+TARGET:
+REPLACEMENT DISPOSABLE ACCEPTANCE R2
+
+NO MAIN-POC CONNECTION
+NO OLD-DISPOSABLE CONNECTION
+NO DATABASE MUTATION
+NO MIGRATION APPLICATION
+NO MIGRATION REPAIR
+NO AUTH/MFA
+NO STORAGE
+NO ROLLBACK PROBE
+NO BEHAVIORAL ACCEPTANCE
+NO TASK #33 MODIFICATION
+NO DEPLOYMENT
+
+============================================================
+0. EXPLICIT AUTHORIZATION
+============================================================
+
+The project owner explicitly authorizes:
+
+TASK #39 —
+CRITICAL STRUCTURAL EQUIVALENCE VALIDATION
+
+against the replacement disposable acceptance R2 database only.
+
+R2 project:
+
+SupraCortex Phase3E2 Acceptance R2
+
+Project ref:
+
+mponcjvkshoohlilgjcz
+
+Database secret:
+
+PHASE3E2_ACCEPTANCE_R2_DATABASE_URL
+
+Task #39 is READ ONLY.
+
+No schema/data mutation is authorized.
+
+============================================================
+1. PURPOSE
+============================================================
+
+Task #38R8 established:
+
+CORRECTED DISPOSABLE CLEAN BOOTSTRAP 001–023 PASS —
+SYNTHETIC PREREQUISITE VERIFIED —
+READY FOR TASK #39 CRITICAL STRUCTURAL EQUIVALENCE VALIDATION
+
+Task #39 must now establish that the freshly bootstrapped R2 database is
+structurally equivalent, for the Migration-023-critical acceptance surface, to:
+
+A. the canonical repository source; and
+
+B. the already accepted main-POC Task #29R2 structural evidence.
+
+Task #39 must NOT compare business data contents between environments.
+
+Task #39 must NOT contact the main POC.
+
+============================================================
+2. AUTHORITATIVE MAIN-POC BASELINE
+============================================================
+
+Read locally only:
+
+phase3e2_023_task29R2_interpretation_closure.txt
+
+phase3e2_023_task29R2_query_manifest.txt
+
+phase3e2_023_task29R2_live_rls_evidence.txt
+
+phase3e2_023_task29R2_result.txt
+
+Accepted Task #29R2 conclusion:
+
+MIGRATION 023 APPLIED —
+POST-APPLY STRUCTURAL VALIDATION PASS
+
+Use these artifacts as the frozen live-main-POC structural baseline.
+
+Do NOT reconnect to main POC.
+
+============================================================
+3. CANONICAL SOURCE AUTHORITY
+============================================================
+
+Read canonical:
+
+supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+
+Require SHA-256:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Also inspect migrations 001–022 only where needed to resolve dependencies or
+pre-existing object definitions referenced by Migration 023.
+
+Do NOT modify any migration.
+
+Migration 024 must remain absent.
+
+============================================================
+4. TARGET ALLOW LIST
+============================================================
+
+Use only:
+
+PHASE3E2_ACCEPTANCE_R2_DATABASE_URL
+
+Positive identity:
+
+mponcjvkshoohlilgjcz
+
+Expected Session-pooler username:
+
+postgres.mponcjvkshoohlilgjcz
+
+Expected PostgreSQL underlying role may be:
+
+postgres
+
+per accepted Task #38R7R2 pooler semantics.
+
+============================================================
+5. ABSOLUTE DENY LIST
+============================================================
+
+MAIN POC — FORBIDDEN:
+
+vwfrvxjiaoqhjaerbwau
+
+OLD FAILED/DELETED DISPOSABLE — FORBIDDEN:
+
+tllpcjwhqmvfkietzghq
+
+Do not use:
+
+PHASE3E2_ACCEPTANCE_DATABASE_URL
+
+PHASE3E2_DATABASE_URL
+
+generic production/main-POC database secrets
+
+If either deny-listed ref appears in the R2 target:
+
+STOP BEFORE CONNECTION.
+
+============================================================
+6. STRUCTURAL EQUIVALENCE DEFINITION
+============================================================
+
+For Task #39, STRUCTURAL EQUIVALENCE means:
+
+the R2 database materially matches the canonical Migration-023-critical
+structure and the accepted Task #29R2 main-POC observations for all security
+and mutation-control properties relevant to Phase 3E-2 acceptance.
+
+It does NOT require equivalence of:
+
+- business/client rows;
+- firm names;
+- tenant data;
+- Auth users;
+- MFA enrollments;
+- cases/documents;
+- audit-event counts;
+- migration-ledger history;
+- sequence current values;
+- timestamps;
+- synthetic-vs-real firm contents;
+- environment-specific object ownership where security semantics remain
+  equivalent.
+
+The synthetic R2 firm is an accepted bootstrap prerequisite and is not a
+structural-equivalence failure.
+
+============================================================
+7. LOCAL SOURCE-DERIVED CRITICAL OBJECT MANIFEST
+============================================================
+
+Before connecting to R2, derive from canonical Migration 023 and accepted
+Task #29R2 artifacts an exact critical-object manifest.
+
+For every Migration-023-critical object record:
+
+OBJECT TYPE
+SCHEMA
+OBJECT NAME
+IDENTITY / SIGNATURE
+EXPECTED STRUCTURAL PROPERTY
+SOURCE EVIDENCE
+TASK29R2 EVIDENCE IF APPLICABLE
+
+Include every applicable:
+
+- table alteration;
+- RLS enablement;
+- policy;
+- function/RPC;
+- trigger;
+- privilege/grant/revoke;
+- helper dependency;
+- constraint/index if Migration 023 creates or changes it;
+- function security property;
+- function search_path property.
+
+Do not hard-code assumptions that are not proven from source.
+
+============================================================
+8. REQUIRED CRITICAL CHECK CATEGORIES
+============================================================
+
+At minimum, where present in canonical Migration 023, validate:
+
+A. public.cases existence
+
+B. public.cases RLS state
+
+Require:
+relrowsecurity = true
+
+C. Migration-023 policy surface on public.cases
+
+For every relevant policy validate semantically:
+
+- policy name;
+- command;
+- roles;
+- permissive/restrictive mode;
+- USING expression meaning;
+- WITH CHECK expression meaning.
+
+Do NOT require brittle byte-for-byte whitespace equality of pg_get_expr output.
+
+Normalize only harmless representation differences.
+
+Do not normalize away logical differences.
+
+D. Migration-023 RPC/function identities
+
+Validate:
+
+- schema;
+- function name;
+- exact argument type signature;
+- return type;
+- language;
+- volatility if explicitly defined/relevant;
+- SECURITY DEFINER / INVOKER property;
+- owner-sensitive security property if relevant;
+- search_path configuration;
+- executable body semantics for critical authorization/mutation logic.
+
+E. search_path
+
+Task #29R2 accepted PostgreSQL catalog representation of the intended empty
+search_path.
+
+R2 must be semantically equivalent.
+
+Do not incorrectly fail on representation such as:
+
+search_path=""
+
+versus another PostgreSQL-equivalent rendering.
+
+F. privileges
+
+Where Migration 023 revokes or grants function/table privileges, verify the
+effective privilege surface materially matches the canonical source.
+
+G. direct DML hardening
+
+Verify structural controls introduced by Migration 023 that prevent or restrict
+unauthorized direct case mutation.
+
+This is STRUCTURAL verification only.
+
+Do not attempt prohibited writes.
+
+H. cases_aal2
+
+Verify its presence and exact structural role if canonical source requires it.
+
+I. helper dependencies
+
+Verify every helper called by Migration-023 RPCs exists with the required
+signature/security properties needed by the canonical implementation.
+
+J. triggers
+
+If Migration 023 adds/removes/changes triggers, verify exact expected trigger
+state.
+
+============================================================
+9. FUNCTION BODY COMPARISON
+============================================================
+
+For Migration-023-critical functions:
+
+retrieve pg_get_functiondef or equivalent read-only catalog representation.
+
+Compare against canonical source semantically.
+
+Permitted harmless differences may include:
+
+- PostgreSQL formatting;
+- whitespace;
+- quoting normalization;
+- catalog-rendered type qualification;
+- formatting of SET search_path.
+
+Not permitted differences include:
+
+- changed authorization predicates;
+- changed tenant/case ownership logic;
+- missing AAL2 requirements;
+- changed mutation targets;
+- changed audit behavior;
+- changed exception behavior;
+- changed role restrictions;
+- changed fail-closed behavior;
+- additional permissive branches.
+
+If semantic equivalence is ambiguous:
+
+FAIL CLOSED.
+
+============================================================
+10. POLICY SEMANTIC COMPARISON
+============================================================
+
+Task #29R2 already established that raw policy-qual string comparison was too
+brittle.
+
+Therefore Task #39 must compare policies semantically.
+
+For each policy, collect:
+
+- polname
+- polcmd
+- polpermissive
+- roles
+- pg_get_expr(polqual,...)
+- pg_get_expr(polwithcheck,...)
+
+Compare normalized logical meaning to canonical source and Task #29R2 evidence.
+
+Do not fail solely because PostgreSQL adds/removes harmless parentheses,
+casts, schema qualification, or whitespace.
+
+Any logical difference:
+
+FAIL.
+
+============================================================
+11. RLS VERIFICATION
+============================================================
+
+Directly verify from pg_class:
+
+public.cases
+
+relrowsecurity = true
+
+Also verify:
+
+relforcerowsecurity
+
+and record actual value.
+
+Do not infer RLS solely from policy existence.
+
+============================================================
+12. FUNCTION PRIVILEGE / EXECUTION SURFACE
+============================================================
+
+For every Migration-023-critical RPC, derive expected access from source and
+verify effective grants/revokes.
+
+At minimum determine whether:
+
+PUBLIC
+anon
+authenticated
+service_role
+or other relevant roles
+
+can EXECUTE each function according to the canonical design.
+
+Do not invoke the functions.
+
+============================================================
+13. TABLE DML PRIVILEGE SURFACE
+============================================================
+
+Where Migration 023 changes direct DML permissions on public.cases or related
+tables, validate effective:
+
+SELECT
+INSERT
+UPDATE
+DELETE
+
+privileges for relevant roles.
+
+Read-only catalog inspection only.
+
+Do not perform DML tests.
+
+============================================================
+14. R2 ONE-CONNECTION PREFERENCE
+============================================================
+
+Prefer one bounded psql connection with one:
+
+BEGIN READ ONLY;
+
+transaction containing all Task #39 catalog queries.
+
+If technical/catalog limitations make one connection impractical, use the
+minimum necessary number and record the exact count.
+
+No mutation.
+
+No retries after a query failure without stopping for review.
+
+============================================================
+15. DATA-ISOLATION RULE
+============================================================
+
+Do NOT inspect real/client business data.
+
+Allowed row-level data checks are limited to technical bootstrap invariants
+already accepted from Task #38R8, such as:
+
+- synthetic firm count/ID;
+- fixed configuration technical identifiers/counts where necessary to prove
+  migration postconditions.
+
+Do not read:
+
+client names
+PI/AML assessments
+documents
+case contents
+screening results
+audit payloads
+
+Task #39 is primarily pg_catalog / information_schema inspection.
+
+============================================================
+16. MAIN-POC COMPARISON METHOD
+============================================================
+
+Main POC comparison must be OFFLINE.
+
+Use:
+
+Task #29R2 frozen artifacts
+
+plus:
+
+canonical Migration 023 source.
+
+Do NOT issue a new query to:
+
+vwfrvxjiaoqhjaerbwau
+
+If Task #29R2 evidence does not contain a property required for comparison,
+use canonical source as authority and label:
+
+SOURCE-DERIVED / NOT DIRECTLY TASK29R2-OBSERVED
+
+Do not invent a main-POC observation.
+
+============================================================
+17. EQUIVALENCE MATRIX
+============================================================
+
+Produce one critical equivalence matrix with columns:
+
+CHECK ID
+
+OBJECT
+
+PROPERTY
+
+CANONICAL EXPECTATION
+
+TASK29R2 MAIN-POC EVIDENCE
+
+R2 OBSERVED VALUE
+
+COMPARISON METHOD
+
+RESULT:
+PASS / FAIL / NOT PROVABLE
+
+No critical check may remain NOT PROVABLE for overall PASS.
+
+============================================================
+18. MIGRATION 023 CANONICAL HASH
+============================================================
+
+Require:
+
+supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+
+SHA-256:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+If not equal:
+
+STOP BEFORE R2 STRUCTURAL VALIDATION.
+
+============================================================
+19. MIGRATION 024
+============================================================
+
+Confirm locally:
+
+Migration 024 absent.
+
+Confirm R2:
+
+no Migration-024 acceptance-control objects.
+
+Expected:
+
+ABSENT / ZERO
+
+Do not create Migration 024.
+
+============================================================
+20. R8 BOOTSTRAP POSTCONDITION RECONCILIATION
+============================================================
+
+Read Task #38R8 artifacts locally.
+
+Confirm R8 reported:
+
+23/23 successful migrations
+
+one exact approved synthetic firm
+
+Migration 010 mappings present
+
+Migration 011 relations present
+
+Migration 018/020 expected seed/config present
+
+cases RLS enabled
+
+Migration-023 hardened functions present
+
+No need to repeat broad R8 data validation unless necessary for Task #39
+structural proof.
+
+============================================================
+21. NO BEHAVIORAL TESTING
+============================================================
+
+Do NOT:
+
+invoke Migration-023 mutation RPCs
+
+attempt direct UPDATE/INSERT/DELETE
+
+create cases
+
+create users
+
+enroll MFA
+
+run F3–F12
+
+run G1
+
+run G2
+
+send Prefer: tx=rollback
+
+Task #39 is structural only.
+
+============================================================
+22. NO DATABASE MUTATION
+============================================================
+
+Expected:
+
+INSERT:
+0
+
+UPDATE:
+0
+
+DELETE:
+0
+
+DDL:
+0
+
+GRANT/REVOKE:
+0
+
+ALTER:
+0
+
+CREATE:
+0
+
+DROP:
+0
+
+MIGRATIONS:
+0
+
+============================================================
+23. FAILURE CONTRACT
+============================================================
+
+If any critical property differs:
+
+STOP.
+
+Do not fix it.
+
+Do not alter R2.
+
+Do not edit migration source.
+
+Do not query main POC.
+
+Classify:
+
+CRITICAL STRUCTURAL EQUIVALENCE FAIL
+
+Record exact differing property.
+
+If comparison cannot be proven:
+
+STOP.
+
+Classify:
+
+CRITICAL STRUCTURAL EQUIVALENCE NOT PROVABLE
+
+No remediation in Task #39.
+
+============================================================
+24. REQUIRED TASK #39 ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task39_critical_object_manifest.txt
+
+phase3e2_task39_r2_catalog_evidence.txt
+
+phase3e2_task39_equivalence_matrix.txt
+
+phase3e2_task39_privilege_rls_review.txt
+
+phase3e2_task39_result.txt
+
+No source changes.
+
+No migration files.
+
+No SQL migration artifacts.
+
+No credentials.
+
+============================================================
+25. REPOSITORY HYGIENE
+============================================================
+
+Do not modify:
+
+supabase/migrations/001–023
+supabase/seed.sql
+application source
+harness source
+Task #33
+package.json
+package-lock.json
+.replit
+replit.nix
+.agents/memory
+historical Task #29/#38 artifacts
+
+Only the five Task #39 evidence files may be added.
+
+Do not manually:
+
+git add
+git commit
+git push
+
+Do not contact Git remotes.
+
+If Replit creates an automatic local checkpoint, record it honestly.
+
+============================================================
+26. LIVE ACTION ACCOUNTING
+============================================================
+
+Report:
+
+MAIN POC CONNECTIONS:
+0
+
+OLD DISPOSABLE CONNECTIONS:
+0
+
+R2 CONNECTIONS:
+exact count
+
+R2 READ-ONLY QUERIES:
+exact/bounded count
+
+R2 MUTATIONS:
+0
+
+MIGRATION APPLICATIONS:
+0
+
+AUTH:
+0
+
+MFA:
+0
+
+STORAGE:
+0
+
+ROLLBACK PROBES:
+0
+
+BEHAVIORAL ACCEPTANCE:
+0
+
+TASK #33 LIVE EXECUTION:
+0
+
+DEPLOYMENTS:
+0
+
+============================================================
+27. PASS REQUIREMENT
+============================================================
+
+Overall PASS requires:
+
+1. canonical Migration 023 SHA exact;
+
+2. Task #29R2 evidence intact;
+
+3. public.cases exists;
+
+4. public.cases RLS structurally correct;
+
+5. Migration-023 policy semantics equivalent;
+
+6. Migration-023 critical RPC/function identities equivalent;
+
+7. critical function security properties equivalent;
+
+8. critical search_path semantics equivalent;
+
+9. critical function bodies semantically equivalent;
+
+10. privilege/revoke surface equivalent;
+
+11. direct-DML hardening structurally equivalent;
+
+12. helper dependencies equivalent;
+
+13. relevant triggers equivalent;
+
+14. cases_aal2 equivalent if required;
+
+15. Migration 024 absent;
+
+16. no critical NOT PROVABLE item remains.
+
+============================================================
+28. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #39 CRITICAL STRUCTURAL EQUIVALENCE PASS —
+R2 ACCEPTANCE SCHEMA EQUIVALENT —
+READY FOR ROLLBACK-SUPPORT PROBE AUTHORIZATION
+
+B.
+
+TASK #39 CRITICAL STRUCTURAL EQUIVALENCE FAIL —
+R2 ACCEPTANCE SCHEMA NOT EQUIVALENT
+
+C.
+
+TASK #39 CRITICAL STRUCTURAL EQUIVALENCE NOT PROVABLE —
+ACCEPTANCE REMAINS BLOCKED
+
+D.
+
+TASK #39 BLOCKED BEFORE LIVE READ-ONLY VALIDATION
+
+============================================================
+29. FINAL REPORT
+============================================================
+
+Report:
+
+A. AUTHORIZATION BOUNDARY
+
+B. R2 TARGET IDENTITY
+
+Expected:
+mponcjvkshoohlilgjcz
+
+C. MAIN-POC DENY-LIST
+
+Expected:
+vwfrvxjiaoqhjaerbwau NOT CONTACTED
+
+D. OLD-DISPOSABLE DENY-LIST
+
+Expected:
+tllpcjwhqmvfkietzghq NOT CONTACTED
+
+E. CANONICAL MIGRATION 023 HASH
+
+F. TASK #29R2 BASELINE REVIEW
+
+G. SOURCE-DERIVED CRITICAL OBJECT MANIFEST
+
+H. R2 CATALOG VALIDATION
+
+I. CASES RLS
+
+J. POLICY SEMANTIC COMPARISON
+
+K. RPC/FUNCTION IDENTITY COMPARISON
+
+L. FUNCTION BODY / SECURITY COMPARISON
+
+M. SEARCH_PATH COMPARISON
+
+N. FUNCTION EXECUTE PRIVILEGES
+
+O. TABLE DML PRIVILEGES
+
+P. HELPER DEPENDENCIES
+
+Q. TRIGGERS / CONSTRAINTS / INDEXES WHERE RELEVANT
+
+R. CASES_AAL2
+
+S. MIGRATION 024
+
+Expected:
+ABSENT
+
+T. CRITICAL EQUIVALENCE MATRIX
+
+U. CRITICAL FAILURES / NOT-PROVABLE ITEMS
+
+Expected for PASS:
+NONE
+
+V. DATABASE MUTATIONS
+
+Expected:
+0
+
+W. AUTH/MFA/STORAGE
+
+Expected:
+0
+
+X. ROLLBACK / BEHAVIORAL ACCEPTANCE
+
+Expected:
+0
+
+Y. TASK #33
+
+Expected:
+OPEN / UNMODIFIED
+
+Z. TASK #39 ARTIFACTS
+
+path
+lines
+bytes
+SHA-256
+
+AA. GIT PROVENANCE
+
+AB. LIVE ACTION ACCOUNTING
+
+AC. FINAL CLASSIFICATION
+
+If PASS:
+
+TASK #39 CRITICAL STRUCTURAL EQUIVALENCE PASS —
+R2 ACCEPTANCE SCHEMA EQUIVALENT —
+READY FOR ROLLBACK-SUPPORT PROBE AUTHORIZATION
+
+AD. NEXT GATE
+
+If PASS:
+
+DO NOT RUN THE ROLLBACK PROBE YET.
+
+The rollback-support probe requires separate explicit authorization.
+
+DO NOT:
+
+create Auth users
+run MFA
+run F3–F12
+run G1
+run G2
+modify Task #33
+
+STOP.

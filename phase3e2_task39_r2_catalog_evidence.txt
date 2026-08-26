@@ -1,0 +1,106 @@
+PHASE 3E-2 — TASK #39
+R2 READ-ONLY CATALOG EVIDENCE
+
+AUTHORIZATION AND CONNECTION
+
+- Target: replacement disposable acceptance R2 only
+- Project ref: mponcjvkshoohlilgjcz
+- Session-pooler route was selected through the approved R2 secret.
+- Main POC: not contacted
+- Old disposable: not contacted
+- R2 connections: exactly 1
+- Transaction envelope: BEGIN READ ONLY
+- Successful catalog SELECT statements: 4
+- Failed catalog SELECT statements: 1
+- Retries: 0
+- Second connection: 0
+
+Q00 — SESSION IDENTITY
+
+PASS:
+
+- current_database: postgres
+- current_user: postgres
+- session_user: postgres
+- PostgreSQL: 17.6 / 170006
+- transaction_read_only: on
+
+Q01 — public.cases RELATION/RLS
+
+PASS:
+
+- relation_count: 1
+- relation_name: cases, qualified by the public namespace
+- relkind: r
+- relrowsecurity: true
+- relforcerowsecurity: false
+
+The returned relation ACL was:
+
+{postgres=arwdDxtm/postgres,anon=Dxtm/postgres,authenticated=rDxtm/postgres,service_role=Dxtm/postgres}
+
+This ACL was recorded only as catalog metadata. The effective DML privilege
+comparison was scheduled for the next statement but was not reached
+successfully.
+
+Q02 — public.cases POLICY SURFACE
+
+PASS for the Migration-023-critical policy:
+
+- cases_aal2
+- table: public.cases
+- mode: RESTRICTIVE
+- command: ALL
+- roles: authenticated
+- USING:
+  (( SELECT ((auth.jwt() -> 'aal'::text))::text AS text) = '"aal2"'::text)
+- WITH CHECK: absent
+
+The existing legacy cases_insert, cases_select, and cases_update policies were
+also present. Their continued presence is expected because Migration 023
+revokes their underlying direct DML privileges.
+
+Q03 — FUNCTION IDENTITIES, SECURITY, SEARCH_PATH, BODY FINGERPRINTS
+
+All eleven requested function/helper rows were returned. Every row had owner
+postgres, language plpgsql, SECURITY DEFINER, and the expected normalized body
+SHA/length.
+
+FUNCTION | IDENTITY/RESULT | VOLATILITY | PROCONFIG | AUTH | ANON | SERVICE_ROLE | BODY SHA/LENGTH
+fn_audit_case_changes | fn_audit_case_changes() / trigger | VOLATILE | search_path="" | false | false | false | 814682f6c9134e1b2bedfe3a08436f0a / 2207
+fn_create_case | fn_create_case(text,client_type,uuid,numeric,text,uuid,text) / uuid | VOLATILE | search_path="" | true | false | false | 30ebdff4a9be5a98690ee7510d83a2ec / 1882
+fn_link_cpi_evidence | fn_link_cpi_evidence(uuid,uuid,text,uuid,text) / uuid | VOLATILE | search_path="" | true | false | false | 60fbb4d380f9967acab1be43f3c8d426 / 6048
+fn_manage_cpi_decision_maker | fn_manage_cpi_decision_maker(text,uuid,uuid,text,text,text,text,text,numeric,text,text,text) / uuid | VOLATILE | search_path="" | true | false | false | 679159364c02c4dc5226a4a011b970e8 / 4782
+fn_record_cpi_readiness_response | fn_record_cpi_readiness_response(uuid,uuid,text,text) / uuid | VOLATILE | search_path="" | true | false | false | cec99bc2ff698da6ff305d5d49cfe1d7 / 4281
+fn_remove_cpi_evidence_link | fn_remove_cpi_evidence_link(uuid) / void | VOLATILE | search_path="" | true | false | false | 95fc420bd815c99d58e5c8a237506ed8 / 1957
+fn_set_pi_case_classification | fn_set_pi_case_classification(uuid,text,text) / jsonb | VOLATILE | search_path="" | true | false | false | 2c7ca623aa87d03d8b42379ab1f16407 / 2878
+fn_transition_case_workflow_status | fn_transition_case_workflow_status(uuid,case_status) / uuid | VOLATILE | search_path="" | true | false | false | b6f4b7b481125de4079c6e409ee37783 / 2425
+fn_update_case_details | fn_update_case_details(uuid,jsonb) / uuid | VOLATILE | search_path="" | true | false | false | 15f7fcaaa5d8a3cc39cac41a649eb51c / 5204
+fn_profile_has_effective_role | fn_profile_has_effective_role(uuid,uuid,user_role) / boolean | STABLE | search_path="" | false | false | false | 8e8719b10a8f72f1e86b12d027f7265b / 331
+generate_case_number | generate_case_number() / trigger | VOLATILE | empty proconfig | true | true | true | c35970958478d3075c025c1ba4d17e5b / 479
+
+The catalog identity rendering omits explicit public qualification from
+regprocedure text where PostgreSQL can resolve the identity; this is harmless.
+The canonical signatures and schema qualification were checked by the
+to_regprocedure lookups.
+
+Q04 — PRIVILEGE QUERY STOP
+
+The next read-only catalog statement did not execute:
+
+ERROR: missing FROM-clause entry for table "c"
+
+The error was in the validation SQL construction for the public.cases ACL
+subquery. PostgreSQL aborted the read-only transaction at that point. No
+mutation was possible under BEGIN READ ONLY, and the session was not retried.
+
+NOT EXECUTED AFTER STOP
+
+- Effective PUBLIC/anon/authenticated/service_role table DML comparison
+- Case trigger catalog query
+- RLS automation catalog query
+- Dependency completion query
+- Migration-024 R2 scan
+- Final COMMIT statement
+
+The connection closed after the error. No write statement was issued.

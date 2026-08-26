@@ -1,0 +1,147 @@
+PHASE 3E-2 — TASK #39
+SOURCE-DERIVED CRITICAL OBJECT MANIFEST
+
+AUTHORITY
+
+- Canonical source: supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+- Canonical SHA-256:
+  810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+- Main-POC comparison source: frozen Task #29R2 and Task #29R1 artifacts only.
+- Migration 024: absent locally.
+
+MANIFEST SCOPE
+
+The manifest covers the Migration-023-critical acceptance surface:
+public.cases DML hardening and RLS, the cases_aal2 policy, nine functions
+created or replaced by Migration 023, their directly relevant helper and
+trigger dependencies, case triggers, and the unchanged RLS automation baseline.
+
+SOURCE-DERIVED POLICY
+
+POL-01 | policy | public.cases.cases_aal2
+- Identity: policy name cases_aal2 on public.cases
+- Expected: RESTRICTIVE, FOR ALL, TO authenticated
+- USING meaning: JWT AAL claim equals "aal2"
+- WITH CHECK: absent
+- Source: Migration 023 lines 53–66
+- Task #29R2: semantic match confirmed
+
+SOURCE-DERIVED FUNCTION/RPC MANIFEST
+
+FN-01 | public.fn_create_case(text,public.client_type,uuid,numeric,text,uuid,text)
+- Return: uuid; language: plpgsql; volatility: VOLATILE
+- Security: SECURITY DEFINER; search_path: empty
+- Execute: authenticated only; PUBLIC, anon, service_role revoked
+- Source body normalized SHA/length: 30ebdff4a9be5a98690ee7510d83a2ec / 1882
+- Source: Migration 023 lines 84–199
+
+FN-02 | public.fn_update_case_details(uuid,jsonb)
+- Return: uuid; language: plpgsql; volatility: VOLATILE
+- Security: SECURITY DEFINER; search_path: empty
+- Execute: authenticated only; PUBLIC, anon, service_role revoked
+- Source body normalized SHA/length: 15f7fcaaa5d8a3cc39cac41a649eb51c / 5204
+- Source: Migration 023 lines 214–415
+
+FN-03 | public.fn_transition_case_workflow_status(uuid,public.case_status)
+- Return: uuid; language: plpgsql; volatility: VOLATILE
+- Security: SECURITY DEFINER; search_path: empty
+- Execute: authenticated only; PUBLIC, anon, service_role revoked
+- Source body normalized SHA/length: b6f4b7b481125de4079c6e409ee37783 / 2425
+- Source: Migration 023 lines 434–538
+
+FN-04 | public.fn_audit_case_changes()
+- Return: trigger; language: plpgsql; volatility: VOLATILE
+- Security: SECURITY DEFINER; search_path: empty
+- Execute: trigger-only; PUBLIC, anon, authenticated, service_role revoked
+- Source body normalized SHA/length: 814682f6c9134e1b2bedfe3a08436f0a / 2207
+- Source: Migration 023 lines 576–716
+
+FN-05 | public.fn_set_pi_case_classification(uuid,text,text)
+- Return: jsonb; language: plpgsql; volatility: VOLATILE
+- Security: SECURITY DEFINER; search_path: empty
+- Execute: authenticated only; PUBLIC, anon, service_role revoked
+- Source body normalized SHA/length: 2c7ca623aa87d03d8b42379ab1f16407 / 2878
+- Source: Migration 023 lines 747–896
+
+FN-06 | public.fn_record_cpi_readiness_response(uuid,uuid,text,text)
+- Return: uuid; language: plpgsql; volatility: VOLATILE
+- Security: SECURITY DEFINER; search_path: empty
+- Execute: authenticated only; PUBLIC, anon, service_role revoked
+- Source body normalized SHA/length: cec99bc2ff698da6ff305d5d49cfe1d7 / 4281
+- Source: Migration 023 lines 902–1075
+
+FN-07 | public.fn_manage_cpi_decision_maker(text,uuid,uuid,text,text,text,text,text,numeric,text,text,text)
+- Return: uuid; language: plpgsql; volatility: VOLATILE
+- Security: SECURITY DEFINER; search_path: empty
+- Execute: authenticated only; PUBLIC, anon, service_role revoked
+- Source body normalized SHA/length: 679159364c02c4dc5226a4a011b970e8 / 4782
+- Source: Migration 023 lines 1081–1291
+
+FN-08 | public.fn_link_cpi_evidence(uuid,uuid,text,uuid,text)
+- Return: uuid; language: plpgsql; volatility: VOLATILE
+- Security: SECURITY DEFINER; search_path: empty
+- Execute: authenticated only; PUBLIC, anon, service_role revoked
+- Source body normalized SHA/length: 60fbb4d380f9967acab1be43f3c8d426 / 6048
+- Source: Migration 023 lines 1297–1598
+
+FN-09 | public.fn_remove_cpi_evidence_link(uuid)
+- Return: void; language: plpgsql; volatility: VOLATILE
+- Security: SECURITY DEFINER; search_path: empty
+- Execute: authenticated only; PUBLIC, anon, service_role revoked
+- Source body normalized SHA/length: 95fc420bd815c99d58e5c8a237506ed8 / 1957
+- Source: Migration 023 lines 1604–1705
+
+HELPER DEPENDENCIES
+
+HP-01 | public.fn_profile_has_effective_role(uuid,uuid,public.user_role)
+- Required by FN-01, FN-02, FN-03, and FN-05 through FN-09
+- Expected: boolean, SECURITY DEFINER, STABLE, plpgsql, empty search_path
+- Expected normalized SHA/length:
+  8e8719b10a8f72f1e86b12d027f7265b / 331
+- Task #29R2/R1: accepted helper identity and body metadata
+
+HP-02 | public.generate_case_number()
+- Required indirectly by the existing public.cases BEFORE INSERT trigger
+- Expected: trigger, SECURITY DEFINER, plpgsql
+- Expected normalized SHA/length:
+  c35970958478d3075c025c1ba4d17e5b / 479
+- Task #29R2/R1: accepted helper identity and body metadata
+
+CASE TRIGGER DEPENDENCIES
+
+TR-01 | public.cases -> set_case_number -> public.generate_case_number()
+TR-02 | public.cases -> cases_updated_at -> public.update_updated_at()
+TR-03 | public.cases -> audit_case_changes -> public.fn_audit_case_changes()
+TR-04 | public.cases -> trg_enforce_hold_on_case_status ->
+      public.fn_trg_enforce_hold_on_case_status()
+
+Expected state for all four: enabled, non-internal, exact binding.
+Task #29R2/R1: accepted as matching.
+
+RLS AUTOMATION BASELINE
+
+AUT-01 | event trigger ensure_rls -> public.rls_auto_enable()
+- Expected: enabled ddl_command_end trigger
+- Expected tags: CREATE TABLE, CREATE TABLE AS, SELECT INTO
+- Expected: SECURITY DEFINER and body safety predicates from Task #29R1
+- This is unchanged by Migration 023 but remains relevant collateral security
+  structure.
+
+TABLE DML HARDENING
+
+DML-01 | public.cases relation ACL
+- Source: revoke INSERT, UPDATE, DELETE from PUBLIC, anon, authenticated,
+  service_role; preserve authenticated SELECT.
+- Source: Migration 023 lines 53–54
+
+RLS RELATION STATE
+
+RLS-01 | public.cases
+- Expected relrowsecurity: true
+- Expected relforcerowsecurity: record actual value; no FORCE requirement
+- Source: policy creation plus accepted Task #29R2 direct catalog evidence
+
+MANIFEST LIMIT
+
+No Migration-023 table, enum, seed row, constraint, or index is created by the
+canonical source. No business-row equality is part of this manifest.

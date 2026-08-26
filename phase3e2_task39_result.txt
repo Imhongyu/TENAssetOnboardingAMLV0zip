@@ -1,0 +1,248 @@
+PHASE 3E-2 — TASK #39 RESULT
+
+FINAL CLASSIFICATION
+
+TASK #39 CRITICAL STRUCTURAL EQUIVALENCE NOT PROVABLE —
+ACCEPTANCE REMAINS BLOCKED
+
+A. AUTHORIZATION BOUNDARY
+
+Task #39 was authorized as read-only structural validation against replacement
+disposable acceptance R2 only:
+
+- project ref: mponcjvkshoohlilgjcz
+- approved secret: PHASE3E2_ACCEPTANCE_R2_DATABASE_URL
+
+No schema/data mutation, migration application, repair, Auth/MFA, Storage,
+rollback probe, behavioral acceptance, Task #33 modification, or deployment
+was authorized or performed.
+
+B. R2 TARGET IDENTITY
+
+PASS:
+
+- current_database: postgres
+- current_user: postgres
+- session_user: postgres
+- PostgreSQL 17.6 / 170006
+- transaction_read_only: on
+- approved Session Pooler route was used
+
+C. MAIN-POC DENY-LIST
+
+vwfrvxjiaoqhjaerbwau: NOT CONTACTED.
+
+D. OLD-DISPOSABLE DENY-LIST
+
+tllpcjwhqmvfkietzghq: NOT CONTACTED.
+
+E. CANONICAL MIGRATION 023 HASH
+
+PASS:
+
+supabase/migrations/023_phase3e2_case_mutation_hardening.sql
+
+SHA-256:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+F. TASK #29R2 BASELINE REVIEW
+
+PASS. The frozen Task #29R2 artifacts were read locally only. Their accepted
+baseline records policy semantic equivalence, empty search_path semantics,
+direct-DML hardening, function identities/body metadata, trigger state, and
+RLS automation. No main-POC query was issued.
+
+G. SOURCE-DERIVED CRITICAL OBJECT MANIFEST
+
+Created as:
+
+phase3e2_task39_critical_object_manifest.txt
+
+The manifest includes the cases_aal2 policy, nine Migration-023 functions, two
+critical helpers, four case-trigger dependencies, RLS automation, direct-DML
+hardening, and the public.cases RLS flags.
+
+H. R2 CATALOG VALIDATION
+
+One R2 connection began one READ ONLY transaction. Four catalog SELECT
+statements completed:
+
+1. session identity
+2. public.cases relation/RLS state
+3. public.cases policy surface
+4. critical functions and helper metadata/body fingerprints
+
+The fifth catalog statement stopped with:
+
+ERROR: missing FROM-clause entry for table "c"
+
+This was a validation SQL construction error in the table privilege query.
+It was not a database structural mismatch. Per the failure contract, the
+connection was not retried and no second R2 connection was opened.
+
+I. CASES RLS
+
+PASS:
+
+- public.cases exists exactly once.
+- relrowsecurity = true.
+- relforcerowsecurity = false.
+
+J. POLICY SEMANTIC COMPARISON
+
+PASS for cases_aal2. The R2 policy is RESTRICTIVE, FOR ALL, authenticated-only,
+with the canonical AAL2 USING meaning and no WITH CHECK. PostgreSQL deparser
+formatting was normalized semantically, not byte-for-byte.
+
+K. RPC/FUNCTION IDENTITY COMPARISON
+
+PASS for all nine Migration-023 critical functions. Exact identities, return
+types, plpgsql language, VOLATILE posture, SECURITY DEFINER state, owner, and
+empty search_path representation matched.
+
+L. FUNCTION BODY / SECURITY COMPARISON
+
+PASS for all nine critical functions and the two local helper fingerprints
+that were returned. All observed normalized body SHA/length pairs matched the
+canonical source or frozen Task #29R2 baseline.
+
+M. SEARCH_PATH COMPARISON
+
+PASS for the completed function query. Critical Migration-023 functions and
+fn_profile_has_effective_role returned proconfig `search_path=""`, accepted as
+the PostgreSQL representation of the intended empty search_path.
+
+N. FUNCTION EXECUTE PRIVILEGES
+
+PASS for the completed critical-function rows:
+
+- fn_audit_case_changes: no authenticated/anon/service_role EXECUTE.
+- Other eight critical/helper RPC rows: authenticated EXECUTE only.
+- PUBLIC effective EXECUTE was false for the critical functions and effective
+  role helper.
+
+The trigger helper's empty ACL and the unexecuted completion query prevent
+expanding this to a broader privilege conclusion.
+
+O. TABLE DML PRIVILEGES
+
+NOT PROVABLE. The required effective table privilege query was the first failed
+statement and was not retried.
+
+P. HELPER DEPENDENCIES
+
+PARTIAL OBSERVATION ONLY. fn_profile_has_effective_role and
+generate_case_number identities/body metadata matched. The complete dependency
+and trigger-binding query was not reached; overall dependency equivalence is
+therefore NOT PROVABLE.
+
+Q. TRIGGERS / CONSTRAINTS / INDEXES WHERE RELEVANT
+
+NOT PROVABLE for the R2 trigger catalog state because the trigger query was
+after the stop. Migration 023 creates or changes no constraints or indexes.
+
+R. CASES_AAL2
+
+PASS. Present with the exact canonical structural role.
+
+S. MIGRATION 024
+
+Local source: ABSENT.
+
+R2 catalog scan: NOT EXECUTED because it was after the stop. The required R2
+absence result is therefore NOT PROVABLE under Task #39.
+
+T. CRITICAL EQUIVALENCE MATRIX
+
+Created as:
+
+phase3e2_task39_equivalence_matrix.txt
+
+It records completed PASS rows and unexecuted NOT PROVABLE rows. No critical
+FAIL row was observed.
+
+U. CRITICAL FAILURES / NOT-PROVABLE ITEMS
+
+- Critical SQL validation stopped on the privilege-query construction error.
+- Effective public.cases DML privilege comparison: NOT PROVABLE.
+- R2 case-trigger state: NOT PROVABLE.
+- R2 RLS automation state: NOT PROVABLE.
+- R2 complete helper dependency state: NOT PROVABLE.
+- R2 Migration-024 scan: NOT PROVABLE.
+
+These are validation gaps, not observed database mismatches. No remediation was
+performed or authorized.
+
+V. DATABASE MUTATIONS
+
+All zero:
+
+- INSERT: 0
+- UPDATE: 0
+- DELETE: 0
+- DDL: 0
+- GRANT/REVOKE: 0
+- ALTER: 0
+- CREATE: 0
+- DROP: 0
+- migrations: 0
+
+W. AUTH/MFA/STORAGE
+
+All zero.
+
+X. ROLLBACK / BEHAVIORAL ACCEPTANCE
+
+All zero.
+
+Y. TASK #33
+
+OPEN / UNMODIFIED.
+
+Z. TASK #39 ARTIFACTS
+
+Exactly these five files were added:
+
+- phase3e2_task39_critical_object_manifest.txt
+- phase3e2_task39_r2_catalog_evidence.txt
+- phase3e2_task39_equivalence_matrix.txt
+- phase3e2_task39_privilege_rls_review.txt
+- phase3e2_task39_result.txt
+
+AA. GIT PROVENANCE
+
+No source, migration, seed, application, harness, package, workflow, memory,
+or historical Task #29/#38 artifact was modified. No manual git add, commit,
+push, remote contact, or database remediation occurred.
+
+AB. LIVE ACTION ACCOUNTING
+
+- Main POC connections: 0
+- Old-disposable connections: 0
+- R2 connections: 1
+- R2 read-only SELECTs completed: 4
+- R2 read-only SELECTs attempted: 5
+- R2 mutations: 0
+- Migration applications: 0
+- Auth: 0
+- MFA: 0
+- Storage: 0
+- Rollback probes: 0
+- Behavioral acceptance: 0
+- Task #33 live execution: 0
+- Deployments: 0
+- Retries: 0
+- Query errors: 1 validation SQL construction error
+
+AC. FINAL CLASSIFICATION
+
+TASK #39 CRITICAL STRUCTURAL EQUIVALENCE NOT PROVABLE —
+ACCEPTANCE REMAINS BLOCKED
+
+AD. NEXT GATE
+
+Do not repair or rerun the stopped validation under this Task #39 result.
+Do not run the rollback probe, create Auth users, run MFA, run F3–F12, run G1,
+run G2, or modify Task #33. Any further validation or remediation requires
+separate explicit authorization.

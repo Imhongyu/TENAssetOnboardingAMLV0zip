@@ -1,0 +1,84 @@
+PHASE 3E-2 — TASK #39
+PRIVILEGE AND RLS REVIEW
+
+RLS RELATION STATE
+
+PASS:
+
+- public.cases exists exactly once.
+- relrowsecurity = true.
+- relforcerowsecurity = false.
+
+This directly satisfies the canonical RLS enablement requirement. FORCE RLS is
+not required by Migration 023.
+
+POLICY STATE
+
+PASS:
+
+The cases_aal2 policy is:
+
+- policy name: cases_aal2
+- schema/table: public.cases
+- mode: RESTRICTIVE
+- command: ALL
+- role: authenticated
+- USING meaning: auth.jwt() AAL claim equals "aal2"
+- WITH CHECK: absent
+
+PostgreSQL's deparser added a SELECT wrapper, casts, parentheses, and spacing.
+Those representations are semantically equivalent to the canonical source and
+the frozen Task #29R2 interpretation.
+
+CRITICAL FUNCTION EXECUTE SURFACE
+
+The completed function catalog query returned:
+
+- All nine Migration-023 functions present.
+- All nine owner names: postgres.
+- All nine languages: plpgsql.
+- All nine SECURITY DEFINER.
+- All nine expected empty search_path configurations.
+- fn_audit_case_changes(): authenticated, anon, and service_role EXECUTE false.
+- Other eight critical/helper RPC rows: authenticated EXECUTE true; anon and
+  service_role EXECUTE false.
+- Public effective EXECUTE was false for the nine critical functions and the
+  effective-role helper.
+
+The `generate_case_number()` helper returned its baseline body and identity, but
+its ACL was empty in the catalog output and the privilege-completion statement
+was not reached. It is trigger-bound and not an application RPC; no conclusion
+beyond the recorded catalog value is added here.
+
+TABLE DML PRIVILEGE SURFACE
+
+NOT PROVABLE:
+
+The first statement intended to compute effective PUBLIC table ACL entries and
+the anon/authenticated/service_role SELECT/INSERT/UPDATE/DELETE surface failed
+to parse because the ACL subquery referenced table alias c without a FROM
+binding.
+
+The relation ACL text was captured before the stop:
+
+{postgres=arwdDxtm/postgres,anon=Dxtm/postgres,authenticated=rDxtm/postgres,service_role=Dxtm/postgres}
+
+This raw ACL text is not substituted for the required effective privilege
+comparison. No DML test was attempted.
+
+TRIGGERS AND SECURITY AUTOMATION
+
+NOT PROVABLE:
+
+The catalog statements for the four public.cases triggers and the ensure_rls
+event trigger were after the stop and were not executed. Task #29R2/R1 frozen
+evidence records the accepted baseline, but Task #39 requires the R2
+observation and cannot silently inherit it as a live result.
+
+SAFETY
+
+- Catalog-only inspection attempted.
+- Function/RPC invocation: 0.
+- INSERT/UPDATE/DELETE: 0.
+- DDL/GRANT/REVOKE/ALTER/CREATE/DROP: 0.
+- No direct-DML test.

@@ -1,0 +1,35 @@
+PHASE 3E-2 — TASK #39
+CRITICAL STRUCTURAL EQUIVALENCE MATRIX
+
+RESULT KEY
+
+- PASS: observed and semantically matched the canonical/baseline expectation.
+- NOT PROVABLE: not reached because the single authorized catalog pass stopped.
+- No FAIL was observed.
+
+CHECK ID | OBJECT | PROPERTY | CANONICAL EXPECTATION | TASK29R2 MAIN-POC EVIDENCE | R2 OBSERVED VALUE | METHOD | RESULT
+ID-01 | R2 session | target identity | approved R2 route | R2 project ref frozen | postgres / postgres / PostgreSQL 17.6 | one read-only identity SELECT | PASS
+ID-02 | Migration 023 source | SHA-256 | 810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46 | same frozen hash | exact local match | local SHA-256 | PASS
+RLS-01 | public.cases | existence | one relation | present in accepted baseline | one relation, relkind r | pg_class catalog | PASS
+RLS-02 | public.cases | relrowsecurity | true | true in Task #29R2 | true | pg_class catalog | PASS
+RLS-03 | public.cases | relforcerowsecurity | record actual value | false in Task #29R2 | false | pg_class catalog | PASS
+POL-01 | cases_aal2 | policy identity/mode/cmd/role | RESTRICTIVE, ALL, authenticated | semantic match confirmed | exact metadata match | pg_policies semantic comparison | PASS
+POL-02 | cases_aal2 | USING/WITH CHECK meaning | JWT AAL equals "aal2"; no WITH CHECK | semantic match confirmed | deparsed equivalent; no WITH CHECK | normalized logical comparison | PASS
+FN-01 | nine M023 functions | exact identities/results | canonical signatures and return types | accepted identities | all nine present with expected results | to_regprocedure + pg_proc | PASS
+FN-02 | nine M023 functions | language/volatility/security | plpgsql, VOLATILE, SECURITY DEFINER | accepted metadata | all nine matched | pg_proc/pg_language | PASS
+FN-03 | nine M023 functions | search_path | semantic empty search_path | search_path="" accepted | search_path="" for all nine | proconfig semantic comparison | PASS
+FN-04 | nine M023 functions | executable body | canonical authorization/mutation semantics | six baseline fingerprints matched; three source-derived | all nine source fingerprints and lengths matched | normalized pg_proc.prosrc comparison | PASS
+HP-01 | fn_profile_has_effective_role | helper identity/security/body | canonical helper | accepted helper match | exact fingerprint/security match | pg_proc catalog | PASS
+HP-02 | generate_case_number | helper identity/body | canonical trigger helper | accepted helper match | exact fingerprint/body match; ACL completion not reached | pg_proc catalog | PASS
+DML-01 | public.cases | effective table DML privileges | revoke I/U/D from PUBLIC, anon, authenticated, service_role; preserve intended SELECT | accepted match | relation ACL recorded, effective comparison not reached | ACL/has_table_privilege query | NOT PROVABLE
+TR-01 | public.cases triggers | four enabled bindings | exact accepted bindings | accepted match | query not reached | pg_trigger catalog | NOT PROVABLE
+AUT-01 | ensure_rls | event trigger and rls_auto_enable safety | unchanged accepted automation | accepted unchanged | query not reached | event-trigger catalog | NOT PROVABLE
+DEP-01 | helper dependencies | required signatures/security | canonical dependency properties | accepted helper/trigger baseline | completion query not reached | pg_proc catalog | NOT PROVABLE
+M024-01 | R2 catalog | no Migration-024 objects | absent/zero | local source absent; R8 reported zero | R2 scan not reached | bounded catalog name scan | NOT PROVABLE
+PRIV-01 | critical RPCs | PUBLIC/anon/authenticated/service_role EXECUTE | authenticated-only RPC surface; trigger-only audit function | accepted baseline | function ACL values were returned and matched; complete privilege review stopped with Q04 | pg_proc ACL + privilege metadata | PASS
+
+OVERALL MATRIX STATUS
+
+NOT PROVABLE. The unresolved rows are unexecuted checks after the first
+validation SQL error, not observed structural mismatches. Task #39 therefore
+cannot return overall PASS under its own no-NOT-PROVABLE requirement.
