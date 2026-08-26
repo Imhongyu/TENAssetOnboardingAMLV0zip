@@ -1,0 +1,97 @@
+PHASE 3E-2 — TASK #40R3
+R2 CONFIGURATION EVIDENCE
+
+TARGET AND CONNECTION
+
+- Target project: mponcjvkshoohlilgjcz.
+- Target database: postgres.
+- Current user: postgres.
+- Current role: postgres.
+- Database connections in R3: exactly 1.
+- Approved input: PHASE3E2_ACCEPTANCE_R2_DATABASE_URL only.
+- Main POC access: 0.
+- Old-disposable access: 0.
+- Raw connection strings and credentials: not recorded.
+
+ROLE-LEVEL PGRST CONFIGURATION
+
+The repaired explicit-scope query inspected authenticator.rolconfig and
+returned only pgrst.* values:
+
+  authenticator role-level pgrst.* settings: []
+
+No unrelated authenticator role settings were exposed.
+
+DATABASE-SPECIFIC ROLE CONFIGURATION
+
+The repaired query inspected pg_db_role_setting for:
+
+- authenticator + postgres;
+- authenticator role-wide;
+- all roles + postgres;
+- all roles + all databases.
+
+It returned:
+
+  relevant database-specific/all-role pgrst.* settings: []
+
+  relevant pgrst.db_tx_end settings: []
+
+This is an in-database catalog result only. It does not establish the presence
+or absence of a managed PostgREST environment-level setting.
+
+ADMINISTRATIVE ROLE ATTRIBUTES
+
+The read-only role-attribute query returned:
+
+| role | rolsuper | rolcreaterole | rolcanlogin | rolinherit | rolbypassrls |
+| --- | --- | --- | --- | --- | --- |
+| authenticator | false | false | true | false | false |
+| postgres | false | true | true | true | true |
+
+The current postgres role was also observed as a visible member relationship
+with authenticator. Independently, rolcreaterole=true on the current
+administrative role is sufficient for the reviewed non-superuser
+authenticator role-config path:
+
+  current_user_can_change_authenticator_role_settings: true
+
+No role was altered.
+
+DB_TX_END CLASSIFICATION
+
+Task #40R1 observed active COMMIT behavior:
+
+- HTTP status: 201;
+- Preference-Applied: return=representation;
+- tx=rollback acknowledgement: absent;
+- independent persisted probe row: 1.
+
+R3 observed no in-database pgrst.db_tx_end override in the reviewed
+authenticator/database/all-role/all-database scopes. The accepted PostgREST
+default is commit. Therefore the exact R3 configuration classification is:
+
+NO IN-DATABASE DB_TX_END OVERRIDE OBSERVED —
+ACTIVE COMMIT BEHAVIOR CONSISTENT WITH POSTGREST DEFAULT
+
+This does not claim that no managed environment-level PostgREST configuration
+exists.
+
+MINIMUM PROPOSED CONFIGURATION CHANGE
+
+The narrow acceptance-only conceptual change is:
+
+  ALTER ROLE authenticator
+  IN DATABASE postgres
+  SET pgrst.db_tx_end = 'commit-allow-override';
+
+R3 proves that authenticator exists and that the current administrative role
+has a viable role-config capability. The statement was not executed. The
+database-specific scope is preferred because it is narrower than a role-wide
+setting and is appropriate for disposable R2.
+
+R2 configuration evidence result:
+
+DATABASE-SPECIFIC CONFIGURATION CHANGE PATH PROVEN —
+ACTIVE IN-DATABASE OVERRIDE ABSENT —
+MANAGED ACTIVATION REMAINS A SEPARATE GATE

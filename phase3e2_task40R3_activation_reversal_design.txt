@@ -1,0 +1,93 @@
+PHASE 3E-2 — TASK #40R3
+ACTIVATION AND REVERSAL DESIGN
+
+NON-RELOADABLE ASSUMPTION
+
+Per the accepted Task #40R3 behavior model, pgrst.db_tx_end is treated as
+NON-RELOADABLE for remediation planning. Do not treat:
+
+  NOTIFY pgrst, 'reload config'
+
+as sufficient activation.
+
+LOCAL ACTIVATION REVIEW
+
+The repository contains no project-specific documentation or available
+Supabase tooling proving a managed R2 Data API/PostgREST restart, toggle, or
+reload path for this setting. The Supabase CLI is not installed in the
+workspace. No restart or toggle was attempted.
+
+Activation classification:
+
+SETTING CAN BE WRITTEN BUT MANAGED POSTGREST RESTART PATH NOT PROVEN
+
+This is activation category C from the Task #40R3 directive. The database
+configuration path and managed service activation path are separate facts.
+R3 proves the former only.
+
+MINIMUM CHANGE DESIGN
+
+The minimum acceptance-only database change, after separate operational
+approval, is:
+
+  ALTER ROLE authenticator
+  IN DATABASE postgres
+  SET pgrst.db_tx_end = 'commit-allow-override';
+
+R3 established the following prerequisites without executing the change:
+
+- authenticator exists;
+- postgres has rolcreaterole=true;
+- authenticator is not a superuser;
+- no relevant in-database db_tx_end override currently exists;
+- the narrower database-specific scope is available conceptually.
+
+The managed Data API must then adopt the setting through a supported
+acceptance-environment-only service action. That action is not proven by this
+workspace and must not be guessed.
+
+NORMAL REQUEST SEMANTICS
+
+The setting does not make all requests roll back:
+
+- no transaction preference: COMMIT;
+- explicit Prefer: tx=rollback: ROLLBACK, if the setting is active and the
+  preference is acknowledged.
+
+The setting does not itself change RLS evaluation, JWT identity, AAL level,
+authorization rules, or policy semantics. It changes transaction-end behavior
+only when the explicit preference is accepted. Production must not inherit
+this acceptance-only setting without separate governance.
+
+FUTURE VERIFICATION
+
+After a separately authorized write and proven managed activation:
+
+1. Reconfirm R2 project and endpoint identity.
+2. Reconfirm Migrations 001–023 and structural-equivalence scope.
+3. Create only the isolated probe object with reviewed ACL/RLS boundaries.
+4. Send exactly one POST with tx=rollback and return=representation.
+5. Require exact representation and explicit Preference-Applied: tx=rollback.
+6. Independently verify zero rows for the exact probe ID.
+7. Capture sanitized evidence and perform controlled cleanup.
+
+REVERSAL DESIGN
+
+R3 observed no in-database db_tx_end override at the reviewed scopes. If the
+future change is made exactly at the proposed database-specific scope, the
+conceptual reversal is:
+
+  ALTER ROLE authenticator
+  IN DATABASE postgres
+  RESET pgrst.db_tx_end;
+
+If a future pre-change review finds an explicit original value instead, restore
+that exact value rather than using RESET. The same proven managed activation
+mechanism required for the change must be used for reversal. No reversal,
+restart, notification, or configuration mutation occurred in R3.
+
+POST-ACCEPTANCE PREFERENCE
+
+Return R2 to normal PostgREST commit behavior after rollback-isolated
+acceptance unless project governance explicitly approves retaining the
+override.

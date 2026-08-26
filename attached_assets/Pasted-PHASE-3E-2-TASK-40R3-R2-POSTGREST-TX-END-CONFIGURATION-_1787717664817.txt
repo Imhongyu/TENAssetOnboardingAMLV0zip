@@ -1,0 +1,643 @@
+PHASE 3E-2 — TASK #40R3
+R2 POSTGREST TX-END CONFIGURATION
+VERIFIER REPAIR + REMEDIATION-PATH COMPLETION
+
+READ-ONLY LIVE CONFIGURATION REVIEW ONLY
+
+NO DATABASE MUTATION
+NO ALTER ROLE
+NO ALTER DATABASE
+NO NOTIFY
+NO SERVICE RESTART
+NO POSTGREST PROBE
+NO MIGRATIONS
+NO AUTH/MFA
+NO STORAGE
+NO BEHAVIORAL ACCEPTANCE
+NO TASK #33 MODIFICATION
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #40R2 stopped because a READ-ONLY catalog query contained a SQL alias /
+scope construction defect.
+
+This was a verifier defect.
+
+R2 was not mutated.
+
+Task #40R3 must:
+
+1. preserve Task #40R2 evidence unchanged;
+2. repair the catalog SQL locally;
+3. use exactly ONE new R2 read-only database connection;
+4. establish the actual authenticator/database pgrst.* configuration state;
+5. determine the effective pre-change db_tx_end state as far as evidence
+   permits;
+6. determine whether the postgres administrative role has a viable role-config
+   change path;
+7. close the remediation design without implementing it.
+
+============================================================
+1. TARGET
+============================================================
+
+R2:
+
+mponcjvkshoohlilgjcz
+
+Use only:
+
+PHASE3E2_ACCEPTANCE_R2_DATABASE_URL
+
+Forbidden:
+
+MAIN POC:
+vwfrvxjiaoqhjaerbwau
+
+OLD DISPOSABLE:
+tllpcjwhqmvfkietzghq
+
+============================================================
+2. ACCEPTED TASK #40R1 OBSERVATION
+============================================================
+
+Task #40R1 proved actual runtime behavior:
+
+HTTP status:
+201
+
+Preference-Applied:
+return=representation
+
+tx=rollback:
+NOT ACKNOWLEDGED
+
+independent persisted row:
+1
+
+Therefore the active Data API behavior at Task #40R1 was:
+
+COMMIT
+
+Do not reinterpret that observation.
+
+============================================================
+3. ACCEPTED POSTGREST SEMANTICS
+============================================================
+
+For the relevant PostgREST behavior:
+
+default db-tx-end:
+commit
+
+required capability setting:
+
+pgrst.db_tx_end = 'commit-allow-override'
+
+Meaning:
+
+normal requests continue to commit;
+
+requests explicitly supplying:
+
+Prefer: tx=rollback
+
+may be rolled back.
+
+Treat db-tx-end as NON-RELOADABLE for remediation planning.
+
+Do not assume:
+
+NOTIFY pgrst, 'reload config'
+
+alone can activate db-tx-end.
+
+============================================================
+4. TASK #40R2 EVIDENCE
+============================================================
+
+Read:
+
+phase3e2_task40R2_config_provenance.txt
+
+phase3e2_task40R2_remediation_options.txt
+
+phase3e2_task40R2_activation_reversibility.txt
+
+phase3e2_task40R2_result.txt
+
+Preserve them unchanged.
+
+Task #40R2 already established:
+
+authenticator role:
+EXISTS
+
+current_user:
+postgres
+
+role-level authenticator pgrst.*:
+none observed before the failing query
+
+Do not repeat successful checks unless needed in the single combined R3
+catalog transaction.
+
+============================================================
+5. LOCAL SQL REPAIR — BEFORE CONNECTION
+============================================================
+
+Identify the exact malformed R2 query and explain its alias/scope defect.
+
+Do NOT execute the malformed query again.
+
+Use explicit FROM/JOIN/LATERAL scopes.
+
+Do not reference SELECT aliases from WHERE clauses where PostgreSQL does not
+permit that reference.
+
+============================================================
+6. ROLE-LEVEL PGRST CONFIG QUERY
+============================================================
+
+Use a construction equivalent to:
+
+SELECT
+  r.rolname,
+  cfg.setting
+FROM pg_roles AS r
+CROSS JOIN LATERAL
+  unnest(COALESCE(r.rolconfig, ARRAY[]::text[]))
+  AS cfg(setting)
+WHERE r.rolname = 'authenticator'
+  AND cfg.setting LIKE 'pgrst.%'
+ORDER BY cfg.setting;
+
+This query must not rely on an alias outside its declared scope.
+
+Record only pgrst.* values.
+
+Do not expose unrelated role settings.
+
+============================================================
+7. DATABASE-SPECIFIC ROLE CONFIG QUERY
+============================================================
+
+Use a construction equivalent to:
+
+SELECT
+  s.setdatabase,
+  COALESCE(d.datname, '<all_databases>') AS database_name,
+  s.setrole,
+  COALESCE(r.rolname, '<all_roles>') AS role_name,
+  cfg.setting
+FROM pg_db_role_setting AS s
+LEFT JOIN pg_database AS d
+  ON d.oid = s.setdatabase
+LEFT JOIN pg_roles AS r
+  ON r.oid = s.setrole
+CROSS JOIN LATERAL
+  unnest(COALESCE(s.setconfig, ARRAY[]::text[]))
+  AS cfg(setting)
+WHERE
+  (
+    s.setrole = (
+      SELECT oid
+      FROM pg_roles
+      WHERE rolname = 'authenticator'
+    )
+    OR s.setrole = 0
+  )
+  AND
+  (
+    s.setdatabase = (
+      SELECT oid
+      FROM pg_database
+      WHERE datname = 'postgres'
+    )
+    OR s.setdatabase = 0
+  )
+  AND cfg.setting LIKE 'pgrst.%'
+ORDER BY
+  s.setdatabase,
+  s.setrole,
+  cfg.setting;
+
+Do NOT casually modify this query after local review.
+
+The purpose is to distinguish:
+
+role-wide setting
+
+database-specific role setting
+
+all-role/all-database setting
+
+and absence.
+
+============================================================
+8. DB_TX_END PRECEDENCE REVIEW
+============================================================
+
+From the catalog results determine whether any of the following exists:
+
+pgrst.db_tx_end=...
+
+At:
+
+A. authenticator role level;
+
+B. authenticator + postgres database level;
+
+C. relevant broader database/role setting.
+
+Apply normal configuration precedence.
+
+Do not claim visibility into managed PostgREST environment variables unless
+there is direct evidence.
+
+Combine catalog evidence with Task #40R1 runtime behavior.
+
+============================================================
+9. CONFIGURATION CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+NO IN-DATABASE DB_TX_END OVERRIDE OBSERVED —
+ACTIVE COMMIT BEHAVIOR CONSISTENT WITH POSTGREST DEFAULT
+
+B.
+
+EXPLICIT DB_TX_END=COMMIT OBSERVED —
+ACTIVE TASK #40R1 BEHAVIOR CONSISTENT
+
+C.
+
+DB_TX_END OVERRIDE ALLOWING ROLLBACK ALREADY OBSERVED —
+TASK #40R1 RUNTIME BEHAVIOR INCONSISTENT
+
+D.
+
+DB_TX_END CONFIGURATION STATE NOT PROVABLE
+
+For A:
+
+do NOT claim that no environment-level PostgREST configuration exists.
+
+State only that no in-database override was observed and runtime behavior was
+consistent with default commit.
+
+============================================================
+10. ADMINISTRATIVE ROLE CAPABILITY
+============================================================
+
+Inspect READ ONLY the relevant attributes of:
+
+current_user / postgres
+
+and:
+
+authenticator
+
+needed to assess whether the current administrative database role can
+configure authenticator role settings.
+
+Record only:
+
+rolsuper
+rolcreaterole
+rolcanlogin
+rolinherit
+rolbypassrls
+
+where relevant.
+
+Also inspect role membership/admin relationships only as necessary.
+
+Do not alter either role.
+
+============================================================
+11. PROPOSED MINIMUM REMEDIATION
+============================================================
+
+If catalog evidence supports it, design the minimum acceptance-only change as:
+
+ALTER ROLE authenticator
+IN DATABASE postgres
+SET pgrst.db_tx_end = 'commit-allow-override';
+
+OR the proven role-wide equivalent if database-specific scope is not supported
+or not appropriate.
+
+Prefer DATABASE-SPECIFIC scope if technically supported because R2 is a
+disposable acceptance project and the narrower setting is easier to reason
+about.
+
+DO NOT EXECUTE IT.
+
+============================================================
+12. NORMAL REQUEST SEMANTICS
+============================================================
+
+Confirm in the design:
+
+commit-allow-override
+
+does NOT mean all Data API requests roll back.
+
+Expected behavior:
+
+no tx preference:
+COMMIT
+
+Prefer: tx=rollback:
+ROLLBACK
+
+Therefore enabling it does not by itself change:
+
+RLS evaluation
+JWT identity
+AAL level
+authorization rules
+policy semantics
+
+It changes only transaction-end behavior when the explicit preference is
+accepted.
+
+============================================================
+13. ACTIVATION ANALYSIS
+============================================================
+
+Treat:
+
+pgrst.db_tx_end
+
+as NON-RELOADABLE.
+
+Therefore do not claim:
+
+NOTIFY pgrst, 'reload config'
+
+alone is sufficient.
+
+Investigate LOCAL project documentation / available Supabase tooling only to
+determine whether a supported R2 managed-service restart method is already
+available/proven.
+
+Possible classifications:
+
+A.
+SUPPORTED DATA-API/POSTGREST RESTART PATH PROVEN
+
+B.
+SUPPORTED PROJECT RESTART PATH PROVEN
+
+C.
+SETTING CAN BE WRITTEN BUT MANAGED POSTGREST RESTART PATH NOT PROVEN
+
+D.
+SETTING CHANGE ITSELF NOT PROVEN AVAILABLE
+
+Do NOT perform any restart.
+
+Do NOT use broad account/admin credentials.
+
+============================================================
+14. IMPORTANT MANAGED-SERVICE BOUNDARY
+============================================================
+
+Do not guess how Supabase hosted PostgREST is restarted.
+
+If repository/local evidence cannot prove the managed activation mechanism:
+
+classify it honestly as:
+
+NOT PROVEN
+
+This does not invalidate the configuration-setting design itself.
+
+============================================================
+15. REVERSAL DESIGN
+============================================================
+
+Determine exact safe reversal based on the observed pre-change state.
+
+If no db_tx_end override exists before change, proposed reversal should be:
+
+ALTER ROLE authenticator
+IN DATABASE postgres
+RESET pgrst.db_tx_end;
+
+or the source-proven scope equivalent.
+
+If an explicit original value exists:
+
+restore that exact value.
+
+Because db-tx-end is non-reloadable, reversal activation must use the same
+proven managed restart mechanism required for activation.
+
+Do not execute reversal.
+
+============================================================
+16. ALTERNATIVE ACCEPTANCE PATH
+============================================================
+
+Only if the managed R2 config activation cannot be safely proven, compare:
+
+OPTION A
+R2 commit-allow-override + supported restart
+
+OPTION B
+bounded committed F3–F12 synthetic execution with exact cleanup
+
+OPTION C
+direct PostgreSQL transaction rollback for DB-only scenarios
+
+OPTION D
+self-hosted PostgREST acceptance endpoint
+
+Do not treat B/C/D as equivalent automatically.
+
+Specifically:
+
+C cannot validate genuine PostgREST/Auth behavioral semantics.
+
+B requires a separately defined committed-execution acceptance contract.
+
+D adds environmental deviation/operations overhead.
+
+Recommend the shortest path that preserves genuine production-like
+Auth/PostgREST/RLS semantics.
+
+============================================================
+17. EXACTLY ONE READ-ONLY CONNECTION
+============================================================
+
+Authorize exactly:
+
+R2 CONNECTIONS:
+1
+
+Use:
+
+BEGIN READ ONLY;
+
+Perform the repaired catalog queries.
+
+COMMIT;
+
+No retry.
+
+If any query construction error occurs:
+
+STOP.
+
+Do not fix and reconnect.
+
+============================================================
+18. NO LIVE REMEDIATION
+============================================================
+
+Expected:
+
+ALTER ROLE:
+0
+
+ALTER DATABASE:
+0
+
+NOTIFY:
+0
+
+SERVICE RESTARTS:
+0
+
+HTTP PROBES:
+0
+
+DATABASE MUTATIONS:
+0
+
+MIGRATIONS:
+0
+
+AUTH/MFA:
+0
+
+BEHAVIORAL ACCEPTANCE:
+0
+
+TASK #33 LIVE EXECUTION:
+0
+
+============================================================
+19. TASK #33
+============================================================
+
+Task #33 remains:
+
+OPEN / BLOCKED / UNMODIFIED
+
+Do not wire live adapters.
+
+============================================================
+20. REQUIRED ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task40R3_verifier_repair.txt
+
+phase3e2_task40R3_config_evidence.txt
+
+phase3e2_task40R3_activation_reversal_design.txt
+
+phase3e2_task40R3_result.txt
+
+Historical Task #40R2 artifacts remain unchanged.
+
+============================================================
+21. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #40R3 ROLLBACK-CAPABILITY REMEDIATION PATH PASS —
+MINIMUM R2 CONFIGURATION CHANGE PROVEN —
+ACTIVATION PATH PROVEN
+
+B.
+
+TASK #40R3 CONFIGURATION CHANGE PROVEN —
+MANAGED ACTIVATION PATH NOT YET PROVEN
+
+C.
+
+TASK #40R3 ALTERNATIVE ACCEPTANCE ARCHITECTURE REQUIRED
+
+D.
+
+TASK #40R3 REMEDIATION PATH NOT PROVABLE —
+ACCEPTANCE REMAINS BLOCKED
+
+============================================================
+22. FINAL REPORT
+============================================================
+
+Report:
+
+A. TASK #40R2 VERIFIER DEFECT
+
+B. CORRECTED QUERY DESIGN
+
+C. R2 TARGET IDENTITY
+
+D. AUTHENTICATOR ROLE-LEVEL PGRST SETTINGS
+
+E. DATABASE-SPECIFIC PGRST SETTINGS
+
+F. DB_TX_END EFFECTIVE CLASSIFICATION
+
+G. TASK #40R1 RUNTIME CONSISTENCY
+
+H. POSTGRES ADMIN ROLE CAPABILITY
+
+I. MINIMUM PROPOSED CONFIG CHANGE
+
+J. DATABASE-SPECIFIC VS ROLE-WIDE SCOPE
+
+K. DB_TX_END NON-RELOADABLE STATUS
+
+L. MANAGED ACTIVATION PATH
+
+M. REVERSAL PROCEDURE
+
+N. SECURITY IMPACT
+
+O. ALTERNATIVE ACCEPTANCE OPTIONS
+
+P. RECOMMENDATION
+
+Q. TASK #33 STATUS
+
+Expected:
+OPEN / BLOCKED / UNMODIFIED
+
+R. ARTIFACTS
+path
+lines
+bytes
+SHA-256
+
+S. LIVE ACTION ACCOUNTING
+
+T. FINAL CLASSIFICATION
+
+STOP.

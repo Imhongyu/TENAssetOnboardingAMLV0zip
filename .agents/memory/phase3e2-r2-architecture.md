@@ -116,3 +116,18 @@ cleaned up successfully.
 work blocked. Do not infer a retry is safe; a different endpoint/configuration
 or remediation path requires separate explicit authorization and a new bounded
 probe.
+
+R2 has no observed in-database `pgrst.db_tx_end` override at the relevant
+authenticator/postgres, role-wide, or all-role/all-database catalog scopes.
+The R2 `postgres` administrative role has `CREATEROLE`, so the narrow
+acceptance-only database-role setting path is viable; managed activation is not.
+
+**Why:** The active commit behavior matches the PostgREST default, and the
+catalog proves a conceptual `ALTER ROLE authenticator IN DATABASE postgres`
+path. But `db_tx_end` must be treated as non-reloadable and local evidence
+does not prove a supported hosted Data API/PostgREST restart mechanism.
+
+**How to apply:** Do not execute the setting or a restart. Keep Task #33 and
+rollback-isolated F3–F12 blocked until a separately authorized, documented
+managed activation path is proven; reset the same database-specific setting
+after acceptance unless governance explicitly retains it.

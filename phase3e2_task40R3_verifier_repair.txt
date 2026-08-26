@@ -1,0 +1,89 @@
+PHASE 3E-2 — TASK #40R3
+VERIFIER REPAIR
+
+SCOPE
+
+This was a read-only live configuration review. No database mutation, role
+change, database change, notification, service restart, HTTP probe, migration,
+Auth/MFA operation, Storage operation, behavioral acceptance, or Task #33
+modification occurred.
+
+PRESERVED HISTORY
+
+Task #40R2 established that the prior review stopped on a verifier defect after
+partial results. Its four artifacts were read and preserved unchanged:
+
+- phase3e2_task40R2_config_provenance.txt
+- phase3e2_task40R2_remediation_options.txt
+- phase3e2_task40R2_activation_reversibility.txt
+- phase3e2_task40R2_result.txt
+
+The prior malformed construction attempted to order the aggregate result with:
+
+  ORDER BY d.datname, role_scope
+
+The identifier role_scope was a JSON object key used while constructing an
+output object, not a SQL column in the aggregate's FROM scope. The database
+alias d was likewise not available in the outer aggregate scope as written.
+PostgreSQL therefore returned:
+
+  ERROR: column "role_scope" does not exist
+
+That malformed query was not executed again.
+
+REPAIRED QUERY DESIGN
+
+The R3 transaction used explicit FROM, JOIN, and LATERAL scopes:
+
+1. Role-level settings:
+
+   pg_roles AS r
+   CROSS JOIN LATERAL
+     unnest(COALESCE(r.rolconfig, ARRAY[]::text[])) AS cfg(setting)
+
+   filtered to r.rolname = 'authenticator' and cfg.setting LIKE 'pgrst.%'.
+
+2. Database-specific role settings:
+
+   pg_db_role_setting AS s
+   LEFT JOIN pg_database AS d ON d.oid = s.setdatabase
+   LEFT JOIN pg_roles AS r ON r.oid = s.setrole
+   CROSS JOIN LATERAL
+     unnest(COALESCE(s.setconfig, ARRAY[]::text[])) AS cfg(setting)
+
+   filtered to authenticator or all roles, postgres or all databases, and
+   cfg.setting LIKE 'pgrst.%'.
+
+3. Transaction-end precedence:
+
+   The repaired query built a named CTE containing real SQL columns, including
+   setdatabase, setrole, scope, and setting. Aggregate ordering referenced
+   those CTE columns rather than a JSON key or an out-of-scope alias.
+
+4. Role capabilities:
+
+   pg_roles was read only for postgres/current_user and authenticator, limited
+   to rolsuper, rolcreaterole, rolcanlogin, rolinherit, and rolbypassrls.
+   Membership was inspected only for the current user and authenticator.
+
+ONE R3 CONNECTION
+
+Exactly one new R2 PostgreSQL connection was used for one BEGIN READ ONLY
+transaction. The repaired transaction completed successfully and committed.
+No retry was made.
+
+QUERY RESULT
+
+- R2 identity: mponcjvkshoohlilgjcz / postgres database.
+- authenticator exists: true.
+- authenticator role-level pgrst.* settings: [].
+- relevant database-specific/all-role pgrst.* settings: [].
+- relevant pgrst.db_tx_end settings: [].
+
+The successful repair proves the absence of an in-database override in the
+reviewed scopes. It does not claim that an environment-level managed
+PostgREST setting is absent.
+
+REPAIR RESULT
+
+VERIFIER REPAIR PASS — R2 CATALOG REVIEW COMPLETED WITHOUT MUTATION

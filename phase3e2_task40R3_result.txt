@@ -1,0 +1,171 @@
+PHASE 3E-2 — TASK #40R3 RESULT
+
+FINAL CLASSIFICATION
+
+TASK #40R3 CONFIGURATION CHANGE PROVEN —
+MANAGED ACTIVATION PATH NOT YET PROVEN
+
+A. TASK #40R2 VERIFIER DEFECT
+
+The R2 query attempted to order an aggregate by role_scope, but role_scope was
+only a JSON object key and was not a SQL column in the aggregate's scope.
+PostgreSQL returned “column role_scope does not exist.” The malformed query was
+not repeated.
+
+B. CORRECTED QUERY DESIGN
+
+R3 used explicit FROM/JOIN/CROSS JOIN LATERAL scopes and a named CTE with real
+SQL ordering columns. It inspected only pgrst.* values for authenticator and
+the relevant authenticator/all-role plus postgres/all-database
+pg_db_role_setting scopes. Role attributes were limited to the five requested
+fields.
+
+C. R2 TARGET IDENTITY
+
+- Project: mponcjvkshoohlilgjcz.
+- Database: postgres.
+- Current user/role: postgres.
+- Exactly one new R2 read-only connection.
+- Deny-listed projects: not contacted.
+
+D. AUTHENTICATOR ROLE-LEVEL PGRST SETTINGS
+
+[] — no authenticator role-level pgrst.* setting observed.
+
+E. DATABASE-SPECIFIC PGRST SETTINGS
+
+[] — no relevant pg_db_role_setting pgrst.* setting observed for
+authenticator/postgres, authenticator role-wide, all roles/postgres, or all
+roles/all databases.
+
+F. DB_TX_END EFFECTIVE CLASSIFICATION
+
+NO IN-DATABASE DB_TX_END OVERRIDE OBSERVED —
+ACTIVE COMMIT BEHAVIOR CONSISTENT WITH POSTGRESQL DEFAULT
+
+This conclusion is limited to reviewed in-database catalog scopes. It does not
+claim visibility into managed PostgREST environment variables.
+
+G. TASK #40R1 RUNTIME CONSISTENCY
+
+Task #40R1 returned HTTP 201, acknowledged only return=representation, omitted
+tx=rollback, and left one persisted probe row. That is consistent with active
+COMMIT behavior and with the absence of an in-database db_tx_end override.
+
+H. POSTGRES ADMIN ROLE CAPABILITY
+
+The current postgres role is not a superuser but has rolcreaterole=true and is
+able to change the non-superuser authenticator role's configuration:
+
+  current_user_can_change_authenticator_role_settings: true
+
+Observed relevant attributes:
+
+| role | rolsuper | rolcreaterole | rolcanlogin | rolinherit | rolbypassrls |
+| --- | --- | --- | --- | --- | --- |
+| authenticator | false | false | true | false | false |
+| postgres | false | true | true | true | true |
+
+I. MINIMUM PROPOSED CONFIG CHANGE
+
+Unexecuted conceptual change:
+
+  ALTER ROLE authenticator
+  IN DATABASE postgres
+  SET pgrst.db_tx_end = 'commit-allow-override';
+
+J. DATABASE-SPECIFIC VS ROLE-WIDE SCOPE
+
+Database-specific scope is preferred because it limits the acceptance-only
+override to the disposable R2 postgres database. R3 proved the administrative
+role capability but did not execute the statement.
+
+K. DB_TX_END NON-RELOADABLE STATUS
+
+Treat as NON-RELOADABLE for remediation planning, per the accepted R3 model.
+NOTIFY pgrst reload is not accepted as sufficient.
+
+L. MANAGED ACTIVATION PATH
+
+NOT PROVEN. Local project documentation does not prove a supported managed
+Data API/PostgREST restart or toggle, and the Supabase CLI is unavailable.
+No restart, toggle, notification, or project action was performed.
+
+M. REVERSAL PROCEDURE
+
+Because no in-database override was observed, the conceptual reversal at the
+same proposed scope is:
+
+  ALTER ROLE authenticator
+  IN DATABASE postgres
+  RESET pgrst.db_tx_end;
+
+If a future pre-change review finds an explicit original value, restore that
+value instead. Reversal requires the same proven managed activation path.
+
+N. SECURITY IMPACT
+
+Normal requests continue to commit. Only an explicitly acknowledged
+Prefer: tx=rollback request rolls back. The setting does not bypass RLS,
+change JWT/Auth/AAL identity, grant privileges, or alter policy semantics. It
+must remain acceptance-environment-only unless separately governed.
+
+O. ALTERNATIVE ACCEPTANCE OPTIONS
+
+Option A preserves genuine managed Auth/PostgREST/RLS semantics and is the
+shortest path, but is blocked on a supported managed activation mechanism.
+Option B requires a new committed-execution contract and cannot claim
+rollback. Option C is suitable only for direct database-session scenarios such
+as G1 and cannot validate PostgREST/Auth behavior. Option D introduces
+self-hosted environmental deviation and does not prove managed Supabase
+behavior.
+
+P. RECOMMENDATION
+
+Do not execute the proposed configuration change until a supported managed
+activation path is separately proven. Preserve genuine production-like
+Auth/PostgREST/RLS semantics and keep F3–F12 blocked. If governance later
+requires a fallback, Option B must be separately approved with changed claims;
+it is not equivalent to rollback validation.
+
+Q. TASK #33 STATUS
+
+OPEN / BLOCKED / UNMODIFIED
+
+R. ARTIFACTS
+
+The four required artifacts are:
+
+- phase3e2_task40R3_verifier_repair.txt
+- phase3e2_task40R3_config_evidence.txt
+- phase3e2_task40R3_activation_reversal_design.txt
+- phase3e2_task40R3_result.txt
+
+Line counts, byte counts, and full-file SHA-256 values were captured by the
+final local verification after artifact creation. The result file's own
+self-hash is intentionally reported externally to avoid a self-referential
+manifest.
+
+S. LIVE ACTION ACCOUNTING
+
+- Main POC connections: 0.
+- Old-disposable connections: 0.
+- R2 connections: 1.
+- Database mutations: 0.
+- ALTER ROLE: 0.
+- ALTER DATABASE: 0.
+- NOTIFY: 0.
+- Service restarts: 0.
+- HTTP probes: 0.
+- Auth/MFA: 0.
+- Storage: 0.
+- Behavioral acceptance: 0.
+- Task #33 live execution: 0.
+- Migrations: 0.
+- Deployments: 0.
+- Retries: 0.
+
+T. FINAL CLASSIFICATION
+
+TASK #40R3 CONFIGURATION CHANGE PROVEN —
+MANAGED ACTIVATION PATH NOT YET PROVEN
