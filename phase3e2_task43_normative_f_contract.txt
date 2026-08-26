@@ -1,0 +1,224 @@
+PHASE 3E-2 — TASK #43
+NORMATIVE F1–F12 ACCEPTANCE CONTRACT
+
+STATUS AND AUTHORITY
+
+This is a new forward-looking acceptance specification. Facts tagged
+`[SOURCE]` are preserved from canonical migrations/harness source. Values
+tagged `[TASK43]` are explicit normative choices for the previously unresolved
+contract fields. They are not historical-recovery claims.
+
+All behavioral requests use the approved R2 REST interface only:
+
+- table request: `/rest/v1/<table>`;
+- RPC request: `/rest/v1/rpc/<function>`;
+- authentic caller: a genuine synthetic-session authorization header;
+- public project key and endpoint are injected by the R2-only adapter and never
+  retained in evidence;
+- request body is JSON; mutating requests are attempted once;
+- success means 2xx with the specified result; expected denial means 4xx with
+  no returned business object and normalized class `AUTHORIZATION_OR_VALIDATION`.
+
+`4xx`/SQLSTATE `42501` or `P0001` is the normative stable rejection contract;
+error prose is diagnostic-only. The adapter must reject any unexpected 2xx,
+5xx, missing result, or extraneous object.
+
+GLOBAL PERSONAS [SOURCE + TASK43]
+
+`admin`: Firm A ADMIN, AAL2; F3/F7/F12 successes.
+`complianceOfficer`: Firm A COMPLIANCE_OFFICER, AAL2; F5/F6/F8/F9/F10/F11/F12.
+`relationshipManager`: Firm A RELATIONSHIP_MANAGER, AAL2; F4 success/F7 denial.
+`viewer`: Firm A VIEWER; AAL1 and AAL2 variants; F1/F2/F3/F6/F7 denials.
+`effectiveRole`: Firm A VIEWER plus active additional COMPLIANCE_OFFICER role,
+AAL2; F7 effective-role success.
+`secondFirm`: Firm B COMPLIANCE_OFFICER, AAL2; cross-tenant denials.
+
+Every persona email is `<lowercase-run-marker>-<persona>@invalid.example`.
+Auth IDs are runtime-generated and captured; all non-Auth identifiers derive
+from `deterministicUuid(runId, "fixture:<key>")`.
+
+F1 — DIRECT CASE DML RESTRICTION
+
+[SOURCE] Migration 023 revokes INSERT/UPDATE/DELETE on `public.cases` from
+PUBLIC, anon, authenticated, and service_role (023:40-66).
+[TASK43] Viewer/AAL2 performs:
+
+PATCH `/rest/v1/cases?id=eq.<F1_CASE>`
+`{"client_name":"<marker>_F1_DENIED"}`
+
+with `Prefer: return=minimal`.
+
+Expected: 4xx `AUTHORIZATION_OR_VALIDATION`, no body object.
+Mutable delta: EMPTY. Audit/security delta: exactly 0. Final state: F1_CASE
+`client_name` equals pre-state. This is the narrow direct-update proof; it does
+not claim historical anon/service-role coverage and does not use service_role.
+
+F2 — CASE READ AAL / TENANT MATRIX
+
+[SOURCE] Current harness fixes viewer/AAL1 denial, viewer/AAL2 same-firm
+success, and secondFirm/AAL2 cross-firm denial. Cases have a same-firm select
+policy and a restrictive AAL2 policy (Migration 001:243-273; 023:56-66).
+[TASK43] Read:
+
+GET `/rest/v1/cases?id=eq.<F2_CASE>&select=id,firm_id,case_number,client_name,client_type,fund_id,subscription_amount,subscription_currency,status,assigned_to,created_by,created_at,updated_at`
+
+Matrix:
+
+- no bearer token: 4xx and no case fields;
+- viewer AAL1: 200 `[]`;
+- viewer AAL2 in Firm A: 200 exactly one object with the named projection;
+- secondFirm AAL2: 200 `[]`.
+
+No mutation, audit event, or security event is expected. `internal_note` is
+never projected. This is a read-only check and remains outside committed
+mutation cleanup.
+
+F3 — CASE CREATION HARDENING
+
+[SOURCE] `fn_create_case` signature/role/AAL rules are Migration 023:84-192.
+[TASK43] POST `/rest/v1/rpc/fn_create_case` with:
+
+`{"p_client_name":"<marker>_F3","p_client_type":"Individual","p_fund_id":null,"p_subscription_amount":null,"p_subscription_currency":"USD","p_assigned_to":null,"p_internal_note":null}`
+
+Admin/AAL2 succeeds and returns non-null UUID `F3_CREATED_CASE` captured in
+the manifest. Viewer and secondFirm calls use the identical shape and must
+reject 4xx. Success delta: exactly one `cases` row, Firm A, status Draft,
+created_by admin, no fund/assignee/note. Audit: exactly one CASE_CREATED for
+that case/admin/Firm A. Security: 0. Denials: all deltas/events 0.
+
+F4 — CASE DETAILS / PROTECTED FIELD HARDENING
+
+[SOURCE] `fn_update_case_details(UUID, JSONB)` permits only the explicit
+business-field set; material changes yield CASE_UPDATED (023:214-415).
+[TASK43] RelationshipManager/AAL2 POSTs:
+
+`{"p_case_id":"<F4_CASE>","p_patch":{"client_name":"<marker>_F4"}}`
+
+and receives the same UUID. Exact delta: F4_CASE.client_name changes from
+`<marker>_F4_PRE` to `<marker>_F4`; no other business field changes. Audit:
+exactly one CASE_UPDATED; security 0. The protected check uses
+`{"p_case_id":"<F4_CASE>","p_patch":{"status":"Approved"}}`; it must reject
+with empty delta/event. The cross-firm check repeats the positive payload as
+secondFirm and must reject with empty delta/event.
+
+F5 — AUDIT PRIVACY COMPOSITE
+
+[SOURCE] Historical F5 requires case and link audit payloads to omit
+`internal_note` and `link_note`.
+[TASK43] One privacy scenario uses the minimum two canonical write interfaces
+needed to exercise the two distinct protected inputs:
+
+1. ComplianceOfficer/AAL2 calls `fn_update_case_details` on F5_CASE with
+   `{"client_name":"<marker>_F5","internal_note":"<marker>_F5_CASE_NOTE"}`.
+2. The same caller calls `fn_link_cpi_evidence` for F5_ASSESSMENT/F5_ITEM/
+   F5_DOCUMENT with `p_source_type:"DOCUMENT"` and
+   `p_link_note:"<marker>_F5_LINK_NOTE"`.
+
+This is a single F5 privacy contract, not two independent redundant tests.
+It produces exactly one CASE_UPDATED and one CPI_EVIDENCE_LINKED audit event.
+Both are attributed to the caller/Firm A; neither event payload/description/
+old_value/new_value may contain either sentinel. Security: 0. Final state
+retains the changed case and link/event referents.
+
+F6 — WORKFLOW STATE / ROLE HARDENING
+
+[SOURCE] `fn_transition_case_workflow_status(UUID, case_status)` accepts
+Draft/In Progress/Compliance Review/Ready for Approval destinations and rejects
+no-op/terminal/On Hold transitions (023:418-538).
+[TASK43] ComplianceOfficer/AAL2 transitions F6_CASE Draft to `In Progress`.
+Expected: returned F6_CASE UUID, one status field change, exactly one
+CASE_STATUS_CHANGED with old Draft/new In Progress, security 0.
+Viewer repeats transition and receives 4xx/empty delta. CO no-op
+Draft→Draft on a separate Draft F6_INVALID_CASE receives 4xx/empty delta.
+
+F7 — FIVE EFFECTIVE-ROLE AUTHORIZATION CHECKS
+
+[SOURCE] Effective role is primary role or active same-profile/same-firm
+additional role (Migration 022:922-971). The harness fixes five callers.
+[TASK43] Map one concrete existing RPC to each required subcheck:
+
+1. effectiveRole/AAL2 success:
+   `fn_link_cpi_evidence(F7_ASSESSMENT,F7_ITEM,"DOCUMENT",
+   F7_DOCUMENT_EFFECTIVE,null)`. It proves that the caller's active
+   additional COMPLIANCE_OFFICER role is honored; it creates exactly one link
+   and one CPI_EVIDENCE_LINKED audit event.
+2. viewer/AAL2 denial:
+   `fn_record_cpi_readiness_response(F7_ASSESSMENT,F7_ITEM,"ANSWERED",
+   "<marker>_F7")`; 4xx, no response/event.
+3. relationshipManager/AAL2 denial:
+   `fn_manage_cpi_decision_maker("ADD_NEW",F7_ASSESSMENT,null,
+   "<marker>_F7_PERSON","Synthetic role",null,null,null,null,null,null,null)`;
+   4xx, no decision-maker/event.
+4. secondFirm/AAL2 denial:
+   `fn_link_cpi_evidence(F7_ASSESSMENT,F7_ITEM,"DOCUMENT",
+   F7_DOCUMENT_SECOND,null)`;
+   4xx, no link/event.
+5. admin/AAL2 success:
+   `fn_remove_cpi_evidence_link(F7_REMOVABLE_LINK)`; exactly one soft remove
+   and one CPI_EVIDENCE_UNLINKED event, security 0.
+
+The success/denial roles are preserved; every F7 request uses an existing,
+narrow RPC and a legal typed shape.
+
+F8 — CPI ACTIVE-CONFIG CREATION GATE
+
+[SOURCE] `fn_create_cpi_assessment` validates active same-firm case,
+classification, scope config, and active questionnaire (Migration 014:667-827).
+[TASK43] Creation—not supersession—is selected because it isolates active,
+inactive, and cross-tenant config gates without reusing G2's supersession
+proof. ComplianceOfficer/AAL2 invokes:
+
+`fn_create_cpi_assessment(F8_CASE,F8_PI_CLASSIFICATION,F8_ACTIVE_CONFIG,
+"2030-01-15",null)`.
+
+Success: one returned assessment UUID, one cpi_assessments row, and exactly one
+CPI_ASSESSMENT_CREATED audit event; security 0. Inactive-config check repeats
+with F8_INACTIVE_CONFIG and must reject without state/event. secondFirm/AAL2
+uses F8_PRIMARY_CASE/F8_PRIMARY_CLASSIFICATION with F8_OTHER_FIRM_CONFIG and
+must reject without state/event. No F8 path invokes supersede or consumes G2.
+
+F9 — DOCUMENT EVIDENCE ELIGIBILITY
+
+[SOURCE] Link RPC permits DOCUMENT only when same case and document status is
+Uploaded/Processing/Verified (023:1413-1441).
+[TASK43] ComplianceOfficer/AAL2 calls:
+`fn_link_cpi_evidence(F9_ASSESSMENT,F9_ITEM,"DOCUMENT",F9_DOCUMENT_ELIGIBLE,null)`.
+Success: one link + one CPI_EVIDENCE_LINKED audit; security 0.
+F9_DOCUMENT_REJECTED has canonical `Rejected` status and must deny with no
+delta/event. F9_DOCUMENT_OTHER_CASE belongs to a distinct Firm A case and must
+deny with no delta/event.
+
+F10 — CURRENT KYC FACT ELIGIBILITY
+
+[SOURCE] Link RPC requires same-case KYC fact and current source extraction
+(023:1443-1479).
+[TASK43] CO/AAL2 calls link RPC with source type KYC_FACT and F10_KYC_CURRENT.
+Success: one link + one CPI_EVIDENCE_LINKED audit; security 0. F10_KYC_STALE
+references extraction version 1 where F10 document has version 2; denial has
+empty delta/event. F10_KYC_OTHER_CASE belongs to a distinct Firm A case; denial
+has empty delta/event.
+
+F11 — CURRENT PI EVIDENCE ELIGIBILITY
+
+[SOURCE] Link RPC requires same-case PI financial evidence and current
+extraction (023:1494-1528).
+[TASK43] CO/AAL2 links F11_PI_CURRENT; success creates one link + one
+CPI_EVIDENCE_LINKED audit; security 0. F11_PI_STALE and F11_PI_OTHER_CASE use
+the equivalent stale/cross-case arrangements and must deny without delta/event.
+
+F12 — DUPLICATE / SOFT-REMOVE / RELINK
+
+[SOURCE] Link duplicate check ignores removed history; removal updates
+removed_at/removed_by and writes CPI_EVIDENCE_UNLINKED (023:1532-1698).
+[TASK43] CO/AAL2 first attempts to link the exact active F12 source/config
+already represented by F12_ACTIVE_LINK: 4xx, no delta/event. It next removes
+F12_REMOVABLE_LINK: `removed_at` null→non-null and `removed_by` null→CO,
+exactly one CPI_EVIDENCE_UNLINKED, security 0. It then relinks the same still
+eligible source/config: one new active link UUID, exactly one
+CPI_EVIDENCE_LINKED, security 0. The removed row remains physically present.
+
+G1/G2 PRESERVATION
+
+G1 remains explicit DB BEGIN/ROLLBACK locking. G2 remains its reviewed
+commit/observe/rollback retained-evidence contract. No F operation substitutes,
+weakens, or uses either G plan.

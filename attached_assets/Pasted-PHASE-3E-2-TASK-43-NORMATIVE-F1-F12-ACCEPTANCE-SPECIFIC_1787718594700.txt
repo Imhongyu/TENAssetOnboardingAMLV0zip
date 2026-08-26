@@ -1,0 +1,926 @@
+PHASE 3E-2 — TASK #43
+NORMATIVE F1–F12 ACCEPTANCE SPECIFICATION CLOSURE
+
+LOCAL SOURCE / GOVERNANCE DESIGN ONLY
+
+NO DATABASE CONNECTION
+NO DATABASE QUERY
+NO DATABASE MUTATION
+NO HTTP
+NO AUTH/MFA
+NO MIGRATIONS
+NO TASK #33 IMPLEMENTATION
+NO LIVE ACCEPTANCE
+NO DEPLOYMENT
+
+============================================================
+0. GOVERNANCE DECISION
+============================================================
+
+Task #42 established that portions of the historical F1–F12 contract are
+NOT PROVABLE from existing artifacts/source.
+
+Do NOT continue pretending those historical details can be recovered.
+
+Task #43 establishes a NEW NORMATIVE Phase-3E-2 acceptance specification for
+all unresolved F-check details.
+
+Historical evidence remains immutable.
+
+For every field that Task #42 proved historically:
+
+PRESERVE IT.
+
+For every field Task #42 marked NOT PROVABLE:
+
+derive and freeze a new normative specification using:
+
+1. canonical production migrations/source;
+2. actual production RPC/table interfaces;
+3. Phase-3E-2 security objectives;
+4. genuine Auth/AAL/RLS behavior;
+5. least-privilege/fail-closed acceptance principles.
+
+Clearly label these values:
+
+NORMATIVE TASK43 SPECIFICATION
+
+not:
+
+HISTORICAL RECOVERY.
+
+============================================================
+1. CURRENT STATE
+============================================================
+
+R2 project:
+
+mponcjvkshoohlilgjcz
+
+Main POC:
+
+vwfrvxjiaoqhjaerbwau
+FORBIDDEN
+
+Task #33:
+
+OPEN / BLOCKED / UNMODIFIED
+
+Task #39:
+
+CRITICAL STRUCTURAL EQUIVALENCE PASS
+
+Task #40R1:
+
+HOSTED R2 POSTGREST tx=rollback:
+NOT SUPPORTED / NOT PROVEN
+
+Task #41:
+
+bounded committed synthetic acceptance selected as replacement candidate
+
+Task #42:
+
+PARTIAL CONTRACT —
+specific F-checks remain not provable
+
+Migration 023:
+
+canonical / unchanged
+
+SHA-256:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024:
+
+ABSENT / NOT REQUIRED
+
+============================================================
+2. AUTHORITY MODEL
+============================================================
+
+For Task #43 use this authority order:
+
+A. canonical production migration/function source
+
+B. actual application interface source
+
+C. source-proven Task #42 findings
+
+D. accepted security architecture
+
+E. new explicit normative acceptance decision
+
+Never fabricate a historical source.
+
+Each final contract field must be tagged:
+
+HISTORICAL / SOURCE-PROVEN
+
+or
+
+TASK43 NORMATIVE
+
+============================================================
+3. SECURITY PURPOSE OF F-SUITE
+============================================================
+
+Reconstruct the intended security coverage of F1–F12 as a whole.
+
+The normative suite must prove at minimum:
+
+- direct-DML restrictions;
+- unauthenticated access rejection;
+- AAL1 vs AAL2 enforcement;
+- same-tenant authorization;
+- cross-tenant rejection;
+- role/permission restrictions;
+- case create/update/workflow hardening;
+- PI/CPI authorization where applicable;
+- evidence-link authorization where applicable;
+- exception/hold/workflow restrictions where applicable;
+- exact business mutation outcome;
+- exact security/audit consequence where canonical source requires it.
+
+Do not create redundant tests merely to preserve numbering.
+
+============================================================
+4. FREEZE F1
+============================================================
+
+Task #42 source-proved:
+
+F1:
+direct-DML expected-denial check.
+
+Complete the normative contract.
+
+Derive from Migration 023:
+
+- exact table(s);
+- exact prohibited DML;
+- caller role/principal;
+- transport;
+- fixture;
+- attempted field/value;
+- expected denial;
+- expected business delta = 0;
+- audit/security expectation;
+- final state.
+
+Prefer testing the direct mutation that best represents Migration-023
+case-mutation hardening.
+
+Do not use service_role as the behavioral caller.
+
+============================================================
+5. FREEZE F2
+============================================================
+
+Task #42 source-proved:
+
+F2:
+AAL1/AAL2 + same-firm/cross-firm read matrix.
+
+Define exact normative read target from the production interface.
+
+Freeze:
+
+- endpoint;
+- projection;
+- same-firm fixture;
+- cross-firm fixture;
+- unauth/AAL1/AAL2 cases;
+- expected status/result for every matrix cell;
+- exact information-disclosure boundary.
+
+Avoid SELECT * if production interface does not require it.
+
+============================================================
+6. F3–F12 OPERATION SELECTION
+============================================================
+
+For each unresolved check:
+
+F3
+F4
+F5
+F6
+F7
+F8
+F9
+F10
+F11
+F12
+
+use canonical source to select ONE concrete production operation.
+
+Do not leave abstract labels such as:
+
+"PI authorization check"
+
+or
+
+"workflow operation".
+
+Freeze the exact function/table/API.
+
+Where historical intent allows multiple plausible operations:
+
+choose the operation that:
+
+1. exercises the intended unique security property;
+2. has deterministic fixture requirements;
+3. has deterministic observable outcome;
+4. minimizes overlap with another F-check;
+5. can be safely executed in disposable committed acceptance.
+
+Record rejected alternatives and why they were not selected.
+
+============================================================
+7. F5 CLOSURE
+============================================================
+
+Task #42 specifically left F5 unresolved.
+
+Determine its historical security objective.
+
+If the exact historical operation remains unavailable:
+
+select a normative operation from canonical source that exercises that
+objective.
+
+Freeze:
+
+RPC/API
+payload
+caller
+AAL
+firm ownership
+pre-state
+expected response
+expected business delta
+expected audit ledger
+expected security ledger
+final state
+
+============================================================
+8. F7 FIVE-CHECK MAPPING
+============================================================
+
+Task #42 found five authorization checks but could not map them precisely to
+PI/CPI operations.
+
+Create an explicit matrix:
+
+F7 SUBCHECK
+SECURITY PROPERTY
+RPC / OPERATION
+CALLER
+FIRM RELATION
+AAL
+EXPECTED RESULT
+
+All five subchecks must be concrete.
+
+Do not collapse five source-proven checks into fewer assertions.
+
+============================================================
+9. F8 CREATE VS SUPERSEDE
+============================================================
+
+Resolve F8's create-versus-supersede ambiguity.
+
+Inspect canonical CPI source and accepted architecture.
+
+Determine which operation gives the intended unique acceptance coverage.
+
+If supersede is selected:
+
+freeze predecessor/new-assessment relationship and expected immutable evidence.
+
+If create is selected:
+
+freeze exact creation semantics.
+
+Do not attempt both unless they test genuinely distinct requirements.
+
+============================================================
+10. REQUEST PAYLOADS
+============================================================
+
+For every F1–F12 behavioral action freeze:
+
+transport
+
+method
+
+endpoint/RPC
+
+argument names
+
+argument types
+
+fixture IDs
+
+payload JSON/SQL argument specification
+
+headers/session requirements
+
+Do not include secrets or actual tokens.
+
+All payloads must be syntactically buildable by Task #33.
+
+============================================================
+11. RESPONSE CONTRACT
+============================================================
+
+For every check freeze:
+
+expected HTTP/SQL success or rejection
+
+expected status class
+
+RPC return structure
+
+required response fields
+
+prohibited response fields where information disclosure matters
+
+error category
+
+Only freeze exact error text if production source guarantees it.
+
+Otherwise use stable:
+
+status/code/error class
+
+rather than brittle prose equality.
+
+============================================================
+12. AUDIT CONTRACT
+============================================================
+
+For every F1–F12 action inspect the actual canonical trigger/function source.
+
+Freeze exact:
+
+audit event family/type
+
+expected count
+
+actor
+
+firm
+
+case / assessment / evidence identity
+
+required metadata fields
+
+retention requirement
+
+If canonical behavior produces no audit event:
+
+state explicitly:
+
+EXPECTED AUDIT EVENTS = 0
+
+Do not invent audit expectations.
+
+============================================================
+13. SECURITY EVENT CONTRACT
+============================================================
+
+Task #42 found no general required public security_events assertion for
+F-action behavior.
+
+Preserve that unless exact canonical source for a selected normative action
+requires one.
+
+For every check freeze:
+
+EXPECTED SECURITY EVENTS = 0
+
+or exact source-proven event contract.
+
+============================================================
+14. EVENT COUNT DETERMINISM
+============================================================
+
+Prefer exact event counts.
+
+Where trigger chains produce multiple deterministic events:
+
+enumerate each one.
+
+If count is genuinely variable because of source-proven asynchronous/system
+behavior:
+
+define a bounded semantic contract.
+
+Do not use vague:
+
+"at least one relevant event"
+
+unless source makes exact count impossible.
+
+============================================================
+15. TWO-FIRM GRAPH
+============================================================
+
+Freeze deterministic run-owned:
+
+FIRM_A
+
+FIRM_B
+
+They must:
+
+- belong only to the live acceptance run;
+- be separate from bootstrap firm;
+- carry exact fixture IDs;
+- have synthetic names;
+- have no client data.
+
+Define exact profiles/personas attached to each.
+
+============================================================
+16. PERSONA SET
+============================================================
+
+Freeze the minimum complete synthetic caller set.
+
+For every persona record:
+
+persona ID
+
+firm
+
+application role
+
+additional role(s)
+
+email pattern
+
+AAL requirements
+
+F-check usage
+
+cross-tenant purpose if any
+
+Do not merge callers if doing so weakens test independence.
+
+============================================================
+17. FIXTURE GRAPH
+============================================================
+
+Produce an executable fixture manifest for all F1–F12.
+
+Every non-Auth fixture requires:
+
+fixture key
+
+table
+
+deterministic UUID/identifier
+
+owning firm
+
+owning profile
+
+FK dependencies
+
+checks using it
+
+pre-state
+
+retention class
+
+No unresolved fixture key is permitted.
+
+============================================================
+18. AUTH IDS
+============================================================
+
+Auth user IDs remain runtime-generated.
+
+Freeze:
+
+email
+persona
+run marker
+
+At runtime Task #33 must capture actual Supabase Auth user ID and bind it into
+the manifest.
+
+Do not pre-invent Auth UUIDs.
+
+============================================================
+19. MUTATION DELTA
+============================================================
+
+For each F-check freeze a machine-verifiable delta:
+
+TABLE
+ROW ID
+COLUMN
+PRE
+POST
+
+Where no mutation should occur:
+
+EXPECTED MUTABLE DELTA:
+EMPTY
+
+This must cover every production row expected to change.
+
+============================================================
+20. CLEANUP MAP
+============================================================
+
+For each table in the final fixture graph define:
+
+CLASS A:
+exactly deletable after acceptance
+
+CLASS B:
+retained because immutable evidence references it
+
+CLASS C:
+retained until whole-project disposal
+
+CLASS D:
+acceptance must not mutate
+
+Freeze the exact class per table/fixture.
+
+No UNKNOWN classification is permitted.
+
+============================================================
+21. RETAINED REFERENT GRAPH
+============================================================
+
+Enumerate every row that may remain after the acceptance run.
+
+For each:
+
+table
+ID
+reason
+referencing immutable event(s)
+source scenario
+final-state expectation
+
+The graph must be finite and deterministic.
+
+============================================================
+22. F1–F12 FINAL MATRIX
+============================================================
+
+Produce one authoritative table containing for every F-check:
+
+CHECK
+
+PURPOSE
+
+CONTRACT SOURCE:
+SOURCE-PROVEN / TASK43-NORMATIVE
+
+CALLER
+
+AAL
+
+FIRM RELATION
+
+OPERATION
+
+PAYLOAD
+
+EXPECTED RESPONSE
+
+BUSINESS DELTA
+
+AUDIT DELTA
+
+SECURITY DELTA
+
+CLEANUP CLASS
+
+RETAINED REFERENTS
+
+FINAL ASSERTION
+
+No critical field may be:
+
+UNKNOWN
+
+TBD
+
+NOT PROVABLE
+
+after this task.
+
+If source cannot determine a field, Task #43 must explicitly make a normative
+choice based on the accepted principles rather than leaving ambiguity.
+
+============================================================
+23. NORMATIVE CHOICE SAFETY GATE
+============================================================
+
+A Task43 normative choice is permitted only when:
+
+- it uses an existing production interface;
+- it does not require production schema change;
+- it tests an accepted Phase-3E-2 security property;
+- it is no more permissive than canonical behavior;
+- it does not reduce tenant/AAL/RLS coverage;
+- it is deterministic enough for acceptance;
+- it remains synthetic-only.
+
+If a gap cannot be safely resolved under those rules:
+
+STOP and classify architecture unsafe.
+
+============================================================
+24. F1/F2 PRESERVATION
+============================================================
+
+Do not incorrectly force F1/F2 into the same committed mutation model.
+
+Preserve their source-proven category and execution mechanics.
+
+They may share fixtures/adapters where safe.
+
+============================================================
+25. G1
+============================================================
+
+G1 remains unchanged:
+
+explicit DB transaction
+BEGIN
+...
+ROLLBACK
+
+Do not alter its acceptance semantics.
+
+============================================================
+26. G2
+============================================================
+
+G2 remains unchanged as its separate committed concurrency contract.
+
+Do not weaken G2's final-state or evidence contract.
+
+============================================================
+27. TASK #33 ADAPTER CLOSURE
+============================================================
+
+Using the now-complete normative F matrix, freeze exact adapter methods needed
+by Task #33.
+
+For every adapter method record:
+
+method name / conceptual signature
+
+input type
+
+output type
+
+credential type
+
+allowed operations
+
+forbidden operations
+
+F-check consumers
+
+No abstract "perform request" adapter if a narrower typed method is safer.
+
+============================================================
+28. COMMITTED-F TYPES
+============================================================
+
+Finalize the dedicated conceptual types:
+
+CommittedFPlan
+
+CommittedFResult
+
+CommittedFScenario
+
+ExpectedMutation
+
+ExpectedAuditEvent
+
+ExpectedSecurityEvent
+
+RetainedReferent
+
+CleanupInstruction
+
+FinalStateAssertion
+
+Define all required fields.
+
+Do not reuse G2 plan/result types as substitutes.
+
+============================================================
+29. VALIDATION ORDER
+============================================================
+
+Freeze Task #33 future execution lifecycle:
+
+1. environment identity;
+
+2. bootstrap-state verification;
+
+3. run marker freeze;
+
+4. fixture manifest materialization;
+
+5. synthetic Auth users;
+
+6. profile/role bindings;
+
+7. AAL1 sessions;
+
+8. MFA/AAL2 sessions;
+
+9. F1/F2;
+
+10. committed F3–F12 in frozen order;
+
+11. per-scenario reconciliation;
+
+12. G1;
+
+13. G2;
+
+14. global evidence reconciliation;
+
+15. safe mutable cleanup;
+
+16. retained-referent reconciliation;
+
+17. Auth/MFA cleanup;
+
+18. final-state manifest;
+
+19. secret scan;
+
+20. result.
+
+If source dependency requires another order, document it exactly.
+
+============================================================
+30. FAIL-CLOSED RULES
+============================================================
+
+Future runtime must stop immediately on:
+
+wrong environment
+
+wrong persona
+
+wrong AAL
+
+fixture ownership ambiguity
+
+unexpected request success/failure
+
+unexpected mutation
+
+missing expected mutation
+
+unexpected audit/security event
+
+event count mismatch
+
+unowned cleanup target
+
+unapproved retained referent
+
+unattributed residue
+
+secret exposure
+
+No automatic remediation.
+
+============================================================
+31. MIGRATION 024
+============================================================
+
+Task #43 must not introduce production schema.
+
+Expected:
+
+Migration 024:
+ABSENT / NOT REQUIRED
+
+If any normative F specification requires new production schema:
+
+FAIL.
+
+============================================================
+32. HANDOVER QUALITY GATE
+============================================================
+
+Design the specification so an engineer joining at Phase 4 can understand:
+
+- what each F-check tests;
+- why it exists;
+- which interface it calls;
+- which security boundary it proves;
+- which fixtures it uses;
+- what constitutes PASS;
+- what residue is expected.
+
+This becomes part of the future engineering handover package.
+
+============================================================
+33. REQUIRED ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task43_normative_f_contract.txt
+
+phase3e2_task43_normative_payload_response_matrix.txt
+
+phase3e2_task43_normative_event_delta_contract.txt
+
+phase3e2_task43_normative_fixture_cleanup_manifest.txt
+
+phase3e2_task43_task33_adapter_contract.txt
+
+phase3e2_task43_result.txt
+
+No implementation changes.
+
+============================================================
+34. LIVE ACTION ACCOUNTING
+============================================================
+
+DATABASE CONNECTIONS:
+0
+
+DATABASE QUERIES:
+0
+
+DATABASE MUTATIONS:
+0
+
+HTTP:
+0
+
+AUTH/MFA:
+0
+
+MIGRATIONS:
+0
+
+TASK #33 SOURCE CHANGES:
+0
+
+LIVE ACCEPTANCE:
+0
+
+DEPLOYMENTS:
+0
+
+============================================================
+35. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #43 NORMATIVE F1–F12 ACCEPTANCE SPEC PASS —
+NO CRITICAL CONTRACT GAPS REMAIN —
+TASK #33 IMPLEMENTATION READY
+
+B.
+
+TASK #43 NORMATIVE ACCEPTANCE SPEC UNSAFE —
+PHASE 3 ACCEPTANCE ARCHITECTURE BLOCKED
+
+============================================================
+36. NEXT STEP
+============================================================
+
+If A:
+
+proceed next to local-only Task #33 implementation repair.
+
+No live execution until:
+
+implementation
+→ local tests
+→ actual-file review
+
+all PASS.
+
+STOP.

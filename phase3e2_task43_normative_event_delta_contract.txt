@@ -1,0 +1,55 @@
+PHASE 3E-2 — TASK #43
+NORMATIVE EVENT AND BUSINESS-DELTA CONTRACT
+
+EVENT RULES
+
+Each listed success has exact count 1 per listed canonical source operation.
+Every expected denial, read, and direct-DML probe has audit=0/security=0.
+All F-action security event counts are exactly 0. Auth/MFA lifecycle evidence
+is separately reconciled and is never counted as an F action event.
+
+| Check | Exact mutable delta | Audit delta | Security | Final assertion |
+| --- | --- | --- | --- | --- |
+| F1 | EMPTY | 0 | 0 | F1_CASE unchanged |
+| F2 | EMPTY | 0 | 0 | projection/no-disclosure matrix exact |
+| F3 | INSERT one `cases` F3_CREATED_CASE: Firm A, Draft, admin created_by, marker name | CASE_CREATED x1; actor admin, Firm A, case F3_CREATED_CASE | 0 | denied calls left no row/event |
+| F4 success | UPDATE F4_CASE.client_name only | CASE_UPDATED x1; actor RM | 0 | protected/cross calls left no row/event |
+| F5 action 1 | UPDATE F5_CASE.client_name + internal_note | CASE_UPDATED x1; actor CO; payload excludes internal_note | 0 | note sentinel absent from audit |
+| F5 action 2 | INSERT F5_LINK | CPI_EVIDENCE_LINKED x1; actor CO; payload excludes link_note | 0 | both privacy sentinels absent from all two event JSON/text fields |
+| F6 success | UPDATE F6_CASE.status Draft→In Progress | CASE_STATUS_CHANGED x1, old/new state | 0 | viewer/no-op paths unchanged |
+| F7 effective | INSERT F7_EFFECTIVE_LINK | CPI_EVIDENCE_LINKED x1 | 0 | effective-role source reader proves active grant caused authorization |
+| F7 viewer/RM/second | EMPTY | 0 each | 0 | no response/maker/link row |
+| F7 admin | UPDATE F7_REMOVABLE_LINK removed_at null→timestamp; removed_by null→admin | CPI_EVIDENCE_UNLINKED x1 | 0 | row remains soft-removed |
+| F8 active | INSERT F8_CREATED_ASSESSMENT | CPI_ASSESSMENT_CREATED x1, actor CO | 0 | inactive/cross requests left no assessment/event |
+| F9 success | INSERT F9_LINK | CPI_EVIDENCE_LINKED x1 | 0 | document source is same case and allowed status |
+| F10 success | INSERT F10_LINK | CPI_EVIDENCE_LINKED x1 | 0 | source extraction is max version |
+| F11 success | INSERT F11_LINK | CPI_EVIDENCE_LINKED x1 | 0 | source extraction is max version |
+| F12 duplicate | EMPTY | 0 | 0 | existing active link unchanged |
+| F12 remove | UPDATE F12_REMOVABLE_LINK removed_at/removed_by only | CPI_EVIDENCE_UNLINKED x1 | 0 | historical row retained |
+| F12 relink | INSERT F12_RELINK active link | CPI_EVIDENCE_LINKED x1 | 0 | exactly one new active equivalent link |
+
+SOURCE EVENT DETAILS
+
+- CASE_CREATED, CASE_UPDATED, CASE_STATUS_CHANGED: `fn_audit_case_changes`,
+  Migration 023:593-707.
+- CPI_ASSESSMENT_CREATED: `fn_create_cpi_assessment`, Migration 014:806-827.
+- CPI_EVIDENCE_LINKED / CPI_EVIDENCE_UNLINKED: Migration 023:1569-1589 and
+  1678-1698.
+- CPI_DECISION_MAKER event names are not exercised on a success path in F7;
+  the RM denial produces no event.
+
+RETAINED REFERENT GRAPH
+
+Every event-bearing synthetic row is Class B: audit event, actor profile/Auth
+anchor, Firm A, associated case/assessment/link/source row as applicable.
+These rows remain until R2 project disposal and are reconciled by exact ID,
+marker, event type/count, actor, firm, and case/object identity. Documents and
+soft-history rows are Class C and remain until disposal. Audit/security rows
+are Class D: never mutate/delete.
+
+UNEXPECTED RESIDUE
+
+Any unlisted row, wrong actor/firm/case/event type/count, note disclosure,
+missing event referent, non-null business delta for a denial, extra active
+equivalent link, or pre-existing data change is unexpected residue. PASS
+requires count = 0.

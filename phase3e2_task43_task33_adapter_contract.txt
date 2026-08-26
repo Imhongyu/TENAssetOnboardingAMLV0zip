@@ -1,0 +1,90 @@
+PHASE 3E-2 — TASK #43
+TASK #33 NORMATIVE ADAPTER / TYPE / VALIDATION CONTRACT
+
+NARROW PRODUCTION ADAPTER METHODS
+
+`createSyntheticUser({persona,email,marker}) -> {actualUserId}`
+Credential: service-role Auth admin. May create one marker-owned user only.
+Never executes F behavior or guesses an Auth ID.
+
+`readSyntheticUserBinding({actualUserId,marker,persona}) -> BindingProof`
+Credential: service-role Auth admin. Required before deletion.
+
+`createAal1Session({persona}) -> BehavioralSession`
+and `upgradeToAal2({persona,session}) -> BehavioralSession`.
+Credential: persona password/MFA only. Must prove subject, marker, persona,
+profile firm/role, AAL, and session origin; never persist secrets/tokens.
+
+`patchCaseDirectDmlDenied({session,caseId,attemptedClientName}) -> DenialReceipt`
+Consumer F1 only. User token only; never substitutes RPC/service-role.
+
+`readCaseProjection({session,caseId}) -> CaseProjectionReceipt`
+Consumer F2 only. Returns the fixed safe projection/no-disclosure receipt.
+
+`createCase`, `updateCaseDetails`, `transitionCaseStatus`,
+`setPiClassification`, `recordReadinessResponse`, `manageDecisionMaker`,
+`createCpiAssessment`, `linkCpiEvidence`, `removeCpiEvidenceLink`
+each take the exact named typed arguments in the normative payload matrix and
+return only sanitized typed results. Consumers are respectively F3, F4/F5,
+F6, F7, F7, F7, F8, F5/F7/F9-F12, and F7/F12. All use user sessions only.
+
+`snapshotManifestState({manifest,scenario}) -> StateSnapshot`
+and `readEventLedger({manifest,scenario}) -> EventLedger`.
+Credential: bounded evidence reader. May read only exact marker/fixture IDs;
+never writes audit/security data or scans client data.
+
+`cleanupClassA({targets}) -> CleanupReceipt`
+Credential: narrow administrative cleanup. Requires exact manifest ownership
+before each operation; never deletes immutable events or B/C/D targets.
+
+`executeG1(...)` and `executeG2(...)`
+retain the established contracts; shared low-level connection/evidence helpers
+are allowed but their scenario semantics are not changed.
+
+COMMITTED-F CONCEPTUAL TYPES
+
+`CommittedFScenario`:
+`id`, `purpose`, `contractSource`, `callerPersona`, `requiredAal`,
+`firmRelation`, `requests[]`, `fixtureIds`, `preconditions`,
+`expectedMutations[]`, `expectedAuditEvents[]`, `expectedSecurityEvents[]`,
+`cleanupInstructions[]`, `retainedReferents[]`, `finalAssertions[]`.
+
+`ExpectedMutation`:
+`table`, `rowId`, `column`, `pre`, `post`, `onDenial` (`empty` required).
+
+`ExpectedAuditEvent`:
+`eventType`, `count`, `actorUserId`, `firmId`, `caseId?`, `entityType`,
+`entityId`, `requiredPayloadPaths`, `forbiddenValueTokens`.
+
+`ExpectedSecurityEvent`:
+`count`, `eventType?`, `actorUserId?`; F actions specify count 0.
+
+`RetainedReferent`:
+`table`, `id`, `marker`, `reason`, `eventIds`, `sourceScenario`,
+`projectDisposalBoundary:true`.
+
+`CleanupInstruction`:
+`class` A/B/C/D, `table`, `id`, `ownerProof`, `allowedOperation`,
+`postcondition`.
+
+`FinalStateAssertion`:
+`subject`, `expected`, `actualReader`, `failureClass`.
+
+`CommittedFPlan`:
+frozen run/project/migration identity plus all twelve scenario contracts and
+one exact final manifest. `CommittedFResult` carries caller/AAL proof, request
+receipts, mutation/event reconciliation, cleanup/retention receipts,
+unexpected-residue count, and sanitized diagnostic.
+
+VALIDATION ORDER / FAIL CLOSED
+
+Validate environment identity → canonical schema gates → run marker collision
+absence → fixture graph → Auth/profile bindings → AAL1/AAL2 proof → F1/F2 →
+F3-F12 in order → each scenario exact reconciliation → G1 → G2 → global
+events/residue → Class A cleanup → retained graph → Auth/MFA closure →
+final manifest → secret scan.
+
+Stop immediately on wrong project/persona/AAL, ownership ambiguity, unexpected
+request outcome, missing/extra mutation or event, wrong event identity/count,
+unowned cleanup target, unapproved referent, unattributed residue, or secret
+exposure. No automatic remediation or retry of a mutation.

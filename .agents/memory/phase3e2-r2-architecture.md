@@ -149,3 +149,19 @@ weakening the existing G2 concurrency plan. Preserve G1 database rollback and
 G2 committed-concurrency semantics. Block implementation and live binding for
 any check with a NOT PROVABLE critical field; use only a run-owned two-firm
 fixture graph and retain immutable-event referents exactly until disposal.
+
+The F1–F12 committed-disposable contract is now normatively frozen for future
+local implementation: exact synthetic personas, narrow PostgREST/RPC actions,
+business/event deltas, Class A/B/C/D cleanup, and retained referent rules are
+defined without any production schema change.
+
+**Why:** Historical materials could not recover every wire-level scenario
+detail; the approved normative choices use only existing canonical interfaces,
+preserve AAL/RLS/tenant coverage, and turn previous ambiguity into an explicit
+testable acceptance contract.
+
+**How to apply:** Local implementation may now add dedicated committed-F
+types, validators, narrow production adapters, fixture/reconciliation support,
+and local tests. It must remain offline until that implementation receives
+actual-file review; G1/G2 semantics, Migration 023, and Migration-024 absence
+remain unchanged.

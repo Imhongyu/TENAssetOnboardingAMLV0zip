@@ -1,0 +1,51 @@
+PHASE 3E-2 — TASK #43
+NORMATIVE PAYLOAD / RESPONSE MATRIX
+
+ALL VALUES BELOW ARE TASK43 NORMATIVE unless marked SOURCE. `<KEY>` means the
+exact manifest ID for that key; `<marker>` is the frozen run marker. JSON is
+sent once with a genuine selected AAL session. RPC calls are POST
+`/rest/v1/rpc/<function>`; table reads/writes use the REST path named below.
+
+| Check / caller | Request and payload | Success response | Expected denial |
+| --- | --- | --- | --- |
+| F1 viewer AAL2 | PATCH `/rest/v1/cases?id=eq.<F1_CASE>`; `{"client_name":"<marker>_F1_DENIED"}`; Prefer return=minimal | none; a 2xx is critical failure | 4xx `AUTHORIZATION_OR_VALIDATION`, no returned row |
+| F2 unauth | GET F2 projection without bearer | none | 4xx, no case fields |
+| F2 viewer AAL1 | GET `/rest/v1/cases?id=eq.<F2_CASE>&select=id,firm_id,case_number,client_name,client_type,fund_id,subscription_amount,subscription_currency,status,assigned_to,created_by,created_at,updated_at` | none | 200 `[]` |
+| F2 viewer AAL2 | same GET | 200 array length 1, only selected fields, id = F2_CASE | n/a |
+| F2 secondFirm AAL2 | same GET | none | 200 `[]` |
+| F3 admin/viewer/secondFirm | `fn_create_case`; `{"p_client_name":"<marker>_F3","p_client_type":"Individual","p_fund_id":null,"p_subscription_amount":null,"p_subscription_currency":"USD","p_assigned_to":null,"p_internal_note":null}` | 2xx UUID `F3_CREATED_CASE` for admin | viewer/secondFirm: 4xx, no UUID |
+| F4 RM | `fn_update_case_details`; `{"p_case_id":"<F4_CASE>","p_patch":{"client_name":"<marker>_F4"}}` | 2xx UUID F4_CASE | n/a |
+| F4 RM protected | same RPC; patch `{"status":"Approved"}` | none | 4xx, no UUID |
+| F4 secondFirm | same positive patch / F4_CASE | none | 4xx, no UUID |
+| F5 CO action 1 | update RPC; `{"p_case_id":"<F5_CASE>","p_patch":{"client_name":"<marker>_F5","internal_note":"<marker>_F5_CASE_NOTE"}}` | 2xx UUID F5_CASE | any non-2xx fails |
+| F5 CO action 2 | link RPC; `{"p_cpi_assessment_id":"<F5_ASSESSMENT>","p_config_item_id":"<F5_ITEM>","p_source_type":"DOCUMENT","p_source_id":"<F5_DOCUMENT>","p_link_note":"<marker>_F5_LINK_NOTE"}` | 2xx UUID F5_LINK | any non-2xx fails |
+| F6 CO | transition RPC; `{"p_case_id":"<F6_CASE>","p_new_status":"In Progress"}` | 2xx UUID F6_CASE | n/a |
+| F6 viewer | same transition/F6_CASE | none | 4xx |
+| F6 CO invalid | transition F6_INVALID_CASE to `"Draft"` (same existing state) | none | 4xx |
+| F7 effectiveRole | link RPC; `{"p_cpi_assessment_id":"<F7_ASSESSMENT>","p_config_item_id":"<F7_ITEM>","p_source_type":"DOCUMENT","p_source_id":"<F7_DOCUMENT_EFFECTIVE>","p_link_note":null}` | 2xx F7_EFFECTIVE_LINK UUID | n/a |
+| F7 viewer | record response; `{"p_cpi_assessment_id":"<F7_ASSESSMENT>","p_config_item_id":"<F7_ITEM>","p_response_status":"ANSWERED","p_response_value":"<marker>_F7"}` | none | 4xx |
+| F7 RM | manage maker; `{"p_operation":"ADD_NEW","p_cpi_assessment_id":"<F7_ASSESSMENT>","p_decision_maker_key":null,"p_person_reference":"<marker>_F7_PERSON","p_role_title":"Synthetic role","p_responsibility_description":null,"p_investment_experience_summary":null,"p_financial_sector_experience_summary":null,"p_experience_duration_years":null,"p_academic_qualifications_summary":null,"p_professional_qualifications_summary":null,"p_products_markets_in_scope":null}` | none | 4xx |
+| F7 secondFirm | link RPC with Firm A assessment/item and F7_DOCUMENT_SECOND, `DOCUMENT`, note null | none | 4xx |
+| F7 admin | remove RPC; `{"p_cpi_evidence_link_id":"<F7_REMOVABLE_LINK>"}` | 204 / empty successful RPC result | n/a |
+| F8 CO active | create assessment; `{"p_case_id":"<F8_CASE>","p_pi_case_classification_id":"<F8_PI_CLASSIFICATION>","p_cpi_scope_config_id":"<F8_ACTIVE_CONFIG>","p_effective_date":"2030-01-15","p_review_date":null}` | 2xx UUID F8_CREATED_ASSESSMENT | n/a |
+| F8 CO inactive | identical but F8_INACTIVE_CONFIG | none | 4xx |
+| F8 secondFirm | F8 primary case/classification + F8_OTHER_FIRM_CONFIG | none | 4xx |
+| F9 CO | link F9 assessment/item/DOCUMENT/eligible document/null | 2xx F9_LINK UUID | rejected/other-case source: 4xx |
+| F10 CO | link F10 assessment/item/KYC_FACT/current fact/null | 2xx F10_LINK UUID | stale/other-case source: 4xx |
+| F11 CO | link F11 assessment/item/PI_EVIDENCE/current evidence/null | 2xx F11_LINK UUID | stale/other-case source: 4xx |
+| F12 CO duplicate | link existing active source/config | none | 4xx |
+| F12 CO remove | remove `{"p_cpi_evidence_link_id":"<F12_REMOVABLE_LINK>"}` | 204 / empty | n/a |
+| F12 CO relink | link same assessment/item/KYC_FACT/source as removed link, note null | 2xx F12_RELINK UUID | n/a |
+
+SOURCE RESPONSE FACTS
+
+- `fn_create_case`, `fn_update_case_details`, workflow transition, assessment
+  creation, and link return UUID; remove returns VOID.
+- `fn_set_pi_case_classification` returns JSONB.
+- canonical functions enforce AAL2/active profile/effective role internally.
+
+NORMATIVE RESPONSE RULES
+
+No raw tokens, error bodies, internal notes, link notes, or unbounded response
+payloads are retained. The adapter records request ID, expected response class,
+actual sanitized class, and required returned UUID/empty result only.

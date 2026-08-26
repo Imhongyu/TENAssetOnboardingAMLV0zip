@@ -1,0 +1,63 @@
+PHASE 3E-2 — TASK #43
+NORMATIVE FIXTURE / CLEANUP MANIFEST
+
+IDENTITY
+
+`marker = PHASE3E2_TEST_<RUNID>`.
+For every listed non-Auth key:
+`id = deterministicUuid(runId, "fixture:<key>")`.
+IDs returned by canonical RPCs (`F3_CREATED_CASE`, F5_LINK, F8_CREATED_ASSESSMENT,
+F9_LINK, F10_LINK, F11_LINK, F12_RELINK) are captured exactly into the same
+frozen manifest because source functions generate them.
+
+| Key family | Table | Firm / owner | Dependencies / pre-state | F checks | Class |
+| --- | --- | --- | --- | --- | --- |
+| firmA, firmB | firms | marker tenants A/B | no parent; synthetic short names | all / cross tenant | B for A, A for B |
+| funds A/B | funds | matching firm | active, marker name | F3/F4/F6 cases | B/A |
+| F1_CASE, F2_CASE, F4_CASE, F5_CASE, F6_CASE, F6_INVALID_CASE, F7_CASE, F8_CASE, F9_CASE, F10_CASE, F11_CASE, F12_CASE | cases | Firm A | active marker fund; Draft where workflow requires | named check | B when event-bearing; A only read/denial-only anchors |
+| F9_OTHER_CASE, F10_OTHER_CASE, F11_OTHER_CASE | cases | Firm A | separate case IDs | cross-case denials | A |
+| PI classification configs + F8 PI classifications | pi_classification_config; pi_case_classifications | Firm A | active CPI_APPLICABLE config; matching case | F8 | B |
+| questionnaire versions | cpi_questionnaire_versions | Firm A / B | active A version; inactive fixture version | F7-F12/F8 | B/C |
+| scope configs | cpi_scope_config | A/B | F8 active/inactive/B cross config | F8 | B/C |
+| assessments | cpi_assessments | Firm A | active, matching case/classification/config/version | F5/F7/F9-F12; F8 result | B |
+| readiness items/responses | cpi_readiness_item_config; cpi_readiness_responses | Firm A | active matching assessment/version | F7 viewer denial only | B/C |
+| decision makers | cpi_decision_makers | Firm A | none precreated for RM denial | F7 | C |
+| documents | documents | Firm A | F5/F7/F9 eligible status Verified; F9 rejected status Rejected; other-case document on other case | F5/F7/F9 | C |
+| extraction current/stale | document_extractions | Firm A | document current = max version; stale source = version 1 with version 2 present | F10/F11 | C |
+| KYC facts | kyc_evidence_facts | Firm A | current/stale/other-case exact source document/extraction IDs | F10/F12 | B/C |
+| PI evidence | pi_financial_evidence | Firm A | current/stale/other-case exact source document/extraction IDs | F11 | B/C |
+| evidence links | cpi_evidence_links | Firm A | active F12 duplicate link; removable F7/F12 link active before remove | F5/F7/F9-F12 | B/C |
+| effective grant | profile_additional_roles | effectiveRole / Firm A | active unrevoked CO grant; primary role VIEWER | F7 | B |
+
+AUTH MANIFEST
+
+Actual Auth user IDs are captured at creation; profile IDs bind to those
+returned IDs. `admin`, `complianceOfficer`, `relationshipManager`, and
+`effectiveRole` are Class B because they author retained audit. `viewer` and
+`secondFirm` are Class A after exact ownership re-read, because their selected
+F paths are denials/reads only. MFA factors for retained accounts are removed
+only when source-owned cleanup can prove it; otherwise they are Class C with
+the account until R2 disposal. No token/password/TOTP secret is retained.
+
+CLEANUP MAP
+
+Class A: exact deletion only after marker+ID+owner re-read, including Firm B
+read/denial anchors, viewer/secondFirm Auth users where no evidence refers to
+them, and cross-case denial fixtures.
+
+Class B: retain every synthetic event referent—Firm A, event-author profiles/
+Auth users, event-bearing cases, assessments, classifications, links, and
+their required config/source chain.
+
+Class C: retain immutable documents, extraction/source history, decision-maker
+history, soft-removed links, and MFA material not proven safely removable.
+
+Class D: bootstrap firm; all non-manifest/real data; audit/security tables;
+canonical migrations; main POC and old disposable targets. Never mutate.
+
+EXECUTION / CLEANUP ORDER
+
+Environment gate → marker/manifest → users/profiles/roles → two firms/funds →
+cases/configs/assessments/source graph → AAL1 → AAL2 → F1/F2 → F3-F12 →
+per-scenario reconciliation → G1 → G2 → Class A cleanup → retained-graph
+reconciliation → Auth/MFA cleanup where Class A → final manifest/secret scan.
