@@ -1,0 +1,1348 @@
+PHASE 3E-2 — TASK #46R1
+R2 PRODUCTION ADAPTER COMPLETION
++ COMMITTED-F PRODUCTION COMPOSITION
++ FULL LOCAL REVIEW EVIDENCE
+
+LOCAL IMPLEMENTATION + LOCAL VALIDATION ONLY
+
+NO LIVE SUPABASE
+NO LIVE DATABASE
+NO LIVE HTTP
+NO LIVE AUTH/MFA
+NO LIVE STORAGE
+NO LIVE ACCEPTANCE
+NO MIGRATIONS
+NO DEPLOYMENT
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #46 correctly returned:
+
+TASK #46 PRODUCTION ADAPTER IMPLEMENTATION PARTIAL —
+TASK #33 REMAINS BLOCKED
+
+The blocking findings are now concrete.
+
+Task #46R1 must close ONLY those findings.
+
+Do NOT redesign:
+
+- Task #43 normative F1–F12 contract;
+- Task #44 committed-F executor;
+- Task #45/45R1 Lane 2 orchestration;
+- G1 semantics;
+- G2 semantics;
+- migration architecture.
+
+============================================================
+1. AUTHORITATIVE TASK #46 BLOCKERS
+============================================================
+
+Read the Task #46 blocking findings and close all seven:
+
+1. concrete production adapters not implemented;
+
+2. production bundle cannot yet be consumed by
+   CommittedFExecutionAdapter;
+
+3. fixture/bootstrap/evidence/ownership/residue support missing;
+
+4. required production-adapter test groups absent;
+
+5. secret-redaction and service-role isolation not proven;
+
+6. production composition intentionally still blocked;
+
+7. genuine Task #46 unified diff missing/incomplete.
+
+Do not introduce new scope unless actual source makes it unavoidable.
+
+============================================================
+2. CURRENT PASSED BASELINES
+============================================================
+
+Preserve:
+
+Task #46 construction/identity/dormancy:
+6 / 6 PASS
+
+Task #45 bridge:
+5 / 5 PASS
+
+Task #44 committed-F:
+57 / 57 PASS
+
+Task #32:
+33 / 33 PASS
+
+normal Lane 2 runner:
+38 / 38 PASS
+
+TypeScript:
+PASS
+
+Migration 023 static:
+455 / 455 PASS
+
+Migration 023 SHA:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024:
+
+ABSENT
+
+No previously passing test may be weakened or deleted.
+
+============================================================
+3. SOURCE SCOPE
+============================================================
+
+Expected implementation paths remain under:
+
+scripts/phase3e2-harness/
+
+including current files such as:
+
+production-adapters.ts
+
+r2-production-adapter-bundle.ts
+
+committed-f-executor.ts
+
+runtime-factory.ts
+
+live-acceptance.ts
+
+and their tests.
+
+If product/backend application source outside the Phase3E2 harness is required:
+
+STOP:
+
+TASK #46R1 SCOPE EXPANSION REQUIRED
+
+Do not modify it.
+
+============================================================
+4. TRANSPORT-PORT ARCHITECTURE
+============================================================
+
+Implement concrete production adapters behind injected transport ports.
+
+The concrete adapters must contain production logic for:
+
+- Auth admin;
+- Auth user lifecycle;
+- password sign-in;
+- MFA enrollment/challenge/verify;
+- AAL/session proof;
+- fixture administration;
+- PostgREST operations;
+- typed RPC operations;
+- state reads;
+- audit reads;
+- security-event reads;
+- ownership checks;
+- retained-referent reads;
+- cleanup;
+- final residue reconciliation;
+- G1 boundary;
+- G2 boundary.
+
+Actual transport implementations remain injected/mockable.
+
+No network access during Task #46R1.
+
+============================================================
+5. DO NOT IMPLEMENT GENERIC ESCAPE HATCHES
+============================================================
+
+Do not introduce unrestricted APIs such as:
+
+request(method: string, url: string, body: unknown)
+
+executeSql(sql: string)
+
+callRpc(name: string, arbitraryPayload: unknown)
+
+as the primary production behavioral interface.
+
+Use Task #43's typed/narrow operations.
+
+Generic internal transport primitives may exist below the adapter layer only if:
+
+- callers cannot bypass normative typed contracts;
+- payload/endpoint allowlists remain enforced;
+- raw SQL cannot be supplied by acceptance plans.
+
+============================================================
+6. COMPLETE AUTH ADAPTER
+============================================================
+
+Implement concrete Auth lifecycle logic behind injected Auth transport ports.
+
+Required logical operations:
+
+createOwnedSyntheticUser
+
+signInOwnedSyntheticUser
+
+read/prove session identity
+
+deleteOwnedSyntheticUser
+
+Ownership requires:
+
+run marker
+
+synthetic email
+
+persona
+
+captured Auth user ID
+
+Never delete by email alone.
+
+No broad user deletion/enumeration.
+
+============================================================
+7. COMPLETE MFA / AAL ADAPTER
+============================================================
+
+Implement concrete logic for:
+
+enroll TOTP
+
+challenge TOTP
+
+verify TOTP
+
+prove AAL2
+
+cleanup owned enrollment if contract requires
+
+No MFA secret may appear in diagnostics/results.
+
+A failed MFA/session flow must remain:
+
+FAIL
+
+Never fall back to:
+
+service_role
+
+admin behavioral caller
+
+direct DB.
+
+============================================================
+8. SESSION PROOF
+============================================================
+
+Implement explicit production session validation proving:
+
+Auth user ID
+
+email
+
+persona
+
+profile ID
+
+firm ID
+
+AAL
+
+run marker ownership
+
+before behavioral operations.
+
+Mismatch:
+
+FAIL CLOSED.
+
+============================================================
+9. BEHAVIORAL POSTGREST ADAPTER
+============================================================
+
+Implement the exact typed Task #43 table REST operations.
+
+At minimum include:
+
+F1 direct cases UPDATE denial
+
+F2 privacy-safe cases read matrix
+
+and every other table REST operation Task #43 selected.
+
+Behavioral calls require genuine caller access token.
+
+No elevated fallback.
+
+One mutating attempt maximum.
+
+============================================================
+10. RPC ADAPTER
+============================================================
+
+Implement exact typed methods for all Task #43 normative RPCs.
+
+Must support:
+
+F3
+F4
+F6
+all five F7 subchecks
+F8
+F9
+F10
+F11
+F12
+
+using exact frozen operation/payload mapping.
+
+F7 must remain five independently attributable operations/results.
+
+F8 must remain:
+
+ASSESSMENT CREATION
+
+not supersession.
+
+============================================================
+11. FIXTURE BOOTSTRAP PORTS
+============================================================
+
+Add the typed production support currently missing for:
+
+bootstrapCommittedF
+
+preflightCommittedF
+
+two-firm fixture graph materialization
+
+profile/role fixture binding
+
+dependent business fixtures
+
+Auth-user runtime-ID binding
+
+All fixture creation must be bounded by the frozen Task #43 manifest.
+
+No arbitrary fixture creation.
+
+============================================================
+12. TWO-FIRM GRAPH
+============================================================
+
+Implement exact support for:
+
+run-owned Firm A
+
+run-owned Firm B
+
+with deterministic non-Auth identifiers.
+
+Bootstrap firm:
+
+f1000000-0000-0000-0000-000000000001
+
+must remain protected.
+
+Production adapter must refuse:
+
+update bootstrap firm
+
+delete bootstrap firm
+
+claim bootstrap firm as current-run-owned.
+
+============================================================
+13. EXECUTOR COMPOSITION LAYER
+============================================================
+
+Add a reviewed composition function mapping:
+
+CommittedFAdapterBundle
+
+into the FULL:
+
+CommittedFExecutionAdapter
+
+surface expected by:
+
+committed-f-executor.ts
+
+This is a critical Task #46R1 deliverable.
+
+The composition must implement/provide:
+
+bootstrapCommittedF
+
+preflightCommittedF
+
+createUserSession
+
+executeRequest
+
+readScenarioObservation
+
+readF7SubcheckObservation
+
+ownership verification
+
+cleanup execution
+
+Auth closure
+
+residue reads
+
+retained-referent reconciliation
+
+and every other required executor capability.
+
+Do not modify the executor merely to weaken its requirements.
+
+============================================================
+14. TYPED REQUEST DISPATCH
+============================================================
+
+Map every frozen F request identifier to exactly one typed behavioral adapter
+method.
+
+No unknown request ID may fall through to a generic network request.
+
+Unknown ID:
+
+FAIL.
+
+F7's five request identifiers must map separately.
+
+============================================================
+15. OBSERVATION / SNAPSHOT SUPPORT
+============================================================
+
+Implement bounded production readers required for:
+
+pre-state
+
+post-state
+
+scenario observation
+
+business mutation reconciliation
+
+audit event reconciliation
+
+security event reconciliation
+
+F7 subcheck observation
+
+final-state reconciliation.
+
+Readers must use exact fixture/run identifiers.
+
+No broad database dump.
+
+============================================================
+16. AUDIT EVIDENCE
+============================================================
+
+Implement exact Task #43 audit contract support.
+
+Must permit validation of:
+
+event type
+
+count
+
+actor
+
+firm
+
+case/assessment/evidence identity
+
+required metadata
+
+forbidden metadata.
+
+F5 structural privacy checks must explicitly prove:
+
+internal_note absent
+
+link_note absent
+
+from prohibited audit payload locations.
+
+============================================================
+17. SECURITY EVENTS
+============================================================
+
+Implement bounded security-event reads.
+
+Where Task #43 expects:
+
+0
+
+the production result validator must fail if attributable security events are
+observed.
+
+Do not silently ignore unexpected security events.
+
+============================================================
+18. OWNERSHIP CHECK PORT
+============================================================
+
+Add production ownership verification supporting:
+
+table
+
+exact row ID
+
+run marker
+
+owner firm
+
+owner profile/user where applicable
+
+cleanup class
+
+This must be checked immediately before cleanup mutation.
+
+Ownership ambiguity:
+
+NO MUTATION.
+
+============================================================
+19. RETAINED REFERENT PORT
+============================================================
+
+Implement bounded enumeration of approved Class B/C retained referents.
+
+Must return enough data for the executor to verify:
+
+table
+
+ID
+
+scenario
+
+run marker
+
+reason
+
+immutable event relationship
+
+Unknown retained referent:
+
+FAIL.
+
+============================================================
+20. RESIDUE PORT
+============================================================
+
+Implement:
+
+readUnexpectedResidue
+
+or the exact existing conceptual equivalent required by the executor.
+
+It must detect:
+
+unknown fixture
+
+wrong owner
+
+duplicate fixture
+
+unapproved retained row
+
+unexpected Auth user
+
+unexpected mutable row
+
+cross-run residue.
+
+PASS requires:
+
+unexpected residue = 0.
+
+============================================================
+21. TYPED CLEANUP
+============================================================
+
+Expand concrete cleanup support from the current:
+
+cleanupClassA()
+
+placeholder/interface level into the exact executor-compatible typed cleanup
+mechanism.
+
+No raw SQL.
+
+No CASCADE.
+
+No broad deletes.
+
+Do not delete:
+
+Class B
+
+Class C
+
+Class D
+
+bootstrap firm
+
+immutable audit/security evidence
+
+unowned Auth/MFA resources.
+
+============================================================
+22. AUTH CLOSURE
+============================================================
+
+Implement executor-compatible Auth cleanup/final reconciliation.
+
+Before deleting a synthetic Auth user re-prove:
+
+captured user ID
+
+email
+
+persona
+
+run marker
+
+current-run ownership.
+
+Any mismatch:
+
+retain + FAIL CLOSED.
+
+============================================================
+23. G1 ADAPTER
+============================================================
+
+Implement production G1 adapter logic behind injected PostgreSQL transport.
+
+Preserve existing G1:
+
+BEGIN
+concurrency operation
+assertions
+ROLLBACK
+
+No PostgREST tx=rollback.
+
+No actual PostgreSQL connection in Task #46R1.
+
+============================================================
+24. G2 ADAPTER
+============================================================
+
+Implement production G2 logic behind injected PostgreSQL/evidence ports.
+
+Preserve:
+
+independent connections
+
+committed concurrency
+
+exact final-state contract
+
+public audit evidence
+
+retained referents
+
+No weakening.
+
+============================================================
+25. PRODUCTION FACTORY
+============================================================
+
+Complete the production bundle factory so it can construct the FULL production
+bundle locally with injected fake transports.
+
+Construction must:
+
+validate R2 identity
+
+validate required transport ports
+
+validate credential-presence contract structurally
+
+perform:
+
+NETWORK CALLS = 0
+DB CONNECTIONS = 0
+AUTH CALLS = 0
+
+Construction must be inert.
+
+============================================================
+26. LIVE ACTIVATION BOUNDARY
+============================================================
+
+Keep live production activation dormant.
+
+Normal live production selection must remain fail-closed until a future
+explicit reviewed activation step.
+
+Do not enable live execution simply because Task #46R1 implements the bundle.
+
+The default production runner may still report:
+
+LIVE_RUNTIME_BUNDLE_NOT_REGISTERED
+
+until the next review approves activation.
+
+============================================================
+27. LOCAL MOCK PRODUCTION COMPOSITION
+============================================================
+
+Add a production-composition test path using:
+
+REAL concrete production adapter classes/functions
+
++
+
+FAKE injected transport ports.
+
+Do not use the deterministic local bundle for this test.
+
+Test path must be:
+
+runLane2Acceptance
+→ production runtime composition
+→ concrete R2 production adapters
+→ fake transports
+→ committed-F executor
+→ F1–F12
+→ reconciliation
+
+No live network.
+
+============================================================
+28. REQUIRED AUTH TESTS
+============================================================
+
+Add dedicated Auth adapter tests covering at minimum:
+
+create success
+
+create failure
+
+ownership binding
+
+sign-in success
+
+sign-in failure
+
+wrong returned user ID
+
+wrong email
+
+delete ownership PASS
+
+delete ownership FAIL
+
+no admin behavioral fallback.
+
+Report exact count.
+
+============================================================
+29. REQUIRED MFA TESTS
+============================================================
+
+Cover:
+
+enroll
+
+challenge
+
+verify
+
+AAL2 proof
+
+verification failure
+
+wrong-user enrollment
+
+secret redaction
+
+no fallback.
+
+Report exact count.
+
+============================================================
+30. SESSION-PROOF TESTS
+============================================================
+
+Cover:
+
+correct user/persona/firm/AAL/run
+
+wrong user
+
+wrong persona
+
+wrong firm
+
+wrong AAL
+
+wrong run marker
+
+missing session proof.
+
+============================================================
+31. POSTGREST TESTS
+============================================================
+
+Using fake transport, verify:
+
+exact host
+
+exact endpoint
+
+exact method
+
+exact payload
+
+genuine caller Authorization semantics
+
+attempt count = 1
+
+expected success mapping
+
+expected denial mapping
+
+transport failure
+
+ambiguous mutation outcome
+
+no retry
+
+no service-role fallback.
+
+============================================================
+32. RPC TESTS
+============================================================
+
+Test every normative typed RPC.
+
+At minimum separately prove:
+
+F3
+
+F4
+
+F6
+
+F7 subcheck 1
+
+F7 subcheck 2
+
+F7 subcheck 3
+
+F7 subcheck 4
+
+F7 subcheck 5
+
+F8
+
+F9
+
+F10
+
+F11
+
+F12
+
+Exact request identity/payload must be observable in fake transport.
+
+============================================================
+33. FIXTURE TESTS
+============================================================
+
+Cover:
+
+two firms
+
+deterministic IDs
+
+bootstrap firm protected
+
+correct owner graph
+
+wrong firm graph rejected
+
+duplicate IDs rejected
+
+cross-run collision rejected.
+
+============================================================
+34. EVIDENCE TESTS
+============================================================
+
+Cover:
+
+exact audit count
+
+missing audit event
+
+extra audit event
+
+wrong actor
+
+wrong firm
+
+wrong case/evidence ID
+
+F5 internal_note leakage
+
+F5 link_note leakage
+
+unexpected security event
+
+zero-event contract.
+
+============================================================
+35. CLEANUP TESTS
+============================================================
+
+Cover:
+
+Class A exact cleanup allowed
+
+Class B rejected
+
+Class C rejected
+
+Class D rejected
+
+bootstrap firm rejected
+
+wrong owner rejected
+
+unknown fixture rejected
+
+raw SQL impossible
+
+CASCADE unavailable.
+
+============================================================
+36. RESIDUE / REFERENT TESTS
+============================================================
+
+Cover:
+
+approved retained Class B
+
+approved retained Class C
+
+unknown retained row
+
+missing expected retained referent
+
+unexpected mutable residue
+
+unexpected Auth user
+
+duplicate fixture residue
+
+cross-run residue.
+
+============================================================
+37. G1 / G2 TESTS
+============================================================
+
+Production G1 adapter tests:
+
+exact transaction lifecycle
+
+rollback on success
+
+rollback on error
+
+no PostgREST tx rollback dependency.
+
+Production G2 tests:
+
+two independent mocked connections
+
+exact committed state
+
+expected audit evidence
+
+unexpected state FAIL
+
+retained referent mismatch FAIL.
+
+============================================================
+38. SECRET REDACTION
+============================================================
+
+Add explicit secret-bearing fake transport failures containing examples of:
+
+password
+
+access token
+
+refresh token
+
+MFA secret
+
+apikey
+
+Authorization header
+
+database URL
+
+server secret
+
+JWT-like value.
+
+Assert final diagnostic/result/artifact-safe form contains none of the raw
+values.
+
+============================================================
+39. SERVICE-ROLE ISOLATION
+============================================================
+
+Add observable transport counters.
+
+When a behavioral user call fails verify:
+
+admin behavioral calls:
+0
+
+service-role fallback calls:
+0
+
+direct DB fallback calls:
+0
+
+retry calls:
+0
+
+Expected behavior:
+
+scenario fails.
+
+============================================================
+40. PRODUCTION COMPOSITION TEST
+============================================================
+
+Add at least one full mocked-production orchestration PASS:
+
+normal Lane2 entrypoint
+
+production composition
+
+concrete production adapters
+
+fake transport
+
+all F1–F12
+
+F7 five subresults
+
+G1/G2 boundaries
+
+final reconciliation
+
+overall PASS.
+
+Also add production composition failures for:
+
+Auth failure
+
+AAL failure
+
+behavioral transport failure
+
+evidence failure
+
+cleanup ownership failure
+
+G1 failure
+
+G2 failure.
+
+============================================================
+41. NETWORK ISOLATION
+============================================================
+
+All Task #46R1 production-adapter tests run with actual outbound network
+disabled/intercepted.
+
+Any real network attempt:
+
+FAIL.
+
+Report:
+
+REAL NETWORK ATTEMPTS:
+0
+
+============================================================
+42. TEST ACCOUNTING
+============================================================
+
+Report exact executed counts separately for:
+
+production identity
+
+production factory
+
+Auth
+
+MFA
+
+session proof
+
+PostgREST
+
+RPC
+
+fixtures
+
+evidence
+
+cleanup
+
+residue/referent
+
+G1
+
+G2
+
+production composition
+
+secret redaction
+
+fail-closed/fallback isolation.
+
+No group may remain:
+
+0 executed
+
+for Task #46R1 PASS.
+
+============================================================
+43. REGRESSION TESTS
+============================================================
+
+Re-run and require PASS:
+
+Task #46 baseline:
+6 / 6
+
+Task #45 bridge:
+5 / 5
+
+Task #44 committed-F:
+57 / 57
+
+Task #32:
+33 / 33
+
+normal runner:
+38 / 38
+
+Task #45R1:
+all current tests PASS
+
+============================================================
+44. STATIC VALIDATION
+============================================================
+
+Run:
+
+TypeScript no-emit
+
+production build
+
+Migration 023 static checker
+
+Expected:
+455 / 455 PASS
+
+git diff --check
+
+whitespace checks
+
+secret-pattern scans
+
+No live tooling.
+
+============================================================
+45. UNIFIED DIFF
+============================================================
+
+Generate a GENUINE unified diff covering all Task #46 + Task #46R1 source/test
+changes.
+
+It must include newly created/untracked implementation files.
+
+Do not create a hand-written pseudo-diff.
+
+Record:
+
+path
+
+line count
+
+bytes
+
+SHA-256
+
+in Task #46R1 evidence.
+
+============================================================
+46. LIVE ACTION ACCOUNTING
+============================================================
+
+Expected:
+
+MAIN POC CONNECTIONS:
+0
+
+R2 DB CONNECTIONS:
+0
+
+NETWORK HTTP:
+0
+
+AUTH LIVE:
+0
+
+MFA LIVE:
+0
+
+STORAGE:
+0
+
+LIVE F:
+0
+
+LIVE G1:
+0
+
+LIVE G2:
+0
+
+MIGRATION APPLICATIONS:
+0
+
+DEPLOYMENTS:
+0
+
+============================================================
+47. MIGRATIONS
+============================================================
+
+Migration 023 SHA must remain:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024:
+
+ABSENT
+
+============================================================
+48. TASK #33 STATUS
+============================================================
+
+If PASS:
+
+Task #33 becomes:
+
+PRODUCTION R2 ADAPTER BUNDLE COMPLETE LOCALLY /
+FULL COMMITTED-F EXECUTOR COMPOSITION COMPLETE /
+MOCKED PRODUCTION ORCHESTRATION PASS /
+LIVE ACTIVATION STILL DISABLED /
+READY FOR INDEPENDENT ACTUAL-FILE PRODUCTION-BINDING REVIEW
+
+Do NOT mark Task #33 fully complete.
+
+============================================================
+49. REQUIRED ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task46R1_repair_scope.txt
+
+phase3e2_task46R1_adapter_manifest.txt
+
+phase3e2_task46R1_composition_evidence.txt
+
+phase3e2_task46R1_test_matrix.txt
+
+phase3e2_task46R1_validation.txt
+
+phase3e2_task46R1_result.txt
+
+plus:
+
+genuine unified diff artifact
+
+under the existing review-artifact convention.
+
+No credentials.
+
+============================================================
+50. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #46R1 PRODUCTION ADAPTER COMPLETION PASS —
+CONCRETE R2 ADAPTERS IMPLEMENTED —
+COMMITTED-F PRODUCTION COMPOSITION PASS —
+FULL LOCAL VALIDATION PASS —
+READY FOR INDEPENDENT ACTUAL-FILE PRODUCTION-BINDING REVIEW
+
+B.
+
+TASK #46R1 PRODUCTION ADAPTER COMPLETION PARTIAL —
+TASK #33 REMAINS BLOCKED
+
+C.
+
+TASK #46R1 PRODUCTION ADAPTER COMPLETION FAIL —
+TASK #33 REMAINS BLOCKED
+
+D.
+
+TASK #46R1 SCOPE EXPANSION REQUIRED —
+IMPLEMENTATION STOPPED
+
+============================================================
+51. NEXT STEP
+============================================================
+
+If PASS:
+
+STOP IMPLEMENTATION.
+
+DO NOT ACTIVATE LIVE R2.
+
+DO NOT RUN F1–F12 LIVE.
+
+DO NOT CREATE REAL AUTH USERS.
+
+DO NOT RUN G1/G2 LIVE.
+
+Next action:
+
+INDEPENDENT ACTUAL-FILE PRODUCTION-BINDING REVIEW
+
+STOP.
