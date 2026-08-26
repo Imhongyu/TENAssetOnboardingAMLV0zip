@@ -1,0 +1,349 @@
+PHASE 3E-2 — TASK #53
+FOCUSED INDEPENDENT PRODUCTION-BINDING RE-REVIEW
+
+REVIEW ONLY.
+
+NO SOURCE CHANGES.
+NO FIXES.
+NO NEW IMPLEMENTATION PLAN.
+NO LIVE SUPABASE.
+NO DATABASE CONNECTION.
+NO HTTP.
+NO AUTH/MFA.
+NO LIVE F1–F12.
+NO LIVE G1/G2.
+NO MIGRATIONS.
+NO DEPLOYMENT.
+
+PURPOSE
+
+Task #50 returned:
+
+TASK #50 FINAL PRODUCTION-BINDING IMPLEMENTATION PASS —
+TASK #49 FIXTURE CONTRACT ENFORCED —
+TASK #51 AUXILIARY MANIFEST BOUNDARY ENFORCED —
+TASK #52 G-PARENT CONTRACT ENFORCED —
+G1/G2 EXACT CONTRACT IMPLEMENTED —
+TASK #48 BLOCKERS CLOSED LOCALLY —
+FULL LOCAL VALIDATION PASS —
+READY FOR FOCUSED INDEPENDENT RE-REVIEW
+
+Independently verify that claim from the ACTUAL CURRENT FILES, tests, and
+genuine unified diff.
+
+Do not rely on Task #50 summaries.
+
+============================================================
+1. REVIEW ONLY THESE FINAL BOUNDARIES
+============================================================
+
+A. SESSION IDENTITY COMPLETENESS
+
+Verify production behavioral identity proves:
+
+- Auth user ID
+- actual synthetic email
+- profile ID
+- firm ID
+- persona/role
+- run marker
+- required AAL
+
+and that mismatch prevents behavioral execution.
+
+No service-role/admin/direct-DB/local fallback.
+
+B. DUAL-MANIFEST ENFORCEMENT
+
+Verify:
+
+CommittedFManifest remains frozen at 57 keys.
+
+Auxiliary manifest contains:
+
+Task #51 base = 17 keys
+Task #52 G ancestry = 10 keys
+total = 27 keys.
+
+Verify key and deterministic-ID namespaces are disjoint.
+
+CommittedFFixtureKey must not have been expanded.
+
+C. TASK #52 G ANCESTRY
+
+Inspect:
+
+r2-auxiliary-fixture-manifest.ts
+
+and related tests.
+
+Verify the dedicated G1/G2 assessment ancestry exactly matches the frozen
+Task #52 FK contract, including:
+
+- dedicated case
+- classification
+- classification config
+- scope config
+- questionnaire version
+- any exact schema-required parents frozen by Task #52
+
+Verify:
+
+- no F1–F12 fixture substitution;
+- no G1/G2 prohibited cross-sharing;
+- exact FIRM_A ownership;
+- exact parent-set comparison, not count-only validation;
+- missing/extra/wrong parent fails;
+- G2 successor cannot silently bind QUESTIONNAIRE_A_ACTIVE or another
+  firm-wide active questionnaire version.
+
+D. CLEANUP / RETENTION
+
+Verify:
+
+G1 disposable ancestry obeys exact Class A cleanup order.
+
+G2 retained ancestry obeys frozen Class B/C retention.
+
+No broad delete.
+No raw-SQL cleanup input.
+No CASCADE.
+No bootstrap-anchor mutation.
+
+Final PASS must mean:
+
+UNAPPROVED RESIDUE = 0
+
+not physical deletion of approved G2 retained evidence graph.
+
+E. EVIDENCE RECONCILIATION
+
+Verify concrete production support independently validates:
+
+- exact business state;
+- audit events;
+- security events;
+- ownership;
+- retained referents;
+- run attribution;
+- final state.
+
+Transport success/data must not automatically equal acceptance PASS.
+
+F. G1
+
+Verify actual G1 implementation preserves the frozen T0–T8 contract.
+
+Confirm:
+
+- correct connection model;
+- BEGIN;
+- exact timeline;
+- assertions;
+- ROLLBACK;
+- independent post-rollback verification;
+- COMMIT impossible on PASS path;
+- no PostgREST tx=rollback dependency.
+
+G. G2
+
+Verify actual G2 implementation preserves frozen T0–T10 contract.
+
+Confirm:
+
+- distinct connection identities;
+- exact interleaving/synchronization;
+- committed behavior;
+- explicit dedicated questionnaire-version binding;
+- exact final-state equality;
+- audit evidence;
+- retained referents;
+- unexpected residue rejection.
+
+G2 must not call a path that silently re-derives questionnaire_version_id
+contrary to Task #52.
+
+H. NORMAL PRODUCTION COMPOSITION
+
+Verify the reviewed path remains:
+
+runLane2Acceptance
+→ executeAcceptanceFlow
+→ production runtime factory
+→ concrete R2 production bundle
+→ production support
+→ committed-F executor
+→ F1–F12
+→ G1
+→ G2
+→ final reconciliation.
+
+No monkey-patching.
+No deterministic local fallback.
+
+I. LIVE ACTIVATION BOUNDARY
+
+Verify live R2 remains explicitly disabled.
+
+Secrets/environment presence alone must not activate transport.
+
+============================================================
+2. TEST SUBSTANCE
+============================================================
+
+Inspect actual tests rather than only reported counts.
+
+At minimum verify substance of:
+
+r2-auxiliary-fixture-manifest.test.ts
+reported 80 / 80
+
+r2-g-ancestry-support.test.ts
+reported 6 / 6
+
+committed-F
+57 / 57
+
+Task45
+5 / 5
+
+Task32
+33 / 33
+
+production bundle
+6 / 6
+
+composition
+17 / 17
+
+concrete adapter
+15 / 15
+
+normal-path
+5 / 5
+
+G1/G2 exact suite
+reported 4 / 4
+
+Confirm tests exercise actual implementation and negative cases rather than
+only interface shape.
+
+============================================================
+3. STATIC-CHECK COUNT RECONCILIATION
+============================================================
+
+Migration 023 must remain SHA-256:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024 must remain ABSENT.
+
+Task #52 previously documented a checker expansion producing:
+
+456 / 456
+
+Task #50 now reports:
+
+455 / 455
+
+Determine the exact reason from actual checker source/current invocation.
+
+Classify:
+
+STATIC_CHECK_COUNT RECONCILED
+
+only if no previously approved assertion was removed or bypassed.
+
+If a checker assertion disappeared/regressed:
+
+BLOCKING.
+
+Do not modify checker or migration.
+
+============================================================
+4. UNIFIED DIFF
+============================================================
+
+Review the genuine current diff.
+
+Verify it contains all material Task #50 implementation and tests, including
+untracked files.
+
+Ensure no unrelated product/backend/migration changes are hidden outside it.
+
+============================================================
+5. TASK #48 BLOCKER CLOSURE
+============================================================
+
+Return explicit CLOSED / OPEN for:
+
+1. session identity completeness
+2. fixture/evidence enforcement
+3. G1 production semantics
+4. G2 production semantics
+5. production factory/live-activation boundary
+
+For any OPEN finding provide:
+
+FILE
+SYMBOL
+CURRENT BEHAVIOR
+REQUIRED BEHAVIOR
+WHY BLOCKING
+MINIMUM REPAIR
+
+DO NOT REPAIR.
+
+============================================================
+6. LIVE ACTION ACCOUNTING
+============================================================
+
+This review must perform:
+
+DB connections: 0
+HTTP: 0
+Auth/MFA: 0
+live F: 0
+live G1: 0
+live G2: 0
+migrations: 0
+deployments: 0
+
+============================================================
+7. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #53 FOCUSED INDEPENDENT RE-REVIEW PASS —
+ALL TASK #48 BLOCKERS CLOSED —
+TASK #49/#51/#52 CONTRACTS ENFORCED IN ACTUAL SOURCE —
+PRODUCTION BINDING ACCEPTED LOCALLY —
+READY FOR CONTROLLED LIVE R2 PRE-FLIGHT
+
+B.
+
+TASK #53 FOCUSED INDEPENDENT RE-REVIEW FAIL —
+LIVE ACTIVATION REMAINS BLOCKED
+
+C.
+
+TASK #53 REVIEW NOT PROVABLE —
+LIVE ACTIVATION REMAINS BLOCKED
+
+============================================================
+8. STOP
+============================================================
+
+If PASS:
+
+STOP.
+
+DO NOT ACTIVATE R2.
+DO NOT RUN LIVE ACCEPTANCE.
+
+The next gate is CONTROLLED LIVE R2 PRE-FLIGHT ONLY.
+
+STOP.
