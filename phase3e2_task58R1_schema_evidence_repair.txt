@@ -1,0 +1,85 @@
+PHASE 3E-2 — TASK #58R1: SCHEMA/EVIDENCE REPAIR NOTES
+==========================================================================
+
+This file covers the schema- and evidence-path-level facts this turn
+depended on, confirmed rather than assumed, plus the two evidence-path bugs
+found and fixed.
+
+SCHEMA FACTS CONFIRMED AGAINST LOCAL MIGRATIONS (NOT LIVE DDL)
+-------------------------------------------------------------------
+ - `profiles.id` is a foreign key to `auth.users(id)` (001_v1_phase1.sql):
+   a profile row's id MUST equal the real Auth user id, not a synthetic
+   value. This grounds bug fix #2 below.
+ - `funds`, `profiles`, `profile_additional_roles` column lists (grepped
+   directly from 001_v1_phase1.sql and 022_...multi_role_foundation.sql)
+   ground the 3 new auxiliary INSERTs.
+ - `kyc_evidence_facts` uses `source_document_id` (not `document_id`) --
+   confirmed by reading `kycFactPlan`'s actual INSERT column list, not
+   inferred from naming convention. (Task 59's memory already flagged that
+   several Task 58 column-name claims had been concretely wrong; this
+   turn's new column reads were checked against real INSERT statements for
+   that reason.)
+
+BUG #1 (FIXED): FAKE-FETCH PROFILE ID MISMATCH
+---------------------------------------------------
+The test's fake `GET /rest/v1/profiles` handler returned a synthetic
+`id: profile-${userId}` field instead of `id: userId`. This is a
+test-fixture bug, not a production-code bug -- but it was silently masking
+a real code path (`assertSessionIdentity`'s `profileUserId ===
+actualUserId` check, exercised during MFA upgrade) that no prior run had
+ever reached. Fixed by returning `id: userId`, matching the FK constraint
+above.
+
+BUG #2 (FIXED): AUDIT-EVENT EVIDENCE PATH HAD NO FAKE-PG COVERAGE
+----------------------------------------------------------------------
+`readObservationForEntities` (r2-live-fixture-transport.ts, pre-existing,
+unmodified this turn) issues a real
+`SELECT event_type, user_id, firm_id, case_id, entity_type, entity_id,
+old_value, new_value FROM audit_events WHERE entity_id = $1` per expected
+audit event. This table's rows are written by a real DB trigger
+(`fn_audit_case_changes` and the Phase 3D/3C-2 equivalents for CPI/evidence
+events) that a fake pg client cannot execute. Every run before this turn
+failed before this query was ever reached, so the gap was invisible. Fixed
+in the test only (not in any implementation file) by tracking a
+`liveManifest` that is kept in lockstep with the two facts that actually
+change over an execution -- persona -> real Auth user id, and placeholder
+-> real captured fixture id -- and re-deriving the expected-audit-event
+index from that live manifest through the same frozen
+`createCommittedFPlanFmManifest`/`audit()` path the real scenarios use.
+This is presenting the frozen expectation as the stand-in for what the
+trigger would have written (matching the existing `outcomeById` precedent
+in the same file), not a re-derivation of trigger business logic, and it
+still exercises the real SQL text and column-mapping logic in
+`readObservationForEntities` end to end.
+
+GENUINE PRODUCTION-PATH DEFECT DISCOVERED (NOT A TEST GAP, NOT FIXED)
+--------------------------------------------------------------------------
+See `phase3e2_task58R1_result.txt` for full detail: `isOwnedFixtureCreated`
+in the FROZEN `r2-concrete-production-adapter.ts` compares the manifest it
+receives against a `manifest` variable that is captured once at bootstrap
+and never refreshed, while the executor legitimately hands it an evolved
+manifest object after any generated-fixture-id capture. This causes every
+Class-A cleanup to silently no-op in any real execution (this repo's own
+executor always captures 8 generated ids per run), which is a defect that
+would reproduce identically against the live R2 database, not an artifact
+of this test's fake pg client. Out of this task's permitted scope to fix
+(the file is frozen); documented here and in the result file for the next
+gate.
+
+ALREADY-DOCUMENTED, STILL-OPEN GAPS (CARRIED FORWARD, UNCHANGED THIS TURN)
+-------------------------------------------------------------------------------
+ - The 8 RPC-captured placeholder rows (F3/F5/F7/F8/F9/F10/F11/F12), now 9
+   counting `G2_SUCCESSOR_ASSESSMENT`'s bootstrap-time placeholder row:
+   each of these fixture keys gets a bootstrap-time row that is expected to
+   be superseded by whatever the real RPC call and/or live G2 timeline
+   would write; this fake-pg test cannot simulate that RPC-side rewrite, so
+   these rows remain as their bootstrap placeholders throughout the run.
+ - Shared `cpi_questionnaire_versions` catalog-row residue: the 3
+   questionnaire-catalog rows are shared reference data, not chain-owned,
+   and are correctly never targeted by any cleanup instruction.
+ - `actualMutations` is structurally empty for F3-F12 in this fake
+   environment (no real RPC business logic runs), which is why
+   `reconcileCommittedFScenario`'s `passed` flag is false for every
+   scenario beyond F1/F2's trivial cases even where audit-event
+   reconciliation now succeeds. This was already declared out of
+   proportionate scope for a wiring-proof test, and remains so.

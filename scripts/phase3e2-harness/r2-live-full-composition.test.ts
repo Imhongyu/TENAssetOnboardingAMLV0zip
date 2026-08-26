@@ -49,7 +49,11 @@ import {
   createCommittedFPlanFromManifest,
   COMMITTED_F_PERSONAS,
   COMMITTED_F_PROJECT_REF,
+  COMMITTED_F_GENERATED_BINDINGS,
+  bindCommittedFAuthUser,
+  captureCommittedFGeneratedFixtureId,
   type CommittedFManifest,
+  type CommittedFPersona,
 } from "./committed-f-contract";
 import { R2_PROJECT_URL } from "./r2-live-config";
 import { executeCommittedFPlan } from "./committed-f-executor";
@@ -125,6 +129,30 @@ async function main(): Promise<void> {
   const behavioralLog: { requestId: string; url: string; method: string }[] = [];
   const generatedIds = new Map<string, string>();
 
+  // Kept in lockstep with reality as it's discovered at fake-fetch time (Auth
+  // user creation binds `auth[persona].actualUserId`; a successful behavioral
+  // RPC captures its generated fixture id) and re-derived from that same
+  // real, frozen `expectedAuditEvents` per scenario (committed-f-contract.ts's
+  // `audit()` helper) -- NOT re-derived business logic. `audit_events` rows
+  // are physically written by a real DB trigger (fn_audit_case_changes /
+  // Phase 3D's CPI/evidence equivalents), which this fake pg client cannot
+  // execute; treating the frozen expectation as ground truth for what that
+  // trigger would have written is the same proportionate stand-in already
+  // used for `outcomeById` above, and lets `readObservationForEntities`'s
+  // real SQL/column-mapping path be exercised end-to-end.
+  const auditEventsByEntityId = new Map<string, { eventType: string; actorUserId: string | undefined; firmId: string; caseId?: string; entityType: string; entityId: string }[]>();
+  let liveManifest!: CommittedFManifest;
+  function refreshAuditIndex(): void {
+    auditEventsByEntityId.clear();
+    for (const scenario of createCommittedFPlanFromManifest(liveManifest).scenarios) {
+      for (const event of scenario.expectedAuditEvents) {
+        const bucket = auditEventsByEntityId.get(event.entityId) ?? [];
+        bucket.push(event);
+        auditEventsByEntityId.set(event.entityId, bucket);
+      }
+    }
+  }
+
   // Built once, purely, only to read each requestId's expectedOutcome:
   // COMMITTED_F_REQUEST_ORDER and each request's expectedOutcome are both
   // static/invariant across every manifest (see r2-live-http-transport.ts's
@@ -148,6 +176,8 @@ async function main(): Promise<void> {
       const metadata = body.user_metadata ?? {};
       usersById.set(userId, { persona: metadata.phase3e2_persona, marker: metadata.phase3e2_marker, email: body.email });
       usersByEmail.set(body.email, userId);
+      liveManifest = bindCommittedFAuthUser(liveManifest, metadata.phase3e2_persona as CommittedFPersona, userId);
+      refreshAuditIndex();
       return jsonResponse(200, { id: userId, email: body.email });
     }
     if (url.includes("/auth/v1/admin/users/") && method === "GET") {
@@ -172,7 +202,9 @@ async function main(): Promise<void> {
       const userId = decodeURIComponent((url.match(/id=eq\.([^&]+)/) ?? [])[1] ?? "");
       const record = usersById.get(userId);
       const persona = record?.persona ?? "viewer";
-      return jsonResponse(200, [{ id: `profile-${userId}`, firm_id: persona === "secondFirm" ? "firm-b-id" : "firm-a-id", role: roleForPersona(persona) }]);
+      // profiles.id REFERENCES auth.users(id) (migration 001) -- the row's
+      // own "id" column IS the auth user id, never a distinct synthetic id.
+      return jsonResponse(200, [{ id: userId, firm_id: persona === "secondFirm" ? "firm-b-id" : "firm-a-id", role: roleForPersona(persona) }]);
     }
     if (url.includes("/rest/v1/profile_additional_roles") && method === "GET") {
       return jsonResponse(200, []);
@@ -213,6 +245,16 @@ async function main(): Promise<void> {
       if (outcome === "success") {
         const id = deterministicUuid(RUN_ID, `behavioral:${requestId}`);
         generatedIds.set(requestId, id);
+        // One of the 8 RPC-captured fixture keys: the executor swaps this
+        // request's placeholder fixture id for `id` (captureCommittedFGeneratedFixtureId)
+        // before re-deriving that scenario's expected audit events, so mirror
+        // the same capture here and refresh the index from the same source
+        // of truth -- keeps this fake in lockstep without re-deriving fields.
+        const generatedKey = COMMITTED_F_GENERATED_BINDINGS[requestId as keyof typeof COMMITTED_F_GENERATED_BINDINGS];
+        if (generatedKey) {
+          liveManifest = captureCommittedFGeneratedFixtureId(liveManifest, generatedKey, id);
+          refreshAuditIndex();
+        }
         return jsonResponse(200, [{ id }]);
       }
       if (outcome === "empty-result") return jsonResponse(200, []);
@@ -228,6 +270,7 @@ async function main(): Promise<void> {
   // r2-live-composition.test.ts.
   // ---------------------------------------------------------------------
   const liveRows = new Set<string>(); // `${table}:${id}`
+  const rowsByTableId = new Map<string, Readonly<Record<string, unknown>>>(); // `${table}:${id}` -> inserted column values
   const clientConstructions: string[] = [];
   let insertCount = 0;
   let deleteAttempts = 0;
@@ -263,7 +306,15 @@ async function main(): Promise<void> {
         const columns = insertMatch[2].split(",").map((c) => c.trim());
         const idIndex = columns.indexOf("id");
         if (idIndex >= 0 && params[idIndex] !== undefined) {
-          liveRows.add(`${table}:${String(params[idIndex])}`);
+          const key = `${table}:${String(params[idIndex])}`;
+          liveRows.add(key);
+          // ON CONFLICT DO NOTHING (used by the idempotent profiles insert)
+          // must not clobber a row already recorded by an earlier insert.
+          if (!rowsByTableId.has(key)) {
+            const row: Record<string, unknown> = {};
+            columns.forEach((c, i) => { row[c] = params[i]; });
+            rowsByTableId.set(key, row);
+          }
         }
         return { rows: [], rowCount: 1 };
       }
@@ -273,6 +324,23 @@ async function main(): Promise<void> {
         const id = String(params[0]);
         const found = liveRows.has(`${table}:${id}`);
         return { rows: (found ? [{ id }] : []) as unknown as readonly T[], rowCount: found ? 1 : 0 };
+      }
+      if (text === "SELECT source_document_id, case_id FROM kyc_evidence_facts WHERE id = $1") {
+        const row = rowsByTableId.get(`kyc_evidence_facts:${String(params[0])}`);
+        if (!row) return { rows: [], rowCount: 0 };
+        const projected = { source_document_id: row.source_document_id, case_id: row.case_id } as unknown as T;
+        return { rows: [projected], rowCount: 1 };
+      }
+      if (text === "SELECT COALESCE(MAX(version), 0) + 1 AS next_version FROM document_extractions WHERE document_id = $1") {
+        const documentId = String(params[0]);
+        let maxVersion = 0;
+        for (const [key, row] of rowsByTableId) {
+          if (key.startsWith("document_extractions:") && row.document_id === documentId) {
+            maxVersion = Math.max(maxVersion, Number(row.version ?? 0));
+          }
+        }
+        const projected = { next_version: maxVersion + 1 } as unknown as T;
+        return { rows: [projected], rowCount: 1 };
       }
       const deleteMatch = text.match(/^DELETE FROM (\S+) WHERE id = \$1$/);
       if (deleteMatch) {
@@ -284,6 +352,21 @@ async function main(): Promise<void> {
       }
       if (text.startsWith("SELECT count(*)::text AS count FROM security_events")) {
         return { rows: [{ count: "0" }] as unknown as readonly T[], rowCount: 1 };
+      }
+      if (text === "SELECT event_type, user_id, firm_id, case_id, entity_type, entity_id, old_value, new_value FROM audit_events WHERE entity_id = $1") {
+        const entityId = String(params[0]);
+        const events = auditEventsByEntityId.get(entityId) ?? [];
+        const projected = events.map((e) => ({
+          event_type: e.eventType,
+          user_id: e.actorUserId ?? null,
+          firm_id: e.firmId,
+          case_id: e.caseId ?? null,
+          entity_type: e.entityType,
+          entity_id: e.entityId,
+          old_value: null,
+          new_value: null,
+        })) as unknown as readonly T[];
+        return { rows: projected, rowCount: projected.length };
       }
       if (text.startsWith("SELECT event_type")) {
         return { rows: [], rowCount: 0 };
@@ -312,6 +395,8 @@ async function main(): Promise<void> {
   const manifest: CommittedFManifest = createCommittedFManifest(RUN_ID);
   const plan = createCommittedFPlanFromManifest(manifest);
   expect(Object.keys(manifest.fixtureIds).length === 57, `the manifest must cover all 57 committed-F fixture keys (saw ${Object.keys(manifest.fixtureIds).length})`);
+  liveManifest = manifest;
+  refreshAuditIndex();
 
   let executorError: Error | undefined;
   try {

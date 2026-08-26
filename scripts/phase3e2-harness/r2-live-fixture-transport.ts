@@ -72,11 +72,14 @@ import type { ScenarioStateObservation } from "./committed-f-validator";
 import type {
   R2ManifestSupportPorts,
   R2MaterializedFixtureRow,
+  R2MaterializedAuxiliaryRow,
 } from "./r2-concrete-production-adapter";
 import type { R2BoundedEvidenceTransport, R2BoundedCleanupTransport } from "./r2-concrete-production-adapter";
 import type { StateSnapshot, EventLedger, CleanupReceipt } from "./production-adapters";
 import type { R2PgConnection } from "./r2-live-pg";
 import { MIGRATION_023_SHA256 } from "./types";
+import type { R2AuxiliaryFixtureManifest, R2AuxiliaryFixtureKey, R2AuxiliaryFixture } from "./r2-auxiliary-fixture-manifest";
+import { R2_G1_MATERIALIZATION_ORDER, R2_G2_MATERIALIZATION_ORDER } from "./r2-auxiliary-fixture-manifest";
 
 /** A support row this key's build() created that is not itself a committed-F key. */
 interface R2SupportRowRef {
@@ -554,6 +557,13 @@ const R2_FIXTURE_SUPPORT_TABLES = Object.freeze([
   "document_extracted_fields",
   "cpi_scope_config",
   "cpi_questionnaire_versions",
+  // --- Task #58R1 auxiliary-graph tables (materializeAuxiliaryGraph / the
+  // admin-profile bootstrap pre-step below). None of these has a dedicated
+  // committed-F key of its own, but the 27-key auxiliary registry and the
+  // F1-F12 admin-profile FK dependency both need real rows in them. ---
+  "funds",
+  "profiles",
+  "profile_additional_roles",
 ]);
 const R2_FIXTURE_TABLE_ALLOWLIST = new Set<string>([
   ...Object.values(R2_FIXTURE_INSERT_PLANS).map((plan) => plan.table),
@@ -562,6 +572,231 @@ const R2_FIXTURE_TABLE_ALLOWLIST = new Set<string>([
 
 export interface R2LiveFixtureTransportConfiguration {
   readonly openConnection: () => R2PgConnection;
+}
+
+// ---------------------------------------------------------------------------
+// Task #58R1 — materializeAuxiliaryGraph (the 27-key auxiliary registry).
+// Every table/column below is read from the same canonical migration DDL
+// cited in this module's header comment (001 funds/profiles, 006
+// document_extractions, 012 pi_classification_config/pi_case_classifications,
+// 014 cpi_scope_config/cpi_questionnaire_versions/cpi_assessments, 022
+// profile_additional_roles). Since `auxiliary.records[key]` (built by
+// createR2AuxiliaryFixtureManifest) already computes every field this
+// method must return (table/id/marker/firmId/profileId/cleanupClass/
+// parents/consumers/finalState) and already enforces the G-ancestry
+// integrity rules, this method's only real job is to make each key's row
+// physically exist -- the returned R2MaterializedAuxiliaryRow is then a
+// verbatim projection of the already-validated record, never re-derived.
+// ---------------------------------------------------------------------------
+
+const AUXILIARY_PROFILE_PERSONA: Readonly<Record<string, CommittedFPersona>> = Object.freeze({
+  PROFILE_ADMIN: "admin",
+  PROFILE_COMPLIANCE_OFFICER: "complianceOfficer",
+  PROFILE_RELATIONSHIP_MANAGER: "relationshipManager",
+  PROFILE_VIEWER: "viewer",
+  PROFILE_EFFECTIVE_ROLE: "effectiveRole",
+  PROFILE_SECOND_FIRM: "secondFirm",
+});
+
+/**
+ * Base `profiles.role` per persona. Only "admin" is canonically forced (the
+ * bootstrap pre-step above and `casePlan` both depend on it existing before
+ * any case is inserted). The other five have no explicit canonical source
+ * in any frozen Task 49-60 artifact beyond the identity mapping implied by
+ * persona name <-> `user_role` enum value, plus two reasoned inferences:
+ * "effectiveRole"'s base role is deliberately insufficient alone (F7's
+ * scenario grants it an *additional* COMPLIANCE_OFFICER role on top, per
+ * committed-f-contract.ts), and "secondFirm"'s role is arbitrary since it
+ * never participates in the cross-tenant-denial scenario it supports.
+ * Documented explicitly as a reasoned inference, not hidden as fact -- no
+ * CHECK/enum constraint or frozen test asserts a specific value here.
+ */
+const AUXILIARY_PROFILE_BASE_ROLE: Readonly<Record<CommittedFPersona, string>> = Object.freeze({
+  admin: "ADMIN",
+  complianceOfficer: "COMPLIANCE_OFFICER",
+  relationshipManager: "RELATIONSHIP_MANAGER",
+  viewer: "VIEWER",
+  effectiveRole: "VIEWER",
+  secondFirm: "ADMIN",
+});
+
+/** Projects an already-validated auxiliary record into the port's return shape verbatim -- never re-derived. */
+function auxRowFrom(record: R2AuxiliaryFixture): R2MaterializedAuxiliaryRow {
+  return {
+    key: record.key,
+    table: record.table,
+    id: record.id,
+    marker: record.marker,
+    firmId: record.firmId,
+    ...(record.profileId !== undefined ? { profileId: record.profileId } : {}),
+    cleanupClass: record.cleanupClass,
+    parents: record.parents,
+    consumers: record.consumers,
+    finalState: record.finalState,
+  };
+}
+
+const AUXILIARY_QUESTIONNAIRE_CATALOG: ReadonlyArray<readonly [R2AuxiliaryFixtureKey, string, boolean]> = Object.freeze([
+  ["QUESTIONNAIRE_A_ACTIVE", "T58R1_AUX_QVA_ACTIVE", true],
+  ["QUESTIONNAIRE_A_INACTIVE", "T58R1_AUX_QVA_INACTIVE", false],
+  ["QUESTIONNAIRE_B_ACTIVE", "T58R1_AUX_QVB_ACTIVE", true],
+]);
+
+const AUXILIARY_DOCUMENT_EXTRACTION_PARENTS: ReadonlyArray<readonly [R2AuxiliaryFixtureKey, CommittedFFixtureKey]> = Object.freeze([
+  ["DOCUMENT_EXTRACTION_CURRENT", "F10_KYC_CURRENT"],
+  ["DOCUMENT_EXTRACTION_STALE", "F10_KYC_STALE"],
+]);
+
+async function materializeAuxiliaryGraphImpl(
+  configuration: R2LiveFixtureTransportConfiguration,
+  request: { readonly manifest: CommittedFManifest; readonly auxiliary: R2AuxiliaryFixtureManifest },
+): Promise<readonly R2MaterializedAuxiliaryRow[]> {
+  const { manifest, auxiliary } = request;
+  const records = auxiliary.records;
+  const adminProfileId = records.PROFILE_ADMIN.id;
+  const conn = configuration.openConnection();
+  await conn.begin();
+  const rows: R2MaterializedAuxiliaryRow[] = [];
+  try {
+    for (const key of ["FUND_A", "FUND_B"] as const) {
+      const record = records[key];
+      await insertRowImpl(
+        conn, "funds",
+        ["id", "firm_id", "name", "short_name", "fund_type", "base_currency", "is_active"],
+        [record.id, record.firmId, `Task58R1 ${key === "FUND_A" ? "Fund A" : "Fund B"}`, key === "FUND_A" ? "T58R1FA" : "T58R1FB", "STANDARD", "USD", true],
+      );
+      rows.push(auxRowFrom(record));
+    }
+
+    for (const key of [
+      "PROFILE_ADMIN", "PROFILE_COMPLIANCE_OFFICER", "PROFILE_RELATIONSHIP_MANAGER",
+      "PROFILE_VIEWER", "PROFILE_EFFECTIVE_ROLE", "PROFILE_SECOND_FIRM",
+    ] as const) {
+      const record = records[key];
+      const persona = AUXILIARY_PROFILE_PERSONA[key];
+      const email = manifest.auth[persona].email;
+      const role = AUXILIARY_PROFILE_BASE_ROLE[persona];
+      assertAllowlistedTable("profiles");
+      // ON CONFLICT DO NOTHING: PROFILE_ADMIN's row may already exist from
+      // the bootstrapFixtureGraph pre-step above; every other persona's row
+      // is created here for the first time.
+      await conn.query(
+        "INSERT INTO profiles (id, firm_id, email, full_name, role, is_active) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (id) DO NOTHING",
+        [record.id, record.firmId, email, `Task58R1 ${persona}`, role, true],
+      );
+      rows.push(auxRowFrom(record));
+    }
+
+    for (const [key, versionCode, active] of AUXILIARY_QUESTIONNAIRE_CATALOG) {
+      const record = records[key];
+      await insertRowImpl(
+        conn, "cpi_questionnaire_versions",
+        ["id", "firm_id", "version_code", "label", "effective_from", "is_active"],
+        [record.id, record.firmId, versionCode, `Task58R1 auxiliary ${versionCode}`, "2026-01-01", active],
+      );
+      rows.push(auxRowFrom(record));
+    }
+
+    for (const key of [...R2_G1_MATERIALIZATION_ORDER, ...R2_G2_MATERIALIZATION_ORDER]) {
+      const record = records[key];
+      const lane: "G1" | "G2" = key.startsWith("G1") ? "G1" : "G2";
+      const caseKey: R2AuxiliaryFixtureKey = lane === "G1" ? "G1_CASE" : "G2_CASE";
+      const configKey: R2AuxiliaryFixtureKey = lane === "G1" ? "G1_PI_CLASSIFICATION_CONFIG" : "G2_PI_CLASSIFICATION_CONFIG";
+      const classificationKey: R2AuxiliaryFixtureKey = lane === "G1" ? "G1_PI_CASE_CLASSIFICATION" : "G2_PI_CASE_CLASSIFICATION";
+      const scopeKey: R2AuxiliaryFixtureKey = lane === "G1" ? "G1_CPI_SCOPE_CONFIG" : "G2_CPI_SCOPE_CONFIG";
+      const versionKey: R2AuxiliaryFixtureKey = lane === "G1" ? "G1_QUESTIONNAIRE_VERSION" : "G2_QUESTIONNAIRE_VERSION";
+
+      if (key === caseKey) {
+        await insertRowImpl(
+          conn, "cases", ["id", "firm_id", "client_name", "status", "assigned_to", "created_by"],
+          [record.id, record.firmId, `Task58R1 ${key} case`, "Draft", adminProfileId, adminProfileId],
+        );
+      } else if (key === configKey) {
+        await insertRowImpl(
+          conn, "pi_classification_config", ["id", "firm_id", "classification_code", "label", "pi_tier", "is_active"],
+          [record.id, record.firmId, `T58R1_AUX_${key}`, `Task58R1 auxiliary ${key}`, "CORPORATE", true],
+        );
+      } else if (key === scopeKey) {
+        await insertRowImpl(
+          conn, "cpi_scope_config", ["id", "firm_id", "scope_code", "label"],
+          [record.id, record.firmId, `T58R1_AUX_${key}_SCOPE`, `Task58R1 auxiliary ${key} scope`],
+        );
+      } else if (key === versionKey) {
+        await insertRowImpl(
+          conn, "cpi_questionnaire_versions", ["id", "firm_id", "version_code", "label", "effective_from", "is_active"],
+          [record.id, record.firmId, `T58R1_AUX_${key}_QV`, `Task58R1 auxiliary ${key} questionnaire version`, "2026-01-01", true],
+        );
+      } else if (key === classificationKey) {
+        await insertRowImpl(
+          conn, "pi_case_classifications",
+          ["id", "firm_id", "case_id", "classification_config_id", "classification_code", "selected_by"],
+          [record.id, record.firmId, records[caseKey].id, records[configKey].id, `T58R1_AUX_${configKey}`, adminProfileId],
+        );
+      } else {
+        // G1_LOCKED_ASSESSMENT / G2_PRIOR_ASSESSMENT / G2_SUCCESSOR_ASSESSMENT.
+        // G2_SUCCESSOR_ASSESSMENT is a bootstrap-time placeholder: per the
+        // Task 52 cleanup matrix its real row is (re)written by the live G2
+        // RPC timeline itself (G2-T3), the same "8 RPC-captured fixture key"
+        // placeholder-row pattern already documented for the F-registry.
+        const scopeCode = `T58R1_AUX_${scopeKey}_SCOPE`;
+        const scopeLabel = `Task58R1 auxiliary ${scopeKey} scope`;
+        await insertRowImpl(
+          conn, "cpi_assessments",
+          [
+            "id", "firm_id", "case_id", "pi_case_classification_id", "classification_code_snapshot",
+            "cpi_scope_config_id", "scope_code_snapshot", "scope_label_snapshot", "questionnaire_version_id",
+            "effective_date", "created_by",
+          ],
+          [
+            record.id, record.firmId, records[caseKey].id, records[classificationKey].id, `T58R1_AUX_${configKey}`,
+            records[scopeKey].id, scopeCode, scopeLabel, records[versionKey].id, "2026-01-01", adminProfileId,
+          ],
+        );
+      }
+      rows.push(auxRowFrom(record));
+    }
+
+    for (const [key, parentKycFactKey] of AUXILIARY_DOCUMENT_EXTRACTION_PARENTS) {
+      const record = records[key];
+      const kycFactId = manifest.fixtureIds[parentKycFactKey];
+      const kycFactResult = await conn.query<{ source_document_id: string; case_id: string }>(
+        "SELECT source_document_id, case_id FROM kyc_evidence_facts WHERE id = $1",
+        [kycFactId],
+      );
+      const kycFactRow = kycFactResult.rows[0];
+      if (!kycFactRow) throw new Error(`R2 auxiliary graph could not read the parent KYC fact for ${key}.`);
+      const documentId = kycFactRow.source_document_id;
+      const caseId = kycFactRow.case_id;
+      const versionResult = await conn.query<{ next_version: number }>(
+        "SELECT COALESCE(MAX(version), 0) + 1 AS next_version FROM document_extractions WHERE document_id = $1",
+        [documentId],
+      );
+      const nextVersion = versionResult.rows[0]?.next_version ?? 1;
+      await insertRowImpl(
+        conn, "document_extractions",
+        ["id", "firm_id", "case_id", "document_id", "version", "extraction_status", "extractor_name", "created_by"],
+        [record.id, record.firmId, caseId, documentId, nextVersion, "EXTRACTED", "task58r1-auxiliary-extractor", adminProfileId],
+      );
+      rows.push(auxRowFrom(record));
+    }
+
+    {
+      const record = records.EFFECTIVE_ROLE_GRANT;
+      await insertRowImpl(
+        conn, "profile_additional_roles", ["id", "firm_id", "profile_id", "role", "granted_by"],
+        [record.id, record.firmId, records.PROFILE_EFFECTIVE_ROLE.id, "COMPLIANCE_OFFICER", adminProfileId],
+      );
+      rows.push(auxRowFrom(record));
+    }
+
+    await conn.commit();
+  } catch (error) {
+    await conn.rollback();
+    throw error;
+  } finally {
+    await conn.close();
+  }
+  return rows;
 }
 
 function assertAllowlistedTable(table: string): void {
@@ -648,6 +883,25 @@ export function createR2LiveFixtureTransport(
       const rows: R2MaterializedFixtureRow[] = [];
       const sharedCache = new Map<string, string>();
       try {
+        // Task #58R1 pre-step: `casePlan` (F1-F12) sets `cases.assigned_to`/
+        // `created_by` to the "admin" persona's `profiles.id`, but the frozen
+        // calling contract in r2-concrete-production-adapter.ts only invokes
+        // `materializeAuxiliaryGraph` (which owns PROFILE_ADMIN's row) AFTER
+        // this whole method returns. Production itself has no auth-trigger
+        // that auto-creates a profiles row (confirmed against migration 001;
+        // profiles are provisioned out-of-band, see supabase/seed.sql's
+        // manual "Step B" instructions) -- so nothing else will create this
+        // row in time. Insert it here, idempotently (`ON CONFLICT DO
+        // NOTHING`), so it exists before any case references it; the later
+        // `materializeAuxiliaryGraph` call inserts the same row the same way
+        // and simply no-ops on the conflict.
+        const adminUserId = manifest.auth.admin.actualUserId;
+        if (!adminUserId) throw new Error("R2 fixture transport needs a bound Auth user for persona \"admin\" before fixture bootstrap can start.");
+        assertAllowlistedTable("profiles");
+        await conn.query(
+          "INSERT INTO profiles (id, firm_id, email, full_name, role, is_active) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (id) DO NOTHING",
+          [adminUserId, manifest.fixtureIds.FIRM_A, manifest.auth.admin.email, "Task58R1 Admin", "ADMIN", true],
+        );
         for (const key of order) {
           const plan = R2_FIXTURE_INSERT_PLANS[key]!;
           assertAllowlistedTable(plan.table);
@@ -694,6 +948,9 @@ export function createR2LiveFixtureTransport(
       }
       return { manifest, fixtureGraphProvisioned: true as const, rows };
     },
+
+    materializeAuxiliaryGraph: (request: { readonly manifest: CommittedFManifest; readonly auxiliary: R2AuxiliaryFixtureManifest }) =>
+      materializeAuxiliaryGraphImpl(configuration, request),
 
     async preflightCommittedF(): Promise<{
       readonly projectRef: string;

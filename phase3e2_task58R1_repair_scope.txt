@@ -1,0 +1,102 @@
+PHASE 3E-2 — TASK #58R1: CANONICAL LIVE-TRANSPORT REPAIR — REPAIR SCOPE
+==========================================================================
+
+STARTING GAP (carried in from Task #58/#59/#60)
+--------------------------------------------------
+`r2-live-full-composition.test.ts` (the one test that drives the real,
+non-mocked `r2-live-fixture-transport.ts` + `r2-live-composition.ts` +
+`r2-concrete-production-adapter.ts` stack end to end against an in-process
+fake HTTP/pg pair) could not get past fixture bootstrap:
+`materializeAuxiliaryGraph` -- the port `r2-composition.ts` already called
+-- did not exist on the object `createR2LiveFixtureTransport` returned, so
+the call resolved to `undefined` and the auxiliary 27-key graph (funds,
+profiles, questionnaire catalog rows, the 13 G1/G2 ancestry rows, document
+extractions, the effective-role grant) was never written. Bootstrap also
+had no path to satisfy `cases.assigned_to`/`created_by` FKs against
+`profiles`, since production has no auth-trigger that auto-provisions a
+`profiles` row (confirmed in `phase3e2-task59-schema-review-lessons.md`).
+
+REPAIR WORK DONE THIS TURN
+-----------------------------
+1. `bootstrapFixtureGraph` (r2-live-fixture-transport.ts) now performs an
+   idempotent `INSERT ... ON CONFLICT (id) DO NOTHING` of an "admin" profile
+   row before the F1-F12 topological fixture-insert loop, so the FK
+   dependency is satisfiable. Only "admin" needs this pre-step: it is the
+   only persona the F-registry's `created_by`/`assigned_to` columns
+   reference before any other profile row exists.
+2. `materializeAuxiliaryGraph` is now implemented in full on the transport's
+   returned object (previously 100% absent). It opens its own
+   connection/transaction and inserts, in dependency order: 2 funds, 6
+   profiles (idempotent), 3 questionnaire-catalog rows, the 13 G1/G2
+   ancestry rows (via the already-frozen `R2_G1_MATERIALIZATION_ORDER` /
+   `R2_G2_MATERIALIZATION_ORDER`), 2 document-extraction rows, and 1
+   effective-role grant. Every returned row is a verbatim projection of the
+   already-validated `auxiliary.records[key]` -- never re-derived -- so it
+   satisfies the frozen wrapper's field/parent-signature validation by
+   construction.
+3. Extended `R2_FIXTURE_TABLE_ALLOWLIST` / `R2_FIXTURE_SUPPORT_TABLES` with
+   the only 3 net-new tables this required: `funds`, `profiles`,
+   `profile_additional_roles` (all G1/G2 ancestry tables were already
+   covered by the F-registry or existing support tables).
+4. Extended the test's fake pg client to track full inserted-row column
+   data (not just id existence) so it can answer the two new SELECT shapes
+   `materializeAuxiliaryGraph` needs (`kyc_evidence_facts` lookup by id,
+   `document_extractions` max-version lookup by document id).
+5. Fixed a genuine, previously-unreached bug in the test's fake fetch
+   handler for `GET /rest/v1/profiles`: it returned a synthetic
+   `id: profile-${userId}` instead of `id: userId`. Per schema
+   (`profiles.id REFERENCES auth.users(id)`), a profile row's id must equal
+   the auth user id -- this was breaking `assertSessionIdentity`'s
+   `profileUserId === actualUserId` check during MFA upgrade, which was
+   invisible in every prior run because execution never got far enough to
+   exercise an MFA upgrade.
+6. Diagnosed and fixed a second, previously-unreached gap once (1)-(5)
+   pushed execution further: `readObservationForEntities` queries real
+   `audit_events` rows by `entity_id`, and the fake pg client had no
+   generic handler for that table, so `assertObservation` failed a hard
+   count/field check for every scenario from F3 onward (audit_events are
+   written by a real DB trigger, which a fake client cannot execute). Fixed
+   by keeping a `liveManifest` in the test that is updated in lockstep with
+   the same two facts the real system tracks (persona -> real Auth user id
+   on user creation via `bindCommittedFAuthUser`; placeholder -> real
+   fixture id on generated-id capture via `captureCommittedFGeneratedFixtureId`)
+   and re-deriving the expected-audit-event index from that live manifest
+   via the same frozen `createCommittedFPlanFromManifest`/`audit()` path the
+   real scenarios already use. This is a proportionate stand-in (treating
+   the frozen expectation as ground truth for what the trigger would have
+   written), not a re-derivation of business logic, and it exercises the
+   real SQL/column-mapping path in `readObservationForEntities` end to end.
+   Result: all 36 frozen requests across all 12 scenarios now dispatch, and
+   every scenario's own audit-event reconciliation check passes.
+
+NEW GENUINE DEFECT DISCOVERED (NOT FIXED -- OUT OF PERMITTED SCOPE)
+-----------------------------------------------------------------------
+With all 36 requests now dispatching, execution reaches the cleanup phase
+for the first time this session's line of work has ever gotten to. That
+phase silently fails in a way that is a REAL bug in the frozen
+`r2-concrete-production-adapter.ts`, not a test-harness gap -- see
+`phase3e2_task58R1_result.txt` for full detail and reproduction. In short:
+`isOwnedFixtureCreated` compares the manifest it is handed against a
+`manifest` variable captured once, at bootstrap, and never updated; the
+executor legitimately replaces its own `workingPlan.manifest` with a new
+frozen object on every one of the 8 generated-fixture-id captures
+(F3/F5/F7/F8/F9/F10/F11/F12), so by the time cleanup runs in the executor's
+`finally` block, the reference comparison fails for every cleanup
+instruction, `isOwnedFixtureCreated` returns `false` uniformly, no Class-A
+DELETE is ever issued, and the subsequent residue check correctly reports
+the undeleted rows and aborts. This is a live-run-reproducing defect
+(the same reference mismatch would occur against the real R2 database),
+not an artifact of the fake pg client. It was unreachable before this
+session because no prior run's dispatch loop ever completed without an
+earlier stage failure.
+
+FILES TOUCHED
+----------------
+ - scripts/phase3e2-harness/r2-live-fixture-transport.ts (implementation)
+ - scripts/phase3e2-harness/r2-live-full-composition.test.ts (test harness)
+`r2-concrete-production-adapter.ts` was read extensively and used
+temporarily-then-fully-reverted debug logging twice (confirmed via
+`git diff` clean both times) but carries no net change.
+
+NO LIVE SUPABASE/DB/HTTP/AUTH/MFA CALL WAS MADE. No migration was run. No
+deployment action was taken. Task #57 was not run.

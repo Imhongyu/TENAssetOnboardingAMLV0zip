@@ -1,0 +1,65 @@
+PHASE 3E-2 — TASK #58R1: FIXTURE COVERAGE
+==========================================================================
+
+This task's job was fixture-graph *completeness*, not fixture-graph
+breadth (breadth across all 57 manifest keys was already closed in
+Task 60 / prior sessions per `phase3e2_task60_schema_contract_closure`
+memory). What follows is what "complete" now means concretely.
+
+57 MANIFEST FIXTURE KEYS -- COVERAGE STATUS
+-----------------------------------------------
+ - 30 keys: the F1-F12 scenario registry (cases, cpi_assessments,
+   cpi_evidence_links, etc.), inserted by `bootstrapFixtureGraph`'s
+   existing topological F-registry loop. Unchanged this turn.
+ - 27 keys: the auxiliary graph, inserted by the newly-implemented
+   `materializeAuxiliaryGraph`, in this dependency order:
+     1. 2 funds
+     2. 6 profiles (admin, complianceOfficer, relationshipManager, viewer,
+        secondFirm, effectiveRole) -- idempotent INSERTs, since "admin" is
+        also pre-created by bootstrap's own FK pre-step
+     3. 3 cpi_questionnaire_versions catalog rows (shared across chains --
+        see the note on catalog-row residue below)
+     4. 13 G1/G2 ancestry rows, in the exact order given by the already-
+        frozen `R2_G1_MATERIALIZATION_ORDER` / `R2_G2_MATERIALIZATION_ORDER`
+        constants (not re-derived or re-ordered by this task)
+     5. 2 document-extraction rows
+     6. 1 effective-role grant (`profile_additional_roles`)
+
+PERSONA -> BASE-ROLE MAPPING FOR THE 6 PROFILE_* AUXILIARY KEYS
+-------------------------------------------------------------------
+This mapping is a reasoned inference, not canonically pinned by any
+existing spec text, and is flagged as such directly in the implementation
+comments for the next reviewer:
+ - admin, complianceOfficer, relationshipManager, viewer: identity-mapped
+   (base role name equals persona name)
+ - secondFirm: mapped to ADMIN (it exists purely to prove cross-firm
+   denial; its own base role is irrelevant to any check, so the least
+   surprising choice was taken)
+ - effectiveRole: mapped to a VIEWER base role plus one added
+   COMPLIANCE_OFFICER grant via the `profile_additional_roles` row (this is
+   exactly what F7's "effective role" scenario needs to exist to exercise)
+
+NET-NEW ALLOWLISTED TABLES
+------------------------------
+`R2_FIXTURE_TABLE_ALLOWLIST` / `R2_FIXTURE_SUPPORT_TABLES` gained exactly
+3 entries this turn: `funds`, `profiles`, `profile_additional_roles`. All
+13 G1/G2 ancestry tables were already present (added in a prior session).
+
+DOCUMENT-EXTRACTION ROW RESOLUTION
+--------------------------------------
+`DOCUMENT_EXTRACTION_CURRENT` / `DOCUMENT_EXTRACTION_STALE` resolve their
+`document_id` / `case_id` via a live
+`SELECT source_document_id, case_id FROM kyc_evidence_facts WHERE id = $1`
+(column name confirmed against `kycFactPlan`'s real INSERT, not assumed),
+and their `version` via
+`SELECT COALESCE(MAX(version), 0) + 1 FROM document_extractions WHERE
+document_id = $1`.
+
+VERIFICATION
+----------------
+`r2-live-fixture-transport.test.ts` (30 checks) and
+`r2-live-composition.test.ts` (18 checks) both pass unchanged, confirming
+the wiring change (the port call site was already correct; only the
+missing implementation blocked it). The full end-to-end proof is
+`r2-live-full-composition.test.ts`, covered in
+`phase3e2_task58R1_test_matrix.txt`.

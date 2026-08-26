@@ -1,0 +1,77 @@
+PHASE 3E-2 — TASK #58R1: TEST MATRIX
+==========================================================================
+
+All 25 test files under scripts/phase3e2-harness/*.test.ts were run
+individually via `npx tsx <file>` this turn. 24 pass; the 25th
+(`r2-live-full-composition.test.ts`) reaches its documented final wall
+(see below) and is the one test whose whole purpose is to reach and prove
+that wall, not to reach a green PASS.
+
+REGRESSION BASELINES (UNCHANGED, ALL GREEN)
+------------------------------------------------
+ committed-f-local.test.ts                         57 / 57 PASS
+ lane2-runtime-bridge.test.ts                        5 / 5  PASS
+ live-acceptance-runner.test.ts                    38 / 38 PASS
+ r2-auxiliary-fixture-manifest.test.ts       80/80 + 105/105 PASS
+ r2-concrete-production-adapter.test.ts            15 / 15 PASS
+ r2-concrete-production-normal-path.test.ts          5 / 5  PASS
+ r2-evidence-label.test.ts                        67 checks PASS
+ r2-fixture-family.test.ts                       245 checks PASS
+ r2-g1-g2-exact.test.ts                              4 / 4  PASS
+ r2-g-ancestry-support.test.ts                       6 / 6  PASS
+ r2-g-production-wiring.test.ts (Task 54)          42 / 42 PASS
+ r2-live-auth-transport.test.ts                   32 checks PASS
+ r2-live-composition.test.ts                      18 checks PASS
+ r2-live-config.test.ts                           20 checks PASS
+ r2-live-fixture-transport.test.ts                30 checks PASS
+ r2-live-g-transport.test.ts                      20 checks PASS
+ r2-live-http-transport.test.ts                   26 checks PASS
+ r2-live-pg.test.ts                               22 checks PASS
+ r2-live-totp.test.ts                             15 checks PASS
+ r2-production-adapter-bundle.test.ts (Task 46)     6 / 6  PASS
+ r2-production-composition.test.ts (Task 46R1)    17 / 17 PASS
+ r2-role-model.test.ts                            14 checks PASS
+ r2-schema-defect-regression.test.ts              36 checks PASS
+ task32-local.test.ts                             33 / 33 PASS
+ static-check-023.ts (migration 023 static audit) 455/455 PASS
+
+THE ONE TEST WITH A DOCUMENTED NON-PASS: r2-live-full-composition.test.ts
+------------------------------------------------------------------------------
+Progress this turn, in order:
+ 1. BEFORE this turn: execution never got past `bootstrapFixtureGraph`
+    (materializeAuxiliaryGraph was an unwired `undefined` port).
+ 2. After the admin-profile pre-step + materializeAuxiliaryGraph
+    implementation: bootstrap succeeds; execution reaches scenario
+    dispatch, then halts at behavioralIndex 8/36 with
+    "R2 evidence audit count diverges from the frozen scenario" (F3's own
+    audit-event reconciliation, since audit_events had zero fake-pg
+    coverage).
+ 3. After the fake-fetch profile-id fix + a first (naive, static) attempt
+    at audit-event fake-pg coverage: same halt point, different failure
+    reason ("R2 evidence is missing an exact expected audit event") --
+    diagnosed as an actor-user-id/entity-id resolution-timing bug in that
+    first attempt (the static plan snapshot predates Auth-user-binding and
+    generated-fixture-id capture).
+ 4. After replacing the static snapshot with a `liveManifest` kept in
+    lockstep with real Auth-binding and generated-id-capture events: all
+    36/36 frozen requests dispatch, and every scenario's own reconciliation
+    call passes its audit-event check. `executeCommittedFPlan`'s main
+    per-scenario loop now completes for the first time this session's
+    line of work has reached.
+ 5. Final observed halt: the executor's `finally`-block cleanup phase
+    fails "cleanup must have attempted at least one real DELETE against
+    the fake pg client" -- traced to a genuine, previously-unreachable
+    defect in the FROZEN `r2-concrete-production-adapter.ts` (see
+    `phase3e2_task58R1_result.txt`), not a further test-harness gap.
+
+This is the new, further-forward, better-understood stopping point for
+this test, reached without any live Supabase/DB/HTTP/Auth/MFA call.
+
+FULL-PROJECT CHECKS
+------------------------
+ - `npx tsc --noEmit` across the whole project: clean, zero errors.
+ - `npx next build`: succeeds.
+ - `git diff --check`: clean (no whitespace errors).
+ - `git status --porcelain`: exactly the 2 files this turn touched.
+ - Secret-pattern sweep (`sk_live|AKIA|-----BEGIN|password=|service_role...
+   eyJ|Bearer <token>`) over both modified files: zero matches.

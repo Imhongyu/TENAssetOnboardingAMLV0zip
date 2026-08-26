@@ -1,0 +1,112 @@
+PHASE 3E-2 — TASK #58R1: CANONICAL LIVE-TRANSPORT REPAIR — RESULT
+==========================================================================
+
+CLASSIFICATION: B — PARTIAL / BLOCKED
+------------------------------------------
+(one of the four fixed closing classifications required by the task spec:
+A = PASS, B = PARTIAL/blocked, C = FAIL/blocked, D = scope expansion
+required)
+
+SUMMARY
+---------
+The one known, named repair item for this task -- `materializeAuxiliaryGraph`
+being a silently-unwired `undefined` port on `createR2LiveFixtureTransport`,
+plus the admin-profile bootstrap-ordering gap that blocked it -- is now
+fully implemented and passing. Beyond that, this turn made real forward
+progress on `r2-live-full-composition.test.ts`, the only test that drives
+the full real (non-mocked) transport/composition/adapter stack: execution
+now reaches and completes ALL 12 scenarios' full request dispatch (36/36
+frozen requests, up from 8/36 at the start of this turn) and passes every
+scenario's own audit-event reconciliation check, by fixing two genuine,
+previously-unreachable bugs along the way (a fake-fetch profile-id
+mismatch, and a missing fake-pg audit_events read path -- both detailed in
+`phase3e2_task58R1_schema_evidence_repair.txt`).
+
+Execution now proceeds further than it ever has this project's history and
+reaches a NEW, better-understood stopping point: a genuine defect in the
+FROZEN `r2-concrete-production-adapter.ts` that this task is not permitted
+to fix.
+
+WHY THIS IS "PARTIAL" AND NOT "PASS"
+----------------------------------------
+`isOwnedFixtureCreated` (r2-concrete-production-adapter.ts) checks
+`request.manifest !== manifest`, where `manifest` is a module-closure
+variable assigned exactly once, inside `bootstrapFixtureGraph`, and never
+reassigned afterward. The executor (`committed-f-executor.ts`), by design,
+replaces its own `workingPlan.manifest` with a new `Object.freeze`d object
+on every one of the 8 generated-fixture-id captures that happen during
+normal dispatch (F3/F5/F7/F8/F9/F10/F11/F12's created rows). It then passes
+that evolved `workingPlan.manifest` into `isOwnedFixtureCreated` during the
+`finally`-block cleanup phase. Because the manifest that reaches the check
+is never reference-identical to the one captured at bootstrap once even one
+generated id has been captured -- which happens in every real run, since
+F3 is the third scenario -- `isOwnedFixtureCreated` returns `false` for
+every cleanup instruction, no Class-A `DELETE` is ever issued, and the
+subsequent `readUnexpectedResidue`/`assertNoUnexpectedResidue` check
+correctly reports the undeleted rows and throws.
+
+This is confirmed, by direct code reading (not inference from symptoms
+alone), to be a defect that would reproduce identically against the real
+R2 database -- not an artifact of the fake pg client, which does support
+real DELETE-by-id semantics once asked. It was unreachable in every
+previous session because no prior run's scenario-dispatch loop ever
+completed without an earlier stage failure; this turn's fixes are what
+first exposed it.
+
+Per this task's constraints, `r2-concrete-production-adapter.ts` is frozen
+and was not modified to fix this (only read, plus twice a temporary,
+fully-reverted debug log used for diagnosis -- confirmed clean via
+`git diff`).
+
+CONSEQUENCE FOR TASK #57 (LIVE R2 SYNTHETIC ACCEPTANCE)
+------------------------------------------------------------
+If Task #57 were run today against the disposable R2 project without this
+being fixed first, every Class-A cleanup instruction (F1_CASE, F2_CASE,
+F6_INVALID_CASE) would silently no-op, and the run would either fail its
+own residue check (if that check is honored) or, if it is not, leave real
+fixture rows behind in the live database on every run. This is flagged
+here and via a proposed follow-up task; this task does not attempt to fix
+it.
+
+BUGS FOUND AND FIXED DURING THIS TASK
+------------------------------------------
+Disclosed in full per the transparency requirement:
+ 1. Test-harness bug: the fake `GET /rest/v1/profiles` handler returned
+    `id: profile-${userId}` instead of `id: userId`, violating the real
+    `profiles.id REFERENCES auth.users(id)` constraint and silently
+    breaking MFA-upgrade session-identity checks. Fixed.
+ 2. Test-harness gap: no fake-pg coverage existed for the real
+    `audit_events` SELECT that `readObservationForEntities` issues (audit
+    rows are written by a real DB trigger the fake cannot execute). Fixed
+    by deriving expected rows from a `liveManifest` kept in lockstep with
+    real Auth-binding/generated-id-capture events, through the same frozen
+    contract helpers the real scenarios use -- not a re-derivation of
+    trigger business logic.
+ 3. Implementation gap (the task's primary target): `materializeAuxiliaryGraph`
+    was unimplemented; the admin-profile bootstrap FK ordering gap that
+    blocked it was also unaddressed. Both are now implemented (see
+    `phase3e2_task58R1_repair_scope.txt` and
+    `phase3e2_task58R1_fixture_coverage.txt`).
+ 4. Genuine production-path defect discovered, NOT fixed (frozen file, out
+    of permitted scope): the `isOwnedFixtureCreated` stale-manifest-
+    reference bug described above.
+
+ARTIFACTS PRODUCED
+---------------------
+ - phase3e2_task58R1_repair_scope.txt
+ - phase3e2_task58R1_fixture_coverage.txt
+ - phase3e2_task58R1_schema_evidence_repair.txt
+ - phase3e2_task58R1_test_matrix.txt
+ - phase3e2_task58R1_validation.txt
+ - phase3e2_task58R1_result.txt (this file)
+ - phase3e2_task58R1_unified_diff.patch (465 lines, 2 files changed, 344
+   insertions / 2 deletions; sha256 recorded in the validation file)
+
+NEXT GATE
+-----------
+Per task spec: on a PARTIAL result, this task does NOT connect to R2, does
+NOT run Task #57, and does NOT attempt to close the residual gap
+unilaterally. The next gate is an independent file review of the code and
+artifacts listed above, followed by a fix to the frozen adapter's
+`isOwnedFixtureCreated` ownership check before Task #57 is ever run live.
+STOP.

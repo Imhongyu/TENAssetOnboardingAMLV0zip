@@ -1,0 +1,52 @@
+PHASE 3E-2 — TASK #58R1: VALIDATION LOG
+==========================================================================
+
+COMMANDS RUN AND OUTCOMES
+------------------------------
+ 1. `npx tsc --noEmit` (whole project)                       -> clean
+ 2. `npx tsx <file>` for all 25 files in
+    scripts/phase3e2-harness/*.test.ts (individually)  -> 24 PASS, 1
+    reaches its documented final wall (see test matrix + result files)
+ 3. `npx tsx scripts/static-check-023.ts`                    -> 455/455 PASS
+ 4. `git diff --check`                                       -> clean
+ 5. `git status --porcelain`                                 -> exactly
+    scripts/phase3e2-harness/r2-live-fixture-transport.ts and
+    scripts/phase3e2-harness/r2-live-full-composition.test.ts modified;
+    nothing else
+ 6. `npx next build`                                         -> succeeds
+ 7. Secret-pattern sweep of both modified files
+    (`sk_live|AKIA|-----BEGIN|password=|service_role...eyJ|Bearer <token>`)
+    -> zero matches
+
+FROZEN-FILE INTEGRITY CHECK
+--------------------------------
+`scripts/phase3e2-harness/r2-concrete-production-adapter.ts` was read
+extensively and, twice, had a temporary debug `console.error` added inside
+`authCall`'s catch block and then fully reverted -- confirmed via
+`git diff scripts/phase3e2-harness/r2-concrete-production-adapter.ts`
+showing no output (clean) both times, most recently right before this
+validation pass.
+
+FILE-LEVEL STATS FOR THE 2 CHANGED FILES (post-change)
+------------------------------------------------------------
+ scripts/phase3e2-harness/r2-live-fixture-transport.ts
+   lines=1146  bytes=54954
+   sha256=69fe17f7a78373c73aa0a3a0b97372748abbda08437d3d0c16313d18cb794281
+ scripts/phase3e2-harness/r2-live-full-composition.test.ts
+   lines=453  bytes=24421
+   sha256=e5d2b0deedb0c308a8b747f2776666d766f1e7756c51566e736be2c2055991d7
+
+DIFF STATS (git diff, both files combined)
+-----------------------------------------------
+ 2 files changed, 344 insertions(+), 2 deletions(-)
+ unified diff: 465 lines
+ sha256(unified diff) = 7fcd312672dcbc715417dd7f5e9f531d7e26c408fa2a3a1f83a8d96c2d41f35d
+ saved as: phase3e2_task58R1_unified_diff.patch
+
+LIVE-CONTACT ATTESTATION
+-----------------------------
+Zero live Supabase/Auth/HTTP/DB/MFA calls were made this turn. Every
+"live" call exercised by every test listed above is served by an
+in-process fake (fake fetch, fake pg client). No migration was applied
+against any environment. Task #57 was not run. No deployment action was
+taken.
