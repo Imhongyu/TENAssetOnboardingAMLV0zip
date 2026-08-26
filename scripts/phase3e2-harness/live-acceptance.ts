@@ -35,8 +35,8 @@ import {
   MIGRATION_023_SHA256,
   type PersonaKey,
 } from "./types";
-import type { CommittedFPlan } from "./committed-f-contract";
-import { assertCommittedFPlan } from "./committed-f-validator";
+import type { CommittedFPlan, CommittedFResult } from "./committed-f-contract";
+import { assertCommittedFPlan, assertCommittedFResult } from "./committed-f-validator";
 import {
   executeCommittedFPlan,
   type CommittedFExecutionAdapter,
@@ -175,6 +175,7 @@ export interface LiveAcceptanceRuntime {
    * BoundedCommittedConcurrencyPlan and is construction-only in this task.
    */
   createCommittedFPlan?(context: LiveRunContext): CommittedFPlan;
+  executeCommittedF?(context: LiveRunContext): Promise<CommittedFResult>;
   preflight(context: LiveRunContext): Promise<LivePreflightResult>;
   createLane2Plan(context: LiveRunContext): BoundedCommittedConcurrencyPlan;
   createAuthAdapters(
@@ -486,9 +487,29 @@ async function executeAcceptanceFlow(
         },
       );
     }
+    if (!runtime.executeCommittedF) {
+      return blocked(
+        "Committed-F runtime bundle is not registered; Lane 2 acceptance remains blocked.",
+        {
+          runId: context.manifest.runId,
+          marker: context.manifest.marker,
+          scenarioCounts: { ...counts },
+        },
+      );
+    }
 
     const preflight = await runtime.preflight(context);
     validatePreflight(preflight);
+    {
+      const committedPlan = runtime.createCommittedFPlan?.(context) ?? (() => {
+        throw new BlockedInputError("Committed-F runtime did not supply its validated plan.");
+      })();
+      assertCommittedFPlan(committedPlan);
+      const committedF = await runtime.executeCommittedF(context);
+      assertCommittedFResult(committedPlan, committedF);
+      counts.scheduled += 12;
+      counts.passed += 12;
+    }
     cleanupPlan = buildTypedCleanupPlan(context.manifest);
     lane2Plan = runtime.createLane2Plan(context);
     assertBoundedCommittedConcurrencyPlan(context.manifest, lane2Plan);

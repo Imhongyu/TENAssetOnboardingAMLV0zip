@@ -50,7 +50,16 @@ import {
 } from "./live-acceptance";
 import type { FixtureManifest, PersonaKey } from "./types";
 import { assertRunId } from "./types";
-import { createCommittedFPlan, type CommittedFPlan } from "./committed-f-contract";
+import {
+  COMMITTED_F_PERSONAS,
+  bindCommittedFAuthUser,
+  createCommittedFManifest,
+  createCommittedFPlanFromManifest,
+  type CommittedFPlan,
+} from "./committed-f-contract";
+import { deterministicUuid } from "./types";
+import { createLocalLane2RuntimeBundle } from "./lane2-local-runtime-bundle";
+import { runLocalLane2Bridge } from "./lane2-runtime-bridge";
 
 export const LIVE_RUN_AUTHORIZATION_PREFIX = "PHASE3E2_LIVE_ACCEPT:";
 
@@ -359,6 +368,7 @@ class ReviewedLane2Runtime implements LiveAcceptanceRuntime {
   private readonly aal2Sessions = new Map<PersonaKey, BehavioralSession>();
   private lane2Plan: BoundedCommittedConcurrencyPlan | undefined;
   private cleanupReport: CleanupReconciliation | undefined;
+  executeCommittedF?: (context: LiveRunContext) => Promise<Awaited<ReturnType<typeof runLocalLane2Bridge>>["committedF"]>;
 
   constructor(
     private readonly context: LiveRunContext,
@@ -366,7 +376,16 @@ class ReviewedLane2Runtime implements LiveAcceptanceRuntime {
     private readonly provisioner: ExactSyntheticFixtureProvisioner,
     private readonly scenarioExecutor: Lane2ScenarioExecutor,
     private readonly cleanupAdapter: CatalogVerifiedCleanupAdapter,
-  ) {}
+    enableLocalCommittedF: boolean,
+  ) {
+    if (enableLocalCommittedF) {
+      this.executeCommittedF = async (context) => {
+        if (context !== this.context) throw new Error("Committed-F execution context was substituted.");
+        const plan = this.createCommittedFPlan(context);
+        return (await runLocalLane2Bridge(createLocalLane2RuntimeBundle(plan), plan)).committedF;
+      };
+    }
+  }
 
   supportsScenario(scenarioId: LiveScenarioId): boolean {
     return REQUIRED_LANE2_SCENARIO_IDS.includes(scenarioId);
@@ -374,7 +393,15 @@ class ReviewedLane2Runtime implements LiveAcceptanceRuntime {
 
   createCommittedFPlan(context: LiveRunContext): CommittedFPlan {
     if (context !== this.context) throw new Error("Committed-F plan context was substituted.");
-    return createCommittedFPlan(context.manifest.runId);
+    let manifest = createCommittedFManifest(context.manifest.runId);
+    for (const persona of COMMITTED_F_PERSONAS) {
+      manifest = bindCommittedFAuthUser(
+        manifest,
+        persona,
+        deterministicUuid(context.manifest.runId, `reviewed-local:${persona}`),
+      );
+    }
+    return createCommittedFPlanFromManifest(manifest);
   }
 
   preflight(context: LiveRunContext): Promise<LivePreflightResult> {
@@ -480,8 +507,9 @@ class ReviewedLane2Runtime implements LiveAcceptanceRuntime {
  * implementation can supply the same typed dependencies after independent
  * review without changing Task #31's orchestration or safety gates.
  */
-export function createReviewedLane2RuntimeFactory(
+function createReviewedLane2RuntimeFactoryInternal(
   supplied: ReviewedRuntimeDependencies = {},
+  enableLocalCommittedF: boolean,
 ): LiveRuntimeFactory {
   return (context: LiveRunContext): LiveAcceptanceRuntime => {
     validateReviewedRuntimeContext(context);
@@ -536,8 +564,15 @@ export function createReviewedLane2RuntimeFactory(
       provisioner,
       executor,
       cleanupAdapter,
+      enableLocalCommittedF,
     );
   };
+}
+
+export function createReviewedLane2RuntimeFactory(
+  supplied: ReviewedRuntimeDependencies = {},
+): LiveRuntimeFactory {
+  return createReviewedLane2RuntimeFactoryInternal(supplied, true);
 }
 
 /**
@@ -549,7 +584,7 @@ export function createReviewedProductionLane2RuntimeFactory(
   dependencies: ReviewedLiveRuntimeDependencies,
 ): LiveRuntimeFactory {
   assertCompleteLiveRuntimeDependencies(dependencies);
-  return createReviewedLane2RuntimeFactory(dependencies);
+  return createReviewedLane2RuntimeFactoryInternal(dependencies, false);
 }
 
 /**

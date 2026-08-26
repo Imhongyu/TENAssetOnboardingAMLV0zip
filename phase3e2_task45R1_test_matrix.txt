@@ -1,0 +1,16 @@
+Phase 3E-2 Task 45R1 — Test matrix
+
+Lane 2 bridge integration and guards: 5/5 PASS
+- missing bundle rejected
+- production identity rejected locally
+- unregistered production bundle fails closed
+- primary normal local path aggregates F1–F12 and F7 subchecks
+- malformed behavioral receipt fails through Lane 2 bridge
+
+Task #44 committed-F: 57/57 PASS
+Task #32 local: 33/33 PASS
+Existing runner plus normal committed-F integration, adversarial result checks,
+and missing-capability fail-closed check: 38/38 PASS
+Task #32 built-in reviewed runtime composition: 33/33 PASS
+
+Network/Auth/MFA/database attempts in local bridge suite: 0.

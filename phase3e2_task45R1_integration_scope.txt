@@ -1,0 +1,11 @@
+Phase 3E-2 Task 45R1 — Integration scope
+
+Completed locally only:
+- A concrete deterministic local Lane2RuntimeBundle.
+- The normal local Lane 2 bridge path validates bundle mode/capabilities and
+  invokes committed-F through the bridge, not a direct executor test call.
+- F1–F12 aggregation, F7 five-subcheck preservation, malformed behavioral
+  receipt failure propagation, and G1/G2 separation boundaries.
+
+Excluded: all live database, HTTP, Auth/MFA, Supabase, secrets, migration, and
+deployment actions.

@@ -1,0 +1,20 @@
+Phase 3E-2 Task 45R1 — Primary path evidence
+
+Primary normal-runner test entrypoint:
+scripts/phase3e2-harness/live-acceptance-runner.test.ts
+
+Path exercised:
+runLane2Acceptance
+ -> executeAcceptanceFlow
+ -> createReviewedLane2RuntimeFactory
+ -> ReviewedLane2Runtime local committed-F registration
+ -> Lane2RuntimeBundle validation
+ -> concrete local bundle
+ -> committed-F executor
+ -> 12 scenario reconciliations
+ -> five independent F7 subchecks
+ -> unchanged, separate legacy G1/G2 boundaries
+
+The normal runner test intentionally does not call executeCommittedFPlan directly.
+The result is validated against the exact context-bound committed-F plan before
+the runner can count any F scenario as passed.

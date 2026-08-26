@@ -1,0 +1,15 @@
+Phase 3E-2 Task 45R1 — Local bundle manifest
+
+Mode: local-mock
+Identity: synthetic-local
+Committed-F: deterministic sessions, receipts, observations, cleanup, closures,
+and residue results held in process memory only.
+G1/G2: separate boundary adapters; neither is routed through committed-F.
+Production R2 bundle: not implemented and not registered.
+Live selection: fails closed with LIVE_RUNTIME_BUNDLE_NOT_REGISTERED.
+
+No environment variable is read to choose or configure this local bundle.
+The built-in reviewed local runtime factory registers this bundle. The explicit
+production factory never registers or falls back to this bundle; without a
+separately reviewed real committed-F adapter, normal Lane 2 execution blocks
+before preflight/provisioning.

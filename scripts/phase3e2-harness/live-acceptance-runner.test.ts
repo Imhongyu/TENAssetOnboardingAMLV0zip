@@ -18,8 +18,17 @@ import {
   type SyntheticPersonaBinding,
 } from "./provisioning-design";
 import type { BoundedCommittedConcurrencyPlan, Lane2FinalState } from "./stages";
-import { MIGRATION_023_SHA256, type PersonaKey } from "./types";
+import { deterministicUuid, MIGRATION_023_SHA256, type PersonaKey } from "./types";
 import type { ParameterizedCleanupOperation } from "./safety";
+import {
+  COMMITTED_F_PERSONAS,
+  bindCommittedFAuthUser,
+  createCommittedFManifest,
+  createCommittedFPlanFromManifest,
+  type CommittedFPlan,
+} from "./committed-f-contract";
+import { createLocalLane2RuntimeBundle } from "./lane2-local-runtime-bundle";
+import { runLocalLane2Bridge } from "./lane2-runtime-bridge";
 
 let checks = 0;
 
@@ -46,6 +55,7 @@ interface FakeRuntimeOptions {
   readonly finalStateFails?: boolean;
   readonly provisionFails?: boolean;
   readonly failAuthPersona?: PersonaKey;
+  readonly committedF?: boolean;
 }
 
 class FakeLane2Runtime implements LiveAcceptanceRuntime {
@@ -55,8 +65,19 @@ class FakeLane2Runtime implements LiveAcceptanceRuntime {
   readonly createdUserIds = new Set<string>();
   readonly deletedUserIds = new Set<string>();
   fixturesProvisioned = false;
+  executeCommittedF?: (context: LiveRunContext) => Promise<Awaited<ReturnType<typeof runLocalLane2Bridge>>["committedF"]>;
 
-  constructor(private readonly options: FakeRuntimeOptions = {}) {}
+  private readonly options: FakeRuntimeOptions;
+
+  constructor(options: FakeRuntimeOptions = {}) {
+    this.options = { committedF: true, ...options };
+    if (this.options.committedF) {
+      this.executeCommittedF = async (context) => {
+        const plan = this.createCommittedFPlan(context);
+        return (await runLocalLane2Bridge(createLocalLane2RuntimeBundle(plan), plan)).committedF;
+      };
+    }
+  }
 
   supportsScenario(scenarioId: string): boolean {
     return this.supportedScenarioIds.has(scenarioId);
@@ -101,6 +122,17 @@ class FakeLane2Runtime implements LiveAcceptanceRuntime {
       },
     };
   }
+
+  createCommittedFPlan(context: LiveRunContext): CommittedFPlan {
+    let manifest = createCommittedFManifest(context.manifest.runId);
+    for (const persona of COMMITTED_F_PERSONAS) {
+      manifest = bindCommittedFAuthUser(
+        manifest, persona, deterministicUuid(context.manifest.runId, `committed-local:${persona}`),
+      );
+    }
+    return createCommittedFPlanFromManifest(manifest);
+  }
+
 
   createAuthAdapters(persona: PersonaKey, context: LiveRunContext): AuthLifecycleAdapters {
     const userId = context.manifest.users[persona];
@@ -271,7 +303,58 @@ async function run(): Promise<void> {
     },
   );
   expect(successful.classification === "PASS", "Mocked Lane 2 flow did not pass.");
-  expect(successful.scenarioCounts.passed === REQUIRED_LANE2_SCENARIO_IDS.length, "Not all scenarios passed.");
+  const committedRuntime = new FakeLane2Runtime({ committedF: true });
+  const committed = await runLane2Acceptance(
+    ["--lane2", "--confirm-live-acceptance"],
+    validEnvironment(),
+    {
+      runIdFactory: () => "TASK45R1NORMAL",
+      createRuntime: () => committedRuntime,
+    },
+  );
+  expect(committed.classification === "PASS", `Normal Lane 2 flow did not aggregate committed-F: ${committed.message}`);
+  expect(committed.scenarioCounts.scheduled === REQUIRED_LANE2_SCENARIO_IDS.length + 12,
+    "Normal Lane 2 flow did not schedule all committed-F scenarios.");
+  const failedCommittedRuntime = new FakeLane2Runtime({ committedF: true });
+  const validCommittedExecution = failedCommittedRuntime.executeCommittedF as NonNullable<typeof failedCommittedRuntime.executeCommittedF>;
+  failedCommittedRuntime.executeCommittedF = async (context: LiveRunContext) => {
+    const value = await validCommittedExecution(context);
+    return {
+      ...value,
+      scenarioReconciliations: value.scenarioReconciliations.map((item, index) =>
+        index === 0 ? { ...item, passed: false } : item,
+      ),
+    };
+  };
+  const failedCommitted = await runLane2Acceptance(
+    ["--lane2", "--confirm-live-acceptance"], validEnvironment(),
+    { runIdFactory: () => "TASK45R1FAILREC", createRuntime: () => failedCommittedRuntime },
+  );
+  expect(failedCommitted.classification === "FAIL", "Failed committed-F reconciliation reached Lane 2 PASS.");
+  const failedF7Runtime = new FakeLane2Runtime({ committedF: true });
+  const validF7Execution = failedF7Runtime.executeCommittedF as NonNullable<typeof failedF7Runtime.executeCommittedF>;
+  failedF7Runtime.executeCommittedF = async (context: LiveRunContext) => {
+    const value = await validF7Execution(context);
+    return { ...value, f7Subchecks: value.f7Subchecks.map((item, index) =>
+      index === 0 ? { ...item, passed: false } : item,
+    ) };
+  };
+  const failedF7 = await runLane2Acceptance(
+    ["--lane2", "--confirm-live-acceptance"], validEnvironment(),
+    { runIdFactory: () => "TASK45R1FAILF7", createRuntime: () => failedF7Runtime },
+  );
+  expect(failedF7.classification === "FAIL", "Failed F7 subcheck reached Lane 2 PASS.");
+  expect(successful.scenarioCounts.passed === REQUIRED_LANE2_SCENARIO_IDS.length + 12, "Not all scenarios passed.");
+  const missingCommittedRuntime = new FakeLane2Runtime({ committedF: false });
+  const missingCommitted = await runLane2Acceptance(
+    ["--lane2", "--confirm-live-acceptance"], validEnvironment(),
+    { runIdFactory: () => "TASK45R1NOF", createRuntime: () => missingCommittedRuntime },
+  );
+  expect(
+    missingCommitted.classification === "BLOCKED"
+      && missingCommitted.message.includes("Committed-F runtime bundle is not registered"),
+    "Lane 2 accepted a runtime that omitted committed-F execution.",
+  );
   expect(successful.cleanupStatus === "cleaned", "Successful flow did not reconcile cleanup.");
   expect(successful.immutableEvidenceReconciled, "Successful flow did not reconcile immutable evidence.");
   expect(successfulRuntime.cleanupPlans.length === 1, "Cleanup was not invoked exactly once.");

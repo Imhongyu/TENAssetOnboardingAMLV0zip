@@ -372,7 +372,7 @@ async function run(): Promise<void> {
   );
   expect(
     stoppedRun.classification === "FAIL"
-      && stoppedRun.scenarioCounts.scheduled === REQUIRED_LANE2_SCENARIO_IDS.indexOf("F1") + 1,
+      && stoppedRun.scenarioCounts.scheduled === 12 + REQUIRED_LANE2_SCENARIO_IDS.indexOf("F1") + 1,
     "Unexpected negative-scenario success did not stop later scenario execution.",
   );
 
@@ -565,7 +565,7 @@ async function run(): Promise<void> {
     successful.classification === "PASS"
       && successful.cleanupStatus === "cleaned"
       && successful.immutableEvidenceReconciled
-      && successful.scenarioCounts.passed === REQUIRED_LANE2_SCENARIO_IDS.length,
+      && successful.scenarioCounts.passed === REQUIRED_LANE2_SCENARIO_IDS.length + 12,
     "Successful mock Lane 2 flow did not require exact reconciliation.",
   );
 
