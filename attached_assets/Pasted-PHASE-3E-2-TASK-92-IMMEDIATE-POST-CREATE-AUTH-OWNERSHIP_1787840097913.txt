@@ -1,0 +1,485 @@
+PHASE 3E-2 — TASK #92
+IMMEDIATE POST-CREATE AUTH OWNERSHIP CAPTURE REPAIR
+
+LOCAL IMPLEMENTATION + LOCAL VALIDATION ONLY
+
+NO LIVE SUPABASE
+NO REAL HTTP
+NO REAL DATABASE
+NO AUTH/MFA LIVE ACTION
+NO F1–F12 LIVE
+NO G1/G2 LIVE
+NO MIGRATIONS
+NO DEPLOYMENT
+DO NOT RUN TASK #57
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #91 proved the repeated real-R2 orphan root cause.
+
+Current production flow:
+
+raw Auth create succeeds
+→ real Auth UUID exists
+→ readSyntheticUserCreationRecord runs
+→ ONLY AFTER that succeeds is ownership registered.
+
+If readSyntheticUserCreationRecord itself throws/fails:
+
+the Auth user genuinely exists
+
+BUT
+
+the ownership/compensation ledger never learns about it
+
+SO
+
+safe compensation cannot target it
+
+AND
+
+the Auth user becomes orphaned.
+
+This exact failure shape occurred in TWO independent real Task #57 runs.
+
+Task #92 must repair ONLY this proven ownership-capture ordering defect.
+
+============================================================
+1. REQUIRED LIFECYCLE
+============================================================
+
+Change createSyntheticUser / exact equivalent to:
+
+raw Auth create
+→ receive exact created Auth UUID
+→ IMMEDIATELY register provisional exact ownership
+→ perform lightweight creation verification
+→ upgrade ownership/identity state to verified
+→ continue normal lifecycle.
+
+The ownership record must exist BEFORE any operation that can fail after the
+real Auth resource already exists.
+
+============================================================
+2. PROVISIONAL OWNERSHIP SEMANTICS
+============================================================
+
+Do not treat provisional ownership as behavioral readiness.
+
+It means only:
+
+THIS EXACT TASK57 RUN SUCCESSFULLY RECEIVED A REAL AUTH CREATE RESPONSE FOR THIS
+EXACT USER UUID.
+
+It must NOT authorize:
+
+sign-in readiness
+profile readiness
+binding readiness
+MFA
+AAL1/AAL2
+business workflow progression.
+
+All existing Task #82 readiness gates remain unchanged.
+
+============================================================
+3. PROVISIONAL OWNERSHIP DATA
+============================================================
+
+Immediately capture only safe facts already known from the successful raw Auth
+create response and original request:
+
+exact Auth user UUID
+
+persona
+
+synthetic email identity
+
+current run marker
+
+authorized R2 target identity.
+
+No password.
+No token.
+No MFA secret.
+No credential.
+
+============================================================
+4. VERIFICATION STILL REQUIRED
+============================================================
+
+readSyntheticUserCreationRecord remains mandatory.
+
+Task #92 must NOT remove or weaken it.
+
+Normal progression requires:
+
+raw create success
+→ provisional ownership captured
+→ creation-record verification PASS
+→ verified ownership/readiness state.
+
+If verification fails:
+
+normal lifecycle FAILS.
+
+Do not continue.
+
+============================================================
+5. COMPENSATION AFTER VERIFICATION FAILURE
+============================================================
+
+Critical regression:
+
+Auth create succeeds and returns exact UUID.
+
+Ownership is registered immediately.
+
+Then:
+
+readSyntheticUserCreationRecord throws/fails.
+
+Require:
+
+lifecycle fails closed
+
+safe compensation finds the exact provisionally-owned user
+
+exact Auth cleanup is attempted
+
+post-cleanup absence is verified
+
+unapproved Auth residue = 0.
+
+This must reproduce the exact Task #91 live failure shape.
+
+============================================================
+6. DO NOT REQUIRE THE FAILED READ TO CLEAN UP
+============================================================
+
+Compensation eligibility must not depend on successfully repeating the exact
+post-create verification read that just failed.
+
+The system already has strong resource-creation evidence:
+
+successful raw create response
++
+exact returned UUID
++
+exact request persona/email/run marker
++
+authorized R2 target.
+
+Use the existing exact-owned cleanup mechanism with the minimum adjustment
+needed for provisional ownership.
+
+Do not introduce broad lookup/delete behavior.
+
+============================================================
+7. WRONG-USER SAFETY
+============================================================
+
+A provisionally-owned identity may only target:
+
+the exact UUID returned by the successful create operation for that exact
+current run/persona.
+
+Never delete by:
+
+email alone
+
+persona alone
+
+marker search alone
+
+enumerated nearest match.
+
+No unrelated Auth user may become cleanup eligible.
+
+============================================================
+8. RAW CREATE FAILURE
+============================================================
+
+If the raw Auth create itself fails before returning a valid created-user UUID:
+
+NO ownership must be registered.
+
+NO invented/provisional UUID.
+
+NO cleanup target may be fabricated.
+
+============================================================
+9. DOUBLE-CLEANUP SAFETY
+============================================================
+
+Preserve existing lifecycle behavior.
+
+If the provisionally-owned identity is successfully compensated:
+
+it must not later be physically deleted a second time.
+
+Do not introduce a new generic idempotent-delete rule.
+
+============================================================
+10. TASK #82 CONTRACT
+============================================================
+
+Preserve:
+
+creation identity vs profile readiness separation
+
+StoredIdentity proof/null semantics
+
+profile materialization later
+
+full Auth/profile binding before AAL1/AAL2
+
+session guards
+
+delete-time safety.
+
+Task #92 changes only HOW EARLY exact resource ownership becomes available.
+
+============================================================
+11. TASK #87 FAILURE OUTCOME
+============================================================
+
+Preserve Task #87 structured reporting.
+
+For the injected Task #91 failure require:
+
+PRIMARY FAILURE:
+creation verification failed
+
+SAFE CLOSURE:
+attempted and succeeded
+
+RESIDUE:
+zero
+
+OVERALL ACCEPTANCE:
+FAIL
+
+Do not convert acceptance failure into PASS.
+
+============================================================
+12. EXACT TASK91 REGRESSION
+============================================================
+
+Add a focused real-high-level-code regression reproducing:
+
+admin persona creates successfully
+
+complianceOfficer raw Auth create succeeds
+
+exact UUID returned
+
+complianceOfficer creation-record verification throws
+
+profile creation never occurs.
+
+Require:
+
+admin compensation correct
+
+complianceOfficer already present in ownership state BEFORE verification
+
+complianceOfficer compensation attempted
+
+both exact Auth resources closed as contracted
+
+physical delete count exactly once per identity requiring deletion
+
+final marked Auth residue = 0
+
+profiles = 0.
+
+============================================================
+13. MULTI-PERSONA REGRESSION
+============================================================
+
+Prove failure on persona N does not:
+
+lose ownership of persona N
+
+corrupt ownership of prior personas
+
+register ownership for later personas never attempted.
+
+============================================================
+14. HAPPY PATH
+============================================================
+
+Normal path remains:
+
+raw Auth create
+→ immediate provisional ownership
+→ creation verification PASS
+→ profile materialization
+→ binding confirmation
+→ sign-in
+→ MFA
+→ AAL2
+→ remainder of Task57.
+
+No behavioral difference for successful users.
+
+============================================================
+15. NO NEW ARCHITECTURE
+============================================================
+
+Do NOT introduce a broad new resource-management framework.
+
+Do NOT redesign the harness.
+
+Do NOT change F/G contracts.
+
+Do NOT change schema/migrations.
+
+Use the smallest source change that closes the proven ordering gap.
+
+============================================================
+16. FULL LOCAL REGRESSION
+============================================================
+
+Run fresh:
+
+Task #92 regression
+
+Task #91 reproduced-failure regression
+
+Task #87 regressions
+
+Task #84 regressions
+
+Task #82 regressions
+
+Task #80 regressions
+
+Task #78 seam
+
+Task #76 future-signin
+
+Task #74 G2
+
+Task #71 full composition
+
+all harness tests
+
+r3-local-tests.ts.
+
+Require:
+
+TypeScript PASS
+
+npm run build PASS
+
+git diff --check PASS
+
+secret scan PASS
+
+static-check-022:
+115 / 115
+
+static-check-023:
+455 / 455
+
+Migration 023 SHA unchanged:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024:
+
+ABSENT.
+
+============================================================
+17. LIVE ACTION ACCOUNTING
+============================================================
+
+Task #92 must remain:
+
+REAL HTTP = 0
+REAL DB = 0
+AUTH = 0
+MFA = 0
+LIVE F = 0
+LIVE G1 = 0
+LIVE G2 = 0
+MAIN POC CONTACT = 0
+OLD DISPOSABLE CONTACT = 0.
+
+============================================================
+18. REQUIRED ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task92_root_cause_repair.txt
+
+phase3e2_task92_provisional_ownership_contract.txt
+
+phase3e2_task92_task91_failure_regression.txt
+
+phase3e2_task92_compensation_regression.txt
+
+phase3e2_task92_validation.txt
+
+phase3e2_task92_result.txt
+
+plus genuine unified diff.
+
+============================================================
+19. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #92 IMMEDIATE AUTH OWNERSHIP CAPTURE REPAIR PASS —
+REAL AUTH UUID OWNERSHIP CAPTURED IMMEDIATELY AFTER CREATE —
+POST-CREATE VERIFICATION REMAINS FAIL-CLOSED —
+VERIFICATION-FAILURE COMPENSATION PASS —
+TASK91 LIVE FAILURE SHAPE CLOSED LOCALLY —
+UNAPPROVED AUTH RESIDUE ZERO —
+FULL LOCAL TASK57 REGRESSION PASS —
+ZERO LIVE I/O —
+READY FOR FOCUSED INDEPENDENT TASK92 REVIEW
+
+B.
+
+TASK #92 REPAIR PARTIAL —
+TASK #57 REMAINS BLOCKED
+
+C.
+
+TASK #92 REPAIR FAIL —
+TASK #57 REMAINS BLOCKED
+
+D.
+
+TASK #92 NEW CONTRACT CONFLICT FOUND —
+STOP FOR GOVERNANCE REVIEW
+
+============================================================
+20. STOP
+============================================================
+
+IF CLASSIFICATION A:
+
+STOP.
+
+DO NOT CONTACT R2.
+DO NOT RUN TASK #57.
+
+NEXT GATE:
+
+ONE FOCUSED INDEPENDENT REVIEW OF TASK #92.
+
+IF THAT REVIEW PASSES:
+
+RESUME TASK #57 DIRECTLY.
+
+STOP.

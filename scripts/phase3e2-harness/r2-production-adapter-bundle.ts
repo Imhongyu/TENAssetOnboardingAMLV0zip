@@ -31,6 +31,29 @@ import {
   requestFromScenario,
 } from "./production-adapters";
 import { COMMITTED_F_PERSONAS, bindCommittedFAuthUser } from "./committed-f-contract";
+import { R2PartialAuthCreationFailure } from "./r2-concrete-production-adapter";
+
+/**
+ * Task #92 — narrow, strictly-matched extraction of a partial-creation
+ * ownership fact from a `createSyntheticUser` rejection. Returns a UUID
+ * ONLY when `error` is exactly an `R2PartialAuthCreationFailure` whose own
+ * ownership record matches this persona/binding exactly (persona, email,
+ * marker) -- never a broader inference, never a cross-persona match, and
+ * never anything derived from a password/token/MFA secret (the error type
+ * carries none).
+ */
+function extractPartialAuthCreationOwnership(
+  error: unknown,
+  persona: CommittedFPersona,
+  binding: { readonly email: string; readonly marker: string },
+): { readonly actualUserId: string } | undefined {
+  if (!(error instanceof R2PartialAuthCreationFailure)) return undefined;
+  const { ownership } = error;
+  if (ownership.persona !== persona || ownership.email !== binding.email || ownership.marker !== binding.marker) {
+    return undefined;
+  }
+  return { actualUserId: ownership.actualUserId };
+}
 
 export interface R2CredentialPresence {
   readonly adminKeyPresent: boolean;
@@ -213,11 +236,25 @@ export function composeR2CommittedFExecutionAdapter(
       try {
         for (const persona of COMMITTED_F_PERSONAS) {
           const binding = request.manifest.auth[persona];
-          const result = await bundle.auth.createSyntheticUser({
-            persona,
-            email: binding.email,
-            marker: binding.marker,
-          });
+          let result: { readonly actualUserId: string };
+          try {
+            result = await bundle.auth.createSyntheticUser({
+              persona,
+              email: binding.email,
+              marker: binding.marker,
+            });
+          } catch (error) {
+            // Task #92 — if the raw Auth user genuinely exists (creation
+            // succeeded) but its own lightweight verification failed, the
+            // error carries that exact, already-known ownership. Register
+            // it in `created` -- matched strictly against this persona's own
+            // binding, never inferred -- so the catch block below still
+            // finds and compensates this real resource, before rethrowing
+            // the original failure unchanged.
+            const ownership = extractPartialAuthCreationOwnership(error, persona, binding);
+            if (ownership) created.set(persona, ownership.actualUserId);
+            throw error;
+          }
           created.set(persona, result.actualUserId);
           boundManifest = bindCommittedFAuthUser(boundManifest, persona, result.actualUserId);
         }

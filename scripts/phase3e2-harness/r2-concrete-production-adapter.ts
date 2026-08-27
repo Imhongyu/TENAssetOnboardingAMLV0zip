@@ -496,7 +496,45 @@ type StoredIdentity = AuthUserCreation & {
    */
   readonly proof: BindingProof | null;
   readonly password: string;
+  /**
+   * Task #92 — `false` from the instant a real Auth UUID is captured
+   * (before the lightweight `readSyntheticUserCreationRecord` verification
+   * read even runs) until that read confirms this exact identity. A
+   * provisional (`false`) entry exists ONLY so a genuinely-created, real
+   * Auth user can still be found and deleted by compensation when that
+   * verification read itself fails (see Task #91) -- it must never
+   * authorize anything else: `readSyntheticUserBinding` and
+   * `createAal1Session` both still require independent, later-confirmed
+   * state (`creationVerified`/`proof`) before proceeding.
+   */
+  readonly creationVerified: boolean;
 };
+
+/**
+ * Task #92 — thrown by `createSyntheticUser` when the raw Auth creation call
+ * genuinely succeeded (a real, live Auth user now exists, with this exact
+ * id) but the immediately-following lightweight creation-record
+ * verification itself failed. Carries only the already-known, non-secret
+ * facts captured directly off the real creation response and the original
+ * request -- never a lookup, never a password/token/MFA secret -- so a
+ * caller (see `r2-production-adapter-bundle.ts`'s `bootstrapCommittedF`) can
+ * register this exact identity for compensation without any broader lookup
+ * or delete-by-email/persona/marker-alone behavior.
+ */
+export interface R2PartialAuthCreationOwnership {
+  readonly actualUserId: string;
+  readonly persona: CommittedFPersona;
+  readonly email: string;
+  readonly marker: string;
+}
+export class R2PartialAuthCreationFailure extends Error {
+  readonly ownership: R2PartialAuthCreationOwnership;
+  constructor(ownership: R2PartialAuthCreationOwnership) {
+    super("R2 Auth synthetic-user creation verification failed after the Auth user was already created.");
+    this.name = "R2PartialAuthCreationFailure";
+    this.ownership = Object.freeze({ ...ownership });
+  }
+}
 
 const SECRET_KEY = /pass(word)?|secret|token|authorization|challenge|factor|code/i;
 
@@ -574,7 +612,12 @@ export function createR2ConcreteProductionAdapterBundle(
   const authCall = async <Value>(label: string, action: () => Promise<Value>): Promise<Value> => {
     try {
       return await action();
-    } catch {
+    } catch (error) {
+      // Task #92 — a partial-creation failure must reach the caller
+      // (`bootstrapCommittedF`) with its exact ownership facts intact, so it
+      // can be registered for compensation. Every other error keeps the
+      // existing generic, detail-free message.
+      if (error instanceof R2PartialAuthCreationFailure) throw error;
       throw new Error(`R2 Auth ${label} failed.`);
     }
   };
@@ -586,19 +629,41 @@ export function createR2ConcreteProductionAdapterBundle(
         if (!password) throw new Error("missing password");
         const created = await configuration.auth.admin.createSyntheticUser({ ...request, password });
         if (!created.actualUserId) throw new Error("missing user ID");
-        // Task #82 — verify only the immutable identity facts here, never the
-        // full profile/firm/role binding: profiles are provisioned in a later
-        // bootstrap phase, after every persona's Auth user has been created,
-        // so requiring one here would make the first persona's creation
-        // unconditionally fail (the original live defect). Capturing
-        // ownership at this lightweight checkpoint, before any
-        // profile-dependent read, is what lets a later failure still
-        // compensate (delete) this exact user.
-        const record = await configuration.auth.admin.readSyntheticUserCreationRecord({
-          actualUserId: created.actualUserId, marker: request.marker, persona: request.persona,
+        // Task #92 — register PROVISIONAL ownership the instant a real Auth
+        // UUID comes back, before the verification read below even runs.
+        // This is deliberately the only fact captured: it authorizes
+        // nothing (no sign-in, no binding, no MFA -- see `StoredIdentity`
+        // and the guards in `readSyntheticUserBinding`/`createAal1Session`)
+        // and exists solely so a real, genuinely-created Auth user can still
+        // be found and deleted by compensation if the verification read
+        // itself fails (Task #91), instead of being silently orphaned.
+        const provisional: StoredIdentity = Object.freeze({
+          ...request, actualUserId: created.actualUserId, proof: null, password, creationVerified: false,
         });
-        assertCreationRecord(request, created.actualUserId, record);
-        const stored: StoredIdentity = Object.freeze({ ...request, actualUserId: created.actualUserId, proof: null, password });
+        identities.set(request.persona, provisional);
+        try {
+          // Task #82 — verify only the immutable identity facts here, never
+          // the full profile/firm/role binding: profiles are provisioned in
+          // a later bootstrap phase, after every persona's Auth user has
+          // been created, so requiring one here would make the first
+          // persona's creation unconditionally fail (the original live
+          // defect).
+          const record = await configuration.auth.admin.readSyntheticUserCreationRecord({
+            actualUserId: created.actualUserId, marker: request.marker, persona: request.persona,
+          });
+          assertCreationRecord(request, created.actualUserId, record);
+        } catch {
+          // Task #92 — the raw Auth user genuinely exists (we have its real
+          // id above); only its lightweight verification failed. Surface
+          // that distinction, with the already-known, non-secret ownership
+          // facts, instead of collapsing it into the generic "creation
+          // failed" case that `bootstrapCommittedF` would otherwise treat
+          // as "nothing to compensate".
+          throw new R2PartialAuthCreationFailure({
+            actualUserId: created.actualUserId, persona: request.persona, email: request.email, marker: request.marker,
+          });
+        }
+        const stored: StoredIdentity = Object.freeze({ ...provisional, creationVerified: true });
         identities.set(request.persona, stored);
         return Object.freeze({ actualUserId: created.actualUserId });
       });
@@ -609,6 +674,12 @@ export function createR2ConcreteProductionAdapterBundle(
         if (!known || known.actualUserId !== request.actualUserId || known.marker !== request.marker) {
           throw new Error("unowned binding");
         }
+        // Task #92 — defense-in-depth: a still-provisional (unverified)
+        // identity must never reach full binding readiness. This is already
+        // structurally true (a provisional identity's `createSyntheticUser`
+        // call never returns -- it throws before this could be reached),
+        // but this makes the invariant explicit rather than emergent.
+        if (!known.creationVerified) throw new Error("synthetic user creation not yet verified");
         // Task #82 — this is the dedicated "confirm full binding ready" step:
         // called once per persona, after profiles have been provisioned, it
         // upgrades the stored identity's proof from `null` to the real,
@@ -686,8 +757,21 @@ export function createR2ConcreteProductionAdapterBundle(
         // full binding was never confirmed) must never require a profile
         // row to exist. Re-verify only the lightweight, always-available
         // creation record immediately before deleting.
-        const record = await configuration.auth.admin.readSyntheticUserCreationRecord(request);
-        assertCreationRecord(known, known.actualUserId, record);
+        //
+        // Task #92 — but for a still-provisional identity, that same
+        // lightweight re-verification is exactly the read that already
+        // failed once (Task #91) and may keep failing on retry for reasons
+        // unrelated to ownership (a real, flaky, or persistently erroring
+        // read). Requiring it to succeed again here would make a perfectly
+        // legitimate, already-known-owned identity uncompensatable.
+        // Instead, for a provisional identity, trust the exact facts already
+        // captured directly off the real creation response (see
+        // `createSyntheticUser`) as sufficient proof, and delete directly --
+        // never a broader lookup or delete-by-email/persona/marker alone.
+        if (known.creationVerified) {
+          const record = await configuration.auth.admin.readSyntheticUserCreationRecord(request);
+          assertCreationRecord(known, known.actualUserId, record);
+        }
         const deleted = await configuration.auth.admin.deleteOwnedSyntheticUser(request);
         identities.delete(request.persona);
         return deleted;
