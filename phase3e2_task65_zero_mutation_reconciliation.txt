@@ -1,0 +1,60 @@
+PHASE 3E-2 — TASK #65
+MINIMAL REAL R2 TRANSPORT SMOKE TEST
+PART 4 — FIXTURE/CLEANUP/G1-G2 DISPOSITION AND ZERO-MUTATION
+RECONCILIATION
+=====================================================================
+
+SECTION 12 — FIXTURE MATERIALIZATION — NOT INVOKED
+---------------------------------------------------------------------
+`materializeAuxiliaryGraphImpl` and every other mutating fixture-graph
+method on the real fixture transport (r2-live-fixture-transport.ts) were
+never called. The only fixture-transport method exercised anywhere in
+this run is `preflightCommittedF`, which is already, by its own real
+implementation, a read-only schema check (Section 7). No case, no
+document, no questionnaire answer, no synthetic user, and no CPI
+assessment fixture exists in R2 as a result of this task.
+
+SECTION 13 — CLEANUP TRANSPORT — NOT INVOKED
+---------------------------------------------------------------------
+No cleanup call was made, because nothing was created that would require
+cleanup. `revalidateFixtureOwnership` / `readUnexpectedResidue` (which
+require a real manifest/scenario object produced by fixture
+materialization) were not reachable and were not called.
+
+SECTION 14 — G1 / G2 — NOT EXECUTED
+---------------------------------------------------------------------
+`fullComposition.gIoAdapter` exists as a constructed object (part of the
+full composition returned by `createR2LiveCommittedFAdapters`), but
+`fullComposition.bindGManifest()` was never called, so no G1/G2 manifest
+was ever bound to it. `executeR2G1T0T8` and `executeR2G2T0T10` (the real
+G1/G2 orchestration entry points) were never imported into the smoke
+script's source at all -- not merely "not called," but structurally
+absent from the file, which the reviewer can confirm by inspecting
+scripts/phase3e2-harness/r2-task65-smoke.ts directly.
+
+SECTION 15 — ZERO-MUTATION RECONCILIATION (pre/post snapshot diff)
+---------------------------------------------------------------------
+                          BEFORE          AFTER           UNCHANGED?
+  cases (count)             0               0                yes
+  audit_events (count)      0               0                yes
+  bootstrap anchor      (see below)     (see below)          yes
+  Auth users          0 create/delete calls issued (both before and
+                      after; trivially unchanged by construction, since
+                      the only Auth-admin call made all run was the
+                      Section 9 lookup, and the only Auth-session call
+                      was the Section 10 signInWithPassword denial --
+                      neither creates, updates, or deletes a user)
+
+  Bootstrap anchor detail: `preflightCommittedF()` was called once
+  before all other live actions (Section 7) and once again as the very
+  last live action of the run. Both calls returned identical
+  projectRef, projectUrl, migration023Sha256, and migration024Absent
+  values -- confirmed via direct field-by-field equality inside the
+  smoke script (`bootstrapAnchorUnchanged`), not by inspection alone.
+
+  TASK #65 MUTABLE DELTA = 0 (computed as the count of the four
+  unchanged-checks above that evaluated to `false`; all four evaluated
+  to `true`, so the delta is 0).
+
+No business row, no Auth user, no schema object, and no fixture-graph
+anchor was created, altered, or removed by this task's execution.

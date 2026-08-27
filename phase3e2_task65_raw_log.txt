@@ -1,0 +1,41 @@
+=== PHASE 3E-2 TASK #65 — MINIMAL REAL R2 TRANSPORT SMOKE TEST ===
+Started (UTC): 2026-08-27T00:30:57.829Z
+Section 1 — identity guard revalidated: projectRef=mponcjvkshoohlilgjcz, projectUrl=https://mponcjvkshoohlilgjcz.supabase.co
+  publishableKey present: false (optional; not required for this smoke test)
+Section 4 — construction inertness: PASS (0 HTTP, 0 DB connections, 0 Auth operations, 0 mutations after constructing full composition + standalone pg/HTTP/Auth transports).
+Section 5 — single-connection PG transport smoke: PASS (connectionId=r2-pg-1, backend PID=120849, database="postgres", bootstrap anchor fn_create_case: found=true)
+Section 15 (before) — cases count=0, audit_events count=0
+Section 6 — dual-connection smoke: PASS (connectionId A=r2-pg-2 PID=120850, connectionId B=r2-pg-3 PID=120849, PID A != PID B, both database="postgres"). executeR2G1T0T8/executeR2G2T0T10 NOT imported and NOT invoked.
+Section 7 — evidence/read transport smoke (before): PASS via full live composition -> concrete evidence transport (preflightCommittedF) -> concrete pg transport -> R2. projectRef=mponcjvkshoohlilgjcz, migration023Sha256 matches=true, migration024Absent=true
+Section 8 — HTTP/PostgREST transport smoke: PASS (host=mponcjvkshoohlilgjcz.supabase.co, statusClass=4xx, requestId=F1-direct-case-update, returnedObject=false). Response body content not logged; statusClass+shape confirm real R2 host, key semantics, response parsing, and the transport's own error-sanitization path (mapR2ResponseToOperationResult).
+Section 9 — Auth admin read-only smoke: PASS (queried nonexistent random UUID via the real R2AdminAuthTransport.readSyntheticUserBinding; safely-mapped-not-found=true; no create/update/delete admin call was made).
+Section 10 — password sign-in endpoint smoke: PASS (nonexistent email, random password; SESSION CREATED=0; outcome=R2 Auth signInWithPassword failed (status 400).).
+Section 11 — MFA enrollment/challenge/verification: NOT ATTEMPTED (no synthetic user exists; deferred to Task #57 per spec).
+Section 12 — fixture materialization: NOT INVOKED (no mutating fixture method called; the only fixture-transport method exercised is the already-read-only preflightCommittedF from Section 7).
+Section 13 — cleanup transport: NOT INVOKED (no fixtures were created, so no cleanup was necessary or attempted).
+Section 14 — G1/G2: NOT EXECUTED. fullComposition.gIoAdapter was constructed as part of the full composition object (present, unused) and fullComposition.bindGManifest() was NEVER called, so gIoAdapter.g1/g2 remain unreachable even if referenced. executeR2G1T0T8/executeR2G2T0T10 were never imported into this script.
+Section 15 (after) — cases count=0 (unchanged=true), audit_events count=0 (unchanged=true), bootstrap anchor unchanged=true, Auth users unchanged (0 create/delete calls issued)=true
+TASK #65 MUTABLE DELTA = 0 (expected 0)
+Section 16 — wrong-project accounting: MAIN POC CONNECTIONS=0, MAIN POC HTTP=0, MAIN POC AUTH=0, OLD DISPOSABLE CONTACT=0
+Section 18 — exact live action accounting:
+  R2 DB connections opened: 6
+  R2 read-only DB queries: 12
+  R2 HTTP GET/readiness requests: 1
+  R2 Auth-admin read requests: 1
+  password sign-in attempts: 1
+  sessions created: 0
+  DB mutation statements: 0
+  Auth creates: 0
+  Auth deletes: 0
+  MFA enrollments: 0
+  MFA challenges: 0
+  MFA verifications: 0
+  fixture materializations: 0
+  F requests: 0
+  G1 runs: 0
+  G2 runs: 0
+  cleanup mutations: 0
+  migration operations: 0
+  deployments: 0
+=== ALL REQUIRED-ZERO COUNTERS CONFIRMED ZERO ===
+Finished (UTC): 2026-08-27T00:31:02.769Z

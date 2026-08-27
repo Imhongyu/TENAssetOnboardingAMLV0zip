@@ -1,0 +1,501 @@
+PHASE 3E-2 — TASK #65
+MINIMAL REAL R2 TRANSPORT SMOKE TEST
+
+AUTHORIZED LIVE R2 CONNECTIVITY / READ-ONLY TRANSPORT TEST ONLY
+
+NO BUSINESS MUTATIONS
+NO FIXTURE MATERIALIZATION
+NO AUTH USER CREATION
+NO MFA ENROLLMENT
+NO MFA CHALLENGE
+NO MFA VERIFICATION
+NO LIVE F1–F12
+NO LIVE G1
+NO LIVE G2
+NO CLEANUP MUTATION
+NO MIGRATIONS
+NO DEPLOYMENT
+NO MAIN POC ACCESS
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #64 returned:
+
+TASK #64 FINAL LIVE-TRANSPORT REVIEW PASS —
+COMPLETE R2 TRANSPORT LAYER ACCEPTED —
+F1–F12 MUTATION RECONCILIATION ACCEPTED —
+CLEANUP/RESIDUE ACCEPTED —
+G1/G2 ACCEPTED —
+LIVE COMPOSITION ACCEPTED AND INERT —
+READY FOR MINIMAL REAL R2 TRANSPORT SMOKE TEST
+
+Task #65 is NOT acceptance.
+
+Its only purpose is to prove that the actual concrete Task #58/#58R1
+HTTP/Auth/PostgreSQL transports can communicate with the correct disposable R2
+environment exactly as reviewed.
+
+Do not execute any business mutation.
+
+============================================================
+1. ONLY AUTHORIZED TARGET
+============================================================
+
+Project ref:
+
+mponcjvkshoohlilgjcz
+
+API host:
+
+https://mponcjvkshoohlilgjcz.supabase.co
+
+Explicitly forbidden:
+
+vwfrvxjiaoqhjaerbwau
+
+tllpcjwhqmvfkietzghq
+
+Before any connection/request:
+
+revalidate the hard R2 identity guard.
+
+Any ambiguity:
+
+STOP.
+
+============================================================
+2. USE THE REAL CONCRETE TRANSPORT CODE
+============================================================
+
+Critical:
+
+Do NOT prove connectivity using standalone:
+
+curl
+psql
+Supabase dashboard
+ad-hoc script bypassing Task #58 clients.
+
+Use the actual reviewed concrete transport modules created by Task #58/#58R1.
+
+This smoke test exists specifically to prove those concrete clients against R2.
+
+============================================================
+3. CONFIGURATION
+============================================================
+
+Load ONLY the approved R2-specific configuration.
+
+Do not read/fallback to:
+
+SUPABASE_URL
+SUPABASE_SERVICE_ROLE_KEY
+
+or generic application database configuration.
+
+Required R2 configuration must remain fail-closed.
+
+Never print secret values.
+
+============================================================
+4. CONSTRUCTION INERTNESS
+============================================================
+
+Construct the full live R2 composition first.
+
+Immediately confirm construction itself causes:
+
+HTTP requests:
+0
+
+DB connections:
+0
+
+Auth operations:
+0
+
+business mutations:
+0.
+
+If construction performs I/O:
+
+FAIL.
+
+============================================================
+5. POSTGRES TRANSPORT SMOKE
+============================================================
+
+Using the REAL concrete pg connection factory:
+
+open one R2 connection.
+
+Execute only bounded/read-only identity queries required to prove:
+
+- connection succeeds;
+- backend PID available;
+- expected database/session identity;
+- R2 bootstrap anchor can be read.
+
+Then close it.
+
+No BEGIN acceptance transaction.
+
+No fixture SQL.
+
+No INSERT/UPDATE/DELETE.
+
+============================================================
+6. DUAL-CONNECTION SMOKE
+============================================================
+
+Using the actual concrete pg connection factory:
+
+open two connections simultaneously.
+
+Verify:
+
+PID A != PID B
+
+and both belong to the authorized R2 configuration.
+
+Then close both.
+
+Do NOT invoke:
+
+executeR2G1T0T8
+
+or:
+
+executeR2G2T0T10.
+
+This proves transport capability only.
+
+============================================================
+7. EVIDENCE / READ TRANSPORT SMOKE
+============================================================
+
+Exercise at least one actual bounded READ through the concrete evidence/catalog
+transport.
+
+Use an already-existing safe R2 object such as the bootstrap anchor or the
+accepted empty-run baseline.
+
+The call must traverse:
+
+real live composition
+→ concrete evidence transport
+→ concrete pg transport
+→ R2.
+
+Do not substitute an ad-hoc SQL helper.
+
+============================================================
+8. HTTP / POSTGREST TRANSPORT SMOKE
+============================================================
+
+Exercise the REAL concrete HTTP/PostgREST client with one safe, read-only R2
+request.
+
+The request must prove:
+
+correct R2 host
+
+correct API-key semantics
+
+response parsing
+
+error sanitization.
+
+Do not perform POST/PATCH/DELETE to a business table.
+
+Do not use a behavioral synthetic-user token because no Task #57 user exists
+yet.
+
+============================================================
+9. AUTH ADMIN READ-ONLY SMOKE
+============================================================
+
+Exercise the REAL R2 Auth-admin transport using a READ-ONLY operation only.
+
+Preferred:
+
+lookup/fetch a deliberately nonexistent random synthetic user UUID
+
+and prove the expected safe not-found result is correctly mapped.
+
+Do NOT:
+
+create user
+
+delete user
+
+update user.
+
+The call must use the R2-specific Auth/admin transport, not provisioning-design
+or a generic app Supabase client.
+
+============================================================
+10. PASSWORD SIGN-IN ENDPOINT
+============================================================
+
+If the reviewed transport permits a safe no-user smoke:
+
+attempt password sign-in using a newly generated acceptance-only nonexistent
+email and random password.
+
+Expected:
+
+authentication denied / no session created.
+
+This is permitted only if the call is guaranteed not to create an Auth user.
+
+Record:
+
+SESSION CREATED = 0
+
+If this cannot be proven safely before invocation:
+
+SKIP and classify password sign-in as:
+
+DEFERRED TO TASK #57
+
+This alone does not fail Task #65.
+
+============================================================
+11. MFA
+============================================================
+
+Do NOT attempt live:
+
+enrollment
+challenge
+verification
+
+because Task #65 creates no synthetic user.
+
+MFA live exercise is explicitly:
+
+DEFERRED TO TASK #57.
+
+Task #64 local review remains the implementation proof.
+
+============================================================
+12. FIXTURE TRANSPORT
+============================================================
+
+Do NOT invoke fixture materialization methods.
+
+Task #65 may invoke only any explicitly read-only fixture/preflight method that
+already exists and is proven nonmutating.
+
+If no such public method exists:
+
+SKIP.
+
+Do not manufacture a fixture just to test the transport.
+
+============================================================
+13. CLEANUP TRANSPORT
+============================================================
+
+Do NOT invoke cleanup mutation.
+
+No cleanup should be necessary because Task #65 creates no fixtures.
+
+============================================================
+14. G1/G2
+============================================================
+
+Do NOT execute G1 or G2.
+
+Only connection-factory readiness / distinct connection identities are tested.
+
+Task #57 remains the first authorized live behavioral G execution.
+
+============================================================
+15. R2 STATE BEFORE / AFTER
+============================================================
+
+Take bounded read-only pre/post snapshots sufficient to prove Task #65 changed
+nothing.
+
+At minimum verify before and after:
+
+business synthetic run rows:
+unchanged
+
+cases:
+unchanged
+
+Auth users:
+unchanged
+
+bootstrap anchor:
+unchanged.
+
+Expected:
+
+TASK #65 MUTABLE DELTA = 0.
+
+============================================================
+16. WRONG-PROJECT ACCOUNTING
+============================================================
+
+Report:
+
+MAIN POC CONNECTIONS:
+0
+
+MAIN POC HTTP:
+0
+
+MAIN POC AUTH:
+0
+
+OLD DISPOSABLE CONTACT:
+0.
+
+Any nonzero:
+
+FAIL.
+
+============================================================
+17. SECRET SAFETY
+============================================================
+
+Artifacts/logs must contain no:
+
+DB URI
+
+DB password
+
+secret key
+
+apikey value
+
+Authorization value
+
+access/refresh token
+
+password
+
+JWT-like material.
+
+Run secret scan before final classification.
+
+============================================================
+18. EXACT LIVE ACTION ACCOUNTING
+============================================================
+
+Report exact counts for:
+
+R2 DB connections
+
+R2 read-only DB queries
+
+R2 HTTP GET/readiness requests
+
+R2 Auth-admin read requests
+
+password sign-in attempts, if any
+
+sessions created
+
+DB mutation statements
+
+Auth creates
+
+Auth deletes
+
+MFA enrollments
+
+MFA challenges
+
+MFA verifications
+
+fixture materializations
+
+F requests
+
+G1 runs
+
+G2 runs
+
+cleanup mutations
+
+migration operations
+
+deployments.
+
+Required mutating counts:
+
+ALL = 0.
+
+============================================================
+19. REQUIRED ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task65_r2_transport_identity.txt
+
+phase3e2_task65_pg_transport_smoke.txt
+
+phase3e2_task65_http_auth_transport_smoke.txt
+
+phase3e2_task65_zero_mutation_reconciliation.txt
+
+phase3e2_task65_live_action_audit.txt
+
+phase3e2_task65_result.txt
+
+No credentials.
+
+============================================================
+20. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #65 MINIMAL REAL R2 TRANSPORT SMOKE PASS —
+CONCRETE HTTP/AUTH/POSTGRES TRANSPORTS CONFIRMED AGAINST R2 —
+DUAL DB CONNECTION CAPABILITY CONFIRMED —
+ZERO MUTATIONS —
+ZERO SYNTHETIC USERS CREATED —
+READY FOR CONTROLLED TASK #57 LIVE SYNTHETIC ACCEPTANCE
+
+B.
+
+TASK #65 REAL TRANSPORT SMOKE BLOCKED —
+ZERO MUTATIONS PERFORMED —
+TASK #57 REMAINS BLOCKED
+
+C.
+
+TASK #65 REAL TRANSPORT SMOKE FAIL —
+ZERO ACCEPTANCE MUTATIONS PERFORMED —
+TASK #57 REMAINS BLOCKED
+
+============================================================
+21. STOP
+============================================================
+
+If PASS:
+
+STOP.
+
+DO NOT CREATE SYNTHETIC USERS.
+
+DO NOT RUN F1–F12.
+
+DO NOT RUN G1/G2.
+
+DO NOT START TASK #57 AUTOMATICALLY.
+
+Task #57 requires a separate explicit authorization after review of this result.
+
+STOP.

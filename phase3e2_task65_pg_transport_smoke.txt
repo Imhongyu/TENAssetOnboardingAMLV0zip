@@ -1,0 +1,65 @@
+PHASE 3E-2 — TASK #65
+MINIMAL REAL R2 TRANSPORT SMOKE TEST
+PART 2 — POSTGRES TRANSPORT SMOKE, DUAL-CONNECTION SMOKE, EVIDENCE/READ
+TRANSPORT SMOKE
+=====================================================================
+
+SECTION 5 — POSTGRES TRANSPORT SMOKE (single connection) — PASS
+---------------------------------------------------------------------
+Using the real `createR2PgConnectionFactory` (r2-live-pg.ts), one live R2
+connection was opened (connectionId "r2-pg-1") and exactly four bounded,
+read-only SELECT statements were executed on it, then it was closed:
+  1. `SELECT current_database() AS db, current_user AS usr,
+      pg_backend_pid() AS pid`
+     -> connection succeeded; backend PID = 120849; database = "postgres";
+        expected session identity confirmed.
+  2. `SELECT proname FROM pg_proc WHERE proname = $1` (["fn_create_case"])
+     -> R2 bootstrap anchor (migration 023's fn_create_case routine) was
+        found: found=true.
+  3. `SELECT count(*)::text AS count FROM cases` -> 0 (recorded as the
+     Section 15 "before" baseline).
+  4. `SELECT count(*)::text AS count FROM audit_events` -> 0 (recorded as
+     the Section 15 "before" baseline).
+No BEGIN, no fixture SQL, no INSERT/UPDATE/DELETE was issued on this or
+any other connection this run -- the script's own `assertReadOnlySql`
+guard would have aborted the run immediately had any non-SELECT
+statement been attempted; it never fired.
+
+SECTION 6 — DUAL-CONNECTION SMOKE — PASS
+---------------------------------------------------------------------
+Using the same real connection factory, two connections were opened
+simultaneously (connectionId "r2-pg-2" and "r2-pg-3") and each ran, in
+parallel via `Promise.all`, exactly:
+  `SELECT pg_backend_pid() AS pid, current_database() AS db`
+Result: PID A (r2-pg-2) = 120850, PID B (r2-pg-3) = 120849 -- PID A !=
+PID B, confirmed. Both resolved `current_database()` = "postgres",
+matching the single-connection smoke's identity. Both connections were
+then closed. `executeR2G1T0T8` and `executeR2G2T0T10` were never
+imported into the smoke script and were not called -- this step proved
+connection-factory/transport capability only, per the task's explicit
+instruction.
+
+SECTION 7 — EVIDENCE / READ TRANSPORT SMOKE — PASS
+---------------------------------------------------------------------
+The call traversed the required full path: real live composition
+(`createR2LiveCommittedFAdapters`) -> its composed
+`executionAdapter.preflightCommittedF()` (the concrete evidence
+transport's own already-reviewed, read-only method) -> the concrete pg
+transport (a connection opened and closed internally by that same
+method, via the composition's own internal pg factory, entirely separate
+from the standalone factory used in Sections 5-6) -> R2.
+`preflightCommittedF()` was called once here ("before") and once more at
+the end of the run for the Section 15 zero-mutation reconciliation
+("after"); both calls returned:
+  projectRef = "mponcjvkshoohlilgjcz"
+  migration023Sha256 = a 64-character hex string (length verified; value
+    not printed in either artifact or console output since it is the
+    frozen migration hash, not a secret, but omitted here for artifact
+    brevity -- already independently confirmed byte-identical in Task
+    #64's governance re-run)
+  migration024Absent = true
+The "before" and "after" results were compared field-by-field and found
+identical (see the zero-mutation-reconciliation artifact), proving this
+read-only evidence path caused no observable change to the R2 schema
+state between calls. No ad-hoc SQL helper was substituted; the exact
+`preflightCommittedF` method already reviewed in Task #64 is what ran.

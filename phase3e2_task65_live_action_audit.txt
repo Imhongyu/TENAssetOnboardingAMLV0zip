@@ -1,0 +1,57 @@
+PHASE 3E-2 — TASK #65
+MINIMAL REAL R2 TRANSPORT SMOKE TEST
+PART 5 — SECRET SAFETY, EXACT LIVE-ACTION ACCOUNTING
+=====================================================================
+Executed: 2026-08-27T00:30:57.829Z -> 2026-08-27T00:31:02.769Z (UTC),
+scripts/phase3e2-harness/r2-task65-smoke.ts, exit code 0.
+
+SECRET SAFETY
+---------------------------------------------------------------------
+The smoke script only ever logs booleans, counts, HTTP status classes,
+connection IDs, backend PIDs, and the (non-secret) project ref/URL. It
+never logs `config.databaseUrl`, `config.secretKey`,
+`config.publishableKey`, any `Authorization` header value, any
+Auth/session token, or any password.
+After the run, the produced raw log file
+(phase3e2_task65_raw_log.txt) was scanned with a pattern check for
+Supabase secret/publishable key prefixes, `postgres(ql)://user:pass@`
+credential URIs, `Bearer <long-token>` values, and JWT-shaped strings
+(`eyJ...`). Result: zero matches. No credential material appears
+anywhere in the produced logs or artifacts.
+
+EXACT LIVE-ACTION ACCOUNTING (from the run's own instrumented counters)
+---------------------------------------------------------------------
+  R2 DB connections opened:                 6
+    (r2-pg-1: Section 5 single-connection smoke, ran 4 SELECTs;
+     r2-pg-2, r2-pg-3: Section 6 dual-connection smoke, 1 SELECT each;
+     r2-pg-4: Section 15 "after" reconciliation, ran 2 SELECTs;
+     2 further internal connections opened and closed by the full
+     composition's own `preflightCommittedF()` -- once for the Section 7
+     "before" call, once for the Section 15 "after" call.)
+  R2 read-only DB queries executed:        12
+  R2 HTTP GET/readiness requests:           1   (Section 8)
+  R2 Auth-admin read requests:              1   (Section 9)
+  Password sign-in attempts:                1   (Section 10, denied)
+  Sessions created:                         0
+  DB mutation statements (INSERT/UPDATE/
+    DELETE/BEGIN, anywhere):                0
+  Auth creates:                             0
+  Auth deletes:                             0
+  MFA enrollments:                          0
+  MFA challenges:                           0
+  MFA verifications:                        0
+  Fixture materializations:                 0
+  F requests (F1-F12):                      0
+  G1 runs:                                  0
+  G2 runs:                                  0
+  Cleanup mutations:                        0
+  Migration operations:                     0
+  Deployments:                              0
+  Main-POC connections/HTTP/Auth contact:   0 / 0 / 0
+  Old-disposable-project contact:           0
+
+Every counter required by the task to equal zero was independently
+asserted equal to zero by the script itself before it would report
+success (`requiredZero` check in r2-task65-smoke.ts) -- this is not a
+post-hoc claim; the script throws and exits nonzero if any of these are
+nonzero. The actual run exited 0.

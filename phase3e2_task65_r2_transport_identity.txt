@@ -1,0 +1,95 @@
+PHASE 3E-2 — TASK #65
+MINIMAL REAL R2 TRANSPORT SMOKE TEST
+PART 1 — TARGET IDENTITY, REAL-TRANSPORT USAGE, CONFIGURATION, CONSTRUCTION
+INERTNESS, WRONG-PROJECT ACCOUNTING
+=====================================================================
+Executed live against the approved disposable R2 project on
+2026-08-27T00:30:57Z (UTC), via
+scripts/phase3e2-harness/r2-task65-smoke.ts. This is a real script that
+performs genuine network/database I/O; it is not a dry run.
+
+SECTION 1 — ONLY AUTHORIZED TARGET (revalidated at runtime, not assumed)
+---------------------------------------------------------------------
+- readR2LiveConfig(process.env) (the real, reviewed Task #58 config
+  reader) resolved projectRef = "mponcjvkshoohlilgjcz" and
+  projectUrl = "https://mponcjvkshoohlilgjcz.supabase.co" -- matching
+  R2_PROJECT_URL from r2-live-config.ts exactly.
+- The script additionally re-asserted, independently of the config
+  reader's own internal check, that neither the resolved projectUrl nor
+  the resolved databaseUrl contains either forbidden ref
+  ("vwfrvxjiaoqhjaerbwau", "tllpcjwhqmvfkietzghq") before any I/O was
+  attempted.
+- A second, independent runtime guard was layered on top of both real
+  transports for the whole run: every fetch call's URL hostname was
+  asserted to equal exactly "mponcjvkshoohlilgjcz.supabase.co" before
+  dispatch, and every pg connection string was asserted to (a) not
+  contain either forbidden ref and (b) positively contain the approved
+  ref, before a `pg.Client` was ever constructed. Neither guard fired
+  during this run (see wrong-project accounting below).
+- No ambiguity was encountered; nothing required stopping.
+
+SECTION 2 — REAL CONCRETE TRANSPORT CODE ONLY (no curl/psql/dashboard/ad hoc)
+---------------------------------------------------------------------
+Every live call in this smoke test went through the actual Task
+#58/#58R1 modules, unmodified in their real logic:
+- `readR2LiveConfig` (r2-live-config.ts) -- configuration.
+- `createR2LiveCommittedFAdapters` (r2-live-composition.ts) -- full
+  production composition, used for the construction-inertness proof and
+  for the evidence/read transport smoke (Section 7).
+- `createR2PgConnectionFactory` (r2-live-pg.ts) -- real pg connection
+  factory, used directly (a second, standalone instance from the one the
+  full composition builds internally) for the low-level PG transport
+  smokes (Sections 5-6, 15).
+- `createR2LiveHttpTransport` (r2-live-http-transport.ts) -- real HTTP/
+  PostgREST dispatch bundle, used for Section 8.
+- `createR2LiveAuthTransportPorts` / `createR2LiveAdminAuthTransport` /
+  `createR2LiveUserSessionTransport` (r2-live-auth-transport.ts) -- real
+  GoTrue Auth transport, used for Sections 9-10.
+The only non-reviewed code added for this task is the smoke script's own
+instrumentation wrapper (an `R2PgClientLike`/`R2FetchLike` pass-through
+around the real `pg` package Client and the real global `fetch`), which
+performs no business logic of its own -- it only counts calls and
+enforces the host/ref/read-only guards described above. It is a thin
+observability shim around genuine I/O, not a substitute transport.
+
+SECTION 3 — CONFIGURATION (fail-closed; no generic fallback)
+---------------------------------------------------------------------
+- The smoke script imports and calls only `readR2LiveConfig`, which
+  itself reads exactly `PHASE3E2_ACCEPTANCE_R2_DATABASE_URL` and
+  `PHASE3E2_ACCEPTANCE_R2_SECRET_KEY` (required) and
+  `PHASE3E2_ACCEPTANCE_R2_PUBLISHABLE_KEY` (optional, absent this run).
+- The smoke script never references `SUPABASE_URL`,
+  `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_ANON_KEY`, or any generic
+  application database configuration anywhere in its source.
+- No secret value (database URL, secret key, any bearer/access token, any
+  password) was printed to stdout or written to any artifact at any point
+  -- see the live-action-audit artifact's secret-scan result.
+- publishableKey was absent for this run; every code path that would have
+  required it (`dispatchUnauthenticated`) was correctly not exercised
+  (Section 8 used the authenticated dispatch path instead, per the task's
+  own allowance for a "safe, read-only R2 request" that is not a
+  synthetic-user-token call).
+
+SECTION 4 — CONSTRUCTION INERTNESS
+---------------------------------------------------------------------
+The smoke script snapshotted every live-action counter immediately
+before and immediately after constructing:
+  (a) the full live composition (`createR2LiveCommittedFAdapters`),
+  (b) a standalone pg connection factory (`createR2PgConnectionFactory`),
+  (c) a standalone HTTP transport (`createR2LiveHttpTransport`),
+  (d) a standalone Auth transport bundle (`createR2LiveAuthTransportPorts`).
+Result: PASS -- every counter (HTTP requests, DB connections opened, Auth
+operations, mutation statements) was identically 0 before and after all
+four constructions. Construction performed zero I/O, confirming the
+Section 17 (Task #64) live-composition-inertness finding held for real,
+live construction, not just against fakes.
+
+SECTION 16 — WRONG-PROJECT ACCOUNTING
+---------------------------------------------------------------------
+  MAIN POC CONNECTIONS:     0
+  MAIN POC HTTP:            0
+  MAIN POC AUTH:            0
+  OLD DISPOSABLE CONTACT:   0
+No nonzero value occurred; the runtime host/connection-string guards
+described in Section 1 never fired, and the script structurally never
+references any main-POC or old-disposable-project credential name.

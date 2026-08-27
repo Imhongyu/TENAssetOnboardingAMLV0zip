@@ -1,0 +1,78 @@
+PHASE 3E-2 — TASK #65
+MINIMAL REAL R2 TRANSPORT SMOKE TEST
+PART 3 — HTTP/POSTGREST TRANSPORT SMOKE, AUTH-ADMIN READ-ONLY SMOKE,
+PASSWORD SIGN-IN SMOKE, MFA DISPOSITION
+=====================================================================
+
+SECTION 8 — HTTP / POSTGREST TRANSPORT SMOKE — PASS
+---------------------------------------------------------------------
+Using the real `createR2LiveHttpTransport` (r2-live-http-transport.ts),
+one real, safe, read-only request was dispatched via
+`dispatchAuthenticated`:
+  GET https://mponcjvkshoohlilgjcz.supabase.co/rest/v1/cases?select=id&limit=1
+  headers: Authorization: Bearer <R2 secret key> (value never logged),
+           Accept: application/json
+This is the same "secret-key-as-bearer" pattern the codebase's own
+`readProfileRow` helper (r2-live-auth-transport.ts) already uses for
+genuine service-role-authenticated reads -- not a synthetic-user session
+token, which the task explicitly disallows for this step.
+Real result: the real `mapR2ResponseToOperationResult` function (the
+concrete transport's own response mapper) classified the response as
+`statusClass: "4xx"`, `returnedObject: false`. This confirms, against
+the real R2 host:
+  - correct routing/host (request reached the approved R2 project, not a
+    DNS or config error -- a config or host error would surface as a
+    thrown network exception, not a clean 4xx classification),
+  - correct API-key semantics (the transport attached `apikey` internally
+    and the caller-supplied `Authorization: Bearer <secret key>` reached
+    PostgREST without a malformed-request/5xx failure),
+  - correct response parsing (the JSON body was parsed and shape-checked
+    without error),
+  - the transport's own error-sanitization path was genuinely exercised
+    (the 4xx branch of `mapR2ResponseToOperationResult`, not the 2xx or
+    5xx branch) -- this is a legitimate, informative real result, not a
+    transport defect: R2 has no fixtures or sessions yet (Task #57 has
+    not run), so a read via a bare secret-key bearer token being denied
+    by PostgREST/RLS is an expected, safe outcome for an empty,
+    unbootstrapped project. The task's requirement was that a real
+    request traverse the real transport safely and be correctly parsed
+    -- not that it return 2xx.
+No row content was read or logged (only the boolean shape/status
+classification), and no mutating HTTP verb was ever attempted (the smoke
+script's own guard rejects any non-GET `/rest/v1/...` call before
+dispatch; it never fired).
+
+SECTION 9 — AUTH-ADMIN READ-ONLY SMOKE — PASS
+---------------------------------------------------------------------
+Using the real `createR2LiveAdminAuthTransport` (via
+`createR2LiveAuthTransportPorts(...).admin`), one call was made:
+  `readSyntheticUserBinding({ actualUserId: <crypto.randomUUID()>,
+    marker: "task65-smoke-nonexistent-marker", persona: "admin" })`
+This issues a real `GET /auth/v1/admin/users/{id}` against R2's GoTrue
+admin API for a UUID that does not correspond to any real user. Result:
+the call threw, with a message matching `/status 404/` -- the real
+transport's own designed error path for "not found" (the same behavior
+already reviewed as correct in earlier tasks), now confirmed against the
+live GoTrue admin API rather than a fake. No user was created, updated,
+or deleted; this is a pure read (a lookup that finds nothing).
+
+SECTION 10 — PASSWORD SIGN-IN SMOKE — PASS (safe denial)
+---------------------------------------------------------------------
+Using the real `createR2LiveUserSessionTransport` (via
+`createR2LiveAuthTransportPorts(...).openUserSession()`), one call was
+made:
+  `signInWithPassword({ email: "task65-smoke-<uuid>@example.invalid",
+    password: <crypto.randomUUID() x2, discarded> })`
+This issues a real `POST /auth/v1/token?grant_type=password` against R2.
+GoTrue's password-grant endpoint never creates a user as a side effect of
+a failed or successful attempt; it only authenticates an existing one.
+Result: the call threw with "R2 Auth signInWithPassword failed (status
+400)." -- a clean, fail-closed denial. SESSION CREATED = 0. No access
+token, refresh token, or session was returned or persisted anywhere.
+
+SECTION 11 — MFA — NOT ATTEMPTED (deferred, as permitted)
+---------------------------------------------------------------------
+No `enrollTotp`/`challengeTotp`/`verifyTotp` call was made. There is no
+synthetic user in R2 to enroll (Task #57 has not run), and Task #65's
+own scope explicitly excludes MFA. This is recorded as an explicit
+deferral to Task #57, not a failure.

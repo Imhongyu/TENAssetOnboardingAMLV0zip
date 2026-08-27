@@ -1,0 +1,77 @@
+PHASE 3E-2 — TASK #65
+MINIMAL REAL R2 TRANSPORT SMOKE TEST
+FINAL RESULT
+=====================================================================
+
+CLASSIFICATION: A (PASS — real R2 transport connectivity proven safely;
+ready for Task #57 authorization)
+
+SUMMARY
+---------------------------------------------------------------------
+This was the first task in the Phase 3E-2 lineage authorized to perform
+real I/O against the disposable R2 Supabase project
+(mponcjvkshoohlilgjcz). Using only the already-reviewed concrete
+transport modules from Task #58/#58R1 (r2-live-config,
+r2-live-composition, r2-live-pg, r2-live-http-transport,
+r2-live-auth-transport) — no curl/psql/dashboard/ad-hoc bypass — the
+smoke script (scripts/phase3e2-harness/r2-task65-smoke.ts) proved, live:
+
+  1. Constructing the full production composition + standalone pg/HTTP/
+     Auth transports performs zero I/O.                          PASS
+  2. A single real PG connection runs bounded, read-only identity
+     queries (database, backend PID, current_user) and closes cleanly.
+                                                                   PASS
+  3. Two simultaneous PG connections resolve to distinct backend PIDs
+     against the same database.                                  PASS
+  4. A real read traverses full live composition -> concrete evidence
+     transport (`preflightCommittedF`) -> concrete pg transport -> R2,
+     confirming migration 023 is applied and migration 024 is absent.
+                                                                   PASS
+  5. A real, safe, read-only HTTP/PostgREST request via the concrete
+     HTTP client reaches R2 and is correctly parsed/classified (4xx,
+     an expected outcome for an unbootstrapped project — not a
+     transport defect).                                          PASS
+  6. A real Auth-admin read-only lookup of a nonexistent random UUID
+     is safely mapped to a "not found" (status 404) error.       PASS
+  7. A real password sign-in attempt with a nonexistent email/random
+     password is safely denied (status 400); zero sessions created.
+                                                                   PASS
+
+Zero mutations occurred anywhere: 0 DB mutation statements, 0 Auth
+creates/deletes, 0 MFA operations, 0 fixture materializations, 0 F/G1/G2
+executions, 0 cleanup mutations, 0 migrations, 0 deployments. Pre/post
+snapshots of cases, audit_events, and the bootstrap anchor are byte-for-
+byte unchanged. Wrong-project accounting is all zero (no contact with
+the main POC project or any forbidden/old disposable project ref). No
+secret material (database URL, secret key, tokens, passwords) was ever
+printed or written to any artifact — independently verified by a
+post-run pattern scan of the raw log with zero matches.
+
+ARTIFACTS PRODUCED
+---------------------------------------------------------------------
+  - phase3e2_task65_r2_transport_identity.txt
+  - phase3e2_task65_pg_transport_smoke.txt
+  - phase3e2_task65_http_auth_transport_smoke.txt
+  - phase3e2_task65_zero_mutation_reconciliation.txt
+  - phase3e2_task65_live_action_audit.txt
+  - phase3e2_task65_result.txt (this file)
+  - phase3e2_task65_raw_log.txt (raw console-mirrored run log; scanned
+    clean for secret material)
+  - scripts/phase3e2-harness/r2-task65-smoke.ts (the executed script;
+    read-only-safe by construction, with runtime guards that would have
+    aborted the run had any forbidden host, forbidden project ref, or
+    non-SELECT statement been attempted)
+
+DISPOSITION
+---------------------------------------------------------------------
+Per Task #65's own instructions, this classification of A means the
+transport layer is now proven live-connectable and safe. Per those same
+instructions, this task STOPS HERE:
+  - No synthetic user was created.
+  - No F1-F12 scenario was run.
+  - No G1/G2 orchestration was run.
+  - Task #57 ("Phase 3E-2 Task #57 — Live R2 Synthetic Acceptance"), the
+    separate, already-tracked project task that would perform the full
+    live synthetic acceptance run, was NOT auto-started. It remains
+    PROPOSED and requires the user's own explicit authorization to
+    begin.
