@@ -585,9 +585,16 @@ export interface R2LiveFixtureTransportConfiguration {
 // createR2AuxiliaryFixtureManifest) already computes every field this
 // method must return (table/id/marker/firmId/profileId/cleanupClass/
 // parents/consumers/finalState) and already enforces the G-ancestry
-// integrity rules, this method's only real job is to make each key's row
-// physically exist -- the returned R2MaterializedAuxiliaryRow is then a
-// verbatim projection of the already-validated record, never re-derived.
+// integrity rules, this method's job is to make each key's row physically
+// exist -- with exactly one deliberate exception: G2_SUCCESSOR_ASSESSMENT
+// (Task #72). Its id is RESERVED here (present in every returned
+// R2MaterializedAuxiliaryRow, ancestry-validated, usable by the G2
+// executor/cleanup/residue logic) but its `cpi_assessments` row is NOT
+// MATERIALIZED here -- the frozen G2 T0-T10 contract requires that row to
+// be physically absent until G2's own writeSupersession creates it. See
+// the G2_SUCCESSOR_ASSESSMENT branch below for the full rationale. Every
+// other key's returned row is still a verbatim projection of the
+// already-validated record, never re-derived.
 // ---------------------------------------------------------------------------
 
 const AUXILIARY_PROFILE_PERSONA: Readonly<Record<string, CommittedFPersona>> = Object.freeze({
@@ -733,12 +740,34 @@ async function materializeAuxiliaryGraphImpl(
           ["id", "firm_id", "case_id", "classification_config_id", "classification_code", "selected_by"],
           [record.id, record.firmId, records[caseKey].id, records[configKey].id, `T58R1_AUX_${configKey}`, adminProfileId],
         );
+      } else if (key === "G2_SUCCESSOR_ASSESSMENT") {
+        // Task #72 repair: G2_SUCCESSOR_ASSESSMENT's id is a RESERVED
+        // FIXTURE ID, not a MATERIALIZED FIXTURE ROW. The frozen G2 T0-T10
+        // contract (Task #49/#52, unchanged by this task) requires this
+        // exact id to be ABSENT from `cpi_assessments` at G2 T0, and
+        // `writeSupersession` (r2-live-g-transport.ts) performs the one and
+        // only INSERT that brings this row into existence, at G2-T3. Prior
+        // to Task #72, this branch physically inserted a placeholder row
+        // here at bootstrap under the same id -- that made T0's absence
+        // check always fail, and would have collided with
+        // writeSupersession's own INSERT (same id, no ON CONFLICT) had T0
+        // been bypassed. This fixture key is therefore intentionally
+        // excluded from the physical INSERT every other key in this loop
+        // gets: `auxiliary.records.G2_SUCCESSOR_ASSESSMENT` still carries
+        // its real, frozen, ancestry-validated id (assertGAncestryIntegrity
+        // operates on the manifest, never on DB state) so the G2 executor,
+        // cleanup planner, and ownership/residue reconciliation all still
+        // see this key -- they just must not expect a *row* at that id
+        // until after writeSupersession runs. All of this key's required
+        // parents (G2_CASE, G2_PI_CASE_CLASSIFICATION, G2_CPI_SCOPE_CONFIG,
+        // G2_QUESTIONNAIRE_VERSION, G2_PRIOR_ASSESSMENT) are still
+        // materialized above/elsewhere in this same loop, so the future
+        // INSERT in writeSupersession never fails on a missing FK.
       } else {
-        // G1_LOCKED_ASSESSMENT / G2_PRIOR_ASSESSMENT / G2_SUCCESSOR_ASSESSMENT.
-        // G2_SUCCESSOR_ASSESSMENT is a bootstrap-time placeholder: per the
-        // Task 52 cleanup matrix its real row is (re)written by the live G2
-        // RPC timeline itself (G2-T3), the same "8 RPC-captured fixture key"
-        // placeholder-row pattern already documented for the F-registry.
+        // G1_LOCKED_ASSESSMENT / G2_PRIOR_ASSESSMENT: both are real,
+        // pre-existing assessment rows the G-scenarios operate ON (never
+        // created by the G executor itself), so they are fully
+        // materialized here, unlike G2_SUCCESSOR_ASSESSMENT above.
         const scopeCode = `T58R1_AUX_${scopeKey}_SCOPE`;
         const scopeLabel = `Task58R1 auxiliary ${scopeKey} scope`;
         await insertRowImpl(

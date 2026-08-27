@@ -1,0 +1,82 @@
+PHASE 3E-2 — TASK #72: G2 T0-T10 EXACT-TIMELINE EVIDENCE
+====================================================================
+
+REQUIREMENT
+-----------
+Run the real high-level G2 production adapter (`executeR2G2T0T10`,
+scripts/phase3e2-harness/r2-concrete-production-adapter.ts) over a fake
+low-level Postgres connection, with the successor row reserved-but-absent
+at T0 (not materialized, not upserted, precondition not relaxed), and
+require it to reach PASS end to end.
+
+EVIDENCE 1 — dedicated G2 sub-test (r2-live-g-transport.test.ts)
+--------------------------------------------------------------------
+This existing, unmodified test (20/20 checks) already exercises exactly
+this contract and continues to pass unchanged after the Task #72 fix:
+
+  - `g2Db` (the fake in-memory database) is seeded with ONLY
+    `assessment-prior-1`; `assessment-successor-1` is never inserted before
+    the run -- i.e. the successor is reserved (an id chosen by the test)
+    but not materialized, matching this task's contract exactly.
+  - `createR2LiveG2Transport` (the real transport, unchanged) is wired
+    directly to the fake connection -- no test-only shortcuts, no upsert
+    logic, no precondition relaxation.
+  - `executeR2G2T0T10` (the real high-level adapter, unchanged) runs
+    end-to-end: T0 read -> writeSupersession (the sole INSERT, at T3) ->
+    commit -> observeCommittedSupersession -> rejectStaleAction (SAVEPOINT
+    + rollback) -> cleanupRemovableSuccessorEffects (clears the FK, then
+    deletes the successor row) -> T8/T9/T10 reads.
+  - Assertions confirm: the prior row is retained and marked superseded;
+    the successor row's effects are gone after cleanup; exactly one
+    audit_events row was recorded; a SAVEPOINT was used for the stale
+    rejection; the FK-clearing UPDATE preceded the DELETE.
+  - Re-run for this task: PASS, 20/20 checks, unchanged.
+
+EVIDENCE 2 — parent-chain + reservation test (new, this task)
+--------------------------------------------------------------------
+scripts/phase3e2-harness/task72-g2-successor-reservation.test.ts (new
+file, 10/10 checks) drives the REAL `createR2LiveFixtureTransport` (the
+bootstrap transport this task actually modified) against a generic fake
+connection and confirms:
+
+  - Defect reproduction: replaying the pre-Task-#72 INSERT shape for
+    G2_SUCCESSOR_ASSESSMENT leaves that id "live" in the fake database --
+    reproducing the exact condition that used to fail G2 T0's
+    `successorAbsent` precondition.
+  - Repaired behavior: the current `materializeAuxiliaryGraph` leaves
+    G2_SUCCESSOR_ASSESSMENT's row absent, while G2_CASE,
+    G2_PI_CLASSIFICATION_CONFIG, G2_PI_CASE_CLASSIFICATION,
+    G2_CPI_SCOPE_CONFIG, G2_QUESTIONNAIRE_VERSION, and G2_PRIOR_ASSESSMENT
+    are all still physically inserted.
+  - The reserved id still surfaces exactly once in the method's returned
+    row list, so ownership/ancestry/cleanup bookkeeping is unaffected.
+
+EVIDENCE 3 — full lifecycle progression (task71-real-entrypoint-integration.test.ts)
+------------------------------------------------------------------------------------
+Before this task's fix, this test's real, unmodified stage log never
+reached G2 at all -- bootstrap itself failed the G2 T0 precondition. After
+the fix, the SAME unmodified test's stage log shows, for the first time,
+the entire G2 exact-timeline sequence completing successfully inside the
+real Task #57 lifecycle orchestrator:
+
+  g2-t0 -> g2-writeSupersession-read-prior -> g2-mark-superseded ->
+  g2-audit-insert -> g2-reject-stale -> g2-null-fk ->
+  [cleanupRemovableSuccessorEffects's DELETE] -> readT8 -> readT9 -> readT10
+
+All of T0 through T10's own internal checks pass (readT8's
+`priorRetained`/`successorEffectsAbsent`, readT9's audit/security counts,
+readT10's `exactReferents`/`residueCount === 0`). This confirms the exact
+frozen T0-T10 primitive genuinely passes end-to-end through the real
+production composition, not just in isolation.
+
+CONCLUSION FOR THIS REQUIREMENT
+--------------------------------
+The frozen G2 T0-T10 sequence itself is proven correct against the
+repaired bootstrap, via three independent angles (an existing dedicated
+transport test, a new reservation/parent-chain test, and the real
+end-to-end lifecycle log). This requirement is satisfied.
+
+The failure documented separately in
+phase3e2_task72_task71_full_composition_regression.txt occurs AFTER T0-T10
+completes -- in a separate, outer retention-cleanup step that is not part
+of the T0-T10 contract itself.

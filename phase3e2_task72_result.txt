@@ -1,0 +1,88 @@
+PHASE 3E-2 — TASK #72: G2 SUCCESSOR FIXTURE MATERIALIZATION REPAIR
+FINAL RESULT
+====================================================================
+
+SUMMARY
+-------
+The targeted defect -- `materializeAuxiliaryGraphImpl` physically inserting
+a `cpi_assessments` row for `G2_SUCCESSOR_ASSESSMENT` at bootstrap, in
+violation of the frozen G2 T0 "successor absent" precondition, and in
+latent conflict with `writeSupersession`'s own INSERT -- is fixed. The fix
+introduces a RESERVED FIXTURE ID vs MATERIALIZED FIXTURE ROW distinction at
+exactly one call site, without an UPSERT, without relaxing any frozen
+precondition, and without touching Task #49/#52 semantics, Migration 023,
+or the real `fn_supersede_cpi_assessment` RPC. See
+phase3e2_task72_g2_successor_root_cause.txt and
+phase3e2_task72_reserved_vs_materialized_contract.txt.
+
+The fix is verified correct and complete on its own terms:
+  - Defect-reproduction + repaired-behavior test: PASS (new test,
+    task72-g2-successor-reservation.test.ts, 10/10 checks).
+  - Parent-chain materialization test: PASS (same file).
+  - Full G2 T0-T10 sequence via the real high-level production adapter over
+    a fake low-level connection, no upsert, no relaxed precondition: PASS
+    (existing r2-live-g-transport.test.ts, 20/20 checks, plus the real
+    lifecycle log in task71-real-entrypoint-integration.test.ts). See
+    phase3e2_task72_g2_t0_t10_evidence.txt.
+  - Full regression across every other harness test file, tsc, static
+    checks 022/023, migration 023 SHA, migration 024 absence, diff hygiene,
+    and a secret scan: all clean. See phase3e2_task72_validation.txt.
+
+However, fixing this defect let the real Task #57 lifecycle progress
+further than ever before, and that progress exposed a SECOND, independent,
+pre-existing defect: a frozen-contract conflict between the G2 T0-T10
+primitive's own internal `cleanupRemovableSuccessorEffects` step (which
+already deletes the successor row as part of proving "successor effects
+absent") and the separate Task #54 "G2 retention cleanup" wrapper (which
+independently tries to delete the same row again afterward, and fails
+because it is already gone). Neither side of that conflict is something
+this task's brief authorized changing unilaterally -- doing so would mean
+picking a winner between two previously-accepted contracts (Task #49/#52's
+T0-T10 business contract vs. Task #54's Class A/B/C retention semantics)
+without an explicit decision to do so. Full detail:
+phase3e2_task72_task71_full_composition_regression.txt.
+
+As a direct result, the Task #71 full-composition integration test still
+does not reach PASS -- it now fails one step later than before, at a
+different and newly-reachable error, rather than at the originally
+targeted G2 T0 defect.
+
+CLASSIFICATION
+------------------
+D — FROZEN CONTRACT CONFLICT FOUND — STOP FOR GOVERNANCE REVIEW
+
+RATIONALE FOR THIS CLASSIFICATION (not A, B, or C)
+-------------------------------------------------------
+  - Not A ("full PASS ready for independent review"): the Task #71
+    full-composition test does not pass.
+  - Not B or C (a plain "partial/failed repair, Task #57 remains blocked"):
+    those classifications would understate what was actually found here.
+    This is not an incomplete repair or a bug in this task's own fix -- the
+    fix is complete and independently verified. What blocks full
+    composition is a genuine conflict between two OTHER, already-accepted
+    pieces of frozen code, which was simply never reachable in a single
+    real run until this fix cleared the path to it. Resolving it requires
+    a decision this task is not authorized to make on its own: which of
+    the two frozen contracts governs deletion of the successor row, or how
+    they should be reconciled (e.g. making one step idempotent, or
+    reassigning which subsystem owns the delete). That decision affects
+    already-accepted Task #49/#52/#54 semantics and belongs to governance
+    review, not to an in-flight, narrowly-scoped repair task.
+
+WHAT REMAINS FOR TASK #57
+------------------------------
+Task #57 (Live R2 Synthetic Acceptance) remains blocked. It cannot proceed
+until governance decides how to reconcile
+`cleanupRemovableSuccessorEffects` (inside the frozen G2 T0-T10 primitive)
+with `R2_G2_CLEANUP_ORDER`'s independent retention-cleanup pass for
+`G2_SUCCESSOR_ASSESSMENT`, and a follow-up repair task implements that
+decision and re-validates the full Task #71 composition end to end.
+
+STOP
+-----
+Per this task's own governing brief: no live R2 contact was made, at any
+point, before or after this classification. Task #57 was not run. The
+next gate is: (1) independent review of this task's artifacts and diff,
+and (2) a governance decision on the frozen-contract conflict documented
+in phase3e2_task72_task71_full_composition_regression.txt, before any
+further repair work is authorized.

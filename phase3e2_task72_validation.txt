@@ -1,0 +1,106 @@
+PHASE 3E-2 — TASK #72: FULL VALIDATION MATRIX
+====================================================================
+All commands below were run locally, offline, with zero live Supabase /
+network / database contact. No migration was run. No deployment action was
+taken. Task #57 was not run.
+
+1. TypeScript compiler
+------------------------
+  $ npx tsc --noEmit
+  Result: PASS (no errors)
+
+2. Harness test files (scripts/phase3e2-harness/*.test.ts)
+--------------------------------------------------------------
+  committed-f-local.test.ts .............................. 57/57 PASS
+  lane2-runtime-bridge.test.ts ............................. 5/5 PASS
+  live-acceptance-runner.test.ts .......................... 38/38 PASS
+  r2-auxiliary-fixture-manifest.test.ts ......... 80/80 PASS + 105 checks
+  r2-concrete-production-adapter.test.ts .................. 15/15 PASS
+  r2-concrete-production-normal-path.test.ts ................ 5/5 PASS
+  r2-evidence-label.test.ts ..................... 67 checks passed
+  r2-fixture-family.test.ts ..................... 245 checks passed
+  r2-g1-g2-exact.test.ts .................................... 4/4 PASS
+  r2-g-ancestry-support.test.ts ............................. 6/6 PASS
+  r2-g-production-wiring.test.ts ........................... 42/42 PASS
+  r2-live-access-revocation-transport.test.ts ... 25 checks passed
+  r2-live-auth-transport.test.ts ................. 32 checks passed
+  r2-live-composition.test.ts .................... 18 checks passed
+  r2-live-config.test.ts ......................... 20 checks passed
+  r2-live-fixture-transport.test.ts .............. 91 checks passed
+  r2-live-full-composition.test.ts ............... 23 checks passed
+  r2-live-g-transport.test.ts .................... 20 checks passed
+  r2-live-http-transport.test.ts ................. 26 checks passed
+  r2-live-pg.test.ts ............................. 22 checks passed
+  r2-live-totp.test.ts ........................... 15 checks passed
+  r2-manifest-continuity-repair.test.ts .......... 45 checks passed
+  r2-production-adapter-bundle.test.ts ...................... 6/6 PASS
+  r2-production-composition.test.ts ........................ 17/17 PASS
+  r2-role-model.test.ts .......................... 14 checks passed
+  r2-schema-defect-regression.test.ts ............ 36 checks passed
+  task32-local.test.ts ..................................... 33/33 PASS
+  task67-access-revocation-contract.test.ts ...... 16 checks passed
+  task67-lifecycle-orchestrator.test.ts .......... 21 checks passed
+  task69-live-entrypoint-wiring.test.ts .................... 37/37 PASS
+  task72-g2-successor-reservation.test.ts (NEW) .. 10 checks passed
+  task71-real-entrypoint-integration.test.ts ................ FAIL
+    (progresses through the entire lifecycle for the first time, then
+    fails at a new, separate, previously-unreachable frozen-contract
+    conflict -- see phase3e2_task72_task71_full_composition_regression.txt.
+    This is the sole non-passing item in this matrix, and it is the reason
+    for this task's classification.)
+
+  Every file besides task71-real-entrypoint-integration.test.ts passes with
+  identical results to before this task's change -- zero regressions.
+
+3. Static schema/contract checks
+-----------------------------------
+  $ npx tsx scripts/static-check-022.ts
+  Result: 115 passed, 0 failed
+
+  $ npx tsx scripts/static-check-023.ts
+  Result: 455/455 passed, 0 failed
+
+4. Migration integrity
+--------------------------
+  Migration 023 SHA-256:
+    810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+  (unchanged from the value recorded before this task)
+
+  Migration 024: absent (confirmed via directory listing)
+
+5. Diff hygiene
+------------------
+  $ git diff --check
+  Result: clean (no whitespace errors)
+
+6. Secret scan
+-----------------
+  Manual grep of the full diff for password/secret/api-key/token/bearer/
+  postgres connection strings/supabase.co hostnames: no matches besides
+  the pre-existing environment secret NAMES already listed in this
+  workspace's configuration (never their values, which were never read,
+  displayed, or embedded anywhere in this task's changes or artifacts).
+
+7. Build
+-----------
+  Not run as a separate step beyond `tsc --noEmit` above: this task's only
+  code change is confined to scripts/phase3e2-harness/ (a standalone,
+  tsx-executed harness, not part of the Next.js application bundle), so
+  `tsc --noEmit` and the harness test suite above are the correct and
+  sufficient build-equivalent checks for this change's actual surface
+  area. No application source file (app/, lib/, etc.) was touched.
+
+FILES CHANGED BY THIS TASK
+------------------------------
+  M  scripts/phase3e2-harness/r2-live-fixture-transport.ts  (the fix)
+  A  scripts/phase3e2-harness/task72-g2-successor-reservation.test.ts (new test)
+  A  phase3e2_task72_g2_successor_root_cause.txt
+  A  phase3e2_task72_reserved_vs_materialized_contract.txt
+  A  phase3e2_task72_g2_t0_t10_evidence.txt
+  A  phase3e2_task72_task71_full_composition_regression.txt
+  A  phase3e2_task72_validation.txt (this file)
+  A  phase3e2_task72_result.txt
+  A  phase3e2_task72.diff (unified diff of the code fix)
+
+No other file was modified. No migration file was added or changed. No
+environment secret was read, displayed, or written.

@@ -1,0 +1,431 @@
+PHASE 3E-2 — TASK #72
+G2 SUCCESSOR FIXTURE MATERIALIZATION REPAIR
+
+LOCAL IMPLEMENTATION + LOCAL VALIDATION ONLY
+
+NO LIVE SUPABASE
+NO REAL HTTP
+NO REAL DATABASE CONNECTION
+NO AUTH/MFA LIVE ACTION
+NO LIVE F1–F12
+NO LIVE G1/G2
+NO MIGRATIONS
+NO DEPLOYMENT
+DO NOT RUN TASK #57
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #71 genuine full-composition execution exposed a pre-existing G2 harness
+defect.
+
+Current behavior:
+
+- bootstrap materializes a cpi_assessments row for
+  G2_SUCCESSOR_ASSESSMENT at its final frozen ID;
+
+- G2 T0 requires that successor assessment ID to be ABSENT;
+
+- writeSupersession later performs the intended INSERT using that exact ID;
+
+therefore:
+
+1. T0 fails because the row already exists; and
+2. if T0 were bypassed, writeSupersession would hit a primary-key collision.
+
+Task #72 must repair the FIXTURE MATERIALIZATION defect.
+
+============================================================
+1. FROZEN G2 SEMANTICS MUST NOT CHANGE
+============================================================
+
+Preserve the existing Task #49 / Task #52 frozen G2 contract.
+
+In particular:
+
+At G2 T0:
+
+G2_SUCCESSOR_ASSESSMENT row must be ABSENT.
+
+During G2 supersession:
+
+writeSupersession must create the successor row.
+
+Do NOT change T0 to allow an already-existing successor.
+
+Do NOT change the business meaning of G2.
+
+============================================================
+2. DO NOT USE UPSERT AS THE FIX
+============================================================
+
+Do NOT convert writeSupersession from INSERT to UPSERT merely to accommodate
+premature fixture materialization.
+
+The frozen successor operation is creation of a new assessment.
+
+An UPSERT would conceal an invalid pre-existing row and weaken the G2
+precondition.
+
+Unless an authoritative frozen contract explicitly proves otherwise:
+
+writeSupersession INSERT semantics must remain unchanged.
+
+============================================================
+3. MANIFEST ID != MATERIALIZED ROW
+============================================================
+
+The frozen manifest may reserve:
+
+G2_SUCCESSOR_ASSESSMENT
+
+with its exact deterministic/final ID without requiring the corresponding
+cpi_assessments row to exist before G2 runs.
+
+Implement the narrow distinction:
+
+RESERVED FIXTURE ID
+
+vs
+
+MATERIALIZED FIXTURE ROW.
+
+The successor ID must remain available to the G2 executor while its DB row is
+absent at T0.
+
+============================================================
+4. BOOTSTRAP REPAIR
+============================================================
+
+Find the exact bootstrap/materialization logic identified by Task #71.
+
+Modify only the relevant G2 auxiliary materialization behavior so that:
+
+- all required G2 parent/prerequisite rows are materialized;
+- G2_SUCCESSOR_ASSESSMENT ID remains frozen and owned;
+- the successor cpi_assessments row itself is NOT inserted during bootstrap.
+
+Do not remove required parent-chain fixtures.
+
+============================================================
+5. TASK #52 PARENT CHAIN
+============================================================
+
+Preserve Task #52's dedicated G2 ancestry.
+
+Verify all required parents for the future successor INSERT exist before G2:
+
+- firm
+- case
+- PI classification/config ancestry
+- questionnaire version
+- assessment scope/config ancestry
+- any other frozen FK prerequisite.
+
+The repair must not reintroduce a missing-FK problem.
+
+============================================================
+6. T0 PRECONDITION
+============================================================
+
+After bootstrap, prove:
+
+successor assessment ID:
+ABSENT
+
+all required successor parent rows:
+PRESENT
+
+current/predecessor assessment state:
+exactly as frozen.
+
+T0 must pass without weakening its predicate.
+
+============================================================
+7. writeSupersession
+============================================================
+
+Preserve the existing intended INSERT semantics.
+
+During G2 execution prove:
+
+before:
+successor ID absent
+
+operation:
+INSERT successor at frozen ID
+
+after:
+exactly one successor row exists
+
+no PK conflict
+
+no duplicate successor
+
+superseded_at / superseded_by:
+exactly as frozen.
+
+============================================================
+8. MANIFEST / OWNERSHIP
+============================================================
+
+Preserve the frozen G2_SUCCESSOR_ASSESSMENT manifest identity.
+
+Ownership/reconciliation must distinguish:
+
+reserved-but-not-yet-created at T0
+
+from:
+
+created-and-owned after writeSupersession.
+
+Do not classify the reserved ID itself as missing residue before its contracted
+creation step.
+
+============================================================
+9. CLEANUP / RETENTION
+============================================================
+
+After G2 creates the successor, preserve the frozen cleanup/retention class.
+
+Do not change Class A/B/C semantics merely because bootstrap behavior changes.
+
+Final residue expectations remain unchanged.
+
+============================================================
+10. NO FROZEN CONTRACT CHANGE
+============================================================
+
+Do NOT modify:
+
+Task #49 G2 normative semantics
+Task #52 ancestry semantics
+G2 T0–T10 business contract
+Migration 023
+Migration 024 decision
+production fn_supersede_cpi_assessment.
+
+This is an acceptance-harness fixture-materialization repair only.
+
+============================================================
+11. TEST — DEFECT REPRODUCTION
+============================================================
+
+Add a focused regression demonstrating the old defect:
+
+bootstrap materializes successor row
+→ T0 fails
+→ INSERT would collide.
+
+Then demonstrate repaired behavior:
+
+bootstrap reserves successor ID but does not insert row
+→ T0 passes
+→ writeSupersession INSERT succeeds exactly once.
+
+============================================================
+12. TEST — PARENT CHAIN
+============================================================
+
+Prove repaired bootstrap still materializes every required parent row.
+
+A future successor INSERT must not fail on FK prerequisites.
+
+============================================================
+13. TEST — FULL G2 T0–T10
+============================================================
+
+Run the real high-level G2 production adapter over fake low-level PostgreSQL.
+
+Require the exact frozen T0–T10 sequence PASS.
+
+No upsert.
+
+No relaxed precondition.
+
+============================================================
+14. TASK #71 FULL COMPOSITION
+============================================================
+
+Re-run the genuine Task #71 real-entrypoint integration test.
+
+It must now progress beyond the previous G2 T0 failure and traverse:
+
+real Task57 entrypoint
+→ Auth bootstrap
+→ MFA/AAL2
+→ F1–F12
+→ G1
+→ G2
+→ cleanup
+→ retained evidence
+→ Auth/MFA closure
+→ final residue.
+
+Do not modify the test to bypass G2.
+
+============================================================
+15. OLD-PATH EXCLUSION
+============================================================
+
+Preserve Task #71 entrypoint work.
+
+The genuine full-composition test must continue to prove:
+
+correct Task57 lifecycle reachable
+
+old premature Auth-closure path not used.
+
+============================================================
+16. TOKEN / AUTH-CLOSURE REGRESSION
+============================================================
+
+Preserve Task #69 token continuity and Task #67 closure semantics.
+
+Require:
+
+real high-level sign-in token capture path
+stale-token proof
+future-login denial
+MFA removal
+ban
+profile inactive
+Class-C retention
+
+all remain locally executable.
+
+============================================================
+17. NO LIVE I/O
+============================================================
+
+Task #72 is strictly local.
+
+Require:
+
+REAL HTTP = 0
+REAL DB = 0
+LIVE AUTH = 0
+LIVE MFA = 0
+LIVE F = 0
+LIVE G1 = 0
+LIVE G2 = 0
+MAIN POC CONTACT = 0
+OLD DISPOSABLE CONTACT = 0.
+
+============================================================
+18. REGRESSION
+============================================================
+
+Run fresh:
+
+all harness tests
+
+Task #61
+Task #63
+Task #67
+Task #69
+Task #71
+G1
+G2
+wrong-project safety.
+
+Require:
+
+TypeScript PASS
+
+npm run build PASS
+
+git diff --check PASS
+
+secret scan PASS
+
+static-check-022:
+115 / 115
+
+static-check-023:
+455 / 455
+
+Migration 023 SHA:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024:
+
+ABSENT.
+
+============================================================
+19. REQUIRED ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task72_g2_successor_root_cause.txt
+
+phase3e2_task72_reserved_vs_materialized_contract.txt
+
+phase3e2_task72_g2_t0_t10_evidence.txt
+
+phase3e2_task72_task71_full_composition_regression.txt
+
+phase3e2_task72_validation.txt
+
+phase3e2_task72_result.txt
+
+plus genuine unified diff.
+
+No credentials.
+
+============================================================
+20. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #72 G2 SUCCESSOR MATERIALIZATION REPAIR PASS —
+FROZEN SUCCESSOR ID RESERVED BUT NOT PRE-MATERIALIZED —
+G2 T0 ABSENCE PRECONDITION PRESERVED —
+writeSupersession INSERT SEMANTICS PRESERVED —
+G2 T0–T10 PASS —
+TASK #71 GENUINE FULL-COMPOSITION PASS —
+ZERO LIVE I/O —
+READY FOR INDEPENDENT TASK72 REVIEW
+
+B.
+
+TASK #72 G2 REPAIR PARTIAL —
+TASK #57 REMAINS BLOCKED
+
+C.
+
+TASK #72 G2 REPAIR FAIL —
+TASK #57 REMAINS BLOCKED
+
+D.
+
+TASK #72 FROZEN CONTRACT CONFLICT FOUND —
+STOP FOR GOVERNANCE REVIEW
+
+============================================================
+21. STOP
+============================================================
+
+If PASS:
+
+STOP.
+
+DO NOT CONTACT R2.
+
+DO NOT RUN TASK #57.
+
+Next gate:
+
+INDEPENDENT ACTUAL-FILE REVIEW OF TASK #72 + TASK #71 FULL-COMPOSITION RESULT.
+
+If that review passes:
+
+proceed directly to controlled live Task #57.
+
+STOP.

@@ -1,0 +1,86 @@
+PHASE 3E-2 — TASK #72: G2 SUCCESSOR FIXTURE MATERIALIZATION REPAIR
+ROOT-CAUSE WRITEUP
+====================================================================
+
+SCOPE OF THIS TASK
+-------------------
+Task #72 repairs exactly one defect: the previously-undetected G2
+successor-placeholder collision discovered while wiring the real Task #57
+entrypoint (documented at the time in
+phase3e2_task71_g2_successor_defect.txt). No live Supabase project, real
+HTTP, real database connection, live Auth/MFA, live F1-F12, live G1/G2,
+migration, or deployment action was performed anywhere in this task. Task
+#57 itself was not run.
+
+THE DEFECT (recap, now with an exact fix)
+-------------------------------------------
+`materializeAuxiliaryGraphImpl` (scripts/phase3e2-harness/
+r2-live-fixture-transport.ts) builds the entire G1/G2 auxiliary fixture
+graph during bootstrap. Before this task, its G-lane loop
+(`for (const key of [...R2_G1_MATERIALIZATION_ORDER,
+...R2_G2_MATERIALIZATION_ORDER])`) treated every non-case/config/scope/
+version key identically: `G1_LOCKED_ASSESSMENT`, `G2_PRIOR_ASSESSMENT`, and
+`G2_SUCCESSOR_ASSESSMENT` all fell into one `else` branch that issued a
+physical `INSERT INTO cpi_assessments (...)` under the key's id.
+
+That is correct for `G1_LOCKED_ASSESSMENT` and `G2_PRIOR_ASSESSMENT` --
+both are pre-existing rows the G-scenarios operate ON, never created by the
+G executor itself. It is wrong for `G2_SUCCESSOR_ASSESSMENT`: the frozen
+G2 T0-T10 contract (r2-live-g-transport.ts's `readT0`, unchanged by this
+task) requires this exact id to be ABSENT from `cpi_assessments` at G2 T0
+(`successorAbsent: true`), and `writeSupersession` (also unchanged) performs
+the one and only INSERT that is supposed to bring this row into existence,
+at G2-T3, with no `ON CONFLICT` clause.
+
+Consequently, prior to this fix:
+  - T0's precondition check always failed the moment bootstrap ran for
+    real (the successor row already existed), OR
+  - if T0's check had been bypassed, `writeSupersession`'s own INSERT would
+    have hit a primary-key collision against the bootstrap row.
+
+Both failure modes made a genuine, correctly-wired G2 dispatch
+unreachable. This was invisible until Task #71 wired the real production
+entrypoint end-to-end for the first time -- no earlier test exercised
+bootstrap and G2 T0-T10 through the same, real, unmodified code path.
+
+THE FIX
+-------
+`materializeAuxiliaryGraphImpl`'s G-lane loop now special-cases
+`G2_SUCCESSOR_ASSESSMENT` into its own branch that performs NO physical
+INSERT. Its id is still pushed into the method's returned row list (one
+`R2MaterializedAuxiliaryRow` per manifest key, exactly as before) so every
+downstream consumer that reads the *manifest* (ancestry integrity, cleanup
+planning, ownership/residue reconciliation) still sees this key -- only the
+physical database row is deferred. All of `G2_SUCCESSOR_ASSESSMENT`'s
+required parents (`G2_CASE`, `G2_PI_CASE_CLASSIFICATION`,
+`G2_CPI_SCOPE_CONFIG`, `G2_QUESTIONNAIRE_VERSION`, `G2_PRIOR_ASSESSMENT`)
+are still materialized elsewhere in the same loop, so `writeSupersession`'s
+later INSERT never fails on a missing foreign key.
+
+See phase3e2_task72_reserved_vs_materialized_contract.txt for the general
+naming/contract this introduces, and phase3e2_task72_g2_t0_t10_evidence.txt
+for proof the frozen T0-T10 sequence now passes end-to-end against a real
+low-level connection.
+
+NOT CHANGED
+-----------
+  - Task #49 G2 normative semantics (T0-T10 business contract).
+  - Task #52 G-ancestry manifest/materialization/cleanup ordering constants.
+  - `writeSupersession`'s INSERT statement, parameters, or postconditions
+    (no UPSERT was introduced; the explicit prohibition in the Task #72
+    brief against converting this to an UPSERT was honored).
+  - Migration 023 (SHA unchanged, see phase3e2_task72_validation.txt) and
+    migration 024 (still absent).
+  - The real production `fn_supersede_cpi_assessment` RPC.
+
+A SECOND, SEPARATE DEFECT SURFACED BY THIS FIX
+-----------------------------------------------
+Fixing this defect let execution progress further than ever before, which
+exposed a second, independent, pre-existing contradiction between two
+already-accepted subsystems (the frozen G2 T0-T10 primitive's own internal
+`cleanupRemovableSuccessorEffects` step, and the separate Task #54 "G2
+retention cleanup" wrapper). That defect is out of this task's scope by the
+brief's own terms ("do not change Class A/B/C semantics", "final residue
+expectations remain unchanged") and is documented in full in
+phase3e2_task72_task71_full_composition_regression.txt. It is the reason
+this task's final classification is D, not A.

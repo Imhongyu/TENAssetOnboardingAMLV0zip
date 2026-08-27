@@ -1,0 +1,72 @@
+PHASE 3E-2 — TASK #72: RESERVED FIXTURE ID vs MATERIALIZED FIXTURE ROW
+CONTRACT DEFINITION
+====================================================================
+
+This task introduces (in comments and structure, not in a new type) a
+narrow distinction that the auxiliary fixture manifest and bootstrap
+transport must both respect going forward:
+
+RESERVED FIXTURE ID
+--------------------
+A fixture key's id is "reserved" when:
+  - It appears in `R2AuxiliaryFixtureManifest.records[key].id`, deterministically
+    derived the same way as every other key (via
+    `createR2AuxiliaryFixtureManifest`, unchanged by this task).
+  - It participates in ancestry validation (`assertGAncestryIntegrity`),
+    materialization ordering (`R2_G2_MATERIALIZATION_ORDER`), cleanup
+    ordering (`R2_G2_CLEANUP_ORDER`), and the manifest-level
+    `R2MaterializedAuxiliaryRow` returned by `materializeAuxiliaryGraph`.
+  - It is therefore fully "owned" by the current run/marker for every
+    purpose that only needs the id-and-metadata level of the fixture graph,
+    not the physical database row.
+
+A reserved id carries no guarantee that a row exists in the database under
+that id. Code that only needs the id (ancestry checks, cleanup target
+selection, ownership bookkeeping) must keep working whether or not the row
+has been physically created yet.
+
+MATERIALIZED FIXTURE ROW
+--------------------------
+A fixture key's row is "materialized" when a real `INSERT` has been issued
+for it against the target table, under its reserved id. For every auxiliary
+fixture key except one, reservation and materialization happen atomically,
+in the same `materializeAuxiliaryGraph` call, and this distinction is
+invisible.
+
+THE ONE EXCEPTION: G2_SUCCESSOR_ASSESSMENT
+---------------------------------------------
+`G2_SUCCESSOR_ASSESSMENT` is reserved at bootstrap (same as every other
+key) but deliberately NOT materialized at bootstrap. Its row only comes
+into existence later, at G2-T3, when `writeSupersession`
+(r2-live-g-transport.ts, unchanged by this task) performs its own INSERT
+under the same reserved id. Between bootstrap and G2-T3, the id is valid
+and owned, but no `cpi_assessments` row exists for it -- and the frozen G2
+T0 precondition (`successorAbsent: true`) requires exactly that state.
+
+Symmetrically, by G2-T8 (`cleanupRemovableSuccessorEffects`, also
+unchanged), the row is deleted again -- so the row's *materialized* window
+is narrow (T3 through T7), even though the id stays *reserved* for the
+entire run, including in the later (separately tracked) retention-cleanup
+step. See phase3e2_task72_task71_full_composition_regression.txt for why
+that narrow, transient materialization window is itself the source of a
+second, unrelated defect this task did not fix.
+
+WHY NOT AN UPSERT
+------------------
+The Task #72 brief explicitly rejected converting `writeSupersession`'s
+INSERT into an UPSERT as a way to tolerate a pre-existing row. That would
+have concealed the actual bug (an invalid row existing before it should)
+rather than fixing its cause (bootstrap creating that row in the first
+place). The fix implemented here instead removes the premature row
+entirely, so `writeSupersession`'s plain INSERT is the sole, correct
+creation point -- exactly as the frozen contract already assumed.
+
+WHERE THIS CONTRACT LIVES IN CODE
+------------------------------------
+The distinction is documented at its point of use only (comments in
+`materializeAuxiliaryGraphImpl`'s header and its `G2_SUCCESSOR_ASSESSMENT`
+branch, scripts/phase3e2-harness/r2-live-fixture-transport.ts). No new
+exported type, flag, or field was introduced -- the manifest's existing
+shape already supports "reserved but not yet a row" for every key; only
+this one call site needed to stop assuming reservation implies
+materialization.

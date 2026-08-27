@@ -1,11 +1,16 @@
 ---
-name: Phase 3E-2 G2 successor-placeholder collision
-description: A real defect in the live G1/G2 acceptance harness transport — bootstrap materializes a real row at the G2 successor's final id, then G2's own write later collides with it. Found via a full bootstrap+SQL-faithful integration test; not yet fixed.
+name: Reserved fixture id vs materialized fixture row
+description: A bootstrap step that owns an id for a fixture graph must not assume owning the id means a physical row must exist yet — a later step may be the sole, correct place that creates it.
 ---
 
-## The defect
-`r2-live-fixture-transport.ts`'s auxiliary-graph bootstrap (`materializeAuxiliaryGraphImpl`) inserts a real `cpi_assessments` row for `G2_SUCCESSOR_ASSESSMENT` under its *final* id (same id `r2-live-composition.ts`'s `successorAssessmentId()` getter later resolves to). `r2-live-g-transport.ts`'s `writeSupersession()` then does a bare `INSERT` at that same id — a primary-key collision against real Postgres — and G2's own `readT0()` precondition (`successorAbsent`) already fails before that INSERT is even reached, since the placeholder always already exists once bootstrap has run.
+## The pattern
+A live-harness bootstrap step inserted a real row for every key in a fixture manifest, including one whose actual row-creation was contractually owned by a *later* step in the same run (a "supersession" write that performs the one and only INSERT for that id). Because bootstrap ran first and always inserted a row under that same id, the later step's own precondition (requiring that id's row to be absent) always failed, and had the precondition been bypassed, the later step's plain INSERT would have collided on the primary key.
 
-**Why:** the bootstrap step is contractually required (by a frozen assertion in `r2-concrete-production-adapter.ts`'s `bootstrapFixtureGraph`) to materialize a real row for every one of the 27 auxiliary keys, including the one G2 later needs to insert fresh — nobody had previously combined "run the real bootstrap" with "run the real SQL-text-driven G1/G2 transport" in one test, so this went undetected through Tasks #52/#54/#58R1/#60/#65.
+**Why:** a fixture-graph bootstrap contract that requires "one row per key" is not the same claim as "one row per key, right now." When a key's row is supposed to come from a specific, later, single-writer step, bootstrap must reserve the id (so ancestry/ownership/cleanup bookkeeping still works) without materializing the row.
 
-**How to apply:** do not fix this inside an unrelated task (e.g. CLI-wiring work) — it requires a coupled two-part change: (a) make `writeSupersession`'s INSERT an `ON CONFLICT (id) DO UPDATE` upsert, and (b) change G2's T0 precondition from "successor row absent" to "successor row still in its untouched bootstrap-placeholder state." Full location detail and the exact minimum repair: `phase3e2_task71_g2_successor_defect.txt` at the repo root. Confined to acceptance-harness code — does not call the real production `fn_supersede_cpi_assessment` RPC, so it is not a live-app-facing bug.
+**Fix pattern that worked:** split bootstrap's per-key loop so the one exception key gets no physical INSERT, while still being pushed into the returned per-key row list (so downstream manifest-level consumers are unaffected). Do NOT convert the later step's INSERT into an upsert to tolerate a pre-existing row — that conceals the actual bug instead of removing its cause.
+
+**How to apply:** whenever a bootstrap/setup step claims "N rows for N manifest keys" as an invariant, check whether any key's real row is supposed to be created by a *different*, later, single-owner code path before assuming bootstrap should materialize it too.
+
+## Downstream defect this fix exposed
+Fixing the above let a full lifecycle composition run far enough, for the first time, to reach a second, independent, pre-existing conflict: an already-accepted "exact business-timeline" primitive's own internal cleanup step deleted the same row that a *separate*, already-accepted "auxiliary retention cleanup" wrapper (run right after the primitive returns) also tries to delete — both assuming they own the one deletion. See `frozen-cleanup-ownership-conflict.md`.
