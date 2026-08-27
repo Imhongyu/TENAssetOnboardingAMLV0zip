@@ -1,0 +1,105 @@
+PHASE 3E-2 — TASK #69 — VALIDATION REPORT
+=============================================
+
+HARNESS TEST FILES (spec section 27)
+----------------------------------------
+All run from repository root via `npx tsx <file>`.
+
+Files passed / total: 30 / 30
+
+  committed-f-local.test.ts .......................... 57 / 57 PASS
+  lane2-runtime-bridge.test.ts ........................ 5 / 5  PASS
+  live-acceptance-runner.test.ts ..................... 38 / 38 PASS
+  r2-auxiliary-fixture-manifest.test.ts ............. 105 / 105 PASS
+  r2-concrete-production-adapter.test.ts ............. 15 / 15 PASS
+  r2-concrete-production-normal-path.test.ts .......... 5 / 5  PASS
+  r2-evidence-label.test.ts .......................... 67 / 67 PASS
+  r2-fixture-family.test.ts ........................ 245 / 245 PASS
+  r2-g1-g2-exact.test.ts ............................... 4 / 4  PASS
+  r2-g-ancestry-support.test.ts ........................ 6 / 6  PASS
+  r2-g-production-wiring.test.ts ..................... 42 / 42 PASS
+  r2-live-access-revocation-transport.test.ts ........ 25 / 25 PASS
+  r2-live-auth-transport.test.ts ..................... 32 / 32 PASS
+  r2-live-composition.test.ts ........................ 18 / 18 PASS
+  r2-live-config.test.ts ............................. 20 / 20 PASS
+  r2-live-fixture-transport.test.ts .................. 91 / 91 PASS
+  r2-live-full-composition.test.ts ................... 23 / 23 PASS
+  r2-live-g-transport.test.ts ......................... 20 / 20 PASS
+  r2-live-http-transport.test.ts ..................... 26 / 26 PASS
+  r2-live-pg.test.ts .................................. 22 / 22 PASS
+  r2-live-totp.test.ts ................................ 15 / 15 PASS
+  r2-manifest-continuity-repair.test.ts .............. 45 / 45 PASS
+  r2-production-adapter-bundle.test.ts ................ 6 / 6  PASS
+  r2-production-composition.test.ts .................. 17 / 17 PASS
+  r2-role-model.test.ts ............................... 14 / 14 PASS
+  r2-schema-defect-regression.test.ts ................. 36 / 36 PASS
+  task32-local.test.ts ............................... 33 / 33 PASS
+  task67-access-revocation-contract.test.ts ........... 16 / 16 PASS
+  task67-lifecycle-orchestrator.test.ts ............... 21 / 21 PASS
+  task69-live-entrypoint-wiring.test.ts (NEW) ......... 37 / 37 PASS
+
+Checks passed / total: 1106 / 1106
+
+29 pre-existing files (Task #68's reported baseline) all still PASS
+unchanged, plus the 1 new Task #69 file. No test file's check count
+regressed relative to the pre-Task-69 baseline.
+
+TYPESCRIPT
+----------
+`npx tsc --noEmit -p .` -> PASS, no errors, no output.
+
+BUILD
+-----
+`npm run build` -> PASS. Next.js production build completed; all routes
+compiled (17 static/dynamic pages, all API routes). No build errors.
+
+GIT DIFF --CHECK
+-----------------
+`git diff --check` -> PASS, no whitespace errors, clean exit 0.
+
+SECRET SCAN
+-----------
+Manual pattern scan (`sk_live`, `AKIA[0-9A-Z]{16}`, PEM private-key headers,
+`eyJhbGciOi...` JWT-shaped strings, inline `password = "..."` literals,
+`sb_secret_...` literal key material) run against:
+  - the full unified diff of all modified/new source files
+  - the concatenated content of the three new files
+  -> no matches. Only synthetic, self-describing placeholder strings are
+     present (e.g. `"fake-token"`,
+     `"super-secret-real-looking-token-value"` used purely as an opaque
+     test fixture value, `unused-g2-request-field:...`). No real
+     credential, connection string, or key material appears in any new or
+     modified file.
+
+STATIC CHECKS
+-------------
+`npx tsx scripts/static-check-022.ts` -> 115 / 115 PASSED, exit 0.
+`npx tsx scripts/static-check-023.ts` -> 455 / 455 PASSED, exit 0.
+Both unaffected by Task #69 (no migration or SQL changes).
+
+MIGRATION GOVERNANCE (spec section 28)
+------------------------------------------
+Migration 023 SHA-256 (recomputed from disk):
+  810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+  -- matches the frozen baseline unchanged.
+Migration 024: absent (`ls supabase/migrations/` has no `024*` file).
+No schema changes of any kind were made by Task #69.
+
+NO LIVE I/O (spec section 26)
+----------------------------------
+REAL HTTP = 0, REAL DB = 0, LIVE AUTH = 0, LIVE MFA = 0, LIVE F = 0,
+LIVE G1 = 0, LIVE G2 = 0, MAIN POC CONTACT = 0, OLD DISPOSABLE CONTACT = 0.
+Every test in this session runs entirely against in-memory fakes / a
+minimal fake `fetch`; no real network socket was opened, no real Supabase
+project (R2 or otherwise) was contacted, and Task #57 itself was not run.
+
+UNIFIED DIFF (spec section 29)
+-----------------------------------
+File: phase3e2_task69_unified.diff (repository root)
+Lines: 1241
+Bytes: 59906
+SHA-256: 37ce3c3749887e9f75662f2397285ebaa21482a62ee7777f40a4442697ea1e23
+Covers: live-acceptance.ts, runtime-factory.ts, r2-live-composition.ts,
+r2-concrete-production-adapter.ts (modified), access-token-registry.ts,
+r2-live-task57-composition.ts, task69-live-entrypoint-wiring.test.ts (new).
+No secrets present (see SECRET SCAN above).

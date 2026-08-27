@@ -23,6 +23,7 @@ import {
   createCommittedFPlanFromManifest,
   type CommittedFFixtureKey,
   type CommittedFManifest,
+  type CommittedFPersona,
 } from "./committed-f-contract";
 import { createR2AuxiliaryFixtureManifest } from "./r2-auxiliary-fixture-manifest";
 import {
@@ -56,6 +57,19 @@ import { createR2LiveFixtureTransport, R2_FIXTURE_INSERT_PLANS } from "./r2-live
 export interface R2LiveActivationConfiguration extends R2LiveConfig {
   readonly fetchImpl: R2FetchLike;
   readonly pgClientConstructor: R2PgClientConstructor;
+  /**
+   * Task #69 — optional, additive pass-through to
+   * createR2ConcreteProductionAdapterBundle's identically-named hook. Every
+   * existing caller that omits it (including r2-task65-smoke.ts and all
+   * existing tests) keeps today's exact behavior.
+   */
+  readonly onAccessTokenCaptured?: (entry: {
+    readonly actualUserId: string;
+    readonly persona: CommittedFPersona;
+    readonly marker: string;
+    readonly email: string;
+    readonly accessToken: string;
+  }) => void;
 }
 
 /**
@@ -117,6 +131,7 @@ export function createR2LiveCommittedFAdapters(configuration: R2LiveActivationCo
     unauthenticatedHttp: http,
     evidence: fixtures,
     cleanup: fixtures,
+    ...(configuration.onAccessTokenCaptured ? { onAccessTokenCaptured: configuration.onAccessTokenCaptured } : {}),
   });
 
   const support: R2ProductionExecutionSupport = createR2ManifestBoundExecutionSupport(

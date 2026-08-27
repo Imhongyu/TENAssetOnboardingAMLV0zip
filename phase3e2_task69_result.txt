@@ -1,0 +1,98 @@
+PHASE 3E-2 — TASK #69 — RESULT
+===================================
+REAL TASK #57 ENTRYPOINT WIRING + LIVE SESSION TOKEN CONTINUITY REPAIR
+
+SUMMARY
+-------
+Task #68 found two integration defects in Task #67's otherwise-correct
+corrected lifecycle: (1) `executeTask57Lifecycle` was unreachable from the
+real live entrypoint, which still ran the old whole-lifecycle
+`executeCommittedFPlan` (closing Auth users before G1/G2); (2)
+`resolveAccessToken` had zero real callers, so real sign-out access
+revocation had no genuine token to act on. Task #69 repairs exactly these
+two defects, locally only, with zero live/network/DB/Auth/MFA action and
+without running Task #57 itself.
+
+WHAT WAS DONE
+-------------
+- `runtime-factory.ts`: `ReviewedRuntimeDependencies` gains an optional
+  `task57LifecycleWiring` field; `ReviewedLane2Runtime`'s constructor now
+  has a dedicated, mutually-exclusive branch that wires the real
+  `executeTask57Lifecycle` orchestrator (unmodified) into the runtime
+  surface, structurally displacing the old whole-lifecycle path for any
+  composition that supplies it.
+- `live-acceptance.ts`: `LiveAcceptanceRuntime` gains an optional
+  `executeTask57Lifecycle`; `executeAcceptanceFlow` calls it once when
+  present, validates its result, and reuses its G-outcome for the "G2"
+  scenario-id loop entry instead of re-dispatching G1/G2.
+- New `access-token-registry.ts`: a narrow, in-memory, never-persisted,
+  fail-closed token registry (`capture`/`resolve`/`clear`).
+- `r2-concrete-production-adapter.ts` / `r2-live-composition.ts`: minimal
+  additive hook (`onAccessTokenCaptured`) at the two existing real
+  sign-in/upgrade token-capture sites, opt-in, no change for existing
+  callers.
+- New `r2-live-task57-composition.ts`: the reviewed R2 production
+  composition for this lifecycle, reusing the already-reviewed Task
+  #58/#65 F/G adapters unchanged, adding only the token-registry wiring
+  and the `G2Request` builder.
+- New `task69-live-entrypoint-wiring.test.ts`: 37/37 checks, entering only
+  through the real production composition boundary, covering the full
+  required call-graph order, proof the old path is unreachable, 7
+  fail-closed token cases plus positive controls, token-never-serialized
+  proof, a stale-token negative test, a full happy-path lifecycle, and a
+  zero-I/O construction proof.
+
+CAVEATS DOCUMENTED (not defects)
+-------------------------------------
+- `G2Request.sessionA`/`sessionB` are populated with structurally-valid,
+  self-describing placeholder sessions in the real composition, because
+  `R2ProductionGIoAdapter.executeG2` provably never reads them (dispatches
+  G1/G2 from `marker` + the bound manifest via direct SQL only). See
+  phase3e2_task69_token_continuity.txt.
+- The outer 8-persona Lane 2 machinery (auth adapters, fixtureStore,
+  scenarioIo, cleanupCatalog, authClosure) remains un-built as a real R2
+  transport; Task #69's real-entrypoint proof uses the established
+  dependency-injection composition boundary, not the bare CLI. See
+  phase3e2_task69_live_entrypoint_wiring.txt.
+- The old `createCommittedFExecutionAdapter` / `executeCommittedFPlan`
+  invocation is now unreachable for this one composition, but was
+  deliberately left in place (untouched) for every other existing caller,
+  per spec section 15. See phase3e2_task69_live_entrypoint_wiring.txt.
+
+VALIDATION (full detail: phase3e2_task69_validation.txt)
+--------------------------------------------------------------
+- 30 / 30 harness test files PASS, 1106 / 1106 checks PASS.
+- TypeScript PASS, `npm run build` PASS, `git diff --check` PASS, secret
+  scan PASS (no matches).
+- static-check-022: 115 / 115. static-check-023: 455 / 455.
+- Migration 023 SHA-256 unchanged
+  (810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46).
+  Migration 024 absent. No schema changes.
+- Zero live I/O of any kind; Task #57 was not run.
+
+UNIFIED DIFF
+------------
+phase3e2_task69_unified.diff -- 1241 lines, 59906 bytes, SHA-256
+37ce3c3749887e9f75662f2397285ebaa21482a62ee7777f40a4442697ea1e23. No
+secrets present.
+
+FINAL CLASSIFICATION
+=====================
+
+A.
+
+TASK #69 REAL TASK57 INTEGRATION REPAIR PASS —
+NEW LIFECYCLE ORCHESTRATOR WIRED TO REAL LIVE ENTRYPOINT —
+REAL SIGN-IN TOKEN CONTINUITY WIRED —
+STALE-SESSION RE-PROBE EXECUTABLE —
+TASK #66/#67 AUTH CLOSURE FULLY REACHABLE —
+FULL LOCAL TASK57 COMPOSITION PASS —
+ZERO LIVE I/O —
+READY FOR FINAL INDEPENDENT INTEGRATION REVIEW
+
+STOP
+====
+Per spec section 32: this is a PASS classification. STOP. Do not contact
+R2. Do not run Task #57. The next gate is one final independent
+actual-file review of Task #69. Only after that independent review passes
+may controlled live Task #57 resume.

@@ -1,0 +1,89 @@
+PHASE 3E-2 — TASK #69 — LIVE SESSION TOKEN CONTINUITY REPAIR
+================================================================
+
+DEFECT REPAIRED
+----------------
+Task #68 found `resolveAccessToken` (the seam
+`task67-access-revocation-contract.ts`'s `R2AccessRevocationTransport` uses
+to reach the real GoTrue global-sign-out endpoint for a persona) had zero
+real callers -- no code path actually captured and handed it a genuine,
+narrow, per-persona access token from a real password sign-in.
+
+DESIGN: NARROW RUNTIME-OWNED BINDING, NEVER PERSISTED
+-------------------------------------------------------
+New module `access-token-registry.ts` exports `createAccessTokenRegistry()`,
+an in-memory, append-only, process-local registry with exactly three
+methods: `capture`, `resolve`, `clear`. It is never written to disk, never
+logged, and never part of any persisted plan/manifest/receipt structure.
+
+CAPTURE
+-------
+`r2-concrete-production-adapter.ts`'s `createR2ConcreteProductionAdapterBundle`
+gained an optional `onAccessTokenCaptured` configuration field, invoked at
+both existing `sessionTokens.set(...)` call sites:
+  - AAL1 password sign-in.
+  - AAL2 MFA-challenge upgrade.
+Both sites capture the SAME real token value for a given persona/run (AAL2
+upgrades the assurance level of the same session, not a new one), so the
+registry's append-only capture is never spuriously ambiguous between these
+two captures for one persona.
+
+RESOLUTION: FAIL CLOSED
+------------------------
+`AccessTokenRegistry.resolve(request)` filters captured entries
+sequentially:
+  1. by `actualUserId` -- throws "no token" if empty.
+  2. by `persona` -- throws a distinct "wrong persona" message if empty.
+  3. by run `marker` -- throws a distinct "wrong run marker" message if
+     empty.
+  4. by `email`, only if the caller supplied one -- throws a distinct
+     "wrong email" message if empty.
+Then checks for more than one DISTINCT token value remaining -- throws an
+"ambiguous" error naming the persona/marker if so. Every failure mode is a
+thrown error, never a silent empty-string or undefined return: a missing,
+mismatched, or ambiguous token always fails the caller, never proceeds with
+a guessed value.
+
+CLEARING: TWO DISTINCT SAFETY PROPERTIES
+------------------------------------------
+Composed only in the new `r2-live-task57-composition.ts` (neither
+`r2-live-access-revocation-transport.ts` nor
+`task67-access-revocation-contract.ts` was modified):
+  - "Old session unusable": `revokeSyntheticUserSessions`'s existing,
+    unmodified real transport already re-probes the stale token against
+    the real GoTrue `/auth/v1/user` endpoint as a postcondition of a
+    successful global sign-out, and fails if it is still authorized. This
+    property is entirely pre-existing (Task #58/#65) and untouched here.
+  - "Future resolve denied": the Task #69 composition wraps
+    `revokeSyntheticUserSessions` to call `registry.clear(actualUserId)`
+    strictly AFTER the underlying transport call reports success. Any
+    later `resolveAccessToken` call for that identity then fails closed
+    with "no token" -- distinct from, and in addition to, the transport's
+    own stale-token re-probe.
+These are deliberately two separate mechanisms answering two separate
+questions ("is the old token still good?" vs "can a caller still obtain a
+token for this identity going forward?"), not one property standing in for
+the other.
+
+NEVER LOGGED / NEVER SERIALIZED
+---------------------------------
+The registry's only public surface is `{ capture, resolve, clear }` -- no
+method returns a token except `resolve`, and no code path passes a
+`resolve()` result to a logger, artifact writer, or report serializer.
+Verified by test (see phase3e2_task69_integration_test_evidence.txt):
+`JSON.stringify` of both a happy-path acceptance report and the fully
+composed `lifecycleAdapters` object never contains the raw captured-token
+substring.
+
+UNUSED-BUT-TYPE-REQUIRED CAVEAT: G2Request SESSION PLACEHOLDERS
+-------------------------------------------------------------------
+`buildR2LiveTask57G2Request` populates `G2Request.sessionA`/`sessionB` with
+structurally-valid `BehavioralSession` placeholders (their `sessionId`
+values literally say `unused-g2-request-field:...`). This is safe and
+deliberate, not a hidden fake of G1/G2 behavior: `R2ProductionGIoAdapter
+.executeG2` (r2-g-production-adapter.ts) provably never reads
+`request.sessionA`/`sessionB` -- it dispatches G1 and G2 purely from
+`request.marker` and the bound `CommittedFManifest`, via direct real SQL,
+identically to every other G1/G2 call already reviewed in this harness
+(Task #50/#54). The placeholder sessions exist only to satisfy `G2Request`'s
+type signature.

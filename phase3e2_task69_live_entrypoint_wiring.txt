@@ -1,0 +1,118 @@
+PHASE 3E-2 — TASK #69 — REAL TASK #57 ENTRYPOINT WIRING
+=========================================================
+
+SCOPE
+-----
+Task #68 found that Task #67's corrected 14-step lifecycle
+(`executeTask57Lifecycle`, task67-lifecycle-orchestrator.ts) was fully
+implemented and tested in isolation, but unreachable from the real live
+entrypoint (`live-acceptance.ts` -> `runtime-factory.ts` -> the reviewed R2
+production composition). The real path still called the old whole-lifecycle
+`executeCommittedFPlan`, which closes synthetic Auth users before G1/G2 run.
+Task #69 repairs exactly that wiring defect. No live/network/DB/Auth action
+was taken; this is a local, static integration repair.
+
+WIRING SHAPE
+------------
+1. `runtime-factory.ts`:
+   - `ReviewedRuntimeDependencies` gains an optional field
+     `task57LifecycleWiring?: Task57LifecycleWiring`, a plain value
+     (not a factory): `{ adapters: Task57LifecycleAdapters; buildG2Request:
+     (lane2Plan, manifest) => G2Request }`.
+   - `ReviewedLane2Runtime`'s constructor branch order is:
+       enableLocalCommittedF (existing, unchanged)
+       -> NEW: task57LifecycleWiring present
+       -> createCommittedFExecutionAdapter (existing, unchanged)
+     Exactly one branch fires per runtime instance. When
+     `task57LifecycleWiring` is supplied, `executeCommittedF` is left
+     `undefined` on that instance and a new `executeTask57Lifecycle`
+     method is set instead, so the two branches are mutually exclusive
+     by construction, not by a runtime flag.
+   - The new branch builds a fresh `CommittedFPlan` via the runtime's own
+     `createCommittedFPlan(context)` (unchanged helper), a
+     `BoundedCommittedConcurrencyPlan` via the existing
+     `defaultLane2Plan(context.manifest)`, and calls
+     `executeTask57Lifecycle(plan, wiring.adapters, g2Request)` --
+     the exact, unmodified Task #67 orchestrator.
+   - `executeTask57Lifecycle` (the orchestrator, not the runtime method)
+     already internally calls `adapters.bindGManifest(...)` and
+     `assertR2ProductionGIoBinding(adapters.gIoAdapter)` on every
+     invocation, so no separate "production-only gate wrapper" was needed
+     for this seam.
+
+2. `live-acceptance.ts`:
+   - `LiveAcceptanceRuntime` gains an optional
+     `executeTask57Lifecycle?(context): Promise<Task57LifecycleResult>`.
+   - `executeAcceptanceFlow`'s blocked-gate check widened to
+     `!runtime.executeCommittedF && !runtime.executeTask57Lifecycle` (a
+     runtime must supply one of the two committed-F execution paths).
+   - The committed-F block branches: if `runtime.executeTask57Lifecycle` is
+     present, it is called exactly once and validated by a new local
+     helper (`lane`, `runId`, `fOutcome`/`gOutcome === "success"`,
+     `unexpectedResidueCount === 0`) instead of the old
+     `createCommittedFPlan` / `executeCommittedF` /
+     `assertCommittedFResult` sequence. If absent, the old path is
+     byte-for-byte unchanged.
+   - Inside the `REQUIRED_LANE2_SCENARIO_IDS` loop, the "G2" scenario id is
+     special-cased to reuse the G-outcome already captured by the
+     lifecycle call instead of dispatching G1/G2 a second time through
+     `runtime.runScenario("G2", ...)`. Confirmed by test: the shared R2
+     G-dispatch slot (`R2ProductionGIoAdapter.executeG2`) is called exactly
+     once end to end, not once by the lifecycle and again by the scenario
+     loop.
+
+3. `r2-live-composition.ts` / `r2-concrete-production-adapter.ts`:
+   modified only to add an optional `onAccessTokenCaptured` hook at the two
+   existing `sessionTokens.set(...)` call sites (AAL1 sign-in, AAL2
+   upgrade). No behavioral change for any existing caller that does not
+   supply the hook.
+
+4. `r2-live-task57-composition.ts` (new): the "reviewed R2 production
+   composition" for this lifecycle. Reuses the existing, already-reviewed
+   `createR2LiveCommittedFAdapters` (Task #58/#65) unchanged for the F/G
+   execution and G-IO adapters; adds only the access-token registry wiring
+   (see phase3e2_task69_token_continuity.txt) and the `G2Request` builder.
+
+PRESERVED CALLERS
+-----------------
+Every existing caller of `executeCommittedFPlan`, `createCommittedFPlan`,
+and `createCommittedFExecutionAdapter` is untouched:
+- `enableLocalCommittedF` branch (local dry-run, Task #44/#54 style tests).
+- The plain `createCommittedFExecutionAdapter` branch, used whenever
+  `task57LifecycleWiring` is NOT supplied (e.g. Task #54's production G1/G2
+  wiring tests, `r2-g-production-wiring.test.ts`, still exercise this
+  branch unchanged and still pass).
+`assertCommittedFResult`, `committed-f-validator.ts`, and
+`executeCommittedFPlan` itself were not modified in any way -- they remain
+structurally correct for every caller that does not opt into the corrected
+Task #57 lifecycle ordering.
+
+DEAD / LEGACY PATH NOTE (spec section 15)
+------------------------------------------
+For the ONE specific real live Task #57 entrypoint composition (the
+`createR2LiveTask57LifecycleWiring`-based composition), the old
+`createCommittedFExecutionAdapter` / `executeCommittedFPlan` invocation
+path is now structurally unreachable, because that composition supplies
+`task57LifecycleWiring` and the `ReviewedLane2Runtime` constructor's
+branch order makes the two mutually exclusive. This is intentional and is
+the entire point of the repair: closing Auth users before G1/G2 ran was
+the bug Task #57 found.
+
+`createCommittedFExecutionAdapter` and `executeCommittedFPlan` themselves
+were NOT removed. They remain load-bearing for every other caller that
+does not supply `task57LifecycleWiring` (see "PRESERVED CALLERS" above),
+and removing them would be a broad refactor outside this repair's scope,
+per spec section 15's explicit instruction to document rather than remove
+generic legacy functionality that is still in use elsewhere.
+
+SCOPE DECISION: CLI REACHABILITY
+---------------------------------
+Building real R2 transports for the outer 8-persona Lane 2 machinery (auth
+adapters, fixtureStore, scenarioIo, cleanupCatalog, authClosure) remains
+out of scope for Task #69 -- it has never been built as real transports in
+any prior task in this harness. The established "real live entrypoint"
+convention exercised by this repair, and by the new integration test, is
+the dependency-injection seam `createReviewedProductionLane2RuntimeFactory`
+(the composition boundary Task #54/#58 also use), not the bare zero-arg
+CLI `main()` path. `main()`, `resolveCliRuntimeOptions`, and
+`createExplicitlySelectedReviewedRuntimeFactory` were not modified.

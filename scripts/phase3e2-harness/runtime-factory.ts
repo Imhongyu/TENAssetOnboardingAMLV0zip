@@ -23,6 +23,7 @@ import {
   Lane2ScenarioExecutor,
   type BehavioralSession,
   type G2Io,
+  type G2Request,
   type ScenarioIo,
   type UserSessionCapability,
 } from "./scenario-executor";
@@ -64,6 +65,11 @@ import {
   executeCommittedFPlan,
   type CommittedFExecutionAdapter,
 } from "./committed-f-executor";
+import {
+  executeTask57Lifecycle,
+  type Task57LifecycleAdapters,
+  type Task57LifecycleResult,
+} from "./task67-lifecycle-orchestrator";
 
 export const LIVE_RUN_AUTHORIZATION_PREFIX = "PHASE3E2_LIVE_ACCEPT:";
 
@@ -107,17 +113,59 @@ export interface ReviewedRuntimeDependencies {
    * The production-only committed-F seam. It is deliberately injected rather
    * than discovered from environment variables, so construction remains inert
    * and the ordinary reviewed CLI selection cannot activate R2.
+   *
+   * Task #69: when `task57LifecycleWiring` below is also supplied, it takes
+   * priority and this dependency is not invoked for that runtime instance
+   * (existing callers that supply only this one keep today's exact
+   * `executeCommittedFPlan` whole-lifecycle behavior unchanged).
    */
   readonly createCommittedFExecutionAdapter?: (
     context: LiveRunContext,
   ) => CommittedFExecutionAdapter;
+  /**
+   * Task #69 — the corrected, ordering-safe replacement for the Task #57
+   * lifecycle (F1-F12 -> G1/G2 -> Class-A cleanup -> retained-evidence
+   * reconciliation -> Auth/MFA closure -> final residue), used ONLY by the
+   * runtime instance this dependency is supplied to. Deliberately a
+   * separate, additive optional field: no other caller of
+   * `ReviewedRuntimeDependencies`/`ReviewedLiveRuntimeDependencies` is
+   * affected by adding it, and `executeCommittedFPlan` (the frozen,
+   * unmodified whole-lifecycle function) remains exactly as every other
+   * caller uses it today.
+   */
+  readonly task57LifecycleWiring?: Task57LifecycleWiring;
+}
+
+/**
+ * Everything `executeTask57Lifecycle` needs beyond the `CommittedFPlan`
+ * itself: the real adapter bundle, and a way to construct the `G2Request`
+ * that its single G1+G2 dispatch requires. `buildG2Request` exists as a
+ * separate step (rather than a fixed value) because the request's
+ * `sessionA`/`sessionB` fields are constructed by the composition layer,
+ * not the orchestrator -- see r2-live-task57-composition.ts's module doc for
+ * why those two fields are verified-unused placeholders for the concrete R2
+ * G1/G2 adapter.
+ */
+export interface Task57LifecycleWiring {
+  readonly adapters: Task57LifecycleAdapters;
+  readonly buildG2Request: (
+    lane2Plan: BoundedCommittedConcurrencyPlan,
+    manifest: FixtureManifest,
+  ) => G2Request;
 }
 
 /**
  * The production composition has no local fallbacks. Every side-effecting
  * boundary must be supplied by a separately reviewed adapter bundle.
+ * `task57LifecycleWiring` stays optional even here: it is an
+ * alternative to `createCommittedFExecutionAdapter`, not an addition to the
+ * required set, so every existing caller of
+ * `createReviewedProductionLane2RuntimeFactory` (which supplies only the
+ * pre-Task-#69 fields) keeps compiling and behaving unchanged.
  */
-export type ReviewedLiveRuntimeDependencies = Required<ReviewedRuntimeDependencies>;
+export type ReviewedLiveRuntimeDependencies =
+  Required<Omit<ReviewedRuntimeDependencies, "task57LifecycleWiring">>
+  & Pick<ReviewedRuntimeDependencies, "task57LifecycleWiring">;
 
 function assertCompleteLiveRuntimeDependencies(
   dependencies: ReviewedRuntimeDependencies,
@@ -382,6 +430,7 @@ class ReviewedLane2Runtime implements LiveAcceptanceRuntime {
   private lane2Plan: BoundedCommittedConcurrencyPlan | undefined;
   private cleanupReport: CleanupReconciliation | undefined;
   executeCommittedF?: (context: LiveRunContext) => Promise<Awaited<ReturnType<typeof runLocalLane2Bridge>>["committedF"]>;
+  executeTask57Lifecycle?: (context: LiveRunContext) => Promise<Task57LifecycleResult>;
 
   constructor(
     private readonly context: LiveRunContext,
@@ -396,6 +445,23 @@ class ReviewedLane2Runtime implements LiveAcceptanceRuntime {
         if (context !== this.context) throw new Error("Committed-F execution context was substituted.");
         const plan = this.createCommittedFPlan(context);
         return (await runLocalLane2Bridge(createLocalLane2RuntimeBundle(plan), plan)).committedF;
+      };
+    } else if (this.dependencies.task57LifecycleWiring) {
+      // Task #69: this branch is mutually exclusive with the two below --
+      // when this dependency is supplied, `executeCommittedF` is left
+      // undefined for this runtime instance, so `executeAcceptanceFlow`'s
+      // old whole-lifecycle `executeCommittedFPlan` branch is structurally
+      // unreachable for it (see live-acceptance.ts). `executeTask57Lifecycle`
+      // itself re-validates `wiring.adapters.gIoAdapter`'s production brand
+      // on every call (task67-lifecycle-orchestrator.ts), so this branch
+      // never needs its own separate fallback gate.
+      const wiring = this.dependencies.task57LifecycleWiring;
+      this.executeTask57Lifecycle = async (context) => {
+        if (context !== this.context) throw new Error("Task 57 lifecycle context was substituted.");
+        const plan = this.createCommittedFPlan(context);
+        const lane2Plan = defaultLane2Plan(context.manifest);
+        const g2Request = wiring.buildG2Request(lane2Plan, context.manifest);
+        return executeTask57Lifecycle(plan, wiring.adapters, g2Request);
       };
     } else if (this.dependencies.createCommittedFExecutionAdapter) {
       const createCommittedFExecutionAdapter = this.dependencies.createCommittedFExecutionAdapter;

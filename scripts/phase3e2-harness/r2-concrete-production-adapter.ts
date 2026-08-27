@@ -421,6 +421,22 @@ export interface R2ConcreteProductionAdapterConfiguration {
   readonly unauthenticatedHttp: R2UnauthenticatedHttpTransport;
   readonly evidence: R2BoundedEvidenceTransport;
   readonly cleanup: R2BoundedCleanupTransport;
+  /**
+   * Task #69 — optional capture hook, fired at the exact two sites below
+   * that already establish `sessionTokens` entries (AAL1 sign-in and the
+   * AAL2 upgrade). Additive and side-effect-free by default (undefined);
+   * every existing caller/test that omits it keeps today's exact behavior.
+   * The callback receives the plain access token -- callers must never log
+   * or serialize it; see access-token-registry.ts for the only reviewed
+   * consumer.
+   */
+  readonly onAccessTokenCaptured?: (entry: {
+    readonly actualUserId: string;
+    readonly persona: CommittedFPersona;
+    readonly marker: string;
+    readonly email: string;
+    readonly accessToken: string;
+  }) => void;
 }
 
 type StoredIdentity = AuthUserCreation & {
@@ -531,6 +547,10 @@ export function createR2ConcreteProductionAdapterBundle(
         liveSessions.add(session);
         sessionTransports.set(session, user);
         sessionTokens.set(session, signedIn.accessToken);
+        configuration.onAccessTokenCaptured?.({
+          actualUserId: known.actualUserId, persona: known.persona, marker: known.marker,
+          email: known.email, accessToken: signedIn.accessToken,
+        });
         return session;
       });
     },
@@ -553,7 +573,12 @@ export function createR2ConcreteProductionAdapterBundle(
         const aal2 = sessionFor(known, "aal2");
         liveSessions.add(aal2);
         sessionTransports.set(aal2, user);
-        sessionTokens.set(aal2, sessionTokens.get(session) as string);
+        const aal2Token = sessionTokens.get(session) as string;
+        sessionTokens.set(aal2, aal2Token);
+        configuration.onAccessTokenCaptured?.({
+          actualUserId: known.actualUserId, persona: known.persona, marker: known.marker,
+          email: known.email, accessToken: aal2Token,
+        });
         return aal2;
       });
     },

@@ -45,6 +45,7 @@ import {
   executeCommittedFPlan,
   type CommittedFExecutionAdapter,
 } from "./committed-f-executor";
+import type { Task57LifecycleResult } from "./task67-lifecycle-orchestrator";
 
 export const LIVE_EXECUTION_ENABLEMENT = "AUTHORIZED_LIVE_ONLY";
 export const LIVE_LANE = "bounded-committed-concurrency" as const;
@@ -180,6 +181,17 @@ export interface LiveAcceptanceRuntime {
    */
   createCommittedFPlan?(context: LiveRunContext): CommittedFPlan;
   executeCommittedF?(context: LiveRunContext): Promise<CommittedFResult>;
+  /**
+   * Task #69 — the corrected Task #57 lifecycle (F -> G1/G2 -> Class-A
+   * cleanup -> retained-evidence reconciliation -> Auth/MFA closure ->
+   * residue check), reported by `runtime-factory.ts`'s `ReviewedLane2Runtime`
+   * only when its `task57LifecycleWiring` dependency is supplied. When
+   * present, `executeAcceptanceFlow` uses this instead of `executeCommittedF`
+   * for the committed-F stage, and reuses its already-captured G2 outcome
+   * for the "G2" entry in `REQUIRED_LANE2_SCENARIO_IDS` rather than
+   * dispatching G2 a second time.
+   */
+  executeTask57Lifecycle?(context: LiveRunContext): Promise<Task57LifecycleResult>;
   preflight(context: LiveRunContext): Promise<LivePreflightResult>;
   createLane2Plan(context: LiveRunContext): BoundedCommittedConcurrencyPlan;
   createAuthAdapters(
@@ -464,6 +476,25 @@ async function cleanupOwnedResources(
   };
 }
 
+/**
+ * Task #69 — local, no-I/O acceptance check for `Task57LifecycleResult`.
+ * Deliberately not `assertCommittedFResult`/`committed-f-validator.ts`: that
+ * validator's `AuthClosureReceipt` shape is uniform hard-delete-only and is
+ * structurally incompatible with Task #67's mixed
+ * hard-delete/access-revoked-and-retained closure receipts.
+ */
+function assertTask57LifecycleResult(runId: string, resultValue: Task57LifecycleResult): void {
+  if (resultValue.lane !== "task57-lifecycle" || resultValue.runId !== runId) {
+    throw new Error("Task 57 lifecycle result is not bound to this run.");
+  }
+  if (resultValue.fOutcome !== "success" || resultValue.gOutcome !== "success") {
+    throw new Error("Task 57 lifecycle did not report a successful F/G outcome.");
+  }
+  if (resultValue.unexpectedResidueCount !== 0) {
+    throw new Error("Task 57 lifecycle reported unexpected residual rows.");
+  }
+}
+
 async function executeAcceptanceFlow(
   context: LiveRunContext,
   runtime: LiveAcceptanceRuntime,
@@ -478,6 +509,12 @@ async function executeAcceptanceFlow(
   let cleanupPlan: readonly ParameterizedCleanupOperation[] = [];
   let lane2Plan: BoundedCommittedConcurrencyPlan | undefined;
   let stageFailure: RunnerResult | undefined;
+  // Task #69: set only when `runtime.executeTask57Lifecycle` was used for the
+  // committed-F stage. Its G1/G2 dispatch already ran once as part of that
+  // single lifecycle call; the "G2" entry in REQUIRED_LANE2_SCENARIO_IDS
+  // below must reuse this outcome rather than invoking runtime.runScenario
+  // ("G2", ...) a second time against the same shared R2 G-dispatch slot.
+  let task57GOutcome: "success" | undefined;
 
   try {
     const unsupported = validateScenarioScope(runtime);
@@ -491,7 +528,7 @@ async function executeAcceptanceFlow(
         },
       );
     }
-    if (!runtime.executeCommittedF) {
+    if (!runtime.executeCommittedF && !runtime.executeTask57Lifecycle) {
       return blocked(
         "Committed-F runtime bundle is not registered; Lane 2 acceptance remains blocked.",
         {
@@ -504,12 +541,18 @@ async function executeAcceptanceFlow(
 
     const preflight = await runtime.preflight(context);
     validatePreflight(preflight);
-    {
+    if (runtime.executeTask57Lifecycle) {
+      const task57Result = await runtime.executeTask57Lifecycle(context);
+      assertTask57LifecycleResult(context.manifest.runId, task57Result);
+      task57GOutcome = task57Result.gOutcome;
+      counts.scheduled += 12;
+      counts.passed += 12;
+    } else {
       const committedPlan = runtime.createCommittedFPlan?.(context) ?? (() => {
         throw new BlockedInputError("Committed-F runtime did not supply its validated plan.");
       })();
       assertCommittedFPlan(committedPlan);
-      const committedF = await runtime.executeCommittedF(context);
+      const committedF = await runtime.executeCommittedF!(context);
       // Production bootstrap owns the runtime Auth IDs, so the executor may
       // resolve the supplied plan to a manifest with newly captured IDs.
       // Validate the initial plan before execution and the result against the
@@ -544,7 +587,9 @@ async function executeAcceptanceFlow(
 
     for (const scenarioId of REQUIRED_LANE2_SCENARIO_IDS) {
       counts.scheduled += 1;
-      const observation = await runtime.runScenario(scenarioId, context, sessions);
+      const observation = scenarioId === "G2" && task57GOutcome !== undefined
+        ? { passed: task57GOutcome === "success" }
+        : await runtime.runScenario(scenarioId, context, sessions);
       if (!observation.passed) {
         counts.failed += 1;
         stageFailure = result("FAIL", "A reviewed behavioral scenario failed; later scenarios were not scheduled.", {

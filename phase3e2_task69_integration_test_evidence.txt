@@ -1,0 +1,98 @@
+PHASE 3E-2 — TASK #69 — INTEGRATION TEST EVIDENCE
+=====================================================
+
+New file: scripts/phase3e2-harness/task69-live-entrypoint-wiring.test.ts
+Result: Task #69 live entrypoint wiring tests: 37 / 37 PASS
+(run via `npx tsx scripts/phase3e2-harness/task69-live-entrypoint-wiring.test.ts`
+from the repository root -- this harness's tests resolve a repo-root-
+relative import-probe path and must be run from root)
+
+All sections below enter through the real production composition boundary
+(`createReviewedProductionLane2RuntimeFactory` -> `runLane2Acceptance`), the
+same boundary Task #54/#58's own wiring tests use. Fake LOW-LEVEL I/O only
+(execution adapter, G-IO adapter, access-revocation transport, HTTP fetch);
+no real network/DB/Auth/MFA action.
+
+SECTION 1 -- full call-graph order + happy path (spec section 16)
+--------------------------------------------------------------------
+Proves, through the real entrypoint, never calling `executeTask57Lifecycle`
+directly:
+  - overall classification PASS
+  - F1-F12 scheduled alongside the required Lane 2 scenario set
+  - G1/G2 dispatched exactly once
+  - no access-revocation calls when no persona has retained evidence
+  - strict order F -> G -> cleanup -> Auth closure -> final residue
+  - the legacy `createCommittedFExecutionAdapter` path was never invoked
+    (see SECTION 2 below for the mechanism)
+
+SECTION 1b -- G2 not re-dispatched
+-------------------------------------
+Proves the "G2" entry in the outer `REQUIRED_LANE2_SCENARIO_IDS` loop
+reuses the lifecycle's already-captured G-outcome instead of calling
+`runtime.runScenario("G2", ...)` again: `gCalls.length === 1` for a full
+run that includes the "G2" scenario id.
+
+SECTION 1c -- retained-evidence persona present
+----------------------------------------------------
+Re-runs the full happy path with one Committed-F persona ("admin") having
+retained evidence. Proves classification PASS and that all four
+access-revocation mechanisms (MFA removal, sign-out, ban, profile
+deactivation) ran for that persona through the real entrypoint.
+
+SECTION 2 -- proof the old whole-lifecycle path is unreachable (spec 17)
+-----------------------------------------------------------------------------
+`buildDependencies` supplies a `createCommittedFExecutionAdapter` that sets
+a flag and throws if ever invoked. Every PASS-classified run above already
+proves this adapter was never called (a throw inside it would have failed
+the run instead of passing) -- Section 1 restates the assertion explicitly
+via `wasStaleAdapterInvoked()`.
+
+SECTION 3 -- access-token registry fail-closed cases (spec section 18)
+----------------------------------------------------------------------------
+Direct unit tests of `AccessTokenRegistry`, covering all required
+fail-closed cases plus positive controls:
+  1. no token captured for the identity -> rejected
+  2. wrong persona -> rejected
+  3. wrong run marker -> rejected
+  4. wrong actualUserId -> rejected
+  5. wrong email (when supplied as a filter) -> rejected
+  6. multiple distinct token candidates for the same
+     actualUserId/persona/marker -> rejected as ambiguous
+  7. a third-marker ambiguity variant (distinguishing "wrong marker" from
+     "ambiguous across markers") -> rejected
+  Positive controls:
+  - the same token value captured twice (AAL1 sign-in, then AAL2 upgrade)
+    for one identity resolves cleanly -- not spuriously flagged ambiguous
+  - `clear()` followed by `resolve()` for the same identity fails closed
+    ("future sign-in denied" property)
+
+SECTION 4 -- token never serialized (spec section 18/10)
+-------------------------------------------------------------
+Proves:
+  - the registry's only public surface is `{ capture, resolve, clear }`
+  - `JSON.stringify` of a happy-path acceptance report never contains the
+    raw captured-token substring
+  - `JSON.stringify` of the fully composed `lifecycleAdapters` object
+    (execution/gIoAdapter/accessRevocation/retainedEvidence) never throws
+    and never contains the raw captured-token substring
+
+SECTION 5 -- stale-token negative test (spec section 19)
+---------------------------------------------------------------
+Using `createR2LiveTask57Adapters` with a minimal fake `fetch` implementing
+the real ownership re-check, global-logout, and stale `/auth/v1/user`
+re-probe endpoints:
+  - the registry resolves the freshly captured token before revocation
+  - `revokeSyntheticUserSessions` succeeds against the fake transport,
+    reaching both the fake global-sign-out endpoint and the fake
+    stale-token re-probe endpoint
+  - after that success, the composition's own `registry.clear(...)` wrap
+    means a later `resolve()` for the same identity fails closed
+
+SECTION 6 -- zero-I/O-at-construction (spec section 26)
+--------------------------------------------------------------
+Proves constructing `createR2LiveTask57Adapters(configuration)` alone
+performs zero fetch calls, and that the returned `lifecycleAdapters` object
+is shaped correctly (`execution.executeRequest`, `gIoAdapter.executeG2`,
+`accessRevocation.revokeSyntheticUserSessions`,
+`retainedEvidence.readRetainedEvidence` are all functions) before any
+method on it is invoked.

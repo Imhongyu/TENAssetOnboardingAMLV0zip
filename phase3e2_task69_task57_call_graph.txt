@@ -1,0 +1,83 @@
+PHASE 3E-2 — TASK #69 — TASK #57 REAL CALL GRAPH EVIDENCE
+=============================================================
+
+REQUIRED ORDER (spec section 4)
+---------------------------------
+ 1. live target / collision precheck
+ 2. Auth bootstrap
+ 3. password sign-in
+ 4. MFA enrollment/challenge/verification
+ 5. AAL2/session proof
+ 6. fixture materialization
+ 7. F1-F12
+ 8. F reconciliation
+ 9. G1
+10. G2
+11. Class-A cleanup
+12. retained-evidence reconciliation
+13. Auth/MFA access-revocation closure
+14. final residue reconciliation
+
+WHERE EACH STEP LIVES, AND WHY IT WAS NOT RE-TESTED HERE
+------------------------------------------------------------
+Steps 1-6 (precheck through fixture materialization) are the existing,
+already-reviewed outer Lane 2 preamble in `executeAcceptanceFlow`
+(`live-acceptance.ts`), unmodified by Task #69, and already covered by the
+pre-existing `live-acceptance-runner.test.ts` (38/38 checks).
+
+Steps 3-5 (password sign-in / MFA / AAL2) for the Committed-F persona set
+specifically happen INSIDE step 7: `executeCommittedFPhaseOne`
+(committed-f-executor.ts, untouched) calls `adapter.createUserSession(...)`
+for a persona/AAL pair the first time that pair's session is needed,
+strictly before that request's `adapter.executeRequest(...)`. In the real
+R2 composition, `createUserSession` is the exact same, already-reviewed
+`createR2LiveCommittedFAdapters` execution adapter (Task #58/#65) that
+performs the real password sign-in and captures the real access token via
+`onAccessTokenCaptured` (see phase3e2_task69_token_continuity.txt) --
+Task #69 reuses this unmodified and does not re-test its internal
+sign-in/MFA sequencing, which Task #58/#65's own tests already cover.
+
+Steps 8-10 (F reconciliation, G1, G2) and steps 11-14 (Class-A cleanup,
+retained-evidence reconciliation, Auth/MFA access-revocation closure, final
+residue) are exactly `executeTask57Lifecycle`'s body
+(task67-lifecycle-orchestrator.ts, untouched): F-phase-one, then G-dispatch
+(G1 and G2 both run from the one bound `executeG2` call -- there is no
+separate G1 entry point in this harness, per r2-g-production-adapter.ts's
+own module doc), then Class-A cleanup, then per-persona closure
+(`closeOnePersona`, frozen order: MFA factor removal -> global sign-out ->
+ban -> profile deactivation), then final residue. This exact sequence is
+already covered by `task67-lifecycle-orchestrator.test.ts` (21/21 checks)
+in isolation.
+
+WHAT TASK #69's NEW TEST ADDS: PROOF OF WIRING, NOT RE-PROOF OF ORDERING
+----------------------------------------------------------------------------
+`task69-live-entrypoint-wiring.test.ts`, Section 1, enters through the real
+composition boundary (`createReviewedProductionLane2RuntimeFactory` ->
+`runLane2Acceptance`) -- it never calls `executeTask57Lifecycle` directly.
+Using an `order: string[]` array shared across fake low-level I/O
+(execution adapter, G-IO adapter, access-revocation transport), it proves:
+
+    order[0] === "F"                                  (F ran first)
+    gIndex > 0 && gIndex < firstCleanupIndex            (G strictly between F and cleanup)
+    firstCleanupIndex < firstClosureIndex               (cleanup strictly before Auth closure)
+    firstClosureIndex < residueIndex                    (Auth closure strictly before final residue)
+
+and additionally:
+    gCalls.length === 1                                 (G1+G2 dispatched exactly once, not
+                                                          re-dispatched by the "G2" scenario-id
+                                                          loop entry -- Section 1b re-confirms
+                                                          this explicitly)
+    revocationCalls (mfa -> logout -> ban -> deactivate) recorded in that
+        literal call order by `closeOnePersona`'s existing sequential
+        awaits, for every persona with retained evidence (Section 1c: a
+        run with one retained-evidence persona shows all four access-
+        revocation mechanisms ran, in that order, for that persona)
+    !wasStaleAdapterInvoked()                           (the old
+        createCommittedFExecutionAdapter / executeCommittedFPlan path was
+        never invoked -- see phase3e2_task69_integration_test_evidence.txt,
+        "no-old-path" proof)
+
+This is the correct scope for Task #69: prove the NEW wiring routes calls
+in the corrected order through the real entrypoint, without re-deriving
+guarantees Task #57/#61/#66/#67's own dedicated tests already establish for
+the code inside each stage.
