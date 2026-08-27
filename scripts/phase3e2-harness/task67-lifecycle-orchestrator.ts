@@ -159,22 +159,30 @@ export async function executeTask57Lifecycle(
   callOrder.push("residue");
 
   if (phaseOne.outcome === "error") {
+    if (process.env.DEBUG_TASK71) console.error("TASK71 DEBUG phaseOne.error:", phaseOne.error, "failures:", failures);
     const reason = phaseOne.error instanceof Error ? phaseOne.error.message : "committed-F execution failed";
     throw new Error(
       failures.length > 0 ? `${reason}; Task #57 lifecycle cleanup/closure/residue also failed.` : reason,
     );
   }
   if (gOutcome !== "success") {
+    if (process.env.DEBUG_TASK71) console.error("TASK71 DEBUG gOutcome:", gOutcome, gErrorClass, "failures:", failures);
     throw new Error(
       `R2 G1/G2 dispatch did not succeed (${gErrorClass ?? "unknown error"})`
       + (failures.length > 0 ? "; Task #57 lifecycle cleanup/closure/residue also failed." : "."),
     );
   }
   if (failures.length > 0) {
+    if (process.env.DEBUG_TASK71) console.error("TASK71 DEBUG cleanup/closure/residue failures:", failures);
     throw new Error("Task #57 lifecycle cleanup/closure/residue failed.");
   }
 
-  assertClosureCoverage(phaseOne.authClosureTargets, retainedIdentities, closureReceipts);
+  try {
+    assertClosureCoverage(phaseOne.authClosureTargets, retainedIdentities, closureReceipts);
+  } catch (error) {
+    if (process.env.DEBUG_TASK71) console.error("TASK71 DEBUG assertClosureCoverage:", error);
+    throw error;
+  }
 
   return Object.freeze({
     lane: "task57-lifecycle" as const,

@@ -309,6 +309,7 @@ export function createR2ProductionGIoAdapter(
         try {
           await executeR2G2T0T10(() => configuration.g2.openConnection(), configuration.g2.readers);
         } catch (error) {
+          if (process.env.DEBUG_TASK71) console.error("TASK71 DEBUG G2_EXECUTION_FAILURE cause:", error);
           throw withErrorClass("R2 G2 exact committed-timeline proof failed.", "G2_EXECUTION_FAILURE", error);
         }
         try {

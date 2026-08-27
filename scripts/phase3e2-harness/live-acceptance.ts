@@ -52,6 +52,15 @@ export const LIVE_LANE = "bounded-committed-concurrency" as const;
 export const LIVE_APPROVAL_FLAG = "--confirm-live-acceptance";
 export const LIVE_LANE_FLAG = "--lane2";
 export const REVIEWED_RUNTIME_FLAG = "--reviewed-lane2-runtime";
+/**
+ * Task #71 — explicit, additive CLI selector for the real R2 Task #57
+ * production composition (r2-live-task57-entrypoint.ts). It has no effect on
+ * its own: `resolveCliRuntimeOptions` only inspects it once
+ * `REVIEWED_RUNTIME_FLAG` is also present, and every existing invocation
+ * that omits it keeps today's exact `createExplicitlySelectedReviewedRuntimeFactory`
+ * (always-throwing) behavior unchanged.
+ */
+export const R2_LIVE_TASK57_FLAG = "--r2-live-task57";
 
 export const REQUIRED_LIVE_ENVIRONMENT = [
   "PHASE3E2_HARNESS_EXECUTE",
@@ -299,6 +308,7 @@ export function parseLiveInvocation(argv: readonly string[]): LiveInvocation {
       argument !== LIVE_LANE_FLAG
       && argument !== LIVE_APPROVAL_FLAG
       && argument !== REVIEWED_RUNTIME_FLAG
+      && argument !== R2_LIVE_TASK57_FLAG
     ) {
       if (argument === "--lane1") {
         throw new BlockedInputError("Lane 1 live execution is unsupported.");
@@ -778,10 +788,30 @@ export function serializeRunnerResult(resultValue: RunnerResult): string {
   });
 }
 
+/**
+ * Task #71 — `env` and `entrypointOverrides` are additive, optional
+ * parameters. Every existing caller (main() below, and every prior test that
+ * calls `resolveCliRuntimeOptions(argv)` with one argument) keeps its exact
+ * prior behavior: `env` defaults to `process.env`, and
+ * `entrypointOverrides` is only ever consulted on the new
+ * `R2_LIVE_TASK57_FLAG` branch, and only actually replaces the real `fetch`/
+ * `pg.Client` transports when a caller (a test) explicitly supplies it. The
+ * real CLI path (`main()`) never supplies `entrypointOverrides`, so a live
+ * invocation always uses the real transports.
+ */
 export async function resolveCliRuntimeOptions(
   argv: readonly string[],
+  env: NodeJS.ProcessEnv = process.env,
+  entrypointOverrides?: import("./r2-live-task57-entrypoint").R2LiveTask57EntrypointOverrides,
 ): Promise<RunLane2Options> {
   if (!argv.includes(REVIEWED_RUNTIME_FLAG)) return {};
+  if (argv.includes(R2_LIVE_TASK57_FLAG)) {
+    const entrypoint = await import("./r2-live-task57-entrypoint");
+    const configuration = entrypoint.buildR2LiveTask57ActivationConfiguration(env, entrypointOverrides ?? {});
+    return {
+      createRuntime: entrypoint.createR2LiveTask57ProductionRuntimeFactory(configuration),
+    };
+  }
   const runtimeFactory = await import("./runtime-factory");
   return {
     createRuntime: runtimeFactory.createExplicitlySelectedReviewedRuntimeFactory(),

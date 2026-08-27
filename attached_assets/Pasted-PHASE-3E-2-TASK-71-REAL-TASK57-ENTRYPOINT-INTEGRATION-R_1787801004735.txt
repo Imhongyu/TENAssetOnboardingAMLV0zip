@@ -1,0 +1,553 @@
+PHASE 3E-2 — TASK #71
+REAL TASK57 ENTRYPOINT INTEGRATION REPAIR
++ GENUINE FULL-COMPOSITION ACCEPTANCE TEST
+
+LOCAL IMPLEMENTATION + LOCAL VALIDATION ONLY
+
+NO LIVE SUPABASE
+NO REAL HTTP
+NO REAL DATABASE CONNECTION
+NO AUTH/MFA LIVE ACTION
+NO LIVE F1–F12
+NO LIVE G1/G2
+NO MIGRATIONS
+NO DEPLOYMENT
+DO NOT RUN TASK #57
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #70 independent review did NOT clear Task #57 for live execution.
+
+The review identified remaining direct prerequisites:
+
+1. the corrected Task #57 lifecycle must be genuinely wired into the REAL
+   live entrypoint;
+
+2. a genuine end-to-end/full-composition test must prove the REAL live
+   production path, not merely isolated orchestrator/unit behavior.
+
+Task #71 is authorized to repair ONLY these integration gaps.
+
+Do not redesign the accepted architecture.
+
+============================================================
+1. AUTHORITATIVE BASELINE
+============================================================
+
+Preserve all accepted work from:
+
+Task #43
+Task #49
+Task #51
+Task #52
+Task #61
+Task #63
+Task #64
+Task #65
+Task #66
+Task #67
+Task #69
+
+Use Task #70 artifacts as the authoritative blocker report.
+
+Read all:
+
+phase3e2_task70_*.txt
+
+before changing source.
+
+============================================================
+2. DO NOT MODIFY TASK #57 CONTRACT
+============================================================
+
+Task #57 remains the controlled LIVE acceptance task.
+
+Do not weaken or reinterpret:
+
+F1–F12
+G1
+G2
+Auth/MFA/AAL2
+tenant isolation
+audit/security evidence
+cleanup
+Class-B/C retention
+access-revocation closure
+unapproved residue = 0.
+
+Task #71 changes implementation wiring only.
+
+============================================================
+3. REAL LIVE ENTRYPOINT
+============================================================
+
+Trace from the actual live CLI:
+
+scripts/phase3e2-harness/live-acceptance.ts
+
+through:
+
+runtime-factory.ts
+
+and all production factories/composition layers.
+
+Repair the REAL production call graph so an authorized Task #57 invocation
+reaches the corrected lifecycle implementation.
+
+Do not create another unused orchestrator.
+
+Do not create an alternative test-only entrypoint.
+
+============================================================
+4. REQUIRED PRODUCTION LIFECYCLE
+============================================================
+
+The real Task #57 path must execute in this order:
+
+1. target identity / clean-start precheck
+2. synthetic Auth bootstrap
+3. password sign-in
+4. MFA enrollment/challenge/verification
+5. AAL2 proof
+6. fixture materialization
+7. F1–F12
+8. F reconciliation
+9. G1
+10. G2
+11. Class-A cleanup
+12. retained-evidence reconciliation
+13. Auth/MFA access-revocation closure
+14. final residue reconciliation
+
+No Auth closure before G1/G2.
+
+============================================================
+5. OLD WHOLE-LIFECYCLE PATH
+============================================================
+
+The Task #57 live route must no longer use the legacy whole-lifecycle:
+
+executeCommittedFPlan
+
+or equivalent old path that performs premature Auth closure.
+
+Do NOT globally remove that function if unrelated accepted callers still need it.
+
+Only displace it from the Task #57 production live route.
+
+============================================================
+6. TOKEN CONTINUITY
+============================================================
+
+Preserve Task #69's runtime-only AccessTokenRegistry or accepted equivalent.
+
+Verify the REAL live Task #57 route:
+
+password sign-in
+→ captures genuine current-run synthetic access token
+→ binds it to exact user/persona/email/run marker
+→ carries it ephemerally to Auth closure
+→ uses SAME old token for post-sign-out behavioral denial proof.
+
+No token persistence.
+
+No logs.
+
+No artifacts.
+
+No environment storage.
+
+No fabricated/default token.
+
+============================================================
+7. REAL CLOSURE REACHABILITY
+============================================================
+
+From the actual Task #57 live entrypoint prove production reachability of:
+
+MFA-factor removal
+
+global sign-out/session revocation
+
+stale-token behavioral re-probe
+
+Auth ban/disable
+
+future sign-in denial
+
+profiles.is_active = false
+
+retained identity reconciliation
+
+final residue reconciliation.
+
+Unit-tested but unreachable code is NOT sufficient.
+
+============================================================
+8. FULL-COMPOSITION TEST — CRITICAL
+============================================================
+
+Add or repair ONE genuine Task #57 integration test that enters through the
+same high-level production boundary as live execution.
+
+It must NOT directly invoke the corrected orchestrator.
+
+It must start through the actual runtime/live composition entry seam.
+
+Only LOW-LEVEL external I/O may be faked.
+
+The test must prove this call chain:
+
+live entry/composition
+→ target precheck
+→ Auth bootstrap
+→ password sign-in
+→ real token capture
+→ MFA/AAL2
+→ fixtures
+→ F1–F12
+→ mutation/audit/security reconciliation
+→ G1
+→ G2
+→ cleanup
+→ retained-evidence classification
+→ MFA closure
+→ sign-out
+→ stale-token denial
+→ ban
+→ future-login denial
+→ profile inactive
+→ Class-C retention
+→ final residue.
+
+Expected:
+
+FULL LIFECYCLE PASS
+UNAPPROVED RESIDUE = 0.
+
+============================================================
+9. NO HIGH-LEVEL MOCKS
+============================================================
+
+The integration test must use real production high-level code for:
+
+Task #57 lifecycle
+runtime factory
+transport composition
+token registry
+F orchestration
+G1
+G2
+cleanup
+retention
+Auth closure
+final residue.
+
+Permitted fakes are only low-level external boundaries such as:
+
+fetch
+wire Auth responses
+Postgres connection/client/network.
+
+============================================================
+10. OLD-PATH REGRESSION TEST
+============================================================
+
+Add an explicit assertion proving an actual Task #57 production-composition run
+does NOT invoke the old premature-closure whole-lifecycle path.
+
+If both old and new lifecycle paths execute:
+
+FAIL.
+
+============================================================
+11. CALL-GRAPH PROOF
+============================================================
+
+Produce an actual-file call graph showing:
+
+live-acceptance.ts
+→ runtime-factory.ts
+→ concrete R2 composition
+→ corrected Task #57 lifecycle
+→ F
+→ G1
+→ G2
+→ cleanup
+→ Auth closure
+→ final residue.
+
+For every arrow cite:
+
+FILE
+SYMBOL
+CALL SITE.
+
+No conceptual-only diagram.
+
+============================================================
+12. INERTNESS
+============================================================
+
+Preserve:
+
+module import = zero I/O
+runtime construction = zero I/O
+token-registry construction = zero I/O
+secret presence = zero automatic execution.
+
+Only explicit Task #57 execution may cause live activity.
+
+============================================================
+13. WRONG-PROJECT SAFETY
+============================================================
+
+AUTHORIZED ONLY:
+
+mponcjvkshoohlilgjcz
+
+FORBIDDEN:
+
+vwfrvxjiaoqhjaerbwau
+tllpcjwhqmvfkietzghq
+
+No fallback to:
+
+SUPABASE_URL
+SUPABASE_SERVICE_ROLE_KEY
+
+or generic application Supabase configuration.
+
+============================================================
+14. ACCESS-REVOCATION CONTRACT
+============================================================
+
+Preserve Task #66:
+
+For evidence-linked Class-C synthetic identities:
+
+- Auth row retained
+- profile retained
+- profile inactive
+- MFA unusable/removed
+- existing session revoked
+- old token denied
+- future sign-in denied
+- Auth user banned/disabled
+- immutable evidence attribution retained.
+
+Do not hard-delete these identities.
+
+============================================================
+15. NON-EVIDENTIARY IDENTITIES
+============================================================
+
+Preserve evidence-driven branching.
+
+Synthetic identity with no retained immutable-evidence dependency may use the
+existing exact-owned hard-delete path only if FK/evidence conditions permit it.
+
+No blanket retention.
+
+No blanket deletion.
+
+============================================================
+16. G1/G2
+============================================================
+
+Do not modify G1/G2 semantics.
+
+Require:
+
+G1 before Auth closure
+G2 before Auth closure
+
+and all existing G tests remain unchanged/PASS.
+
+============================================================
+17. F1–F12
+============================================================
+
+Do not alter F contracts.
+
+Require all:
+
+F1
+F2
+F3
+F4
+F5
+F6
+F7-1
+F7-2
+F7-3
+F7-4
+F7-5
+F8
+F9
+F10
+F11
+F12
+
+reconcile through the production observation path.
+
+============================================================
+18. SECRET SAFETY
+============================================================
+
+No:
+
+access token
+refresh token
+password
+Authorization header
+JWT-like material
+R2 secret key
+DB URI/password
+
+may appear in:
+
+logs
+exceptions
+artifacts
+test snapshots
+unified diff
+Git.
+
+Run secret scan.
+
+============================================================
+19. NO LIVE I/O
+============================================================
+
+Task #71 remains completely local.
+
+Required:
+
+REAL HTTP = 0
+REAL DB = 0
+LIVE AUTH = 0
+LIVE MFA = 0
+LIVE F = 0
+LIVE G1 = 0
+LIVE G2 = 0
+MAIN POC CONTACT = 0
+OLD DISPOSABLE CONTACT = 0
+MIGRATIONS = 0
+DEPLOYMENTS = 0.
+
+============================================================
+20. REGRESSION
+============================================================
+
+Run fresh:
+
+all harness tests
+
+Task #61 tests
+Task #63 tests
+Task #67 tests
+Task #69 tests
+new Task #71 integration tests
+
+G1 tests
+G2 tests
+wrong-project tests.
+
+Also require:
+
+TypeScript PASS
+
+npm run build PASS
+
+git diff --check PASS
+
+secret scan PASS
+
+static-check-022:
+115 / 115
+
+static-check-023:
+455 / 455.
+
+Migration 023 SHA remains:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024 remains:
+
+ABSENT.
+
+============================================================
+21. REQUIRED ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task71_real_entrypoint_repair.txt
+
+phase3e2_task71_task57_call_graph.txt
+
+phase3e2_task71_full_composition_test.txt
+
+phase3e2_task71_token_auth_closure_integration.txt
+
+phase3e2_task71_validation.txt
+
+phase3e2_task71_result.txt
+
+plus genuine unified diff.
+
+No credentials.
+
+============================================================
+22. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #71 REAL TASK57 ENTRYPOINT REPAIR PASS —
+CORRECTED LIFECYCLE REACHABLE FROM REAL LIVE ENTRYPOINT —
+OLD PREMATURE-CLOSURE PATH DISPLACED FROM TASK57 —
+REAL TOKEN/AUTH-CLOSURE PATH REACHABLE —
+GENUINE FULL-COMPOSITION TEST PASS —
+ZERO LIVE I/O —
+READY FOR FINAL INDEPENDENT TASK71 REVIEW
+
+B.
+
+TASK #71 INTEGRATION REPAIR PARTIAL —
+TASK #57 REMAINS BLOCKED
+
+C.
+
+TASK #71 INTEGRATION REPAIR FAIL —
+TASK #57 REMAINS BLOCKED
+
+D.
+
+TASK #71 SCOPE EXPANSION REQUIRED
+
+============================================================
+23. STOP
+============================================================
+
+If PASS:
+
+STOP.
+
+DO NOT CONTACT R2.
+
+DO NOT RUN TASK #57.
+
+Next gate:
+
+ONE INDEPENDENT ACTUAL-FILE REVIEW OF TASK #71.
+
+If that review passes, proceed directly to controlled live Task #57.
+
+STOP.
