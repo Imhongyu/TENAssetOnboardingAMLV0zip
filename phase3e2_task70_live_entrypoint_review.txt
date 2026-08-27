@@ -1,0 +1,172 @@
+PHASE 3E-2 — TASK #70
+LIVE ENTRYPOINT REVIEW (Sections 1-3 of the Task #70 charter)
+REVIEW ONLY — NO SOURCE CHANGES MADE
+
+============================================================
+1. REAL ENTRYPOINT TRACE (actual current files, re-traced from scratch)
+============================================================
+
+Traced call graph starting at the literal CLI entrypoint:
+
+  scripts/phase3e2-harness/live-acceptance.ts
+    function main()                                            [line 791]
+      -> resolveCliRuntimeOptions(argv)                          [line 793]
+           -> runtimeFactory.createExplicitlySelectedReviewedRuntimeFactory()
+                                                                  [line 787]
+
+Read scripts/phase3e2-harness/runtime-factory.ts, lines 679-693
+(createExplicitlySelectedReviewedRuntimeFactory):
+
+  export function createExplicitlySelectedReviewedRuntimeFactory(): LiveRuntimeFactory {
+    return (context: LiveRunContext): never => {
+      validateReviewedRuntimeContext(context);
+      const error = new Error(
+        "Reviewed Lane 2 runtime is selected but no separately reviewed live "
+        + "adapter bundle is registered.",
+      );
+      error.name = "ReviewedRuntimeUnavailableError";
+      throw error;
+    };
+  }
+
+This is the SAME always-throwing stub that existed before Task #69 (its own
+doc comment says so: "CLI selection deliberately reaches this factory seam
+before reporting a BLOCKED result. A future live adapter bundle must be
+injected through the production-only factory above; this task never
+registers one implicitly."). Task #69 did not modify this function, and did
+not modify main()/resolveCliRuntimeOptions() to register anything here.
+
+CONCLUSION: the literal `npm`/CLI entrypoint still throws immediately and
+unconditionally for every Lane-2/Task-57 invocation, exactly as before
+Task #69. It has never reached ANY lifecycle (old or new) in this codebase.
+This alone is expected/by-design (the CLI is meant to fail closed until a
+live adapter bundle is deliberately registered) -- the substantive question
+is whether *any* real, non-test file performs that registration for the new
+Task #57 lifecycle. It does not (see below).
+
+============================================================
+1b. THE PRODUCTION-ONLY DI SEAM (the harness's established "real entrypoint")
+============================================================
+
+Per this harness's own established convention (used throughout Tasks
+#54/#58/#65/#69), "the real live entrypoint" is not the bare CLI call chain
+above but the production-only composition seam:
+
+  createReviewedProductionLane2RuntimeFactory(dependencies)     [runtime-factory.ts:672]
+  createR2BoundProductionLane2RuntimeFactory(dependencies)      [r2-g-production-adapter.ts:364]
+
+Task #69 introduced a new, genuinely real (non-fake, non-test) composition
+function meant to feed this seam for Task #57:
+
+  createR2LiveTask57LifecycleWiring(configuration)              [r2-live-task57-composition.ts:140]
+  createR2LiveTask57Adapters(configuration)                     [r2-live-task57-composition.ts:84]
+
+Both are implemented using only already-reviewed real R2 transports
+(createR2LiveCommittedFAdapters, createR2LiveAccessRevocationTransport,
+createR2LiveRetainedEvidenceReader) -- confirmed by direct read, no fakes
+inside this file.
+
+Searched the ENTIRE scripts/phase3e2-harness/ tree for every call site of
+these two functions:
+
+  $ grep -rn "createR2LiveTask57Adapters\|createR2LiveTask57LifecycleWiring" scripts/phase3e2-harness/
+
+  r2-live-task57-composition.ts:84   (definition)
+  r2-live-task57-composition.ts:140  (definition; internally calls the above)
+  r2-live-task57-composition.ts:143  (internal call)
+  task69-live-entrypoint-wiring.test.ts:59   (test import)
+  task69-live-entrypoint-wiring.test.ts:544  (test call)
+  task69-live-entrypoint-wiring.test.ts:564  (test call)
+  task69-live-entrypoint-wiring.test.ts:567  (test call)
+
+There is NO other call site anywhere in the repository. In particular:
+
+  - createExplicitlySelectedReviewedRuntimeFactory() never references it.
+  - No file constructs a ReviewedLiveRuntimeDependencies /
+    R2LiveActivationConfiguration object with real fetch/pg and passes
+    `task57LifecycleWiring: createR2LiveTask57LifecycleWiring(...)` into
+    createReviewedProductionLane2RuntimeFactory or
+    createR2BoundProductionLane2RuntimeFactory, outside of the test file.
+  - scripts/phase3e2-harness/r2-task65-smoke.ts (the one existing real,
+    non-test live-R2 activation script in this harness) does not import
+    runtime-factory.ts, executeCommittedFPlan, or executeTask57Lifecycle at
+    all; it is an unrelated standalone smoke test for raw transport
+    connectivity and never reaches this composition.
+
+CONCLUSION: `createR2LiveTask57LifecycleWiring` / `createR2LiveTask57Adapters`
+are real, correctly-implemented, but entirely UNUSED outside their own test
+file. This is precisely the condition Task #70 Section 1 says must not be
+accepted ("Do NOT accept existence of the symbol alone. Require at least one
+genuine non-test caller reachable from the live CLI") and precisely what
+Task #69's own governing spec (Section 14) explicitly forbade: "Do not add
+an alternative unused CLI path merely to satisfy tests."
+
+VERDICT: Item 1 (live Task #57 entrypoint reachability) = **OPEN / BLOCKING**.
+
+============================================================
+2. OLD PATH DISPLACEMENT
+============================================================
+
+Confirmed at the mechanism level: runtime-factory.ts's ReviewedLane2Runtime
+constructor (lines ~449-473) branches so that when `task57LifecycleWiring`
+is supplied it is used, and the pre-existing `createCommittedFExecutionAdapter`
+branch is skipped -- the two are mutually exclusive
+(`assertMutuallyExclusiveTask57Configuration`-style guard verified in
+task69-live-entrypoint-wiring.test.ts, "old-path exclusion" assertions,
+37/37 passing).
+
+However, because item 1 shows no real caller ever supplies
+`task57LifecycleWiring`, there is currently no "actual Task #57 live
+acceptance route" in production to evaluate displacement against -- the
+literal CLI never reaches either branch (it throws first, see 1 above), and
+no other real file constructs the dependencies that would exercise the new
+branch for real. The correctness of the *mutual-exclusion mechanism* is
+verified; the *displacement of the old path in the actual live route* is
+unverifiable because no actual live route yet exists that uses either
+branch with real R2 dependencies for Task #57 specifically.
+
+VERDICT: Item 2 = **OPEN**, contingent on Item 1 (same root cause).
+
+============================================================
+3. EXACT LIVE LIFECYCLE ORDER
+============================================================
+
+The 14/15-step order itself, as encoded in
+executeTask57Lifecycle (task67-lifecycle-orchestrator.ts, unchanged by
+Task #69, confirmed via `git diff --stat` = empty for this file this
+session) is unchanged from the version Task #67/#68 already reviewed, and
+is exercised by a passing test (task69-live-entrypoint-wiring.test.ts,
+Section 1 "call graph order" test, using `buildDependencies()`).
+
+Critical caveat found on inspection of `buildDependencies()`
+(task69-live-entrypoint-wiring.test.ts, lines 265-330 and its helpers at
+lines 144-264): the execution adapter, G-IO adapter, and access-revocation
+transport supplied to `executeTask57Lifecycle` in THIS test are all
+hand-rolled, file-local fakes --
+
+  baseExecutionAdapter()   (line 144) -- a fake CommittedFExecutionAdapter
+  fakeGIoAdapter()         (line 210) -- a fake G2Io / G1+G2 dispatcher
+  fakeAccessRevocation()   (line 233) -- a fake R2AccessRevocationTransport
+
+-- NOT the real `createR2LiveTask57Adapters` composition. This is a
+different, older test pattern than the "real high-level adapters + fake
+fetch/pg only" pattern this harness already uses elsewhere for the OLD
+lifecycle (see r2-live-full-composition.test.ts, which drives the real
+`createR2LiveCommittedFAdapters` bundle against a fake `R2FetchLike` /
+`R2PgClientConstructor`, never faking the adapter interfaces themselves).
+
+No test in the current tree drives `executeTask57Lifecycle` through the
+REAL `createR2LiveTask57Adapters` composition end-to-end (sign-in -> MFA ->
+fixtures -> F1-F12 -> G1 -> G2 -> cleanup -> retention -> closure ->
+residue) with only network/pg faked at the bottom. The only test that does
+touch the real composition (Sections 4-6 of the same file, lines 507-592)
+explicitly narrows its own scope in-code: "capture a token directly
+(bypassing the full sign-in flow, which is out of scope for this
+composition-only test..." (line 573-575) -- i.e. it tests secret-safety,
+inertness, and an isolated registry-clear property, not lifecycle order.
+
+VERDICT: Item 3 (lifecycle ordering) = **OPEN**. The order is correct
+*as coded* in the unchanged orchestrator, but is only demonstrated against
+prohibited high-level fakes (Task #70 Section 21 forbids faking the
+execution adapter / G1-G2 orchestrator / Auth-closure orchestrator), not
+against the real R2 composition Task #69 itself built.

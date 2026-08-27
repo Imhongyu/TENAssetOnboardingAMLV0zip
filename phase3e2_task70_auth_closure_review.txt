@@ -1,0 +1,166 @@
+PHASE 3E-2 — TASK #70
+AUTH CLOSURE REVIEW (Sections 10-18 of the Task #70 charter)
+REVIEW ONLY — NO SOURCE CHANGES MADE
+
+============================================================
+Scope note
+============================================================
+
+Task #69 did not modify any of the Class-C closure mechanics themselves.
+Confirmed by `git diff --stat` this session (all empty) against:
+
+  task67-lifecycle-orchestrator.ts        (executeTask57Lifecycle body,
+                                            MFA-factor removal, evidence
+                                            classification call sites)
+  task67-access-revocation-contract.ts    (AccessRevocationOwnershipTarget,
+                                            revocation contract types)
+  r2-live-access-revocation-transport.ts  (revokeSyntheticUserSessions,
+                                            MFA factor deletion, ban/disable,
+                                            profiles.is_active write,
+                                            read-back postconditions)
+  r2-g-production-adapter.ts              (G1/G2 dispatch, ordering,
+                                            rollback/commit semantics)
+
+Task #69's only additive change in this area is the composition-level
+`accessRevocation` wrapper in r2-live-task57-composition.ts (lines 108-115),
+which calls the unmodified `revokeSyntheticUserSessions` and then only adds
+`tokenRegistry.clear(...)` after a successful outcome -- it does not alter
+any SQL, any Auth Admin call, or any ordering inside the wrapped function.
+
+Since these mechanics were already independently reviewed and accepted in
+Task #67/#68's own review cycles, and are provably byte-for-byte unchanged
+this session, Items 10-18 below are evaluated as CLOSED on the basis of
+"unchanged + previously accepted", NOT re-derived from first principles in
+this review. This review does not re-litigate Task #67/#68's own findings.
+
+============================================================
+11. MFA FACTOR CONTINUITY (Item 10)
+============================================================
+
+Unchanged from Task #67: real enrolled `factor.factorId` is captured at
+`upgradeToAal2` (r2-concrete-production-adapter.ts:566-567, real
+`user.enrollTotp()` response, no placeholder), threaded through the
+Class-C closure call to the real admin MFA-factor deletion path in
+r2-live-access-revocation-transport.ts (not modified this session).
+
+VERDICT: CLOSED (unchanged, previously reviewed).
+
+============================================================
+12. AUTH CLOSURE OPERATIONS (Item 11)
+============================================================
+
+Unchanged from Task #67: r2-live-access-revocation-transport.ts wires MFA
+factor removal, global sign-out, stale-token denial proof, ban/disable, and
+future-login denial proof as real (non-test-only) transport calls,
+independently exercised by r2-live-access-revocation-transport.test.ts
+(25 checks, still passing on fresh re-run this session).
+
+VERDICT: CLOSED (unchanged, previously reviewed). NOTE: as with Items 1-9,
+this mechanism being *correct* does not mean it currently executes as part
+of a real Task #57 run -- see the entrypoint-reachability finding, which
+gates whether ANY of this runs for real right now.
+
+============================================================
+13. EVIDENCE-DRIVEN RETENTION (Item 12)
+============================================================
+
+Unchanged: `createR2LiveRetainedEvidenceReader` (r2-live-access-revocation-
+transport.ts) performs bounded, real reads of `audit_events`/
+`security_events` for the exact current-run identity to decide retention,
+not a hardcoded persona list. Not modified this session (confirmed by
+`git diff --stat`).
+
+VERDICT: CLOSED (unchanged, previously reviewed).
+
+============================================================
+14. NON-EVIDENTIARY HARD-DELETE SAFETY (Item 13)
+============================================================
+
+Unchanged: `deleteOwnedSyntheticUser` in r2-concrete-production-adapter.ts
+(lines 585+) requires an exact-owned match (persona + actualUserId +
+marker) before any hard delete; Task #69 did not touch this function body
+(only the two `onAccessTokenCaptured` insertions elsewhere in the same
+file, confirmed by direct read of the diff region above and below the two
+hook call sites, which are additive-only single-hook-call insertions).
+
+VERDICT: CLOSED (unchanged, previously reviewed).
+
+============================================================
+15. PROFILE DEACTIVATION (Item 14)
+============================================================
+
+Unchanged: `profiles.is_active = false` write path, bounded row-count
+assertion, and independent read-back live in the same unmodified
+r2-live-access-revocation-transport.ts.
+
+VERDICT: CLOSED (unchanged, previously reviewed).
+
+============================================================
+16. IMMUTABLE EVIDENCE (Item 15)
+============================================================
+
+Unchanged: no UPDATE/DELETE/anonymization of audit_events/security_events
+content is introduced anywhere in Task #69's diff (access-token-registry.ts
+and r2-live-task57-composition.ts touch no SQL at all; the two modified
+production files, r2-concrete-production-adapter.ts and
+r2-live-composition.ts, only add a hook parameter and thread it through,
+verified by direct read of both diffs -- no SQL statements were added or
+changed in either file this session).
+
+VERDICT: CLOSED (unchanged, previously reviewed).
+
+============================================================
+17. FINAL RESIDUE RECONCILIATION (Item 16)
+============================================================
+
+Unchanged: the residue-reconciliation step inside executeTask57Lifecycle
+(task67-lifecycle-orchestrator.ts, not modified this session) is untouched.
+
+VERDICT: CLOSED (unchanged, previously reviewed). As above, this being
+correct as coded does not mean it currently runs for real -- gated by the
+entrypoint-reachability finding.
+
+============================================================
+18. G1 / G2 (Items 17-18)
+============================================================
+
+Confirmed via `git diff --stat -- r2-g-production-adapter.ts` = empty this
+session: the G1/G2 production implementation, ordering (G1 and G2 both
+execute before Auth closure inside the unmodified orchestrator), G1
+rollback semantics, and G2 commit semantics are byte-for-byte unchanged.
+G1/G2-specific regression suites (r2-g1-g2-exact.test.ts,
+r2-g-production-wiring.test.ts, r2-g-ancestry-support.test.ts) all pass on
+fresh re-run this session (4/4, 42/42, 6/6 respectively).
+
+VERDICT: CLOSED for both items.
+
+============================================================
+19 / 23. WRONG-PROJECT SAFETY
+============================================================
+
+r2-live-task57-composition.ts and access-token-registry.ts introduce no new
+`process.env.SUPABASE_URL` / `process.env.SUPABASE_SERVICE_ROLE_KEY` reads
+and no new project-ref literals (confirmed by grep across every file Task
+#69 touched -- zero matches). The new composition consumes
+`R2LiveActivationConfiguration` from the already-reviewed
+r2-live-composition.ts / r2-live-config.ts, which retain their existing
+allow/forbid-list checks (COMMITTED_F_PROJECT_REF / FORBIDDEN_PROJECT_REFS),
+unmodified this session.
+
+VERDICT: CLOSED.
+
+============================================================
+20 / 24. RUNTIME INERTNESS
+============================================================
+
+Independently re-confirmed by direct code read (not just trusting the
+test): `createAccessTokenRegistry()` allocates only a local array and
+returns a frozen object of closures -- no I/O of any kind.
+`createR2LiveTask57Adapters()` calls `createR2LiveCommittedFAdapters`,
+`createR2LiveAccessRevocationTransport`, `createR2LiveRetainedEvidenceReader`
+-- all of which (per their own prior review) only close over the supplied
+`fetchImpl`/`pgClientFactory` without invoking them at construction time.
+The existing test's assertion (`fetchCalls.length === 0` immediately after
+construction) is consistent with this code-level reading.
+
+VERDICT: CLOSED.

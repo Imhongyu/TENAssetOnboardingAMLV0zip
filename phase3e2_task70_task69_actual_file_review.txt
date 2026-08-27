@@ -1,0 +1,145 @@
+PHASE 3E-2 — TASK #70
+FINAL INDEPENDENT ACTUAL-FILE INTEGRATION REVIEW OF TASK #69
+OVERALL FILE-BY-FILE FINDINGS
+REVIEW ONLY — NO SOURCE CHANGES MADE
+
+============================================================
+0. WHAT WAS RE-VERIFIED (not trusted from Task #69's own summary)
+============================================================
+
+For every claim in Task #69's PASS report, the actual current files were
+re-read and re-traced in this session, independent of Task #69's own
+narrative:
+
+  - Full call-graph trace from live-acceptance.ts's main() through
+    runtime-factory.ts to every candidate real-R2 composition function,
+    by direct `grep -rn` across the whole scripts/phase3e2-harness/ tree
+    for every relevant symbol (not just the files Task #69 listed as
+    touched).
+  - Full read of access-token-registry.ts (all 104 lines).
+  - Full read of r2-live-task57-composition.ts (all 148 lines).
+  - Targeted read of the two `onAccessTokenCaptured` call sites in
+    r2-concrete-production-adapter.ts (lines 520-590).
+  - Targeted read of createExplicitlySelectedReviewedRuntimeFactory /
+    createReviewedProductionLane2RuntimeFactory /
+    createR2BoundProductionLane2RuntimeFactory (runtime-factory.ts,
+    r2-g-production-adapter.ts).
+  - Targeted read of task69-live-entrypoint-wiring.test.ts's dependency
+    builders (buildDependencies, baseExecutionAdapter, fakeGIoAdapter,
+    fakeAccessRevocation, minimalActivationConfiguration) to determine what
+    is genuinely real vs. faked in each of its assertions.
+  - `git diff --stat` against every file claimed unchanged, to confirm
+    Task #69 did not silently touch Class-C closure / G1 / G2 code.
+  - Fresh re-run of the entire harness test suite (30/30 files, all
+    passing) and `tsc --noEmit` / `git diff --check`.
+
+============================================================
+1. HEADLINE FINDING
+============================================================
+
+Task #69 correctly built two real things:
+
+  (a) A correct, tested, mutually-exclusive WIRING MECHANISM in
+      runtime-factory.ts / live-acceptance.ts: when a caller supplies
+      `task57LifecycleWiring`, the runtime calls `executeTask57Lifecycle`
+      instead of the old `executeCommittedFPlan` whole-lifecycle path, and
+      reuses its G-outcome for the scenario loop's "G2" slot.
+
+  (b) A correct, real (non-fake) R2 PRODUCTION COMPOSITION,
+      r2-live-task57-composition.ts, that assembles genuine R2 transports
+      (reusing Task #58/#65's already-reviewed adapters unchanged) plus a
+      new, correctly fail-closed AccessTokenRegistry
+      (access-token-registry.ts) fed by two genuine token-capture sites
+      added to r2-concrete-production-adapter.ts.
+
+However, Task #69 never connected (a) and (b) to anything reachable from
+production. `createR2LiveTask57LifecycleWiring` -- the one function that
+would hand a real R2 dependencies object to the runtime factory -- has NO
+caller anywhere in the repository except its own test file. The bare CLI
+(`createExplicitlySelectedReviewedRuntimeFactory`) still throws
+unconditionally, exactly as before Task #69, and no other real file
+bridges the two. This is the same class of gap Task #68 found in Task #67
+("implemented but not wired to the real entrypoint") -- Task #69 repaired
+Task #68's specific finding about the *runtime-factory branch* existing at
+all, but did not close the loop by registering a real adapter bundle
+anywhere reachable outside a test.
+
+A second, related gap: the test that is offered as proof of the correct
+14/15-step lifecycle order (and, as part of that order, the stale-token
+re-probe) does not exercise the real R2 composition -- it substitutes
+hand-rolled fakes for the execution adapter, the G1/G2 dispatcher, and the
+access-revocation transport (three of the four "not permitted" fake
+categories Task #70 Section 21 lists by name). The one test that *does* use
+the real composition explicitly narrows its own scope in a code comment to
+skip the full lifecycle. So even setting reachability aside, there is
+currently no single piece of evidence in this repository that the real R2
+composition, driven through runtime-factory/live-acceptance, produces the
+correct end-to-end order.
+
+============================================================
+2. FILES INSPECTED, BY DISPOSITION
+============================================================
+
+REAL, CORRECT, BUT UNREACHABLE FROM PRODUCTION:
+  - r2-live-task57-composition.ts (new)
+  - access-token-registry.ts (new) -- correct in isolation, but only ever
+    populated inside a test
+
+CORRECT, ADDITIVE, NON-BREAKING CHANGES TO EXISTING REAL FILES:
+  - r2-concrete-production-adapter.ts (added two onAccessTokenCaptured
+    hook calls at genuine token-capture sites; no other change)
+  - r2-live-composition.ts (threaded the optional hook parameter through)
+  - runtime-factory.ts (added the optional task57LifecycleWiring field and
+    mutually-exclusive branch; old branch preserved unmodified for
+    existing callers)
+  - live-acceptance.ts (added the optional executeTask57Lifecycle branch
+    and G2-reuse in the scenario loop; old behavior preserved when the
+    field is absent)
+
+UNCHANGED (confirmed via git diff --stat = empty), CORRECTLY LEFT ALONE:
+  - task67-lifecycle-orchestrator.ts
+  - task67-access-revocation-contract.ts
+  - r2-live-access-revocation-transport.ts
+  - r2-g-production-adapter.ts
+  - r2-live-config.ts
+
+TEST COVERAGE GAP IDENTIFIED:
+  - task69-live-entrypoint-wiring.test.ts proves the wiring MECHANISM and
+    the composition's SHAPE/SECRET-SAFETY/INERTNESS correctly, but does
+    not prove the full ordered lifecycle using the real composition (see
+    finding 1 above and the live-entrypoint-review / token-continuity-
+    review artifacts for exact line references).
+
+============================================================
+3. REGRESSION STATUS (re-run fresh this session, not reused from Task #69)
+============================================================
+
+  30 / 30 harness test files PASS (re-run via `npx tsx --test
+  scripts/phase3e2-harness/*.test.ts`), including:
+    r2-manifest-continuity-repair.test.ts   (Task #61)         PASS
+    r2-live-access-revocation-transport.test.ts (Task #63/#67-adjacent) PASS
+    task67-lifecycle-orchestrator.test.ts   (Task #67)         PASS
+    task67-access-revocation-contract.test.ts                 PASS
+    task69-live-entrypoint-wiring.test.ts   (Task #69)         37/37 PASS
+    r2-g1-g2-exact.test.ts                                      4/4 PASS
+    r2-g-production-wiring.test.ts                             42/42 PASS
+    r2-g-ancestry-support.test.ts                               6/6 PASS
+
+  `npx tsc --noEmit -p .`     -> clean, no errors.
+  `git diff --check`          -> clean.
+  Manual secret-pattern grep across every file Task #69 touched or added
+  -> no console/log calls near token material, no raw token substrings in
+  any of Task #69's own artifact files.
+
+  Migration 023 unchanged (not touched this session; no migration files
+  were created or modified). Migration 024 absent (confirmed: no such file
+  exists in supabase/migrations/).
+
+None of this regression evidence is in dispute -- the code that exists is
+of good quality and does not regress anything previously accepted. The
+finding in this review is specifically about reachability and test-
+methodology, not correctness-in-isolation.
+
+See phase3e2_task70_blocker_summary.txt for the full 20-item closure table
+and the exact FILE/SYMBOL/CURRENT BEHAVIOR/REQUIRED BEHAVIOR/WHY
+BLOCKING/MINIMUM REPAIR detail for each OPEN item.

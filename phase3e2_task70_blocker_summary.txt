@@ -1,0 +1,198 @@
+PHASE 3E-2 — TASK #70
+REQUIRED CLOSURE TABLE + BLOCKER DETAIL
+REVIEW ONLY — DO NOT REPAIR
+
+============================================================
+CLOSURE TABLE (all 20 required items)
+============================================================
+
+ 1. live Task #57 entrypoint reachability ............... OPEN  (BLOCKING)
+ 2. old Task #57 path displaced .......................... OPEN  (contingent on #1)
+ 3. lifecycle ordering ................................... OPEN  (BLOCKING)
+ 4. real sign-in token capture ........................... CLOSED
+ 5. token identity binding ............................... CLOSED
+ 6. token runtime continuity ............................. CLOSED
+ 7. real resolveAccessToken .............................. OPEN  (contingent on #1)
+ 8. stale-token behavioral proof (full lifecycle) ........ OPEN  (BLOCKING)
+ 9. future sign-in denial ................................ CLOSED
+10. MFA-factor continuity ................................ CLOSED
+11. Class-C closure operations ........................... CLOSED
+12. evidence-driven retention ............................ CLOSED
+13. non-evidentiary hard-delete safety ................... CLOSED
+14. profile deactivation ................................. CLOSED
+15. immutable evidence preservation ...................... CLOSED
+16. final residue reconciliation ......................... CLOSED
+17. G1 ordering/regression ............................... CLOSED
+18. G2 ordering/regression ............................... CLOSED
+19. wrong-project safety ................................. CLOSED
+20. runtime inertness ..................................... CLOSED
+
+3 items are independently BLOCKING (1, 3, 8); items 2 and 7 are the same
+root cause as item 1 and would close automatically once item 1 is repaired
+and a genuine end-to-end test is added.
+
+============================================================
+OPEN ITEM 1 — live Task #57 entrypoint reachability
+============================================================
+
+FILE:     scripts/phase3e2-harness/r2-live-task57-composition.ts
+SYMBOL:   createR2LiveTask57LifecycleWiring, createR2LiveTask57Adapters
+
+CURRENT BEHAVIOR: Both functions are real, correctly implemented, and
+called only from task69-live-entrypoint-wiring.test.ts. No file in
+scripts/phase3e2-harness/ (production or otherwise) constructs a real
+`R2LiveActivationConfiguration` and calls `createR2LiveTask57LifecycleWiring`
+to obtain a `task57LifecycleWiring` value, then passes it into
+`createReviewedProductionLane2RuntimeFactory` / 
+`createR2BoundProductionLane2RuntimeFactory`. The literal CLI entrypoint
+(`createExplicitlySelectedReviewedRuntimeFactory` in runtime-factory.ts,
+lines 684-693) still unconditionally throws
+"Reviewed Lane 2 runtime is selected but no separately reviewed live
+adapter bundle is registered." -- unchanged by Task #69.
+
+REQUIRED BEHAVIOR (per Task #69's own governing spec, Section 2/14, and
+Task #70 Section 1): "the actual live acceptance route" for Task #57 must
+be a genuine, non-test, reachable path from live-acceptance.ts through
+runtime-factory.ts to executeTask57Lifecycle. A symbol that exists but has
+no real caller does not satisfy this.
+
+WHY BLOCKING: If Task #57 were authorized right now, there is no existing
+real script or entrypoint that would actually invoke the new, corrected
+lifecycle against R2 -- the correct code has been written but nothing calls
+it outside of tests. Authorizing Task #57 today would require someone to
+first write an entirely new activation script (not reviewed by Task #69 or
+#70) before any live behavior -- old or new -- could occur at all.
+
+MINIMUM REPAIR (not performed in this review-only task): add one real,
+non-test activation entry point -- analogous in spirit to
+r2-task65-smoke.ts but for the full Task #57 run -- that constructs a
+genuine `R2LiveActivationConfiguration` from real env-derived secrets/URLs
+(reusing r2-live-config.ts's existing allow/forbid-list checks, no new
+generic-fallback env reads), calls `createR2LiveTask57LifecycleWiring`, and
+passes the result into `createR2BoundProductionLane2RuntimeFactory` /
+`createReviewedProductionLane2RuntimeFactory`, reached from a real,
+explicit CLI flag path (not merely importable from a test file).
+
+============================================================
+OPEN ITEM 2 — old Task #57 path displaced
+============================================================
+
+FILE:   scripts/phase3e2-harness/runtime-factory.ts
+SYMBOL: ReviewedLane2Runtime constructor branch (~lines 449-473)
+
+CURRENT BEHAVIOR: The branch logic is correct and mutually exclusive
+(verified by test), but since Item 1 shows no real caller ever supplies
+`task57LifecycleWiring`, there is no live route in production that
+currently uses either branch for Task #57.
+
+REQUIRED BEHAVIOR: The actual live acceptance route must demonstrably use
+the new branch, not the old one.
+
+WHY BLOCKING: Same root cause as Item 1 -- there is no "actual live
+acceptance route" to evaluate displacement against yet.
+
+MINIMUM REPAIR: Same as Item 1's minimum repair; once a real activation
+entry point exists and supplies `task57LifecycleWiring`, this item closes
+automatically (the mutual-exclusion mechanism itself needs no further
+change).
+
+============================================================
+OPEN ITEM 3 — lifecycle ordering (proof methodology)
+============================================================
+
+FILE:   scripts/phase3e2-harness/task69-live-entrypoint-wiring.test.ts
+SYMBOL: buildDependencies() (line 265), baseExecutionAdapter() (line 144),
+        fakeGIoAdapter() (line 210), fakeAccessRevocation() (line 233)
+
+CURRENT BEHAVIOR: The only test proving executeTask57Lifecycle's 14/15-step
+call order supplies hand-rolled, file-local fakes for the execution
+adapter, the G1/G2 dispatcher, and the access-revocation transport --
+three of Task #70 Section 21's explicitly "not permitted" fake categories
+("fake mutation reconciliation", "fake G1/G2 orchestrator", "fake Auth
+closure orchestrator", loosely construed at the adapter-interface level).
+No test drives the order using the real `createR2LiveTask57Adapters`
+composition with only network/pg faked underneath.
+
+REQUIRED BEHAVIOR (Task #70 Section 19/21): a full, real, high-level
+composition test must traverse runtime/live composition -> real sign-in
+logic -> token capture -> MFA -> fixtures -> F1-F12 -> G1 -> G2 -> cleanup
+-> evidence retention -> MFA removal -> sign-out -> stale-token probe ->
+ban -> future-login denial -> profile deactivation -> final residue, using
+only fake network/fetch/pg -- not fake adapters.
+
+WHY BLOCKING: Even if Item 1's reachability gap were fixed today, there
+would still be no evidence in this repository that the real R2 adapters,
+driven through the real orchestrator, actually produce the required order
+end-to-end. The passing "37/37" result for this file proves the
+orchestrator's internal logic and the runtime-factory wiring are correct
+against fakes -- it does not prove the real transports behave correctly
+when actually strung together.
+
+MINIMUM REPAIR (not performed in this review-only task): add a new test,
+built the same way r2-live-full-composition.test.ts is built for the OLD
+lifecycle (real `createR2LiveCommittedFAdapters`/`createR2LiveTask57Adapters`
+composition, fake `R2FetchLike` + fake `R2PgClientConstructor` only), that
+drives `executeTask57Lifecycle` (via runtime-factory/live-acceptance, not
+by calling it directly) through the complete real ordered lifecycle and
+asserts the required step order plus the stale-token/future-login/residue
+postconditions.
+
+============================================================
+OPEN ITEM 7 — real resolveAccessToken (reachability)
+============================================================
+
+FILE:   scripts/phase3e2-harness/r2-live-task57-composition.ts, lines 93-100
+SYMBOL: resolveAccessToken closure inside createR2LiveTask57Adapters
+
+CURRENT BEHAVIOR: a real, non-fake `resolveAccessToken` implementation
+exists and is correctly wired to the real `AccessTokenRegistry`, but (per
+Item 1) is constructed only inside the test file.
+
+REQUIRED BEHAVIOR: a real production composition path must supply this to
+the access-revocation transport outside of any test.
+
+WHY BLOCKING: same root cause as Item 1.
+
+MINIMUM REPAIR: same as Item 1's minimum repair.
+
+============================================================
+OPEN ITEM 8 — stale-token behavioral proof (full lifecycle)
+============================================================
+
+FILE:   scripts/phase3e2-harness/task69-live-entrypoint-wiring.test.ts,
+        Section 5/6 (lines 560-592)
+SYMBOL: composition-only stale-token test
+
+CURRENT BEHAVIOR: this test genuinely uses the real
+`createR2LiveTask57Adapters` composition with a fake `fetch`, and does
+prove: (a) the registry resolves a freshly captured token, (b) revocation
+reaches both the real global-sign-out and stale-token re-probe fake
+endpoints, (c) a later resolve() for the same identity is independently
+denied. However its own in-code comment (lines 573-575) explicitly states
+this test "bypasses the full sign-in flow, which is out of scope for this
+composition-only test" -- it is not part of an ordered F1-F12/G1/G2/cleanup
+run.
+
+REQUIRED BEHAVIOR (Task #70 Section 9): the stale-session re-probe must be
+proven as part of the actual production path, i.e. within the full ordered
+lifecycle, not only in isolation.
+
+WHY BLOCKING: without an end-to-end test (see Item 3's minimum repair),
+there is no proof that the stale-token property still holds once the real
+adapters are exercised through the complete 14/15-step order (e.g. no
+proof that G1/G2 real dispatch and the real access-revocation composition
+compose correctly together in sequence, only that each behaves correctly
+in isolation).
+
+MINIMUM REPAIR: the same new end-to-end test described in Item 3's minimum
+repair should include the stale-token re-probe and future-sign-in-denial
+assertions as part of its full run, using the real composition throughout.
+
+============================================================
+NO OTHER ITEMS FOUND OPEN.
+============================================================
+
+Items 4, 5, 6, 9-20 were independently re-verified this session (by direct
+file reads and, for unchanged files, `git diff --stat` confirmation) and
+are CLOSED. See phase3e2_task70_token_continuity_review.txt and
+phase3e2_task70_auth_closure_review.txt for the itemized evidence.
