@@ -1,0 +1,70 @@
+PHASE 3E-2 — TASK #79 — FOCUSED INDEPENDENT REVIEW OF TASK #78
+Artifact 2 of 6: Real High-Level Path and Allowed Fake Boundary
+=====================================================================
+REVIEW ONLY.
+
+SECTION 2 — REAL HIGH-LEVEL PATH
+---------------------------------
+Independently traced (by reading source, not by trusting Task #78's
+comments) the exact call graph the modified test exercises:
+
+  resolveCliRuntimeOptions(argv, fakeEnv, {fetchImpl, pgClientConstructor})
+    -> runLane2Acceptance(argv, outerEnvironment, {...options, runIdFactory})
+      -> executeAcceptanceFlow                    (live-acceptance.ts, REAL, untouched)
+        -> executeTask57Lifecycle                 (task67-lifecycle-orchestrator.ts, REAL, untouched)
+          -> executeCommittedFPhaseOne             (F1-F12, REAL)
+          -> adapters.gIoAdapter.executeG2         (G1/G2, REAL)
+          -> cleanup instructions                  (Class-A cleanup, REAL)
+          -> closeOnePersona (per persona)          (REAL, untouched)
+               -> adapters.retainedEvidence.readRetainedEvidence
+               -> adapters.accessRevocation.removeSyntheticMfaFactors
+               -> adapters.accessRevocation.revokeSyntheticUserSessions
+               -> adapters.accessRevocation.banSyntheticUser
+               -> adapters.accessRevocation.verifyFutureSignInDenied  (REAL,
+                    r2-live-access-revocation-transport.ts line ~179)
+                    -> requestPasswordGrant          (REAL,
+                         r2-live-auth-transport.ts line 245 -- the SAME
+                         function used by real user sign-in, not a
+                         second "denial-only" implementation)
+               -> adapters.accessRevocation.deactivateSyntheticProfile
+
+This is the identical production seam the already-accepted Task #71
+test exercises for its PASS case; Task #78 added no new seam and no
+new production adapter -- confirmed by grep: no new "createR2Live*" or
+"*Adapter" factory function appears in the diff.
+
+The test does NOT call `verifyFutureSignInDenied` directly as a unit
+test. It is reached only through `main()` -> `runLane2Acceptance` ->
+...->`closeOnePersona`, i.e. through the full production call chain.
+CONFIRMED: Section 2 requirement ("do not accept a direct unit call ...
+as the sole proof") is satisfied.
+
+SECTION 3 — ALLOWED FAKE BOUNDARY
+-----------------------------------
+Independently enumerated every place the test's `scenario` parameter
+is read (grep for the identifier `scenario` in the test file). It is
+read in exactly two places inside the fake HTTP handler `fetchImpl`:
+
+  1. The `PUT .../auth/v1/admin/users/:id` handler (the fake ban
+     endpoint) -- only to *record* which persona was banned first
+     (`notEnforcedTargetUserId`), never to change what it returns (it
+     always returns 200 + banned_until in both scenarios).
+  2. The `POST .../auth/v1/token?grant_type=password` handler, only for
+     the branch already inside `if (bannedUserIds.has(userId))` -- i.e.
+     only for a post-ban sign-in attempt, and only for the one
+     designated persona. It returns a 2xx body with access_token/
+     refresh_token instead of the original 403 denial.
+
+Every other occurrence of `scenario` in the file is in test
+*assertions* (what is expected afterward), never inside any production
+module and never inside any other fake handler branch (MFA, cases,
+audit_events, profiles GET, etc. are all unconditional).
+
+No production symbol (Task57 orchestrator, Auth closure module,
+verifyFutureSignInDenied, requestPasswordGrant, executeAcceptanceFlow)
+is faked, stubbed, or monkey-patched anywhere in the diff -- confirmed
+by grep for "jest.mock", "vi.mock", reassignment of any imported
+symbol, or a second implementation of any of the five names above; none
+exist in this file or anywhere else in the diff.
+
+RESULT: Sections 2 and 3 requirements satisfied.

@@ -1,0 +1,91 @@
+PHASE 3E-2 — TASK #79 — FOCUSED INDEPENDENT REVIEW OF TASK #78
+Artifact 5 of 6: Secret Safety, Task #75 Status, Regression, Static
+Validation, and No-Live-Action Confirmation
+=====================================================================
+REVIEW ONLY.
+
+SECTION 14 — SECRET SAFETY
+------------------------------
+Grepped the full Task #78 diff (75ba3ba..25efe21), all six Task #78
+artifacts, and the diff.patch artifact for realistic secret patterns
+(sk_live-style keys, `secret_key = "..."` literals, PEM key headers,
+inline password-looking literals). The only token-shaped string found
+is `"fake-refresh-token-ban-not-enforced"` -- a hardcoded, self-
+describing placeholder used solely by the test's own in-memory fake
+GoTrue server; it is not derived from any real credential-generation
+function, is not a real R2/Supabase value, and its name makes its
+non-authenticity explicit (a "structural marker", per Section 14's own
+allowance). No call site ever logs or asserts the literal value of an
+`attempt.password` or a real derived synthetic password; every
+assertion message describes the check semantically (e.g. "must use the
+exact same current-run valid synthetic credential") without embedding
+the actual string. `console.log` calls in the test file are limited to
+check counters, the JSON report object (only emitted when the
+`DEBUG_TASK71` env var is explicitly set, which it was not during any
+run this session), and the stage log (persona ids and stage names only,
+no credentials). CONFIRMED CLOSED.
+
+SECTION 15 — TASK #75 ITEM STATUS
+-------------------------------------
+The Task #75 "future sign-in denial" finding was closed by Task #76's
+production implementation of `verifyFutureSignInDenied`
+(r2-live-access-revocation-transport.ts), independently re-read this
+session and unchanged since Task #76/#77 (absent from the Task #78
+diff). Task #78 added a new PROOF (an integration seam test) that this
+existing, unmodified implementation fails closed end-to-end; it did not
+modify the implementation itself, and this review found no
+implementation defect in it. Per Task #79's own scope: reviewing proof
+quality only, not reopening an accepted implementation absent a newly
+exposed defect. CONFIRMED: FUTURE SIGN-IN DENIAL = CLOSED (unchanged).
+
+SECTION 16 — REGRESSION (fresh totals, this session)
+---------------------------------------------------------
+Ran every scripts/phase3e2-harness/*.test.ts individually via
+`npx tsx`, fresh, this session:
+  - Files run: 33
+  - Files passed: 33
+  - Files failed: 0
+  - Total checks summed from each file's own self-reported count: 1256
+This matches Task #78's reported 33/33 files, 1256 checks exactly, as
+an independently re-derived figure (not copied from Task #78's report).
+Specifically re-run and confirmed among these: the Task #78 seam test
+itself (task71-real-entrypoint-integration.test.ts, both scenarios,
+113 checks), Task #76 future-sign-in coverage
+(r2-live-access-revocation-transport.test.ts, 33 checks), Task #67 Auth
+closure tests (task67-lifecycle-orchestrator.test.ts, 25 checks;
+task67-access-revocation-contract.test.ts, 18 checks), Task #69
+token/session tests (task69-live-entrypoint-wiring.test.ts, 37 checks),
+and Task #74 G2 regression (task74-g2-duplicate-cleanup-repair.test.ts,
+10 checks).
+
+SECTION 17 — STATIC VALIDATION (fresh, this session)
+----------------------------------------------------------
+  - TypeScript (`npx tsc --noEmit`):        PASS (exit 0, no diagnostics)
+  - `npm run build`:                         PASS (Next.js production build completed, full route manifest emitted, no build errors)
+  - `git diff --check`:                      PASS (exit 0, no whitespace errors)
+  - Secret scan:                             PASS (see Section 14)
+  - static-check-022:                        115 / 115 passed
+  - static-check-023:                        455 / 455 passed
+  - Migration 023 SHA-256:                   810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46 (unchanged)
+  - Migration 024:                           ABSENT (confirmed via `ls supabase/migrations/`)
+
+SECTION 18 — NO LIVE ACTION (this Task #79 session)
+----------------------------------------------------------
+  REAL HTTP = 0            (only the two low-level fakes in the modified test file were exercised, via tsx locally)
+  REAL DB = 0               (FullFakeClient is an in-memory fake; no real pg.Client connection string was ever dialed)
+  AUTH = 0
+  MFA = 0
+  LIVE F = 0
+  LIVE G1 = 0
+  LIVE G2 = 0
+  MAIN POC CONTACT = 0
+  OLD DISPOSABLE CONTACT = 0
+  MIGRATIONS = 0            (no migration file created or altered)
+  DEPLOYMENTS = 0
+All commands executed this session were local: `git`, `npx tsc`,
+`npx tsx <local .test.ts files>`, `npm run build`, static-check scripts,
+and file reads. No network call to any Supabase project (main or R2)
+was made.
+
+RESULT: Sections 14-18 all CONFIRMED. No blockers found in this
+category.

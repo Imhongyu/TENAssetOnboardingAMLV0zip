@@ -1,0 +1,94 @@
+PHASE 3E-2 — TASK #79 — FOCUSED INDEPENDENT REVIEW OF TASK #78
+Artifact 6 of 6: Required Result Table and Final Classification
+=====================================================================
+
+SECTION 19 — REQUIRED RESULT TABLE
+---------------------------------------
+ 1. real Task57 high-level path used                       CLOSED
+ 2. real Auth closure used                                  CLOSED
+ 3. real verifyFutureSignInDenied used                       CLOSED
+ 4. real requestPasswordGrant used                           CLOSED
+ 5. low-level fake boundary only                             CLOSED
+ 6. same identity                                            CLOSED
+ 7. same credential                                          CLOSED
+ 8. ban accepted                                              CLOSED
+ 9. login wrongly succeeds in negative scenario               CLOSED
+10. failure propagates to lifecycle                           CLOSED
+11. executeAcceptanceFlow returns FAIL                        CLOSED
+12. profile deactivation blocked for failed persona            CLOSED
+13. overall run cannot PASS                                    CLOSED
+14. happy path remains PASS                                    CLOSED
+15. Task #75 future-signin item remains CLOSED                 CLOSED
+
+No item is OPEN.
+
+SUPPORTING EVIDENCE (see Artifacts 1-5 for full detail)
+------------------------------------------------------------
+- Diff scope: exactly one file changed
+  (task71-real-entrypoint-integration.test.ts); 0 production, 0
+  migration, 0 schema, 0 Task #57 runtime changes -- independently
+  re-derived from git history, not taken from Task #78's report.
+- Seam/call graph: independently traced through source that the test
+  reaches verifyFutureSignInDenied and requestPasswordGrant only via
+  the real Task57 orchestrator / Auth closure chain, never via a direct
+  unit call; only the GoTrue password-grant and ban-PUT fake responses
+  are faked, and only for the one designated persona's post-ban call.
+- Failure origin: independently traced the concrete throw/catch chain
+  in the actual (unmodified) production source -- requestPasswordGrant
+  -> verifyFutureSignInDenied -> closeOnePersona -> executeTask57Lifecycle
+  -> executeAcceptanceFlow -- confirming classification "FAIL" is
+  genuine, not swallowed, converted to a warning, or masked by cleanup/
+  profile state/residue reconciliation.
+- Happy path / negative comparison: both scenarios re-run fresh this
+  session (113 combined checks, 0 failures) through the identical real
+  production seam; the negative scenario's only introduced difference
+  is the one fake password-grant response, and same-credential/
+  same-identity is independently confirmed from source (password
+  recomputed via the same deriveR2SyntheticPassword call; target
+  selected at runtime from the real orchestrator's own first ban, never
+  hardcoded).
+- Secret safety: no real or realistic secret literal found in the diff
+  or artifacts; the only token-shaped string is an explicitly-named
+  fake placeholder.
+- Task #75 status: production implementation unchanged and absent from
+  the Task #78 diff; no defect found; remains CLOSED.
+- Regression: 33/33 files, 1256 checks, freshly re-run this session --
+  exact match to Task #78's reported totals, independently reproduced.
+- Static validation: TypeScript, npm run build, git diff --check,
+  secret scan, static-check-022 (115/115), static-check-023 (455/455)
+  all freshly re-run and PASS; migration 023 SHA unchanged; migration
+  024 absent.
+- No live action taken during this Task #79 review itself.
+
+No production defect was found in the Task #57 lifecycle, Auth closure,
+verifyFutureSignInDenied, or requestPasswordGrant implementations during
+this review. Nothing in Task #78 required redesigning Task #57/#66/#67/
+#69/#74/#76 or the F1-F12/G1/G2/cleanup logic, and this review did not
+redesign or alter any of them.
+
+============================================================
+SECTION 21 — FINAL CLASSIFICATION
+============================================================
+
+A.
+
+TASK #79 FOCUSED BAN-ENFORCEMENT SEAM REVIEW PASS —
+REAL TASK57 ORCHESTRATOR/TRANSPORT SEAM ACCEPTED —
+BAN-NOT-ENFORCED FAILURE PROPAGATION ACCEPTED —
+HAPPY PATH ACCEPTED —
+TASK #75 FUTURE-SIGNIN ITEM REMAINS CLOSED —
+NO PRE-LIVE BLOCKERS REMAIN —
+READY FOR CONTROLLED LIVE TASK #57 SYNTHETIC ACCEPTANCE
+
+============================================================
+SECTION 22 — STOP
+============================================================
+
+STOP.
+
+DO NOT CONTACT R2.
+DO NOT RUN TASK #57.
+RETURN RESULT FOR EXPLICIT TASK #57 LIVE AUTHORIZATION.
+NO FURTHER PRE-LIVE TASK OR REVIEW IS REQUIRED AFTER A CLEAN TASK #79 PASS.
+
+STOP.

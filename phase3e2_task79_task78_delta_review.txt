@@ -1,0 +1,49 @@
+PHASE 3E-2 — TASK #79 — FOCUSED INDEPENDENT REVIEW OF TASK #78
+Artifact 1 of 6: Diff Scope Review
+=====================================================================
+REVIEW ONLY. No source changes made. No live Supabase/HTTP/DB/Auth/MFA
+contact. Task #57 not run.
+
+METHOD
+--------
+Independently re-derived the Task #78 diff from git history rather than
+trusting Task #78's own report: `git diff --stat 75ba3ba 25efe21` (the
+commit immediately before Task #78's work vs. Task #78's commit),
+filtered to exclude the six Task #78 *.txt artifacts, the diff.patch
+artifact, the attached spec file, and the memory directory (none of
+which are source/production/migration files).
+
+FINDINGS
+--------
+1. Files changed, excluding artifacts/attached-assets/memory:
+     scripts/phase3e2-harness/task71-real-entrypoint-integration.test.ts
+     (122 insertions, 9 deletions) -- exactly one file.
+
+2. Production source changes = 0.
+   Confirmed by the same filtered `git diff --name-only` returning only
+   the one *.test.ts file above; no file under app/, lib/, components/,
+   or any non-harness-test path appears in the diff.
+
+3. Migration changes = 0.
+   `ls supabase/migrations/` shows 001-023 only; no 024 file exists.
+   SHA-256 of 023_phase3e2_case_mutation_hardening.sql independently
+   recomputed this session:
+     810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+   -- unchanged from the value recorded before Task #78.
+
+4. Schema changes = 0.
+   No migration changes (above) implies no schema changes; no DDL
+   appears anywhere in the diff.
+
+5. Task #57 runtime changes = 0.
+   task67-lifecycle-orchestrator.ts, r2-live-access-revocation-transport.ts,
+   r2-live-auth-transport.ts, live-acceptance.ts, r2-live-task57-entrypoint.ts,
+   r2-live-task57-composition.ts, committed-f-executor.ts,
+   r2-g-production-adapter.ts -- read in full or in relevant part this
+   session and independently confirmed absent from the diff. The only
+   changed file is a *.test.ts harness file that calls these modules;
+   it does not modify any of them.
+
+6. Unexpected production delta: NONE FOUND.
+
+RESULT: Section 1 requirement satisfied. Not BLOCKING.

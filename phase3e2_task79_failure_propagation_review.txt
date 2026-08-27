@@ -1,0 +1,119 @@
+PHASE 3E-2 — TASK #79 — FOCUSED INDEPENDENT REVIEW OF TASK #78
+Artifact 3 of 6: Failure Origin, No-Swallowing, and Ordering Review
+=====================================================================
+REVIEW ONLY.
+
+SECTION 8 — REAL FAILURE ORIGIN (independently traced, source read fresh
+this session, not taken from Task #78's own narrative)
+---------------------------------------------------------------------
+1. `requestPasswordGrant` (r2-live-auth-transport.ts:245) issues the
+   real POST to `/auth/v1/token?grant_type=password` via the injected
+   `fetchImpl`. In the negative scenario, the fake server's password
+   endpoint (see Artifact 2) returns 200 + access_token + refresh_token
+   for the designated persona -- an unexpected successful post-ban
+   authentication.
+2. `verifyFutureSignInDenied` (r2-live-access-revocation-transport.ts:
+   179-206) evaluates the real postcondition:
+     `if ((status >= 200 && status < 300) || accessTokenIssued ||
+     refreshTokenIssued) throw new Error(".. a banned synthetic identity
+     was still able to sign in ..")`.
+   This throw fires purely from the fake's 200/access_token/
+   refresh_token shape -- the same check that (per r2-live-access-
+   revocation-transport.test.ts, independently re-run this session,
+   33/33 passed) already correctly ACCEPTS a genuine denial and REJECTS
+   any of: a bare 2xx, an access_token present, or a refresh_token
+   present, matching real GoTrue response shapes exactly.
+3. `closeOnePersona` (task67-lifecycle-orchestrator.ts:222-277) has no
+   local try/catch around its `await` chain; the throw from step 2
+   propagates out of `closeOnePersona` immediately, before
+   `deactivateSyntheticProfile` is ever called for that persona.
+4. `executeTask57Lifecycle`'s per-target loop
+   (task67-lifecycle-orchestrator.ts:173-179) DOES wrap each
+   `closeOnePersona` call in try/catch, pushing the error into a shared
+   `failures` array and continuing to the next target (this is the
+   localization mechanism, see Section 11 below). After the loop
+   finishes, `if (failures.length > 0) throw new Error("Task #57
+   lifecycle cleanup/closure/residue failed.")` (line 203-205)
+   unconditionally converts any non-empty `failures` into a hard throw
+   out of `executeTask57Lifecycle` itself.
+5. `executeAcceptanceFlow` (live-acceptance.ts) has its own top-level
+   try/catch around the call graph that includes
+   `executeTask57Lifecycle`. This catch classifies the result:
+     `const message = error instanceof BlockedInputError ? error.reason
+     : "A reviewed acceptance stage failed; later scenarios were not
+     scheduled.";`
+     `stageFailure = result("FAIL", message, {...})`
+   Independently re-confirmed this session by reading live-acceptance.ts
+   directly (not from memory/notes): the thrown Error from step 4 is a
+   plain Error, not a BlockedInputError, so it takes the generic FAIL
+   branch -- classification = "FAIL", never "PASS", "BLOCKED", or a
+   warning-only status.
+
+CONFIRMED CHAIN: real requestPasswordGrant -> unexpected 2xx/token ->
+real verifyFutureSignInDenied throws -> real closeOnePersona propagates
+-> real executeTask57Lifecycle aggregates and re-throws -> real
+executeAcceptanceFlow classifies FAIL. Matches Section 8 exactly.
+
+SECTION 9 — NO ERROR SWALLOWING
+---------------------------------
+- Not converted to a warning: `result()`'s only non-PASS/BLOCKED status
+  used here is "FAIL" (verified by reading the actual call site, not
+  assumed).
+- Not logged and ignored: the catch block builds `stageFailure` and
+  that value becomes the function's return value; nothing in the catch
+  path returns early with a PASS-shaped object.
+- Not caught and replaced with PASS: the test's own assertion (line
+  692-695 of the modified file) asserts `report.classification ===
+  "FAIL"` and the freshly-run test (this session) passed that assertion
+  -- i.e. the real code really does produce "FAIL", not merely "the test
+  author intended FAIL".
+- Not masked by cleanup: `report.cleanupStatus === "not-required"` is
+  independently asserted (line 696) and is a genuine value returned by
+  the real `cleanupOwnedResources` call for this path (that function has
+  nothing of its own to reconcile on the Task #57-lifecycle route,
+  independently confirmed by reading its call site in
+  executeAcceptanceFlow's catch block) -- it does not overwrite or hide
+  the "FAIL" classification.
+- Not masked by profile state or residue reconciliation: the failure
+  occurs and is classified before residue reconciliation could run for
+  that persona at all (see callOrder: "F","G","cleanup","closure",
+  "residue" -- the closure-stage throw is aggregated and only re-thrown
+  after the "residue" stage of `executeTask57Lifecycle` itself also
+  runs, but that residue check operates on rows/manifest state, not on
+  the closure failures list, and its own outcome is likewise added to
+  `failures` rather than able to erase an existing entry).
+
+SECTION 10 — PROFILE DEACTIVATION ORDER
+------------------------------------------
+Independently re-derived from actual test instrumentation (not
+narrative): the modified test's fresh run this session produced
+`deactivatedProfileIds.size === bannedUserIds.size - 1` and asserted
+`!deactivatedProfileIds.has(notEnforcedTargetUserId)`, both of which
+passed. Source-level reason: in `closeOnePersona`, `deactivate =
+await adapters.accessRevocation.deactivateSyntheticProfile(target)` is
+the statement immediately AFTER `verifyFutureSignInDenied`'s await in
+the same synchronous await chain; when that prior await throws,
+control never reaches the `deactivateSyntheticProfile` line for that
+target. This is a genuine control-flow fact, not merely inferred from
+naming -- confirmed by reading the unmodified production file directly.
+This proves the post-ban login denial is testing the Auth ban itself
+(profile is still nominally active at the moment of the failed sign-in
+check), not inactive-profile application logic.
+
+SECTION 11 — LOCALIZED FAILURE
+-----------------------------------
+Verified the per-target try/catch (task67-lifecycle-orchestrator.ts:
+173-179) means one persona's `closeOnePersona` throw does not stop the
+loop -- every other target is still attempted. The freshly-run test
+independently confirms `deactivatedProfileIds.size === bannedUserIds.size
+- 1` (i.e. every OTHER banned persona reached deactivation normally)
+while the overall `report.classification` for that run is still "FAIL"
+(not "PASS"), because `failures.length > 0` after the loop
+unconditionally throws regardless of how many other targets succeeded.
+This demonstrates fail-closed aggregate semantics: one localized
+closure failure cannot be outvoted by other personas' successful
+closures.
+
+RESULT: Sections 8, 9, 10, 11 all independently CONFIRMED against the
+real, unmodified production source -- not merely against Task #78's own
+description of it.

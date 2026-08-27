@@ -1,0 +1,491 @@
+PHASE 3E-2 — TASK #79
+FOCUSED INDEPENDENT REVIEW
+OF TASK #78 BAN-ENFORCEMENT SEAM TEST
+
+REVIEW ONLY
+
+NO SOURCE CHANGES
+NO LIVE SUPABASE
+NO REAL HTTP
+NO REAL DATABASE CONNECTION
+NO AUTH/MFA LIVE ACTION
+NO LIVE F1–F12
+NO LIVE G1
+NO LIVE G2
+NO MIGRATIONS
+NO DEPLOYMENT
+DO NOT RUN TASK #57
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #78 returned:
+
+TASK #78 BAN-ENFORCEMENT SEAM INTEGRATION PASS —
+REAL TASK57 ORCHESTRATOR + REAL AUTH CLOSURE + REAL PASSWORD-GRANT PATH
+PROVEN TO FAIL CLOSED WHEN BAN IS NOT ENFORCED —
+HAPPY PATH PASS —
+FULL COMPOSITION PASS —
+ZERO LIVE I/O —
+READY FOR FINAL FOCUSED INDEPENDENT SEAM REVIEW
+
+Task #79 must independently review ONLY the Task #78 seam-proof delta.
+
+Do NOT reopen unrelated items already accepted by Task #75 / Task #77 unless
+Task #78 changed them.
+
+Central question:
+
+DOES THE REAL TASK #57 HIGH-LEVEL PRODUCTION PATH FAIL THE WHOLE ACCEPTANCE
+WHEN GOTRUE ACCEPTS A BAN BUT STILL ALLOWS THE SAME BANNED USER TO LOG IN?
+
+============================================================
+1. DIFF SCOPE
+============================================================
+
+Inspect the complete Task #78 diff.
+
+Task #78 reports only:
+
+task71-real-entrypoint-integration.test.ts
+
+was changed.
+
+Independently confirm:
+
+production source changes = 0
+
+migration changes = 0
+
+schema changes = 0
+
+Task #57 runtime changes = 0.
+
+Unexpected production delta:
+
+BLOCKING.
+
+============================================================
+2. REAL HIGH-LEVEL PATH
+============================================================
+
+Inspect the Task #78 test path.
+
+Require it enters through the same accepted high-level production seam as the
+Task #71 real-entrypoint integration test.
+
+It must exercise the REAL:
+
+Task #57 lifecycle/orchestrator
+
+Auth/MFA closure orchestration
+
+verifyFutureSignInDenied
+
+requestPasswordGrant
+
+executeAcceptanceFlow failure handling.
+
+Do NOT accept a direct unit call to verifyFutureSignInDenied as the sole proof.
+
+============================================================
+3. ALLOWED FAKE BOUNDARY
+============================================================
+
+Only LOW-LEVEL external behavior may be faked.
+
+Permitted:
+
+fake GoTrue/fetch response
+
+fake low-level PG/network boundaries already accepted by the full-composition
+test.
+
+Not permitted:
+
+fake Task57 orchestrator
+
+fake Auth closure
+
+fake verifyFutureSignInDenied
+
+fake requestPasswordGrant high-level result
+
+fake executeAcceptanceFlow classification.
+
+============================================================
+4. HAPPY PATH
+============================================================
+
+Independently verify the existing happy scenario remains:
+
+ban request accepted
+
+post-ban login with same credential denied
+
+no access token
+
+no refresh token
+
+Auth closure completes
+
+profile deactivation completes
+
+final lifecycle classification = PASS.
+
+This must remain genuine through the same production high-level path.
+
+============================================================
+5. NEGATIVE SCENARIO — CRITICAL
+============================================================
+
+Verify Task #78's negative scenario changes ONLY the low-level post-ban GoTrue
+behavior so that:
+
+ban request = accepted
+
+banned_until = present/valid
+
+BUT
+
+post-ban password grant for the same current-run user succeeds
+
+AND returns a usable access token and/or refresh token.
+
+The test must not introduce failure by any other mechanism.
+
+============================================================
+6. SAME CREDENTIAL
+============================================================
+
+Prove the negative scenario uses the SAME accepted deterministic synthetic
+credential that succeeded before ban.
+
+No deliberately wrong password.
+
+No modified derivation inputs.
+
+No different persona.
+
+No changed email.
+
+============================================================
+7. SAME IDENTITY
+============================================================
+
+Verify the pre-ban successful sign-in and post-ban wrongly-successful sign-in
+target the exact same current-run identity:
+
+Auth user ID
+
+persona
+
+email
+
+run marker.
+
+No alternate persona may be substituted.
+
+============================================================
+8. REAL FAILURE ORIGIN
+============================================================
+
+Trace the failure origin.
+
+Require:
+
+real requestPasswordGrant
+→ unexpected successful post-ban authentication
+→ real verifyFutureSignInDenied rejects
+→ real Auth closure propagates failure
+→ real Task57 lifecycle/orchestrator propagates failure
+→ real executeAcceptanceFlow classifies acceptance FAIL.
+
+Document every production symbol/call site in this chain.
+
+============================================================
+9. NO ERROR SWALLOWING
+============================================================
+
+Verify failure is NOT:
+
+converted to warning
+
+logged and ignored
+
+caught and replaced with PASS
+
+masked by cleanup
+
+masked by profile state
+
+masked by residue reconciliation.
+
+The final acceptance classification must genuinely be FAIL.
+
+============================================================
+10. PROFILE DEACTIVATION ORDER
+============================================================
+
+Task #78 reports the affected persona's profile is NOT deactivated after the
+ban-enforcement failure.
+
+Verify this from actual test instrumentation.
+
+This proves failure occurred before profile deactivation and therefore the
+post-ban login denial was testing the Auth ban itself, not inactive-profile
+application logic.
+
+============================================================
+11. LOCALIZED FAILURE
+============================================================
+
+Task #78 reports other personas continue normally.
+
+Verify that this does not accidentally make the overall run PASS.
+
+The correct behavior is:
+
+one persona closure failure
+
+→ acceptance classification FAIL
+
+even if other personas complete.
+
+This demonstrates fail-closed aggregate semantics.
+
+============================================================
+12. SCENARIO PARAMETERIZATION
+============================================================
+
+Inspect the new `scenario` parameterization.
+
+Require:
+
+happy scenario and ban-not-enforced scenario share the same production call
+graph;
+
+only the low-level fake GoTrue behavior differs where intended;
+
+the parameter does not bypass production assertions;
+
+the parameter does not directly force classification FAIL/PASS.
+
+============================================================
+13. ASSERTION QUALITY
+============================================================
+
+Verify the test explicitly asserts:
+
+happy path = PASS
+
+negative path = FAIL
+
+post-ban sign-in actually attempted
+
+same credential used
+
+unexpected token/session returned in negative fake
+
+failure propagated from future-login enforcement
+
+affected profile deactivation not executed
+
+overall acceptance did not pass.
+
+============================================================
+14. SECRET SAFETY
+============================================================
+
+Confirm no synthetic password/token is emitted in:
+
+test logs
+
+assertion failure text
+
+snapshots
+
+artifacts
+
+unified diff
+
+Git.
+
+Use structural markers/booleans only.
+
+============================================================
+15. TASK #75 ITEM
+============================================================
+
+Confirm the previously open Task #75 item remains:
+
+FUTURE SIGN-IN DENIAL = CLOSED.
+
+Task #79 is reviewing proof quality only.
+
+Do not reclassify the production implementation as OPEN unless Task #78 exposes
+a real implementation problem.
+
+============================================================
+16. REGRESSION
+============================================================
+
+Freshly run:
+
+Task #78 seam tests
+
+Task #71 real-entrypoint full-composition test
+
+Task #76 future-signin tests
+
+Task #67 Auth closure tests
+
+Task #69 token/session tests
+
+Task #74 G2 regression
+
+and full harness suite once.
+
+Task #78 reports:
+
+33 / 33 files
+1256 checks.
+
+Report fresh exact totals.
+
+============================================================
+17. STATIC VALIDATION
+============================================================
+
+Require:
+
+TypeScript PASS
+
+npm run build PASS
+
+git diff --check PASS
+
+secret scan PASS
+
+static-check-022:
+115 / 115
+
+static-check-023:
+455 / 455.
+
+Migration 023 SHA remains:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024:
+
+ABSENT.
+
+============================================================
+18. NO LIVE ACTION
+============================================================
+
+Task #79 must remain:
+
+REAL HTTP = 0
+REAL DB = 0
+AUTH = 0
+MFA = 0
+LIVE F = 0
+LIVE G1 = 0
+LIVE G2 = 0
+MAIN POC CONTACT = 0
+OLD DISPOSABLE CONTACT = 0
+MIGRATIONS = 0
+DEPLOYMENTS = 0.
+
+============================================================
+19. REQUIRED RESULT TABLE
+============================================================
+
+Return CLOSED / OPEN for exactly:
+
+1. real Task57 high-level path used
+2. real Auth closure used
+3. real verifyFutureSignInDenied used
+4. real requestPasswordGrant used
+5. low-level fake boundary only
+6. same identity
+7. same credential
+8. ban accepted
+9. login wrongly succeeds in negative scenario
+10. failure propagates to lifecycle
+11. executeAcceptanceFlow returns FAIL
+12. profile deactivation blocked for failed persona
+13. overall run cannot PASS
+14. happy path remains PASS
+15. Task #75 future-signin item remains CLOSED.
+
+ANY OPEN:
+
+TASK #57 REMAINS BLOCKED.
+
+============================================================
+20. REQUIRED ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task79_task78_delta_review.txt
+
+phase3e2_task79_seam_call_graph.txt
+
+phase3e2_task79_failure_propagation_review.txt
+
+phase3e2_task79_happy_negative_comparison.txt
+
+phase3e2_task79_blocker_summary.txt
+
+phase3e2_task79_result.txt
+
+Review only.
+
+============================================================
+21. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #79 FOCUSED BAN-ENFORCEMENT SEAM REVIEW PASS —
+REAL TASK57 ORCHESTRATOR/TRANSPORT SEAM ACCEPTED —
+BAN-NOT-ENFORCED FAILURE PROPAGATION ACCEPTED —
+HAPPY PATH ACCEPTED —
+TASK #75 FUTURE-SIGNIN ITEM REMAINS CLOSED —
+NO PRE-LIVE BLOCKERS REMAIN —
+READY FOR CONTROLLED LIVE TASK #57 SYNTHETIC ACCEPTANCE
+
+B.
+
+TASK #79 FOCUSED REVIEW FAIL —
+TASK #57 REMAINS BLOCKED
+
+C.
+
+TASK #79 REVIEW NOT PROVABLE —
+TASK #57 REMAINS BLOCKED
+
+============================================================
+22. STOP
+============================================================
+
+IF CLASSIFICATION A:
+
+STOP.
+
+DO NOT CONTACT R2.
+
+DO NOT RUN TASK #57.
+
+RETURN RESULT FOR EXPLICIT TASK #57 LIVE AUTHORIZATION.
+
+NO FURTHER PRE-LIVE TASK OR REVIEW IS REQUIRED AFTER A CLEAN TASK #79 PASS.
+
+STOP.

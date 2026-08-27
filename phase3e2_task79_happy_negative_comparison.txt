@@ -1,0 +1,87 @@
+PHASE 3E-2 — TASK #79 — FOCUSED INDEPENDENT REVIEW OF TASK #78
+Artifact 4 of 6: Happy Path vs. Negative Scenario Comparison
+=====================================================================
+REVIEW ONLY. Both scenarios run fresh this session via
+`npx tsx scripts/phase3e2-harness/task71-real-entrypoint-integration.test.ts`
+(runs both scenarios in one process via `runAllScenarios()`); combined
+result: 113 checks passed across both scenarios, exit code 0.
+
+SECTION 4 — HAPPY PATH ("ban-enforced", default scenario)
+------------------------------------------------------------
+Independently re-verified through the same real production seam:
+  - ban request accepted                          -> bannedUserIds populated, PUT returns 200 + banned_until
+  - post-ban login with same credential denied      -> fake token endpoint returns 403 {error_code:"user_banned"} for every banned persona in this scenario
+  - no access token / no refresh token              -> verifyFutureSignInDenied's postcondition (status/accessToken/refreshToken all absent-of-success) passes for every banned persona
+  - Auth closure completes                          -> closureEntries non-empty; every persona closed via exactly one of hard-delete or access-revocation (line 721 assertion, re-run passing)
+  - profile deactivation completes                  -> `bannedUserIds.size === deactivatedProfileIds.size` (line 725), re-run passing
+  - final lifecycle classification = PASS            -> `report.classification === "PASS"` (line 678), re-run passing; `report.cleanupStatus` one of "cleaned"/"not-required"
+This scenario is untouched by the Task #78 diff (same code path as the
+already-accepted Task #71/#76 regression) -- confirmed genuine and
+unchanged, through the identical production high-level path used by the
+negative scenario below.
+
+SECTION 5 — NEGATIVE SCENARIO — CRITICAL (re-verified independently)
+------------------------------------------------------------------------
+Confirmed from source (Artifact 2) that the ONLY behavior difference
+between scenarios is the low-level fake password-grant response for one
+persona post-ban:
+  - ban request = accepted                          -> PUT handler is scenario-independent; always 200 + banned_until, in both scenarios
+  - banned_until present/valid                       -> unconditional in the fake handler (`"2099-01-01T00:00:00.000Z"`)
+  - post-ban password grant for the target succeeds  -> the ONLY branch keyed on `scenario === "ban-not-enforced" && userId === notEnforcedTargetUserId`
+  - returns a usable access token AND refresh token   -> `access_token: makeJwt(...)`, `refresh_token: "fake-refresh-token-ban-not-enforced"`, both non-empty strings
+No other fake handler (MFA factors, sessions, profiles, audit_events,
+security_events, cases, RPCs, Postgres query dispatcher) branches on
+`scenario` at all -- confirmed by grep; failure is introduced by exactly
+one mechanism, as required.
+
+SECTION 6 — SAME CREDENTIAL (re-verified)
+---------------------------------------------
+`verifyFutureSignInDenied`'s production implementation recomputes the
+password via `deriveR2SyntheticPassword({persona, marker, email})` --
+the identical deterministic function used to create the account during
+bootstrap -- and passes it straight to `requestPasswordGrant`. The test
+asserts (lines 760-771, re-run passing) that `attempt.password ===
+expectedPassword` computed the same way, for every banned persona
+including the negative-scenario target. No wrong password, no changed
+derivation inputs, no different persona, no changed email appears
+anywhere in the diff.
+
+SECTION 7 — SAME IDENTITY (re-verified)
+-------------------------------------------
+`notEnforcedTargetUserId` is assigned only inside the fake ban handler,
+to whichever `userId` GoTrue's admin-user-update endpoint is called
+with for the FIRST persona actually banned in that run (never a literal
+persona name, never chosen in advance) -- confirmed by reading the
+handler (Artifact 2, finding 1) and by the code comment's claim being
+literally true of the assignment statement. The same `target`
+(actualUserId/persona/marker/email) flows unchanged from bootstrap
+through ban -> verifyFutureSignInDenied -> the would-be deactivation
+call, all within one `closeOnePersona(target, ...)` invocation for that
+one persona -- no alternate persona is substituted at any step.
+
+SECTION 12 — SCENARIO PARAMETERIZATION (re-verified)
+---------------------------------------------------------
+- Same production call graph for both scenarios: `main(scenario)` calls
+  the identical `resolveCliRuntimeOptions` / `runLane2Acceptance`
+  sequence regardless of `scenario`; only the fake fetch handler's two
+  branches (Artifact 2) read the parameter.
+- The parameter never appears inside any production module (grep
+  confirms `scenario` is local to the test file).
+- The parameter does not directly force `report.classification`: that
+  value comes from the real `runLane2Acceptance` return value, read
+  and asserted, never assigned by the test.
+
+SECTION 13 — ASSERTION QUALITY (re-verified against the actual
+re-run's pass/fail path)
+------------------------------------------------------------------
+  - happy path = PASS                                -> line 678 (ban-enforced branch)
+  - negative path = FAIL                              -> line 692-695 (else branch)
+  - post-ban sign-in actually attempted                -> line 751-754 (`futureSignInAttempts.length === bannedUserIds.size`), applies to both scenarios
+  - same credential used                               -> line 760-771
+  - unexpected token/session returned in negative fake -> enforced structurally by the fake handler itself (Section 5); the production `verifyFutureSignInDenied` postcondition is what actually reacts to it
+  - failure propagated from future-login enforcement    -> classification FAIL (line 692-695) plus ordering proof (line 790-812) showing `ban < future-signin-NOT-enforced` for the target
+  - affected profile deactivation not executed          -> line 732-736, 799-802
+  - overall acceptance did not pass                     -> line 692-695 (classification is asserted to be exactly "FAIL", not merely "not PASS")
+
+RESULT: Sections 4, 5, 6, 7, 12, 13 all independently CONFIRMED, both by
+static source reading and by a fresh, passing re-run this session.
