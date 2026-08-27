@@ -119,7 +119,26 @@ function roleForPersona(persona: string): string {
 
 interface LogEntry { readonly index: number; readonly stage: "bootstrap" | "F" | "G" | "cleanup-F" | "closure" | "residue" | "other"; readonly detail: string; }
 
-async function main(): Promise<void> {
+/**
+ * Task #78 — `scenario` selects which real, low-level GoTrue response the
+ * post-ban password-grant call receives, through the exact same real
+ * composition (real Task #57 orchestrator, real Auth/MFA closure
+ * implementation, real `verifyFutureSignInDenied`, real
+ * `requestPasswordGrant`) this file already exercises end to end:
+ *
+ *   "ban-enforced"     (default, the original Task #71/#76 regression):
+ *     every banned persona's post-ban sign-in is denied by the fake GoTrue
+ *     -- the happy-path companion required by Task #78 section 9.
+ *   "ban-not-enforced" (new, Task #78 section 3):
+ *     exactly one designated banned persona's post-ban sign-in fake
+ *     response is a 2xx with a real-shaped access_token/refresh_token,
+ *     simulating GoTrue accepting the ban but not actually enforcing it.
+ *     Every other persona still behaves exactly as in "ban-enforced".
+ *
+ * Only this one fake HTTP response branches on `scenario`; nothing about
+ * the real production call graph changes.
+ */
+async function main(scenario: "ban-enforced" | "ban-not-enforced" = "ban-enforced"): Promise<void> {
   const combinedLog: LogEntry[] = [];
   function log(stage: LogEntry["stage"], detail: string): number {
     const index = combinedLog.length;
@@ -137,6 +156,12 @@ async function main(): Promise<void> {
   const bannedUserIds = new Set<string>();
   const deactivatedProfileIds = new Set<string>();
   const futureSignInAttempts: { userId: string; email: string; password: string }[] = [];
+  // Task #78: the single persona (in "ban-not-enforced" mode only) whose
+  // post-ban password grant simulates GoTrue accepting the ban but still
+  // issuing a valid session -- set to the first persona actually banned
+  // during this run, never chosen in advance, so the scenario tracks
+  // whichever persona the real retained-evidence classification selects.
+  let notEnforcedTargetUserId: string | undefined;
   const revokedTokens = new Set<string>();
   const factorSecrets = new Map<string, string>();
   const factorsByUser = new Map<string, string[]>();
@@ -216,6 +241,9 @@ async function main(): Promise<void> {
     if (url.includes("/auth/v1/admin/users/") && method === "PUT") {
       const userId = decodeURIComponent(url.split("/auth/v1/admin/users/")[1]);
       bannedUserIds.add(userId);
+      if (scenario === "ban-not-enforced" && notEnforcedTargetUserId === undefined) {
+        notEnforcedTargetUserId = userId;
+      }
       log("closure", `ban ${userId}`);
       return jsonResponse(200, { id: userId, banned_until: "2099-01-01T00:00:00.000Z" });
     }
@@ -267,12 +295,26 @@ async function main(): Promise<void> {
       const userId = usersByEmail.get(body.email);
       if (!userId) return jsonResponse(400, { message: "invalid credentials" });
       if (bannedUserIds.has(userId)) {
+        futureSignInAttempts.push({ userId, email: body.email, password: body.password });
+        // Task #78: for the one designated persona in "ban-not-enforced"
+        // mode, simulate GoTrue accepting the ban admin call but NOT
+        // actually enforcing it -- the same valid credential still signs
+        // in successfully, with a real-shaped access_token/refresh_token.
+        // Every other persona (including every persona in "ban-enforced"
+        // mode) keeps the original Task #76 denial below unchanged.
+        if (scenario === "ban-not-enforced" && userId === notEnforcedTargetUserId) {
+          log("closure", `future-signin-NOT-enforced ${userId}`);
+          return jsonResponse(200, {
+            access_token: makeJwt({ sub: userId, aal: "aal1" }),
+            refresh_token: "fake-refresh-token-ban-not-enforced",
+            user: { id: userId, email: body.email },
+          });
+        }
         // Task #76: models real GoTrue behavior for a banned user -- no
         // session/access token/refresh token is ever issued. Deliberately a
         // different error shape from the "unknown email" branch above, to
         // prove the real transport denies by absence-of-token, not by
         // matching this specific message string.
-        futureSignInAttempts.push({ userId, email: body.email, password: body.password });
         log("closure", `future-signin-denied ${userId}`);
         return jsonResponse(403, { error_code: "user_banned", weird_field: true });
       }
@@ -629,9 +671,30 @@ async function main(): Promise<void> {
     console.log("insertCount", insertCount, "behavioralIndex", behavioralIndex, "usersById.size", usersById.size);
   }
 
-  // === Section 8/9: the real composition reached full PASS ==============
-  expect(report.classification === "PASS", `expected PASS through the real CLI seam, got ${report.classification}: ${report.message}`);
-  expect(report.cleanupStatus === "cleaned" || report.cleanupStatus === "not-required", `expected reconciled cleanup status, got ${report.cleanupStatus}`);
+  // === Section 8/9 ("ban-enforced") / Task #78 section 2-4 ("ban-not-
+  // enforced"): the real composition reaches the expected terminal
+  // classification for this scenario ======================================
+  if (scenario === "ban-enforced") {
+    expect(report.classification === "PASS", `expected PASS through the real CLI seam, got ${report.classification}: ${report.message}`);
+    expect(report.cleanupStatus === "cleaned" || report.cleanupStatus === "not-required", `expected reconciled cleanup status, got ${report.cleanupStatus}`);
+  } else {
+    // Task #78: when the real, low-level GoTrue response simulates a ban
+    // that was accepted but not enforced (the post-ban password grant for
+    // `notEnforcedTargetUserId` still returns a 2xx access_token/
+    // refresh_token), the REAL Task #57 orchestrator
+    // (executeTask57Lifecycle -> closeOnePersona) throws for that persona.
+    // `executeAcceptanceFlow`'s own top-level try/catch (live-acceptance.ts)
+    // catches it, still runs `cleanupOwnedResources` (which reports
+    // "not-required" here because the Task #57 lifecycle path never
+    // populates the outer flow's own fixtures/sessions bookkeeping), and
+    // returns classification "FAIL" carrying that real cleanup status --
+    // not PASS, not a warning, not silently absorbed.
+    expect(
+      report.classification === "FAIL",
+      `Task #78: expected the whole real Task #57 lifecycle to fail closed when a ban is accepted but not enforced, got ${report.classification}: ${report.message}`,
+    );
+    expect(report.cleanupStatus === "not-required", `expected the real cleanupOwnedResources outcome for the Task #57 lifecycle path, got ${report.cleanupStatus}`);
+  }
 
   // === Bootstrap + F1-F12 dispatch proof =================================
   expect(insertCount >= 57, `bootstrap must have issued at least one INSERT per fixture key (saw ${insertCount})`);
@@ -658,7 +721,24 @@ async function main(): Promise<void> {
   expect(deletedUserIds.size + [...usersById.keys()].filter((id) => bannedUserIds.has(id)).length === 6, "every one of the 6 committed-F personas must be closed via exactly one of hard-delete or access-revocation");
   expect(deletedUserIds.size > 0, "at least one persona with no retained evidence must be hard-deleted (regression proof that the hard-delete path still works)");
   expect(bannedUserIds.size > 0, "at least one persona with retained evidence must go through the real access-revocation chain (ban observed)");
-  expect(bannedUserIds.size === deactivatedProfileIds.size, "every banned (access-revoked) persona must also have its profile deactivated");
+  if (scenario === "ban-enforced") {
+    expect(bannedUserIds.size === deactivatedProfileIds.size, "every banned (access-revoked) persona must also have its profile deactivated");
+  } else {
+    // Task #78 section 5: a still-succeeding post-ban sign-in for
+    // `notEnforcedTargetUserId` must prevent THAT persona's profile
+    // deactivation, while every other banned persona (whose post-ban
+    // sign-in is still correctly denied) must complete normally --
+    // proving the failure is real and localized, not a blanket abort.
+    expect(notEnforcedTargetUserId !== undefined, "Task #78: the ban-not-enforced scenario must have designated a target persona");
+    expect(
+      !deactivatedProfileIds.has(notEnforcedTargetUserId as string),
+      "Task #78: the persona whose ban was not enforced must NEVER reach profile deactivation -- masking by later profile deactivation is exactly what must not happen",
+    );
+    expect(
+      deactivatedProfileIds.size === bannedUserIds.size - 1,
+      `Task #78: every OTHER banned persona must still complete profile deactivation normally (saw ${deactivatedProfileIds.size} deactivated of ${bannedUserIds.size} banned)`,
+    );
+  }
   for (const userId of bannedUserIds) {
     expect(!deletedUserIds.has(userId), "an access-revoked persona must never also be hard-deleted");
   }
@@ -703,9 +783,25 @@ async function main(): Promise<void> {
   expect(residueLikeAfterClosure === 0, "no F/G/cleanup-F activity may occur after Auth/MFA closure begins (residue reconciliation is the only permitted final stage)");
 
   // === Task #76 order proof: for each banned persona, the future-sign-in
-  // denial proof runs strictly between "ban" and "deactivate-profile" ======
+  // proof runs strictly after "ban"; for a normally-enforced persona it also
+  // runs strictly before "deactivate-profile". Task #78 section 5: for the
+  // one not-enforced persona (only in that scenario), profile deactivation
+  // must never occur at all. ================================================
   for (const userId of bannedUserIds) {
     const banIndex = closureEntries.find((e) => e.detail === `ban ${userId}`)?.index;
+    if (scenario === "ban-not-enforced" && userId === notEnforcedTargetUserId) {
+      const notEnforcedIndex = closureEntries.find((e) => e.detail === `future-signin-NOT-enforced ${userId}`)?.index;
+      const deactivateIndex = closureEntries.find((e) => e.detail === `deactivate-profile ${userId}`)?.index;
+      expect(
+        banIndex !== undefined && notEnforcedIndex !== undefined && banIndex < notEnforcedIndex,
+        `Task #78: for the not-enforced persona ${userId}, the still-succeeding post-ban sign-in must be observed strictly after ban (ban=${banIndex}, notEnforced=${notEnforcedIndex})`,
+      );
+      expect(
+        deactivateIndex === undefined,
+        `Task #78: the not-enforced persona ${userId} must never reach profile deactivation (found index ${deactivateIndex})`,
+      );
+      continue;
+    }
     const futureSignInIndex = closureEntries.find((e) => e.detail === `future-signin-denied ${userId}`)?.index;
     const deactivateIndex = closureEntries.find((e) => e.detail === `deactivate-profile ${userId}`)?.index;
     expect(
@@ -727,10 +823,27 @@ async function main(): Promise<void> {
   // classification carrying that exact text, not a clean PASS.
   expect(!report.message.includes("must never be invoked"), "the legacy whole-lifecycle execution adapter guard must never have fired");
 
-  console.log(`task71-real-entrypoint-integration.test.ts: ${checks} checks passed`);
+  console.log(`task71-real-entrypoint-integration.test.ts [scenario=${scenario}]: ${checks} checks passed so far`);
 }
 
-main().catch((error) => {
+async function runAllScenarios(): Promise<void> {
+  // Section 10 (Task #78) / Section 8-9 (Task #71/#76): the unmodified
+  // "ban-enforced" run is both the Task #71 real-entrypoint regression and
+  // the Task #78 happy-path companion (ban succeeds -> post-ban sign-in
+  // denied -> closure continues -> profile inactive -> residue -> final
+  // PASS), through the exact same integration boundary as the new negative
+  // scenario below.
+  await main("ban-enforced");
+  // Section 2-8 (Task #78): the new negative seam proof -- same real
+  // orchestrator, same real Auth/MFA closure implementation, same real
+  // verifyFutureSignInDenied and requestPasswordGrant, only the low-level
+  // GoTrue response for one persona's post-ban sign-in is faked to still
+  // succeed. Must fail closed.
+  await main("ban-not-enforced");
+  console.log(`task71-real-entrypoint-integration.test.ts: ${checks} total checks passed across both scenarios (ban-enforced, ban-not-enforced)`);
+}
+
+runAllScenarios().catch((error) => {
   console.error(error);
   process.exit(1);
 });

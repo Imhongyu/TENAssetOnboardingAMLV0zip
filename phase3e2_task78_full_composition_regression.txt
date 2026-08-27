@@ -1,0 +1,109 @@
+PHASE 3E-2 — TASK #78 — POST-BAN ENFORCEMENT SEAM INTEGRATION PROOF
+Artifact 4 of 6: Full Composition Regression
+=====================================================================
+
+SCOPE (Section 10, 13)
+--------------------------
+Re-run the genuine Task #71 real-entrypoint full-composition test, and
+the full existing suite, after adding the Task #78 seam test, and
+report fresh totals.
+
+REAL-ENTRYPOINT REGRESSION (Section 10)
+-------------------------------------------
+`task71-real-entrypoint-integration.test.ts`, "ban-enforced" scenario
+(unchanged assertions): PASS, through the real CLI seam:
+  F1-F12 dispatch (12/12, exact frozen order) -> G1/G2 dispatch ->
+  committed-F Class-A cleanup -> Auth/MFA closure (hard-delete for
+  personas without retained evidence, access-revocation/ban for
+  personas with retained evidence) -> Task #76 future-sign-in denial
+  (every banned persona) -> final residue/final-state reconciliation ->
+  classification "PASS".
+  55 checks passed for this scenario alone (unchanged from before this
+  task's edits — the "ban-enforced" code path is byte-for-byte
+  identical to the pre-Task-78 version of this file).
+
+FULL SUITE, FRESH RUN THIS SESSION
+--------------------------------------
+Every file under scripts/phase3e2-harness/*.test.ts run individually
+via `npx tsx`, from repo root:
+
+  Files:  33 / 33 PASS
+  Checks: 1256 total (freshly counted this session by summing each
+          file's own final self-reported pass count; see per-file
+          breakdown below). This total is a fresh, direct measurement
+          taken after the Task #78 edit — it is not being reconciled
+          against any prior session's total, per Section 13's request
+          for fresh totals.
+
+  Per-file counts (all PASS):
+    committed-f-local.test.ts                        57 / 57
+    lane2-runtime-bridge.test.ts                       5 / 5
+    live-acceptance-runner.test.ts                   38 / 38
+    r2-auxiliary-fixture-manifest.test.ts             105
+    r2-concrete-production-adapter.test.ts            15 / 15
+    r2-concrete-production-normal-path.test.ts          5 / 5
+    r2-evidence-label.test.ts                          67
+    r2-fixture-family.test.ts                         245
+    r2-g1-g2-exact.test.ts                              4 / 4
+    r2-g-ancestry-support.test.ts                       6 / 6
+    r2-g-production-wiring.test.ts                    45 / 45
+    r2-live-access-revocation-transport.test.ts        33
+    r2-live-auth-transport.test.ts                     32
+    r2-live-composition.test.ts                        18
+    r2-live-config.test.ts                             20
+    r2-live-fixture-transport.test.ts                  91
+    r2-live-full-composition.test.ts                   23
+    r2-live-g-transport.test.ts                        20
+    r2-live-http-transport.test.ts                     26
+    r2-live-pg.test.ts                                 22
+    r2-live-totp.test.ts                               15
+    r2-manifest-continuity-repair.test.ts              45
+    r2-production-adapter-bundle.test.ts                6 / 6
+    r2-production-composition.test.ts                 17 / 17
+    r2-role-model.test.ts                              14
+    r2-schema-defect-regression.test.ts                36
+    task32-local.test.ts                              33 / 33
+    task67-access-revocation-contract.test.ts          18
+    task67-lifecycle-orchestrator.test.ts              25
+    task69-live-entrypoint-wiring.test.ts             37 / 37
+    task71-real-entrypoint-integration.test.ts        113  (55 ban-enforced + 58 ban-not-enforced)
+    task72-g2-successor-reservation.test.ts            10
+    task74-g2-duplicate-cleanup-repair.test.ts         10 / 10
+
+STATIC/TYPE/BUILD CHECKS
+----------------------------
+  npx tsc --noEmit                    PASS (0 errors)
+  npm run build                       PASS (Next.js build completed,
+                                       full route manifest emitted, no
+                                       errors)
+  git diff --check                    PASS (no whitespace errors)
+  Secret scan of the diff             PASS (no sk_live/password literal/
+                                       secret-key literal/bearer token/
+                                       JWT-shaped literal found; only
+                                       fake test literals like
+                                       "fake-refresh-token-ban-not-
+                                       enforced" and the existing
+                                       `makeJwt({ sub, aal })` synthetic
+                                       fake-JWT helper are present)
+  scripts/static-check-022.ts         PASS: 115 / 115
+  scripts/static-check-023.ts         PASS: 455 / 455
+  Migration 023 SHA-256               810901d484b10431664f60146a61c0b9
+                                       f5eb053f703d74245618edb07baebf46
+                                       (unchanged from Task #57-era
+                                       baseline)
+  Migration 024                       absent (confirmed via directory
+                                       listing of supabase/migrations/)
+
+DIFF SCOPE
+------------
+`git status --short` shows exactly one modified file:
+  M scripts/phase3e2-harness/task71-real-entrypoint-integration.test.ts
+(plus the untracked attached_assets/ upload of this task's own spec
+file, which is not part of the change). No production file (app/, lib/,
+supabase/migrations/, scripts/phase3e2-harness/*.ts non-test files) was
+touched — satisfying the "test-only unless a production defect is
+found" constraint.
+
+RESULT: PASS — full regression is green, all static/type/build checks
+pass, migration state is unchanged, and the diff touches only the one
+test file.

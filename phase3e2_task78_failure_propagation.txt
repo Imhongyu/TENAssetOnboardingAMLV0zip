@@ -1,0 +1,93 @@
+PHASE 3E-2 — TASK #78 — POST-BAN ENFORCEMENT SEAM INTEGRATION PROOF
+Artifact 2 of 6: Failure Propagation
+=====================================================================
+
+REQUIREMENT (Section 4)
+-------------------------
+Prove the failure caused by an unenforced ban is not:
+  (a) caught/ignored/downgraded to a warning, or reported as PASS,
+  (b) swallowed by cleanup,
+  (c) masked by profile deactivation or residue reconciliation.
+
+MECHANISM, TRACED THROUGH REAL SOURCE (read this session, unmodified)
+-------------------------------------------------------------------------
+1. `task67-lifecycle-orchestrator.ts` — `executeTask57Lifecycle`'s
+   closure loop calls `closeOnePersona` for every `authClosureTarget`
+   inside a try/catch that pushes any thrown error into a `failures`
+   array and CONTINUES to the next persona (fail-closed-but-thorough
+   design, not fail-fast). After the loop, and after residue checks
+   still run, the function does:
+       if (failures.length > 0) throw ...
+   So a single persona's induced failure (the unenforced ban) does not
+   abort the run early, but it DOES guarantee the overall call throws.
+
+2. `live-acceptance.ts` — `executeAcceptanceFlow` calls
+   `runtime.executeTask57Lifecycle(context)` inside its own top-level
+   try/catch (lines ~554-559 inside the try, catch at line ~615). When
+   it throws, the catch block:
+     - does NOT classify as PASS or as a warning,
+     - sets `stageFailure = result("FAIL", "A reviewed acceptance stage
+       failed; later scenarios were not scheduled.", {...})`,
+     - still runs `cleanupOwnedResources(...)` afterward (this is a
+       real, pre-existing step — not something Task #78 added), which
+       in this call graph reports `cleanup.status === "not-required"`
+       (the Task #57 lifecycle path never populates the outer flow's
+       own fixtures/sessions bookkeeping, so there is nothing left for
+       the OUTER cleanup step to do — the actual audit/profile/Auth
+       state cleanup already happened, or didn't, inside the lifecycle
+       call itself),
+     - returns `{ ...stageFailure, cleanupStatus: cleanup.status }` —
+       classification stays "FAIL".
+   `cleanupOwnedResources` succeeding trivially (nothing to clean up at
+   its layer) does NOT convert the FAIL into a PASS; the classification
+   from `stageFailure` is preserved verbatim.
+
+3. Observed report for "ban-not-enforced" (captured this session via
+   DEBUG_TASK71=1):
+       classification: "FAIL"
+       cleanupStatus:  "not-required"
+       message:        "A reviewed acceptance stage failed; later
+                         scenarios were not scheduled."
+   None of these fields represent a PASS, a warning, or a downgraded
+   severity.
+
+NOT MASKED BY PROFILE DEACTIVATION OR RESIDUE (Section 4-5)
+----------------------------------------------------------------
+For the specific persona whose ban was not enforced
+(`notEnforcedTargetUserId`), the test asserts directly against the
+ordered `closureEntries` log (populated only by real closure calls):
+  - `deactivatedProfileIds` does NOT contain that persona's id — i.e.
+    `deactivateSyntheticProfile` for that persona genuinely never ran,
+    because `closeOnePersona` threw before reaching it.
+  - No `deactivate-profile <id>` entry exists in `closureEntries` for
+    that persona at all (checked directly against the log, not
+    inferred).
+  - Every OTHER banned persona (whose post-ban sign-in is still
+    correctly denied by the fake HTTP layer) DOES complete
+    deactivation normally: `deactivatedProfileIds.size ===
+    bannedUserIds.size - 1`. This proves the failure is real and
+    localized to the one broken persona, not a blanket abort that
+    would trivially "pass" the propagation test by refusing to do
+    anything.
+  - `residueLikeAfterClosure === 0` (shared assertion, both scenarios):
+    no F/G/cleanup-F activity runs after closure begins in either
+    scenario, so there is no later stage that could quietly overwrite
+    the failure with a clean state.
+
+ORDERING (Section 5)
+-----------------------
+For the not-enforced persona, `closureEntries` ordering is asserted
+directly:
+    ban <id>  <  future-signin-NOT-enforced <id>
+and
+    deactivate-profile <id>  is absent entirely (not merely "later").
+So the failure is detected strictly after the ban and strictly before
+any profile deactivation or retained-identity finalization step for
+that persona could occur — those steps for that persona never occur at
+all, which is the strongest form of "before".
+
+RESULT: PASS — the failure propagates as a hard FAIL classification
+from the real production catch/throw chain, is not caught into a
+warning or PASS, is not masked by cleanup or residue, and is proven to
+have blocked profile deactivation specifically for the affected
+persona while leaving unaffected personas' normal completion intact.

@@ -1,0 +1,434 @@
+PHASE 3E-2 — TASK #78
+POST-BAN ENFORCEMENT SEAM INTEGRATION PROOF
+
+LOCAL TEST / VALIDATION ONLY
+
+NO LIVE SUPABASE
+NO REAL HTTP
+NO REAL DATABASE
+NO AUTH/MFA LIVE ACTION
+NO LIVE F1–F12
+NO LIVE G1/G2
+NO MIGRATIONS
+NO DEPLOYMENT
+DO NOT RUN TASK #57
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #77 independently confirmed:
+
+TASK #75 FUTURE-SIGN-IN ITEM = CLOSED
+
+The production implementation is correct:
+
+- ban executes;
+- same synthetic credential is recomputed;
+- real requestPasswordGrant path is used;
+- post-ban sign-in denial is checked semantically;
+- ownership/order/secret safety are correct.
+
+However Task #77 found one remaining TEST-PROOF gap:
+
+There is no single regression combining:
+
+REAL Task #57 orchestrator
++
+REAL Auth/MFA closure transport implementation
++
+FAKE LOW-LEVEL GoTrue/HTTP response
+
+that proves:
+
+BAN ACCEPTED
+BUT LOGIN STILL SUCCEEDS
+⇒ WHOLE TASK #57 LIFECYCLE FAILS CLOSED.
+
+Task #78 closes ONLY this seam-proof gap.
+
+============================================================
+1. DO NOT CHANGE PRODUCTION SEMANTICS
+============================================================
+
+Do not redesign or alter:
+
+Task #57 lifecycle
+
+Task #66 closure contract
+
+Task #67 Auth closure
+
+Task #69 token continuity
+
+Task #74 G2 repair
+
+Task #76 future-sign-in implementation
+
+F1–F12
+
+G1
+
+G2
+
+cleanup/residue.
+
+This task should be TEST-ONLY unless an actual production defect is discovered.
+
+If production code must change:
+
+STOP and classify D.
+
+============================================================
+2. REQUIRED INTEGRATION BOUNDARY
+============================================================
+
+The new regression must combine, in ONE test:
+
+REAL high-level Task #57 lifecycle/orchestrator
+
+REAL production Auth/MFA closure implementation
+
+REAL verifyFutureSignInDenied
+
+REAL requestPasswordGrant
+
+with ONLY the LOW-LEVEL external HTTP/Auth response faked.
+
+Do not:
+
+- call verifyFutureSignInDenied directly as the main proof;
+- replace the Auth closure transport with a fake;
+- replace the lifecycle orchestrator with a fake.
+
+============================================================
+3. REQUIRED FAILURE SCENARIO
+============================================================
+
+Simulate:
+
+initial password sign-in:
+SUCCESS
+
+same current-run credential:
+VALID
+
+old session:
+captured
+
+later closure:
+
+MFA removal:
+SUCCESS
+
+global sign-out:
+SUCCESS
+
+same old token re-probe:
+DENIED
+
+ban request:
+SUCCESS
+
+banned_until:
+PRESENT
+
+BUT post-ban password grant using SAME valid credential:
+SUCCESS
+
+access_token:
+RETURNED
+
+and/or refresh_token:
+RETURNED.
+
+Required result:
+
+THE REAL TASK #57 LIFECYCLE FAILS CLOSED.
+
+============================================================
+4. FAILURE PROPAGATION
+============================================================
+
+Prove the failure from the real transport is NOT:
+
+caught and ignored
+
+converted into warning
+
+converted into PASS
+
+swallowed by cleanup
+
+masked by later profile deactivation
+
+masked by residue reconciliation.
+
+The lifecycle result itself must be FAIL.
+
+============================================================
+5. ORDERING
+============================================================
+
+In the seam test prove:
+
+ban
+→ future sign-in attempt
+→ failure detected
+
+occurs BEFORE:
+
+profile deactivation
+
+retained-identity finalization
+
+final residue PASS.
+
+A successful post-ban sign-in must prevent a successful acceptance result.
+
+============================================================
+6. SAME CREDENTIAL
+============================================================
+
+The test must use the same deterministic current-run credential contract used
+by the initial successful sign-in.
+
+Do not use an intentionally wrong password.
+
+The test must prove failure is caused by:
+
+BAN NOT ENFORCED
+
+not:
+
+BAD CREDENTIAL.
+
+============================================================
+7. SAME IDENTITY
+============================================================
+
+Use the exact same current-run:
+
+Auth user ID
+persona
+email
+run marker
+
+for initial sign-in and post-ban sign-in.
+
+Wrong identity must not satisfy the test.
+
+============================================================
+8. REAL requestPasswordGrant
+============================================================
+
+The post-ban call must traverse the actual production:
+
+requestPasswordGrant
+
+or exact current equivalent.
+
+Only its low-level external network response may be faked.
+
+============================================================
+9. REQUIRED HAPPY-PATH COMPANION
+============================================================
+
+Using the same integration boundary, also prove:
+
+ban request:
+SUCCESS
+
+post-ban sign-in with same valid credential:
+DENIED
+
+no access_token
+
+no refresh_token
+
+→ Auth closure continues
+
+→ profile becomes inactive
+
+→ retained identity reconciles
+
+→ final lifecycle PASS.
+
+This ensures the seam test is not merely testing unconditional failure.
+
+============================================================
+10. REAL ENTRYPOINT REGRESSION
+============================================================
+
+Re-run the genuine Task #71 real-entrypoint full-composition test.
+
+It must still PASS through:
+
+F1–F12
+G1
+G2
+cleanup
+Auth/MFA closure
+future-login denial
+final residue.
+
+============================================================
+11. NO HIGH-LEVEL MOCKING
+============================================================
+
+Permitted fakes:
+
+low-level fetch / GoTrue HTTP response
+low-level PG/network boundaries already used by the accepted composition test.
+
+Not permitted:
+
+fake Task57 lifecycle
+
+fake Auth closure orchestrator
+
+fake verifyFutureSignInDenied
+
+fake requestPasswordGrant result at the high-level seam.
+
+============================================================
+12. SECRET SAFETY
+============================================================
+
+No password/token may appear in:
+
+logs
+error text
+artifacts
+snapshots
+diff fixtures
+Git.
+
+Use structural assertions only.
+
+============================================================
+13. FULL REGRESSION
+============================================================
+
+Task #77 reported:
+
+33 / 33 harness files
+1042 checks
+
+before this repair.
+
+Task #78 PASS requires all existing suites plus the new seam tests PASS.
+
+Report fresh:
+
+test files passed / total
+checks passed / total.
+
+Also require:
+
+TypeScript PASS
+
+npm run build PASS
+
+git diff --check PASS
+
+secret scan PASS
+
+static-check-022:
+115 / 115
+
+static-check-023:
+455 / 455.
+
+Migration 023 SHA unchanged.
+
+Migration 024 absent.
+
+============================================================
+14. NO LIVE I/O
+============================================================
+
+Require:
+
+REAL HTTP = 0
+REAL DB = 0
+LIVE AUTH = 0
+LIVE MFA = 0
+LIVE F = 0
+LIVE G1 = 0
+LIVE G2 = 0
+MAIN POC CONTACT = 0
+OLD DISPOSABLE CONTACT = 0.
+
+============================================================
+15. REQUIRED ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task78_ban_enforcement_seam.txt
+
+phase3e2_task78_failure_propagation.txt
+
+phase3e2_task78_happy_path_proof.txt
+
+phase3e2_task78_full_composition_regression.txt
+
+phase3e2_task78_validation.txt
+
+phase3e2_task78_result.txt
+
+plus genuine unified diff.
+
+============================================================
+16. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #78 BAN-ENFORCEMENT SEAM INTEGRATION PASS —
+REAL TASK57 ORCHESTRATOR + REAL AUTH CLOSURE + REAL PASSWORD-GRANT PATH
+PROVEN TO FAIL CLOSED WHEN BAN IS NOT ENFORCED —
+HAPPY PATH PASS —
+FULL COMPOSITION PASS —
+ZERO LIVE I/O —
+READY FOR FINAL FOCUSED INDEPENDENT SEAM REVIEW
+
+B.
+
+TASK #78 TEST-PROOF PARTIAL —
+TASK #57 REMAINS BLOCKED
+
+C.
+
+TASK #78 TEST-PROOF FAIL —
+TASK #57 REMAINS BLOCKED
+
+D.
+
+TASK #78 PRODUCTION DEFECT DISCOVERED —
+STOP FOR REVIEW
+
+============================================================
+17. STOP
+============================================================
+
+If PASS:
+
+STOP.
+
+DO NOT CONTACT R2.
+
+DO NOT RUN TASK #57.
+
+Next gate:
+
+ONE FOCUSED INDEPENDENT REVIEW OF THIS EXACT SEAM ONLY.
+
+If that review passes:
+
+PROCEED DIRECTLY TO CONTROLLED LIVE TASK #57.
+
+STOP.

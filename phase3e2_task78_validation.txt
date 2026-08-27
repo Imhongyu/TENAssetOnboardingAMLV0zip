@@ -1,0 +1,81 @@
+PHASE 3E-2 — TASK #78 — POST-BAN ENFORCEMENT SEAM INTEGRATION PROOF
+Artifact 5 of 6: Validation Against Every Section of the Spec
+=====================================================================
+
+Section  Requirement                                          Status
+-------  ----------------------------------------------------  --------
+1        Close only the Task #77 seam-proof gap; no live I/O,   PASS
+         no migrations, no redesign of protected modules.
+2        One test combining REAL Task #57 lifecycle, REAL       PASS
+         Auth/MFA closure, REAL verifyFutureSignInDenied, REAL
+         requestPasswordGrant, with only low-level HTTP/PG
+         faked. No forbidden direct-call or high-level fake.
+3        Full realistic lifecycle up to ban succeeds; post-ban   PASS
+         grant with the SAME credential still succeeds for one
+         persona; real lifecycle FAILs CLOSED
+         (classification "FAIL").
+4        Failure not caught/ignored/downgraded, not swallowed    PASS
+         by cleanup, not masked by deactivation/residue — see
+         phase3e2_task78_failure_propagation.txt.
+5        Ban -> future-sign-in attempt -> failure-detected       PASS
+         occurs before profile deactivation / retained-identity
+         finalization / final PASS for the affected persona
+         (deactivation never happens for it at all; overall
+         result is FAIL, not PASS).
+6        Same deterministic current-run credential contract       PASS
+         used for post-ban attempt (asserted via
+         deriveR2SyntheticPassword equality for every banned
+         persona, including the not-enforced one).
+7        Same identity (user id / email / persona) for initial    PASS
+         and post-ban sign-in (asserted via
+         attempt.email === record.email for every banned
+         persona).
+8        Post-ban call traverses the real requestPasswordGrant;   PASS
+         only its low-level network response is faked (single
+         fetchImpl branch keyed on scenario + banned-user-id).
+9        Happy-path companion (ban success + denial + PASS)       PASS
+         proven via the same integration boundary — see
+         phase3e2_task78_happy_path_proof.txt.
+10       Genuine Task #71 real-entrypoint regression still       PASS
+         PASSes with unchanged assertions.
+11       No high-level mocking: only low-level fetch/PG faked,    PASS
+         identical fake machinery already accepted by Task #71.
+12       Secret safety: no password/token in logs, errors,        PASS
+         artifacts, or diff; structural assertions only.
+13       Full regression: fresh files-passed/total (33/33),       PASS
+         checks-passed/total (1256), TypeScript PASS, build
+         PASS, git diff --check PASS, secret scan PASS,
+         static-check-022 115/115, static-check-023 455/455,
+         migration 023 SHA unchanged, migration 024 absent.
+14       No live I/O: HTTP/DB/Auth/MFA/F/G1/G2/main-POC/old-      PASS
+         disposable contact counters all zero (all transports
+         are fakes; no environment variable pointing at a real
+         Supabase project was ever read by test code).
+15       Six required artifacts + genuine unified diff produced.  PASS
+16       Final classification decided — see
+         phase3e2_task78_result.txt.
+17       STOP instruction acknowledged in the result artifact.    PASS
+
+NO PRODUCTION DEFECT FOUND
+------------------------------
+The real production code (`task67-lifecycle-orchestrator.ts`,
+`live-acceptance.ts`, `r2-live-access-revocation-transport.ts`, and
+every other file in the protected list) already fails closed correctly
+for this scenario, with no source change required. This was verified by
+running the new negative test against the completely unmodified
+production implementation — it passed with the expected FAIL
+classification on the first attempt (after the test file itself was
+implemented and debugged for a `cleanupStatus` assertion mismatch, which
+was a test-only bug, not a production bug — the test initially predicted
+the wrong cleanupStatus literal ("not-started") and was corrected to
+match the real, already-correct production value ("not-required")).
+Therefore Section 1's "STOP and classify D" branch does not apply.
+
+NO PRODUCTION FILE TOUCHED
+------------------------------
+`git status --short` confirms exactly one file changed:
+`scripts/phase3e2-harness/task71-real-entrypoint-integration.test.ts`.
+Every protected module (Task #57 lifecycle, Task #66 contract, Task #67
+closure, Task #69 token continuity, Task #74 G2 repair, Task #76
+future-sign-in implementation, F1-F12, G1, G2, cleanup/residue) is
+byte-for-byte unchanged from before this task.

@@ -1,0 +1,68 @@
+PHASE 3E-2 — TASK #78 — POST-BAN ENFORCEMENT SEAM INTEGRATION PROOF
+Artifact 3 of 6: Happy-Path Companion Proof
+=====================================================================
+
+REQUIREMENT (Section 9)
+--------------------------
+Using the SAME integration boundary as the new negative test, also
+prove: ban SUCCESS + post-ban sign-in DENIED (no tokens) => closure
+continues => profile inactive => retained identity reconciles => final
+lifecycle PASS. This proves the new seam test is not just an
+unconditional-failure stub.
+
+IMPLEMENTATION
+----------------
+This is the pre-existing "ban-enforced" scenario in
+`task71-real-entrypoint-integration.test.ts` — its fake HTTP handlers
+and every one of its original assertions are byte-for-byte unchanged by
+this task. It is run first in `runAllScenarios()`, through the exact
+same `main(scenario)` function, real fetch/pg fakes, and real
+entrypoint call graph as the new negative scenario.
+
+OBSERVED RESULT (captured this session, DEBUG_TASK71=1)
+-----------------------------------------------------------
+    classification: "PASS"
+    cleanupStatus:  "cleaned"
+    immutableEvidenceReconciled: true
+    message: "Lane 2 acceptance passed after exact cleanup and
+              final-state reconciliation."
+
+CHAIN OF PROOF, ALREADY ASSERTED IN THIS RUN
+------------------------------------------------
+  - Every banned persona's post-ban sign-in attempt is denied (403,
+    "user_banned", no access_token/refresh_token issued) —
+    `futureSignInAttempts` recorded, `closureEntries` contains
+    `future-signin-denied <id>` for every banned persona.
+  - Closure continues after each denial: `deactivate-profile <id>`
+    appears in `closureEntries` for every banned persona
+    (`bannedUserIds.size === deactivatedProfileIds.size`).
+  - Profile inactive: every `deactivate-profile` call is the real
+    PATCH to `/rest/v1/profiles` that sets `is_active: false`.
+  - Retained identity reconciles: hard-deleted personas
+    (`deletedUserIds`) and access-revoked/banned personas
+    (`bannedUserIds`) partition the full 6-persona set with no overlap
+    (`deletedUserIds.size + bannedUserIds.size === 6`, and the two sets
+    are asserted disjoint).
+  - Final lifecycle PASS: `report.classification === "PASS"`, with
+    `immutableEvidenceReconciled === true` — reached only after
+    `readLane2FinalState` + `assertLaneFinalState` +
+    `verifyLaneFinalState` all succeed against the real G1/G2 dispatch
+    outcome.
+
+Ordering already proven for this run: ban < future-signin-denied <
+deactivate-profile, for every banned persona (unchanged Task #76
+assertion), and F1-F12 < G1/G2 < committed-F cleanup < Auth/MFA
+closure, with no F/G/cleanup-F activity after closure begins.
+
+CONTRAST WITH THE NEGATIVE RUN
+---------------------------------
+The only input difference between this run and the new
+"ban-not-enforced" run is the low-level fake HTTP response to one
+persona's post-ban password grant. Holding everything else fixed and
+flipping only that one response flips the outcome from PASS (this
+artifact) to FAIL (phase3e2_task78_failure_propagation.txt), which is
+exactly the evidence that the new negative test is a genuine
+conditional proof, not a hardcoded failure.
+
+RESULT: PASS — the happy-path companion reaches full PASS through the
+same real integration boundary used by the new negative test.

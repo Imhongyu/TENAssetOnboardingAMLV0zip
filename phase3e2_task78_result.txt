@@ -1,0 +1,66 @@
+PHASE 3E-2 — TASK #78 — POST-BAN ENFORCEMENT SEAM INTEGRATION PROOF
+Artifact 6 of 6: Final Result and Classification
+=====================================================================
+
+SUMMARY
+---------
+Task #78 closed the exact seam-proof gap Task #77 identified: no single
+test previously combined the REAL Task #57 lifecycle orchestrator, the
+REAL Auth/MFA closure implementation, the REAL
+`verifyFutureSignInDenied`, and the REAL `requestPasswordGrant` — with
+only the low-level HTTP response faked — to prove the whole lifecycle
+fails closed when a ban is accepted but not actually enforced.
+
+This was implemented by parameterizing the existing, already-accepted
+Task #71 real-entrypoint composition test
+(`scripts/phase3e2-harness/task71-real-entrypoint-integration.test.ts`)
+with a `scenario` argument, and running it twice through the identical
+real integration boundary:
+
+  1. "ban-enforced"      — unchanged Task #71/#76 assertions; serves as
+                            both the Task #78 happy-path companion
+                            (Section 9) and the Task #71 regression
+                            re-run (Section 10). Result: PASS.
+  2. "ban-not-enforced"  — new negative seam test (Section 3-8): one
+                            designated persona's post-ban password
+                            grant fake response is changed from a 403
+                            denial to a 2xx success. Result: the real
+                            `executeTask57Lifecycle` throws for that
+                            persona; the real `executeAcceptanceFlow`
+                            catches it and returns classification
+                            "FAIL" (not PASS, not a warning); that
+                            persona's profile deactivation never
+                            occurs; every other persona still completes
+                            normally.
+
+No production file was modified. No live Supabase/HTTP/DB/Auth/MFA
+call was made. No F1-F12/G1/G2 scenario was executed against a live
+system. No migration was added or altered
+(migration 023 SHA unchanged: 810901d484b10431664f60146a61c0b9f5eb0
+53f703d74245618edb07baebf46; migration 024 absent). Full regression:
+33/33 test files, 1256 checks, TypeScript clean, build clean, git
+diff --check clean, secret scan clean, static-check-022 115/115,
+static-check-023 455/455.
+
+FINAL CLASSIFICATION: A (PASS)
+----------------------------------
+The seam-proof gap identified in Task #77 is closed. The real,
+end-to-end Task #57 lifecycle — using its real Auth/MFA closure
+implementation, real future-sign-in denial check, and real password-
+grant call — is now proven, through one integration test with only the
+low-level transport faked, to fail closed when ban enforcement does not
+actually take effect, and to pass cleanly through to final residue
+reconciliation when it does.
+
+STOP INSTRUCTION (Section 17)
+----------------------------------
+Per Section 17, because this classification is A: this task stops here.
+No R2 (or any other) live Supabase project is contacted. Task #57 is
+not run live. The next gate is a single, focused independent review of
+this exact seam (the "ban-not-enforced" scenario added to
+task71-real-entrypoint-integration.test.ts, and its interaction with
+the unchanged "ban-enforced" scenario) — not a broader re-review of
+Task #57, #67, #69, #74, #75, #76, or #77's already-closed findings. If
+that review passes, the next step is proceeding directly to a
+controlled live Task #57 run against R2 — this session takes no further
+action toward that live run.
