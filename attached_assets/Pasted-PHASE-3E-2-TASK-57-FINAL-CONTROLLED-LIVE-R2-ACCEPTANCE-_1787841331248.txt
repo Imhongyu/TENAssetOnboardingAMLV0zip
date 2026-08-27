@@ -1,0 +1,138 @@
+PHASE 3E-2 — TASK #57
+FINAL CONTROLLED LIVE R2 ACCEPTANCE ATTEMPT
+AUTHORIZED AFTER TASK #92 PASS
+
+NO INDEPENDENT TASK92 REVIEW REQUIRED.
+
+AUTHORIZED TARGET ONLY:
+mponcjvkshoohlilgjcz
+
+FORBIDDEN:
+vwfrvxjiaoqhjaerbwau
+tllpcjwhqmvfkietzghq
+
+NO SOURCE CHANGES.
+NO INLINE FIX.
+NO MIGRATIONS.
+NO CONTRACT CHANGES.
+
+1. Run the accepted read-only R2 clean-start precheck.
+
+Require:
+- Auth users = 0
+- marked synthetic Auth residue = 0
+- no unexpected business residue
+- accepted baseline only:
+  firms = 1
+  firm id = f1000000-0000-0000-0000-000000000001
+  pi_classification_config = 9
+  cpi_questionnaire_versions = 1
+  cpi_readiness_item_config = 9
+
+If not clean:
+STOP BEFORE TASK57 MUTATION.
+
+2. After clean-start PASS, generate a fresh run marker.
+
+3. Execute the existing accepted Task #57 production runner unchanged.
+
+Task #92 contract now applies:
+
+raw Auth create succeeds
+→ exact returned Auth UUID becomes provisionally owned immediately
+→ creation-record verification runs
+→ if verification fails, lifecycle fails closed but exact owned identity remains
+available for compensation
+→ compensation must leave unapproved Auth residue = 0.
+
+4. Execute the normal frozen sequence:
+
+Auth bootstrap
+profile/full binding
+password sign-in
+MFA/AAL2
+fixture materialization
+F1–F12
+F reconciliation
+G1
+G2
+cleanup/retention
+Auth closure
+final residue
+post-live regression.
+
+5. If ANY stage fails:
+
+DO NOT MODIFY SOURCE.
+DO NOT RETRY INLINE.
+
+Run the accepted safe-closure path and report separately:
+
+PRIMARY FAILURE
+SAFE-CLOSURE RESULT
+FINAL RESIDUE RESULT
+
+using Task #87 structured reporting.
+
+6. If the same readSyntheticUserCreationRecord failure occurs again:
+
+report it explicitly as the primary operation,
+prove whether Task #92 compensation removed every created Auth user,
+and STOP.
+
+Do not create another repair automatically.
+
+7. PASS requires all accepted Task #57 criteria including:
+
+AUTH/MFA/AAL2 PASS
+F1–F12 PASS
+G1 PASS
+G2 PASS
+audit/security reconciliation PASS
+safe cleanup/retention PASS
+old-session/future-login closure PASS
+unapproved residue = 0
+wrong-project contact = 0
+Migration 023 unchanged
+Migration 024 absent
+local regression PASS.
+
+Return exactly one:
+
+A.
+
+TASK #57 CONTROLLED LIVE SYNTHETIC ACCEPTANCE PASS —
+AUTH/MFA/AAL2 PASS —
+TENANT ISOLATION PASS —
+F1–F12 PASS —
+G1 PASS —
+G2 PASS —
+AUDIT/SECURITY EVIDENCE PASS —
+SAFE CLEANUP/RETENTION PASS —
+UNAPPROVED RESIDUE ZERO —
+MIGRATION 023 LIVE BEHAVIORAL ACCEPTANCE PASS —
+READY FOR PHASE 3 CLOSURE
+
+B.
+
+TASK #57 LIVE SYNTHETIC ACCEPTANCE PARTIAL —
+SAFE CLOSURE COMPLETED —
+PHASE 3E-2 REMAINS OPEN
+
+C.
+
+TASK #57 LIVE SYNTHETIC ACCEPTANCE FAIL —
+SAFE CLOSURE COMPLETED —
+PHASE 3E-2 REMAINS OPEN
+
+D.
+
+TASK #57 LIVE SAFETY STOP —
+NO FURTHER LIVE ACCEPTANCE RETRY AUTHORIZED
+
+STOP after the result.
+
+IF A:
+do not start Phase 4.
+Next step is only Phase 3 evidence freeze, documentation closure,
+Git checkpoint and engineering handover.
