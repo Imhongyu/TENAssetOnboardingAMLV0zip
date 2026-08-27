@@ -1,0 +1,87 @@
+PHASE 3E-2 — TASK #73: CLEANUP OWNERSHIP DECISION
+REVIEW ONLY — NO SOURCE CHANGES
+====================================================================
+
+DECISION A
+------------
+G2 owns successor deletion; later cleanup must not delete it again.
+
+BASIS (frozen contract text, not implementation convenience)
+------------------------------------------------------------------
+- Task #49 G2 exact contract, SOURCE-PROVEN: "G2-T7 [S]: A CLEANUP removes
+  only declared removable successor business effects after B observation
+  and rollback," followed by the normative T8 postcondition requiring
+  those effects (the successor row itself) to already be absent.
+- Task #52 G fixture consumer/cleanup matrix, TASK52-NORMATIVE, building
+  directly on Task 49: identifies the successor ROW ITSELF as "the
+  removable successor business effect the G2 contract requires cleaned at
+  G2-T7," and its own Cleanup Order enumeration for the entire G2 chain
+  states explicitly: "No further deletion in this chain."
+- No inspected frozen artifact (Task #49, #51, #52, #66, #67) authorizes a
+  second, later deletion of this row. Task #54's own artifact
+  (phase3e2_task54_cleanup_retention_integration.txt) cites only its own
+  new guard functions and the `R2_G2_CLEANUP_ORDER` constant as its "frozen
+  inputs reused" — it never cites or reconciles against Task #49's G2-T7
+  text or Task #52's "No further deletion in this chain" text.
+- This is not chosen for implementation convenience: it is the only
+  decision consistent with the SOURCE-PROVEN and TASK-NORMATIVE text
+  already on record before Task #54 existed. Decision B would require
+  either amending Task #49's G2-T8 postcondition (currently: successor
+  effects absent BY T8, inside G2's own proof) or amending Task #52's
+  explicit "no further deletion" cleanup-order text — neither of which this
+  task is authorized to do, and neither of which is supported by any
+  countervailing frozen text found in this review.
+
+WHY NOT DECISION B
+----------------------
+Decision B (global cleanup owns deletion; G2 internal cleanup must stop
+deleting it) would require G2's own T0-T10 proof to end with the successor
+row still present, contradicting Task #49's T8 postcondition verbatim
+("removable successor business row/link effects are absent" by T8) and
+Task #52's "No further deletion in this chain" text (which would become
+false — there WOULD be further deletion, just moved later). No frozen
+artifact supports relocating the T8 postcondition. Decision B is rejected.
+
+WHY NOT DECISION C
+----------------------
+Decision C (genuine contradiction requiring contract amendment) would be
+the correct call if two authoritative, comparably-weighted frozen
+artifacts irreconcilably disagreed about ownership. That is not the
+situation found here: exactly one side (Task #49 + Task #52, both
+pre-dating and un-amended by anything since) directly and explicitly
+addresses this row's disposal, and directly forbids a second deletion. The
+other side (Task #54's outer cleanup call, and Tasks #55/#64's reviews that
+accepted it) never actually engaged with Task #49/#52's specific G2-T7 text
+— it appears to be an oversight (a uniform "every G scenario needs a final
+Class-A cleanup pass" pattern, correctly required for G1, incorrectly
+copy-applied to G2) rather than a considered, competing interpretation of
+the same contract. This is a repairable implementation defect, not a
+genuine two-sided contract conflict — Decision A applies.
+
+MINIMUM LOCAL CODE REPAIR REQUIRED (NOT IMPLEMENTED — REVIEW ONLY)
+------------------------------------------------------------------------
+Confined to `executeG2` in scripts/phase3e2-harness/r2-g-production-adapter.ts:
+remove the second, duplicate physical-deletion attempt for the G2 chain.
+Concretely, the minimum change is to stop invoking
+`assertG2RetentionPlanSafe(manifest, auxiliary, R2_G2_CLEANUP_ORDER)` +
+`performGuardedCleanup(manifest, auxiliary, R2_G2_CLEANUP_ORDER, configuration.cleanup)`
+as a physical-deletion step for G2 (since G2-T7, inside the already-frozen
+`executeR2G2T0T10`, already performed the row's one authorized deletion).
+The existing residue-reconciliation step immediately below it in the same
+function (`configuration.residue.readAuxiliaryResidue` +
+`assertGAuxiliaryResidueReconciled`) already independently verifies "zero
+unapproved residue" and "every Class B/C row present as a retained
+referent" — that check, unmodified, is sufficient to confirm the successor
+row's correct absence and the ancestry's correct retention without a second
+deletion attempt. This does not touch: `executeR2G2T0T10`,
+`cleanupRemovableSuccessorEffects`, Task #49's T0-T10 contract, Task #52's
+ancestry/materialization/classification, `R2_G2_PROTECTED_KEYS`, the G1
+call site (unaffected — G1's own primitive never deletes internally, so its
+outer cleanup call remains the sole, correct owner for G1), or the real
+`fn_supersede_cpi_assessment` RPC.
+
+This repair is NOT: an UPSERT, a relaxed T0 precondition, "ignore missing
+row," a broad CASCADE, or "zero-row DELETE = automatic PASS." It removes an
+unauthorized second deletion attempt entirely, rather than tolerating its
+failure — exactly one cleanup owner (G2-T7) remains, matching this task's
+own governing principle in Section 11 of its spec.

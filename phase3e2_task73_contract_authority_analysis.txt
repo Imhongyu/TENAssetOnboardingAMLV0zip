@@ -1,0 +1,147 @@
+PHASE 3E-2 — TASK #73: CONTRACT AUTHORITY ANALYSIS
+REVIEW ONLY — NO SOURCE CHANGES
+====================================================================
+
+SECTION 7 — G2 FINAL-STATE CONTRACT: DOES THE SUCCESSOR SURVIVE G2?
+------------------------------------------------------------------------
+Task #49's G2 exact contract (phase3e2_task49_g2_exact_contract.txt) states,
+verbatim:
+
+  "G2-T7 [S]: A CLEANUP removes only declared removable successor business
+  effects after B observation and rollback."
+  "G2-T8 [N]: exact final-state reader checks the prior retained row and
+  absence of removable successor effects."
+  "[TASK49-NORMATIVE] At T8, removable successor business row/link effects
+  are absent; the prior remains solely as the approved immutable-event
+  referent. No other G2-attributable business row remains."
+
+This is unambiguous and load-bearing: Task #49's own PASS condition for G2's
+T0-T10 sequence (T8, a normative reader checkpoint that is part of the
+frozen timeline itself, not a downstream cleanup phase) explicitly requires
+the successor row's effects to already be ABSENT by the end of G2's own
+proof. The successor row does NOT survive to the end of G2 under the
+authoritative Task #49 contract — it is created (T3), proven correctly
+linked/audited (T4-T6), and then removed (T7), all within G2's own scope.
+
+This directly answers the central governance question: the successor row
+must ALREADY BE REMOVED by the end of G2, not merely "left present for a
+later phase to remove." G2 owns both the row's creation and its
+destruction, per Task #49's own frozen text.
+
+SECTION 8 — RETAINED EVIDENCE: DOES ANYTHING DEPEND ON THE SUCCESSOR ROW
+STILL EXISTING?
+------------------------------------------------------------------------
+Checked directly against the actual `writeSupersession` SQL
+(r2-live-g-transport.ts): the audit_events row it inserts uses
+`entity_id = priorId` (the OLD assessment's id), NOT the successor's id:
+
+  "INSERT INTO audit_events (firm_id, case_id, user_id, event_type,
+  entity_type, entity_id, description, old_value, new_value) VALUES
+  ($1, $2, $3, 'CPI_ASSESSMENT_SUPERSEDED', 'cpi_assessments', $4, ...)"
+  -- params: [row.firm_id, row.case_id, row.created_by, priorId, ...]
+
+(NOTE: the real production RPC, migration 015's `fn_supersede_cpi_assessment`,
+uses `entity_id = v_new_id` — the NEW/successor id — which differs from this
+harness mirror's choice of `priorId`. That divergence is a separate,
+pre-existing observation about the harness's mirrored SQL fidelity to the
+real RPC and is NOT part of Task #73's scope; it is noted here only because
+it is directly relevant to answering Section 8, not as a new defect to
+adjudicate.)
+
+`audit_events.entity_id` is a generic TEXT column used across many entity
+types (CASE, CPI_ASSESSMENT, DOCUMENT, etc. — see migration 001/014 DDL) and
+carries NO foreign-key constraint to any specific table, by design (it must
+be able to reference many different tables' primary keys). Task #52's own
+Retained Referents Table (Section 3) lists `cpi_assessments` /
+`G2_PRIOR_ASSESSMENT` as the row the `CPI_ASSESSMENT_SUPERSEDED` event
+"refers to" — never `G2_SUCCESSOR_ASSESSMENT`.
+
+ANSWER (explicit, not inferred): NO. No immutable audit/security evidence
+retained after G2 has an FK or semantic dependency on the successor
+assessment row's continued existence. The retained audit_events row
+references the PRIOR assessment (by this harness's own `entity_id` choice),
+and `entity_id` carries no FK constraint in any case. Deleting the successor
+row is therefore permitted — it breaks nothing in the retained evidence
+graph, in either this harness's writeSupersession or the real production
+RPC's version (which additionally embeds both `old_assessment_id` and
+`new_assessment_id` as plain, non-FK JSONB values in `new_value`, which
+likewise impose no live referential requirement on the successor row's
+continued existence).
+
+SECTION 9 — CLEANUP CLASS
+------------------------------
+Task #51's fixture classification matrix and Task #52's consumer/cleanup
+matrix both classify G2_SUCCESSOR_ASSESSMENT as Class A ("successor Class A
+after observation/rollback/cleanup"; "Class A after required B
+observation/rollback and exact cleanup of its removable business effect").
+Class A is correct — deletion is authorized, per Section 7/8 above. The
+question this task must answer is not "should it be deleted" (yes) but
+"which single call site performs that one authorized deletion" — see
+Section 10.
+
+SECTION 10 — RECONCILING THE CLEANUP OWNER WITH THE FINAL-RESIDUE CONTRACT
+--------------------------------------------------------------------------
+Task #52's own G2 Cleanup Order section (phase3e2_task52_g_fixture_consumer_cleanup_matrix.txt)
+states, verbatim:
+
+  "CLEANUP ORDER — only the Class A successor and its removable business
+  effect are ever deleted; the four ancestor fixtures and G2_PRIOR_ASSESSMENT
+  are never deleted by normal cleanup (RESTRICT-pinned retained rows):
+  1. G2_SUCCESSOR_ASSESSMENT's removable business effect (Section 18:
+  'declared removable successor business effect' per the G2 exact contract;
+  this is the successor row's mutable footprint beyond the audit trail —
+  the G2-T7 cleanup step).
+  2. No further deletion in this chain. G2_CASE, ..., and G2_PRIOR_ASSESSMENT
+  all remain (Class B/C), exactly as the existing global cleanup order
+  already expects for retained referents."
+
+"No further deletion in this chain" is explicit and leaves no room for a
+second, later physical DELETE of the same row. Task #52's own cleanup-order
+enumeration for the entire G2 chain has exactly ONE deletion step (the
+G2-T7 step, already inside T0-T10), and states in so many words that
+nothing else in the chain is ever deleted.
+
+`R2_G2_CLEANUP_ORDER = ["G2_SUCCESSOR_ASSESSMENT"]` (r2-auxiliary-fixture-manifest.ts)
+and its Task #54 call site in `executeG2` (r2-g-production-adapter.ts) —
+which requires a fresh, real deletion receipt for this same key AFTER
+`executeR2G2T0T10` has already returned — is not authorized by this text.
+It duplicates a deletion Task #52 already assigned, in full, to G2-T7.
+
+This reconciles cleanly with the "UNAPPROVED RESIDUE = 0" final contract:
+zero unapproved residue is achieved once, correctly, by G2-T7's own
+deletion (which is what makes `readT8`/`readT10` pass in the first place).
+The later `executeG2` retention-cleanup call for `R2_G2_CLEANUP_ORDER` was
+apparently intended as a generic, uniform "every G scenario ends with one
+guarded Class-A cleanup pass" pattern (mirroring the G1 call site
+immediately above it in the same function, which is correct for G1 because
+G1's own T0-T8 primitive never deletes anything internally — see Task #52
+Section 1, "G1 CHAIN — ALL CLASS A ... deleted after post-rollback proof").
+Applying that same uniform pattern to G2 was an error: G2's own T0-T10
+primitive, unlike G1's, already performs its chain's one authorized
+deletion internally, so the "final cleanup" for G2's chain is contractually
+empty (zero targets), not `["G2_SUCCESSOR_ASSESSMENT"]`.
+
+SECTION 12 — INDEPENDENT RE-VERIFICATION OF TASK #72'S REPAIR
+--------------------------------------------------------------------
+Re-inspected `materializeAuxiliaryGraphImpl` (r2-live-fixture-transport.ts)
+directly, independent of Task #72's own self-report:
+  - `G2_SUCCESSOR_ASSESSMENT`'s branch performs no INSERT for that key; its
+    id/metadata are still projected into the returned row list.
+  - Every other G2 chain key (`G2_CASE`, `G2_PI_CLASSIFICATION_CONFIG`,
+    `G2_PI_CASE_CLASSIFICATION`, `G2_CPI_SCOPE_CONFIG`,
+    `G2_QUESTIONNAIRE_VERSION`, `G2_PRIOR_ASSESSMENT`) still receives a real
+    INSERT in the same loop, confirmed by reading the surrounding branches.
+  - `writeSupersession`'s INSERT (r2-live-g-transport.ts) is unchanged from
+    before Task #72 — still a bare INSERT, no ON CONFLICT/upsert.
+  - `readT0`'s `successorAbsent` check is unchanged.
+  - Re-ran `r2-live-g-transport.test.ts` (20/20 pass, unmodified) and
+    `task72-g2-successor-reservation.test.ts` (10/10 pass) as independent
+    confirmation, not merely trusting Task #72's own narrative.
+  - No frozen G2 semantics (Task #49 T0-T10 text, Task #52 ancestry) were
+    altered by Task #72's diff, confirmed by reading the diff directly
+    (git history) rather than trusting the prior task's self-report.
+
+CONCLUSION: Task #72's repair is independently verified correct and remains
+valid. It is not implicated in the defect this task analyzes — that defect
+(the Second Delete) predates Task #72 and was simply unreachable until
+Task #72 cleared the path to it.

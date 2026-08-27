@@ -1,0 +1,85 @@
+PHASE 3E-2 — TASK #73: G2 SUCCESSOR DOUBLE-CLEANUP
+INDEPENDENT CONTRACT RECONCILIATION — RESULT
+====================================================================
+REVIEW ONLY. No source files were modified. No live Supabase/HTTP/database/
+Auth/MFA action occurred. No F1-F12 or G1/G2 scenario was run live. No
+migration was applied. No deployment action was taken. Task #57 was not
+run.
+
+SUMMARY
+---------
+This review traced `G2_SUCCESSOR_ASSESSMENT`'s exact lifecycle (reserved id
+-> absent at T0 -> created by writeSupersession -> observed/rejected-stale
+-> deleted at G2-T7 -> a second, independent deletion incorrectly attempted
+by a later cleanup phase) against the authoritative Task #49 G2 exact
+contract and Task #52 G fixture consumer/cleanup matrix — inspecting actual
+current source files and frozen governance artifacts directly, not relying
+on summaries.
+
+FINDING: the "second delete" (Task #54's outer "G2 retention cleanup" call
+site in `executeG2`, r2-g-production-adapter.ts, using
+`R2_G2_CLEANUP_ORDER = ["G2_SUCCESSOR_ASSESSMENT"]`) is an unauthorized
+duplicate of a deletion Task #49/#52 already assigned, in full, to the
+frozen G2-T7 step inside `executeR2G2T0T10` (r2-live-g-transport.ts's
+`cleanupRemovableSuccessorEffects`). Task #49's own text ("G2-T7: A CLEANUP
+removes only declared removable successor business effects...") and Task
+#52's own text ("No further deletion in this chain") leave no room for a
+second physical deletion. Task #54's implementation, and the Task #55/#64
+reviews that later accepted it, never cross-checked this specific text
+against what `executeR2G2T0T10` already does internally — this is a
+repairable implementation oversight, not a genuine two-sided frozen-contract
+contradiction.
+
+Task #72's G2_SUCCESSOR_ASSESSMENT reserved-vs-materialized repair was
+independently re-verified in this review and remains correct: G2 T0-T10
+completes successfully end to end; no frozen G2 semantics were altered by
+that repair. It is unaffected by, and not the cause of, the defect this
+task analyzes.
+
+DECISION
+----------
+DECISION A: G2 owns successor deletion (at G2-T7, inside the frozen
+`executeR2G2T0T10` primitive); the later, separate "G2 retention cleanup"
+call site in `executeG2` must not attempt to delete it again. Full basis in
+phase3e2_task73_cleanup_owner_decision.txt.
+
+Minimum local repair identified (NOT implemented, per this task's
+constraints): remove the duplicate physical-deletion attempt for the G2
+chain from `executeG2` (r2-g-production-adapter.ts) — specifically, stop
+invoking the `R2_G2_CLEANUP_ORDER` guard-and-cleanup pair as a
+physical-deletion step for G2 — while keeping the existing, already-present
+residue-reconciliation check (which independently verifies zero unapproved
+residue and correct Class B/C retention) as the sole post-G2 verification
+step. No change to Task #49's T0-T10 contract, Task #52's ancestry, Task
+#72's repair, Migration 023, or the real `fn_supersede_cpi_assessment` RPC
+is required or recommended.
+
+No contract-weakening approach (UPSERT, relaxed T0, ignore-missing-row,
+broad CASCADE, "zero-row DELETE = automatic PASS", or duplicate cleanup
+ownership) was recommended or considered acceptable. Exactly one cleanup
+owner (G2-T7) is required and was identified from existing frozen text,
+with no contract amendment needed.
+
+CLASSIFICATION
+------------------
+A.
+
+TASK #73 G2 CLEANUP OWNERSHIP CONTRACT PASS —
+SINGLE AUTHORITATIVE CLEANUP OWNER IDENTIFIED —
+TASK #72 SUCCESSOR MATERIALIZATION REPAIR ACCEPTED —
+MINIMUM LOCAL REPAIR DEFINED —
+TASK #57 REMAINS BLOCKED PENDING THAT REPAIR
+
+ARTIFACTS PRODUCED
+----------------------
+- phase3e2_task73_g2_successor_lifecycle_review.txt
+- phase3e2_task73_double_cleanup_call_graph.txt
+- phase3e2_task73_contract_authority_analysis.txt
+- phase3e2_task73_cleanup_owner_decision.txt
+- phase3e2_task73_blocker_summary.txt
+- phase3e2_task73_result.txt (this file)
+
+NO REPAIR WAS IMPLEMENTED. NO R2 CONTACT WAS MADE. TASK #57 WAS NOT RUN.
+Return this result for the next decision (authorizing and scoping the
+minimum repair identified above as a new, separate task).
+STOP.

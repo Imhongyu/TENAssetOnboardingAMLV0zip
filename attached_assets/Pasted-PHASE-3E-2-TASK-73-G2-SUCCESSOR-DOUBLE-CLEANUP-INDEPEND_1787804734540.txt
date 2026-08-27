@@ -1,0 +1,329 @@
+PHASE 3E-2 — TASK #73
+G2 SUCCESSOR DOUBLE-CLEANUP
+INDEPENDENT CONTRACT RECONCILIATION
+
+REVIEW / GOVERNANCE ONLY
+
+NO SOURCE CHANGES
+NO LIVE SUPABASE
+NO REAL HTTP
+NO REAL DATABASE CONNECTION
+NO AUTH/MFA LIVE ACTION
+NO LIVE F1–F12
+NO LIVE G1/G2
+NO MIGRATIONS
+NO DEPLOYMENT
+DO NOT RUN TASK #57
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #72 returned:
+
+TASK #72 FROZEN CONTRACT CONFLICT FOUND —
+STOP FOR GOVERNANCE REVIEW
+
+Task #72 successfully repaired the first G2 defect:
+
+G2_SUCCESSOR_ASSESSMENT now has its frozen ID reserved at bootstrap but its
+cpi_assessments row is absent at T0.
+
+The existing writeSupersession INSERT then creates it during G2 exactly as
+required.
+
+G2 T0–T10 now completes successfully.
+
+The full Task #71 composition subsequently exposed a SECOND, independent
+pre-existing conflict:
+
+- G2's own internal cleanup deletes the successor row;
+- a later independent retention/global cleanup phase also expects to delete
+  the same successor row;
+- therefore the second delete encounters an already-absent row.
+
+Task #73 must determine the authoritative cleanup owner.
+
+DO NOT REPAIR CODE.
+
+============================================================
+1. AUTHORITATIVE SOURCES
+============================================================
+
+Inspect actual current files plus frozen governance artifacts for:
+
+Task #49 G2 exact contract
+Task #51 auxiliary boundary
+Task #52 dedicated G ancestry
+Task #66 retained-evidence lifecycle
+Task #67 lifecycle ordering
+Task #71 full-composition lifecycle
+Task #72 repair/result
+
+Do not rely on summaries alone.
+
+============================================================
+2. EXACT ROW
+============================================================
+
+Identify the exact lifecycle of:
+
+G2_SUCCESSOR_ASSESSMENT
+
+from:
+
+reserved ID
+→ absent at T0
+→ created by writeSupersession
+→ G2 final-state/evidence verification
+→ cleanup/retention classification
+→ final residue reconciliation.
+
+Record exact:
+
+table
+fixture key
+runtime ID
+cleanup class
+retention dependencies.
+
+============================================================
+3. FIRST DELETE
+============================================================
+
+Trace the G2-internal cleanup that deletes the successor.
+
+Report:
+
+FILE
+SYMBOL
+WHEN EXECUTED
+OWNERSHIP CHECK
+WHY IT DELETES
+WHICH FROZEN CONTRACT AUTHORIZES IT
+WHAT POSTCONDITION IT EXPECTS.
+
+============================================================
+4. SECOND DELETE
+============================================================
+
+Trace the later retention/global cleanup path that tries to delete the same
+successor.
+
+Report:
+
+FILE
+SYMBOL
+WHEN EXECUTED
+OWNERSHIP CHECK
+WHY IT DELETES
+WHICH FROZEN CONTRACT AUTHORIZES IT
+WHAT POSTCONDITION IT EXPECTS.
+
+============================================================
+5. DO NOT NORMALIZE DOUBLE DELETE
+============================================================
+
+Do NOT solve the conflict by merely making DELETE idempotent or accepting
+zero-row deletion.
+
+That could conceal lifecycle ownership errors.
+
+The review must determine which component is contractually responsible for
+the row's disposal.
+
+============================================================
+6. CLEANUP OWNERSHIP PRINCIPLE
+============================================================
+
+Determine whether the frozen architecture requires one of:
+
+A. SCENARIO-LOCAL OWNERSHIP
+
+G2 owns creation, verification and deletion of its successor row.
+Later global cleanup must recognize it as already-authorized/closed and must
+not attempt to delete it again.
+
+B. GLOBAL CLEANUP OWNERSHIP
+
+G2 creates and verifies the successor but must leave it present.
+The later common cleanup phase owns deletion after all G2 evidence/final-state
+checks are complete.
+
+C. OTHER
+
+Only if directly supported by the frozen contracts.
+
+Do not choose based on implementation convenience.
+
+============================================================
+7. G2 FINAL-STATE CONTRACT
+============================================================
+
+Critically determine whether Task #49's G2 T0–T10 PASS state requires the
+successor row to:
+
+- still exist at the end of G2; or
+- already be removed by the end of G2.
+
+This is the central governance question.
+
+Quote/paraphrase the authoritative contract precisely.
+
+============================================================
+8. RETAINED EVIDENCE
+============================================================
+
+Determine whether any immutable audit/security evidence retained after G2
+has an FK or semantic dependency on the successor assessment row.
+
+If yes:
+
+identify whether deletion is actually permitted.
+
+If no:
+
+state that explicitly.
+
+Do not infer.
+
+============================================================
+9. CLEANUP CLASS
+============================================================
+
+Determine the correct frozen Class A/B/C classification for the successor row
+after G2.
+
+If Class A:
+
+identify exactly which cleanup phase owns deletion.
+
+If Class B/C:
+
+deletion may itself be wrong.
+
+============================================================
+10. FINAL RESIDUE CONTRACT
+============================================================
+
+Reconcile the chosen cleanup owner with:
+
+UNAPPROVED RESIDUE = 0
+
+and approved retained Class B/C state.
+
+The final lifecycle must not depend on duplicate deletion to reach zero
+unapproved residue.
+
+============================================================
+11. NO CONTRACT WEAKENING
+============================================================
+
+Do not recommend:
+
+UPSERT
+relaxed T0
+ignore missing row
+broad CASCADE
+zero-row DELETE = automatic PASS
+duplicate cleanup ownership.
+
+Exactly one cleanup owner should emerge unless the frozen contract explicitly
+proves otherwise.
+
+============================================================
+12. TASK #72 REPAIR REVIEW
+============================================================
+
+Independently verify Task #72's actual change remains correct:
+
+reserved successor ID
+row absent at T0
+parents present
+writeSupersession INSERT succeeds
+G2 T0–T10 succeeds
+no frozen G2 semantics changed.
+
+If Task #72 itself is wrong:
+
+report that separately.
+
+============================================================
+13. REQUIRED DECISION
+============================================================
+
+Return one authoritative decision:
+
+DECISION A:
+G2 owns successor deletion; later cleanup must not delete it again.
+
+DECISION B:
+Global cleanup owns successor deletion; G2 internal cleanup must stop deleting
+it.
+
+DECISION C:
+Existing frozen contracts are genuinely contradictory and require explicit
+contract amendment.
+
+For A or B, identify the MINIMUM local code repair required.
+
+DO NOT IMPLEMENT IT.
+
+============================================================
+14. REQUIRED ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task73_g2_successor_lifecycle_review.txt
+
+phase3e2_task73_double_cleanup_call_graph.txt
+
+phase3e2_task73_contract_authority_analysis.txt
+
+phase3e2_task73_cleanup_owner_decision.txt
+
+phase3e2_task73_blocker_summary.txt
+
+phase3e2_task73_result.txt
+
+Review only.
+
+============================================================
+15. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #73 G2 CLEANUP OWNERSHIP CONTRACT PASS —
+SINGLE AUTHORITATIVE CLEANUP OWNER IDENTIFIED —
+TASK #72 SUCCESSOR MATERIALIZATION REPAIR ACCEPTED —
+MINIMUM LOCAL REPAIR DEFINED —
+TASK #57 REMAINS BLOCKED PENDING THAT REPAIR
+
+B.
+
+TASK #73 FROZEN CONTRACT CONTRADICTION CONFIRMED —
+GOVERNANCE AMENDMENT REQUIRED —
+TASK #57 REMAINS BLOCKED
+
+C.
+
+TASK #73 REVIEW NOT PROVABLE —
+TASK #57 REMAINS BLOCKED
+
+============================================================
+16. STOP
+============================================================
+
+DO NOT REPAIR.
+
+DO NOT CONTACT R2.
+
+DO NOT RUN TASK #57.
+
+Return Task #73 result for the next decision.
+
+STOP.

@@ -1,0 +1,127 @@
+PHASE 3E-2 — TASK #73: G2 SUCCESSOR DOUBLE-CLEANUP CALL GRAPH
+REVIEW ONLY — NO SOURCE CHANGES
+====================================================================
+
+FIRST DELETE
+--------------
+  FILE:              scripts/phase3e2-harness/r2-live-g-transport.ts
+  SYMBOL:             `cleanupRemovableSuccessorEffects` (a method on the
+                      object returned by `createR2LiveG2Transport(...).openConnection()`)
+  WHEN EXECUTED:      Inside `executeR2G2T0T10` (r2-concrete-production-adapter.ts),
+                      as the G2-T7 step — after `writeSupersession`,
+                      `commit`, `observeCommittedSupersession`,
+                      `rejectStaleAction`, and connection B's `rollback`,
+                      and strictly BEFORE `readT8`/`readT9`/`readT10` are
+                      called. It runs on every G2 dispatch, unconditionally,
+                      as an intrinsic step of the frozen T0-T10 sequence —
+                      it is not optional and not separately gated.
+  OWNERSHIP CHECK:    None at the SQL layer beyond exact-id `WHERE`
+                      clauses (`WHERE id = $1`) using the same
+                      `configuration.successorAssessmentId()` /
+                      `priorAssessmentId()` values the rest of the T0-T10
+                      sequence already uses — ownership is established
+                      structurally, by construction of the G2 connection
+                      pair from the current manifest, not by a runtime
+                      marker/firm re-check inside this method itself.
+  WHY IT DELETES:     First clears the prior row's `superseded_by` FK
+                      (`UPDATE cpi_assessments SET superseded_by = NULL
+                      WHERE id = $1 AND superseded_by = $2`, required
+                      because `superseded_by` is a self-referencing FK with
+                      the default NO ACTION, so the referenced row cannot be
+                      deleted while still referenced), then
+                      `DELETE FROM cpi_assessments WHERE id = $1` for the
+                      successor id.
+  WHICH FROZEN CONTRACT AUTHORIZES IT:
+                      Task #49's G2 exact contract (SOURCE-PROVEN):
+                      "G2-T7 [S]: A CLEANUP removes only declared removable
+                      successor business effects after B observation and
+                      rollback." Task #52's G fixture consumer/cleanup
+                      matrix (TASK52-NORMATIVE, built directly on Task 49)
+                      makes the identity of "the removable successor
+                      business effect" explicit: "the row itself is the
+                      'removable successor business effect' the G2 contract
+                      requires cleaned at G2-T7," and its own Cleanup Order
+                      section states outright: "only the Class A successor
+                      and its removable business effect are ever deleted
+                      ... No further deletion in this chain."
+  WHAT POSTCONDITION IT EXPECTS:
+                      `readT8()`'s `successorEffectsAbsent` (count of
+                      successor-id rows === 0) and `readT10()`'s
+                      `residueCount === 0` (same count, checked again) —
+                      both of which are themselves frozen T0-T10 reader
+                      postconditions, matching Task #49's G2-T8 text
+                      ("exact final-state reader checks the prior retained
+                      row and absence of removable successor effects").
+
+SECOND DELETE
+---------------
+  FILE:              scripts/phase3e2-harness/r2-g-production-adapter.ts
+  SYMBOL:             `executeG2` (the `R2ProductionGIoAdapter` method),
+                      specifically its
+                      `assertG2RetentionPlanSafe(manifest, auxiliary, R2_G2_CLEANUP_ORDER)`
+                      guard followed immediately by
+                      `performGuardedCleanup(manifest, auxiliary, R2_G2_CLEANUP_ORDER, configuration.cleanup)`,
+                      which calls the injected
+                      `R2GAuxiliaryCleanupTransport.cleanupAuxiliaryClassA`
+                      with `R2_G2_CLEANUP_ORDER = ["G2_SUCCESSOR_ASSESSMENT"]`
+                      (r2-auxiliary-fixture-manifest.ts).
+  WHEN EXECUTED:      Immediately after `executeR2G2T0T10(...)` returns
+                      successfully — i.e. strictly AFTER the First Delete
+                      above has already run and already removed the row.
+  OWNERSHIP CHECK:    Yes, and more elaborate than the first delete's:
+                      `assertG2RetentionPlanSafe` composes
+                      `assertExactCleanupOrder` (the supplied key list must
+                      equal `R2_G2_CLEANUP_ORDER` exactly),
+                      `assertAuxiliaryCleanupTargetsSafe` (Class-A-only,
+                      no-protected-key), and `assertAuxiliaryOwnershipProof`
+                      (manifest marker match, FIRM_A ownership, not the
+                      bootstrap anchor id) — all Task #54-introduced guards,
+                      unrelated to the First Delete's own (structural)
+                      ownership basis.
+  WHY IT DELETES:     Per this file's own header comment (Task #54):
+                      step 3 of `createR2ProductionGIoAdapter` is described
+                      as running executeR2G2T0T10 "then guards + performs
+                      the single-key G2 retention cleanup
+                      (R2_G2_CLEANUP_ORDER), leaving every
+                      R2_G2_PROTECTED_KEYS row untouched" — i.e. Task #54's
+                      own design note treats disposal of the one Class-A G2
+                      key as an OUTER responsibility of the production G
+                      adapter, layered on top of the (Task #49/#52-owned)
+                      T0-T10 primitive.
+  WHICH FROZEN CONTRACT AUTHORIZES IT:
+                      None found. Task #54's own artifact
+                      (phase3e2_task54_cleanup_retention_integration.txt)
+                      cites only `R2_G2_CLEANUP_ORDER`,
+                      `R2_G2_PROTECTED_KEYS`, and
+                      `assertAuxiliaryCleanupTargetsSafe` as its "frozen
+                      inputs reused" — it does not cite, quote, or
+                      cross-reference Task #49's G2-T7 text or Task #52's
+                      "No further deletion in this chain" text anywhere.
+                      No later artifact (Task #55's or Task #64's reviews of
+                      this exact call site, or Task #58R1's/#60's reviews of
+                      the G2 transport) traces whether `executeR2G2T0T10`
+                      already deletes this row before this call site runs
+                      (see phase3e2_task73_contract_authority_analysis.txt).
+  WHAT POSTCONDITION IT EXPECTS:
+                      `assertCleanupReceiptsExact` (invoked inside
+                      `performGuardedCleanup`) requires the cleanup
+                      transport to report exactly one receipt with
+                      `deleted: true` for `G2_SUCCESSOR_ASSESSMENT`. Because
+                      the row is already gone, the transport's real receipt
+                      (`R2 G auxiliary cleanup expected exactly one deleted
+                      row for G2_SUCCESSOR_ASSESSMENT in cpi_assessments,
+                      got 0`) fails this postcondition, and `executeG2`
+                      wraps it as `G2_RETENTION_GUARD_FAILURE`.
+
+CONCLUSION OF THIS TRACE
+----------------------------
+Only the First Delete (G2-T7, inside the frozen `executeR2G2T0T10`
+primitive) is traceable to an actual Task #49/#52 authorization. The Second
+Delete (Task #54's outer "G2 retention cleanup" call site in `executeG2`)
+has no textual authorization in any inspected frozen artifact for
+physically deleting this row a second time — it appears to be an
+unauthorized, duplicate ownership claim introduced during Task #54's own
+implementation, not a contract requirement. See
+phase3e2_task73_contract_authority_analysis.txt for the full authority
+comparison and phase3e2_task73_cleanup_owner_decision.txt for the resulting
+decision.

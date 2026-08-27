@@ -1,0 +1,55 @@
+PHASE 3E-2 — TASK #73: BLOCKER SUMMARY FOR TASK #57
+REVIEW ONLY — NO SOURCE CHANGES — NO LIVE ACTION
+====================================================================
+
+CURRENT STATE
+---------------
+- Task #72's repair (reserved-vs-materialized G2_SUCCESSOR_ASSESSMENT fixture
+  id) is correct and independently re-verified in this review (Section 12,
+  phase3e2_task73_contract_authority_analysis.txt). It resolved the original
+  Task #71 defect: G2 T0-T10 now completes successfully end to end.
+- A second, independent, pre-existing defect blocks full composition: the
+  outer Task #54 "G2 retention cleanup" call site in `executeG2`
+  (r2-g-production-adapter.ts) attempts a second physical deletion of
+  `G2_SUCCESSOR_ASSESSMENT` after the frozen G2-T7 step (inside
+  `executeR2G2T0T10`) has already deleted it, and fails with
+  `G2_RETENTION_GUARD_FAILURE` (0 rows deleted where exactly 1 was
+  required).
+
+GOVERNANCE FINDING
+----------------------
+This review determined the defect is NOT a genuine two-sided frozen-contract
+contradiction. Task #49's G2 exact contract and Task #52's G fixture
+consumer/cleanup matrix — both pre-existing, both directly on point —
+already and unambiguously assign the successor row's one authorized
+deletion to G2-T7 (inside the T0-T10 primitive) and explicitly state "No
+further deletion in this chain." Task #54's outer cleanup call, and the
+Task #55/#64 reviews that later accepted it, never engaged with that
+specific text; they appear to have applied a uniform "every G scenario gets
+a final Class-A cleanup pass" pattern that is correct for G1 (whose own
+primitive never deletes anything internally) but was incorrectly
+copy-applied to G2 (whose primitive already does). See
+phase3e2_task73_cleanup_owner_decision.txt for the full basis: DECISION A.
+
+WHAT REMAINS BEFORE TASK #57 CAN RUN
+-----------------------------------------
+A follow-up repair task, scoped narrowly to `executeG2` in
+r2-g-production-adapter.ts, must remove the second, duplicate
+physical-deletion attempt for the G2 chain (the
+`assertG2RetentionPlanSafe`/`performGuardedCleanup` call using
+`R2_G2_CLEANUP_ORDER` for G2 specifically), relying on the existing,
+already-present residue-reconciliation step to confirm the successor's
+correct absence and the ancestry's correct retention. The minimum repair is
+detailed in phase3e2_task73_cleanup_owner_decision.txt. That repair must
+then be validated by re-running the full regression matrix (all harness
+tests, tsc, static-check-022/023, migration 023 SHA/migration 024 absence)
+and, specifically, re-running the Task #71 full-composition integration
+test to confirm it reaches a genuine end-to-end PASS with real Auth/MFA
+closure and final residue = 0 — still entirely offline, still without
+contacting R2 or running Task #57, until that repair is itself reviewed and
+accepted.
+
+TASK #57 STATUS: REMAINS BLOCKED, pending the above repair and its
+independent review. No live R2 contact has occurred in this task, and none
+should occur until the repair is implemented, tested, and separately
+reviewed.
