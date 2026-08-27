@@ -1,0 +1,157 @@
+Phase 3E-2 Task #71 — BLOCKING DISCOVERY (out of Task #71's authorized scope)
+=============================================================================
+Status: Task #71 STOPPED per explicit user instruction. NOT repaired. No
+frozen G2 business semantics or migrations were modified. Zero live R2 I/O
+was performed at any point while investigating or documenting this finding
+(discovered entirely through a local, fake-fetch/fake-pg integration test).
+
+SUMMARY
+-------
+The already-accepted live G1/G2 production transport (Tasks #52/#54/#58R1/
+#60) has a genuine defect: the bootstrap step that materializes the 27-key
+auxiliary fixture graph inserts a REAL `cpi_assessments` row for
+`G2_SUCCESSOR_ASSESSMENT` under its FINAL id, and G2's own
+`writeSupersession()` later performs a bare INSERT of a NEW row at that
+SAME id. Against a real Postgres database this is a primary-key collision
+(`cpi_assessments.id` is `UUID PRIMARY KEY`, migration
+014_cpi_assessment_readiness.sql:246). Independently, and even before that
+INSERT is reached, G2's own T0 precondition check already requires that
+exact id to be ABSENT, which is never true once bootstrap has run.
+
+Net effect: the first real live invocation of Task #57's G2 dispatch
+against R2 would fail immediately, in `executeR2G2T0T10`'s `readT0()`
+precondition check, before `writeSupersession` even runs. This is
+independent of, and not fixed by, Task #71's CLI-entrypoint wiring work.
+
+HOW IT WAS FOUND
+----------------
+Building Task #71's new full-composition integration test (driving the
+real CLI entrypoint -> real `task57LifecycleWiring` -> real G1/G2 dispatch,
+with only low-level fetch/pg faked) required the fake pg layer to answer
+the exact SQL text the real transport issues. Modeling the bootstrap
+materialization and the G2 T0 read faithfully (matching real Postgres
+semantics, not a convenient shortcut) reproduced this exact failure
+locally, with zero live I/O.
+
+EXACT LOCATIONS
+----------------
+1) Premature materialization of the G2_SUCCESSOR_ASSESSMENT placeholder:
+   File:   scripts/phase3e2-harness/r2-live-fixture-transport.ts
+   Symbol: materializeAuxiliaryGraphImpl
+   Lines:  ~701-757 (the loop over
+           `[...R2_G1_MATERIALIZATION_ORDER, ...R2_G2_MATERIALIZATION_ORDER]`)
+   Detail: the `else` branch (lines ~736-756) handles
+           G1_LOCKED_ASSESSMENT / G2_PRIOR_ASSESSMENT / G2_SUCCESSOR_ASSESSMENT
+           identically, INSERTing a real row into `cpi_assessments` at
+           `record.id` for all three -- including G2_SUCCESSOR_ASSESSMENT.
+           The comment directly above (lines 737-741) already flags this as
+           a "bootstrap-time placeholder" whose "real row is (re)written by
+           the live G2 RPC timeline itself (G2-T3)" -- i.e. the code's own
+           documentation anticipates an update-in-place, but the actual
+           write path (below) does not implement one.
+
+2) Conflicting writeSupersession INSERT:
+   File:   scripts/phase3e2-harness/r2-live-g-transport.ts
+   Symbol: createR2LiveG2Transport(...).openConnection().writeSupersession
+   Lines:  ~208-246, specifically the INSERT at ~229-237:
+           `INSERT INTO cpi_assessments (id, firm_id, case_id, ...)
+            VALUES ($1, $2, ..., $10)`
+           bound with `successorId = configuration.successorAssessmentId()`
+           -- the SAME id materialize AuxiliaryGraphImpl already inserted a
+           row for. No `ON CONFLICT` clause is present.
+
+3) The precondition check that already fails first (before the INSERT is
+   even reached):
+   File:   scripts/phase3e2-harness/r2-live-g-transport.ts
+   Symbol: createR2LiveG2Transport(...).readers.readT0
+   Lines:  ~299-307
+   Detail: `successorAbsent = result.rows[0]?.successor === "0"` reads
+           `(SELECT count(*)::text FROM cpi_assessments WHERE id = $2)`
+           for `configuration.successorAssessmentId()`. Immediately after
+           bootstrap this count is already 1 (the placeholder from #1), so
+           `readT0` throws "R2 G2 readT0 pre-state does not match the
+           frozen expectation." before writeSupersession is ever called.
+           This is the failure actually observed locally.
+
+   Both `successorAssessmentId()` and the bootstrap placeholder's id
+   resolve to the exact same source of truth:
+   File:   scripts/phase3e2-harness/r2-live-composition.ts:168
+           `successorAssessmentId: () => requireAuxiliary().records.G2_SUCCESSOR_ASSESSMENT.id`
+   -- confirming this is a same-id collision, not a coincidence of two
+   independently-generated ids.
+
+4) Why no existing test caught this:
+   - scripts/phase3e2-harness/r2-live-g-transport.test.ts exercises
+     `executeR2G2T0T10` against a fake DB that never contains a
+     pre-existing row at the successor id (the bootstrap step is not part
+     of that test), so `readT0`'s absence check trivially passes there.
+   - scripts/phase3e2-harness/r2-g-production-wiring.test.ts drives
+     `executeG2` end-to-end but injects `readers` directly with
+     hand-written return values (`goodG2Readers()`), never issuing real SQL
+     text, so it never exercises the bootstrap-vs-T0 interaction either.
+   - Neither test combines "run the real bootstrap materialization" with
+     "run the real G1/G2 SQL-text-driven transport" in one flow. Task #71's
+     new integration test is the first to do so (locally, with fetch/pg
+     faked but SQL-text-faithful), which is why this surfaced only now.
+
+MINIMUM LOCAL REPAIR REQUIRED (not implemented; described only, per
+instruction not to touch frozen G2 business semantics or migrations without
+a dedicated task)
+---------------------------------------------------------------------------
+Two coupled changes are needed together -- fixing only one leaves the other
+half of the contradiction in place:
+
+ a) `writeSupersession`'s INSERT (r2-live-g-transport.ts ~229-237) must
+    become an upsert against the pre-existing placeholder row, e.g.
+    `INSERT INTO cpi_assessments (id, ...) VALUES (...)
+     ON CONFLICT (id) DO UPDATE SET firm_id = EXCLUDED.firm_id, case_id =
+     EXCLUDED.case_id, ...` (every non-id column), matching the code's own
+     "(re)written" documented intent (r2-live-fixture-transport.ts:739-740).
+     This alone fixes the literal primary-key collision but does NOT fix
+     readT0, which still requires "successor absent."
+
+ b) G2's T0 precondition (`readT0` in r2-live-g-transport.ts ~299-307, and
+    by extension the frozen `R2G2ExactReaders.readT0` contract and
+    `executeR2G2T0T10`'s use of it in r2-concrete-production-adapter.ts)
+    must stop asserting "successor row absent" and instead assert
+    "successor row still in its untouched bootstrap-placeholder state"
+    (e.g. compare against a sentinel/marker column value, or check
+    `superseded_by IS NULL` on the row currently occupying that id, or an
+    equivalent placeholder-vs-real distinguishing signal). This is a
+    semantic change to a primitive multiple already-accepted artifacts
+    (Tasks #52/#54/#58R1/#60, their frozen documentation, and their
+    accepted static-check counts) describe as "frozen, untouched" --
+    it should not be made inside a task scoped to CLI entrypoint wiring.
+
+Recommendation: a dedicated follow-up task should own both halves of this
+repair together, plus re-verification against r2-live-g-transport.test.ts,
+r2-g-production-wiring.test.ts, and (once fixed) an end-to-end local
+integration test that exercises the real bootstrap + real G1/G2 SQL text
+together, before any live R2 contact for Task #57 is attempted again.
+
+WHAT WAS AND WAS NOT DONE
+---------------------------
+Done (and left in place, since it is genuine Task #71 wiring work, not
+part of this defect):
+  - scripts/phase3e2-harness/live-acceptance.ts: `--r2-live-task57` flag
+    routes through the real R2-bound entrypoint (unrelated to this defect).
+  - scripts/phase3e2-harness/task71-real-entrypoint-integration.test.ts:
+    a genuine full-composition integration test entering through the real
+    CLI seam (`resolveCliRuntimeOptions` -> `runLane2Acceptance`), which
+    successfully drove real Auth/profile bootstrap and all 36 F1-F12
+    requests through the real production composition before failing at
+    the point documented above. This test currently reports FAIL, honestly
+    reflecting the defect it found -- it was NOT altered to hide or route
+    around the defect (e.g. it does not fake `successorAbsent: true`).
+
+Not done (per explicit instruction):
+  - No change to r2-live-g-transport.ts's writeSupersession/readT0.
+  - No change to r2-live-fixture-transport.ts's materializeAuxiliaryGraphImpl.
+  - No change to any migration file.
+  - No live R2 connection was opened at any point.
+
+Temporary debug instrumentation (console.error gated behind
+`process.env.DEBUG_TASK71`) was added to task67-lifecycle-orchestrator.ts
+and r2-g-production-adapter.ts during investigation to unmask the generic
+swallowed error message and has been fully reverted; those two files are
+unchanged from their prior accepted state.
