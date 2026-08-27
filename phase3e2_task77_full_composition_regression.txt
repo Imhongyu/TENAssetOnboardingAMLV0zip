@@ -1,0 +1,137 @@
+PHASE 3E-2 — TASK #77: FOCUSED INDEPENDENT REVIEW OF TASK #76
+DOCUMENT 4 OF 6 — FULL-COMPOSITION INTEGRATION & FRESH REGRESSION RESULTS
+============================================================
+
+1. FRESH REGRESSION RUN (spec section 18 -- independently re-run this
+   session, not cited from Task #76's own artifact)
+   Ran every scripts/phase3e2-harness/*.test.ts file individually via
+   `npx tsx <file>` from the repo root.
+     FILES: 33 / 33 PASS (zero non-zero exit codes)
+   Per-file check counts (own reported totals), summed across the 27 files
+   that report an explicit count: 1,042 individual checks passed, 0 failed.
+   The remaining 6 files (committed-f-local.test.ts, lane2-runtime-
+   bridge.test.ts, live-acceptance-runner.test.ts, task32-local.test.ts,
+   r2-production-adapter-bundle.test.ts, r2-production-composition.test.ts)
+   are live-gated harnesses that correctly report zero live network/DB/Auth
+   actions attempted in this offline environment -- expected, not a defect.
+   Specifically re-run and individually confirmed passing (spec section 18's
+   named subset): all Task #76-touched files, task71-real-entrypoint-
+   integration.test.ts (55 checks), task67-lifecycle-orchestrator.test.ts
+   (25 checks), task67-access-revocation-contract.test.ts (18 checks),
+   task69-live-entrypoint-wiring.test.ts (37/37), task74-g2-duplicate-
+   cleanup-repair.test.ts (10/10), r2-live-access-revocation-transport.test.ts
+   (33 checks), r2-live-auth-transport.test.ts (32 checks).
+
+2. STATIC VALIDATION (spec section 19 -- independently re-run this session)
+     npx tsc --noEmit -p .        -> PASS (no output, exit 0)
+     npm run build                -> PASS (build completed, all routes emitted)
+     git diff --check             -> PASS (no whitespace errors, exit 0)
+     secret scan over the Task #76 diff (git diff f0051b3 74643ea) for the
+       literal password template, JWT-shaped strings, and Supabase key
+       prefixes -> 0 matches
+     scripts/static-check-022.ts  -> 115 passed, 0 failed
+     scripts/static-check-023.ts  -> 455 passed, 0 failed (R12)
+     migration 023 SHA-256        -> 810901d484b10431664f60146a61c0b9f5eb053
+                                      f703d74245618edb07baebf46 (unchanged
+                                      from the frozen Task #57/#75 value)
+     migration 024                -> absent (ls supabase/migrations/ confirms)
+   All PASS, independently re-derived.
+
+3. FULL-COMPOSITION PROOF CHAIN (spec section 12) -- re-inspected
+   task71-real-entrypoint-integration.test.ts directly (not cited from Task
+   #76). Confirmed present, in this order, all through the REAL entrypoint
+   (runBoundAuthorization -> real r2-live-task57-composition.ts wiring),
+   with only fetch/pg faked at the lowest level:
+     - initial password sign-in success (AAL1) for all 6 committed-F personas
+     - F1-F12 dispatch (lastF < firstG assertion)
+     - G1/G2 dispatch (distinctive SQL-text special-casing; gEntries.length>0)
+     - Class-A cleanup (cleanupFDeleteCount > 0), strictly after G1/G2
+     - retained-evidence classification and closure entries (closureEntries.length>0)
+     - old-session (stale-token) denial: logout call + a GET /auth/v1/user
+       re-probe using the SAME stale bearer token, which the fake correctly
+       returns 401 for post-logout (revokedTokens set) -- a genuinely
+       distinct mechanism from the future-sign-in check, not a restatement
+       of it
+     - ban (bannedUserIds.size > 0)
+     - NEW future sign-in denied with the SAME credential (futureSignInAttempts
+       captured per banned persona; asserted email/password match the
+       identity's own real synthetic values; asserted denial via absence-of-
+       token status, not string matching)
+     - profile deactivation (deactivatedProfileIds), strictly after the
+       future-sign-in check in the receipt-construction order
+     - final residue check (no F/G/cleanup activity after closure begins)
+   SECTION 12: SATISFIED -- this is a genuine, real, single test exercising
+   the complete chain end to end.
+
+4. DISTINCT AUTH GUARANTEES (spec section 13)
+   Re-confirmed structurally in task67-access-revocation-contract.ts: the
+   access-revoked receipt has four independent boolean-ish fields --
+   mfaFactorsRemoved, sessionsRevoked, banned, futureSignInDenied,
+   profileDeactivated -- each individually required true (or undefined on
+   the hard-delete branch), with the underlying mechanisms residing in
+   three different functions (revokeSyntheticUserSessions's internal stale-
+   token probe; verifyFutureSignInDenied's new-login probe;
+   deactivateSyntheticProfile's profile PATCH). None can substitute for
+   another; a fake that made one succeed without the others would fail the
+   respective assertOwnedUser/assert-receipt checks and the task71
+   full-composition ordering assertions.
+   SECTION 13: SATISFIED.
+
+5. *** FINDING *** BAN-NOT-ENFORCED NEGATIVE TEST GAP (spec section 9)
+   Spec section 9 requires a regression that: (a) simulates a ban request
+   that is accepted (banned_until present) but where the SAME valid
+   password still signs in successfully, (b) exercises "the real high-level
+   production closure logic over fake LOW-LEVEL external I/O", and (c)
+   asserts the whole Task #57 lifecycle result is FAIL. It explicitly warns
+   that a direct call to verifyFutureSignInDenied alone is "insufficient as
+   the sole integration proof."
+
+   Two such regressions exist in the current Task #76 delta, and both were
+   re-read directly this session:
+     (i) r2-live-access-revocation-transport.test.ts, "stillSignsInFetch"
+         case: calls the REAL createR2LiveAccessRevocationTransport(...)
+         .verifyFutureSignInDenied(...) directly, over a FAKE fetch that
+         returns a 2xx token for the post-ban login attempt. This proves
+         the TRANSPORT method itself fails closed at the HTTP boundary, but
+         it is exactly the "calls verifyFutureSignInDenied directly" case
+         the spec calls out as insufficient alone -- it never runs through
+         executeTask57Lifecycle/closeOnePersona.
+     (ii) task67-lifecycle-orchestrator.test.ts, test block 6: calls the
+         REAL executeTask57Lifecycle(...) (the real high-level closure
+         logic) with a hand-written FAKE R2AccessRevocationTransport object
+         whose verifyFutureSignInDenied throws. This proves the
+         orchestration wiring propagates a thrown verifyFutureSignInDenied
+         failure into an overall lifecycle failure -- but the transport
+         itself is entirely fake at the interface level, not the REAL
+         r2-live-access-revocation-transport.ts implementation running over
+         fake low-level HTTP I/O.
+
+   Neither test, nor the two combined, is the single test the spec asks
+   for: a run of the REAL high-level closure logic (executeTask57Lifecycle/
+   closeOnePersona) wired to the REAL createR2LiveAccessRevocationTransport
+   implementation (i.e. through the real composition seam that task71
+   already exercises for the "happy" denied-login path), with only fetch
+   faked, where that fake fetch simulates a banned user whose password
+   grant still returns a 2xx/token -- and the lifecycle result is asserted
+   to FAIL.
+   Confirmed by grep across all *.test.ts files for
+   "still.*sign|not.*enforced|stillSignsIn|banNotEnforced": only the two
+   files above match; no third file combines the real orchestrator with the
+   real transport implementation for this negative scenario.
+   task71-real-entrypoint-integration.test.ts's fake password-grant handler
+   (added by Task #76) ALWAYS denies sign-in for every persona in
+   bannedUserIds -- there is no run/variant where a banned persona's
+   password grant is simulated as still succeeding.
+
+   This is a genuine, verified test-coverage gap in the negative-regression
+   requirement, not a defect in the production code path itself (the
+   production code, read directly, has no try/catch around the
+   verifyFutureSignInDenied call and would propagate a real failure). It is
+   the seam BETWEEN the real orchestrator and the real transport
+   implementation that has no single test proving the negative case through
+   both simultaneously -- exactly the class of gap this task chain has
+   previously flagged (accepted-vs-enforced conflation; unit-tested-but-
+   unwired conflation).
+   See phase3e2_task77_blocker_summary.txt for the formal FILE/SYMBOL/
+   CURRENT/REQUIRED/WHY/MINIMUM-REPAIR write-up (not applied, per this
+   task's review-only, no-source-changes mandate).

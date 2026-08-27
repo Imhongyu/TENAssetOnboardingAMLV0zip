@@ -38,3 +38,4 @@
 - [Phase 3E-2 Task 74 — G2 duplicate delete repair](phase3e2-task74-duplicate-delete-repair.md) — resolved ownership conflict by swapping the 2nd deleter for a read-only absence check; reaching further exposed unrelated dormant test-instrumentation bugs.
 - [Phase 3E-2 Task 75 — final review FAIL](phase3e2-task75-final-review-fail.md) — ban-acceptance ≠ ban-enforcement; ask "does this observe the effect or just the request's acceptance?" for every fail-closed proof.
 - [Phase 3E-2 Task 76 — future sign-in enforcement proof](phase3e2-task76-future-signin-enforcement.md) — closed the Task 75 gap; password-continuity-via-recompute pattern; one transport, two callers (raw call + interpretation).
+- [Phase 3E-2 Task 77 — negative-test seam gap](phase3e2-task77-negative-test-seam-gap.md) — proving "fails closed" needs one test with real high-level logic + real low-level impl + faked I/O result together, not each half proven separately.

@@ -1,0 +1,82 @@
+PHASE 3E-2 — TASK #77: FOCUSED INDEPENDENT REVIEW OF TASK #76
+DOCUMENT 6 OF 6 — RESULT
+============================================================
+
+TASK #75 ITEM — FUTURE SIGN-IN DENIAL: CLOSED
+
+  Rationale: the capability the Task #75 item originally flagged as missing
+  (independent, behavioral proof that a banned synthetic user's future
+  password sign-in is actually denied, not merely that GoTrue accepted the
+  ban admin call) now genuinely exists, is reachable from the real
+  production entrypoint (not only from unit tests), runs in the required
+  order (strictly after ban, strictly before profile deactivation), reuses
+  the exact same low-level password-grant mechanism and exact same
+  deterministically-derived credential as the original successful sign-in,
+  binds to the exact target identity before attempting the login, and
+  checks denial semantically (status/token absence, not string matching).
+  All of this was independently re-verified against current source and a
+  fresh full-composition regression run in this review, not merely re-
+  cited from Task #76's own claims. See documents 1-4 for the full
+  evidence.
+
+FINDING RAISED BY THIS REVIEW (new, distinct from the Task #75 item above)
+
+  Spec section 9 requires a "ban not enforced" negative regression that
+  exercises the REAL high-level production closure logic
+  (executeTask57Lifecycle/closeOnePersona) together with the REAL
+  createR2LiveAccessRevocationTransport implementation, over fake
+  low-level HTTP I/O, in a single test, and asserts the whole lifecycle
+  FAILS. No such single test exists: the negative scenario is currently
+  proven only (a) at the real-transport-direct-call level (fake HTTP), and
+  (b) at the real-orchestrator-with-entirely-fake-transport level -- never
+  both together. See phase3e2_task77_blocker_summary.txt for the full
+  FILE/SYMBOL/CURRENT/REQUIRED/WHY/MINIMUM-REPAIR write-up. This finding is
+  NOT repaired under this task, per its explicit review-only, no-source-
+  changes mandate.
+
+LIVE ACTION ACCOUNTING (spec section 21)
+  Real HTTP calls to any Supabase project: 0
+  Real database (pg) connections: 0
+  Real Auth/MFA actions (sign-in, ban, enroll, sign-out) against any
+    project: 0
+  Real F1-F12 / G1 / G2 dispatch against any project: 0
+  Main-POC or old-disposable-project contact: 0
+  Migrations run or deployments triggered: 0
+  Task #57 executions: 0
+  This review consisted entirely of source-code reading, static analysis
+  (tsc/build/git diff --check/static-check-022/023/secret scan), and
+  offline `npx tsx` execution of the existing *.test.ts files, all of which
+  use fakes/in-memory doubles for any network or database interaction, per
+  their own established convention in this harness.
+
+FRESH REGRESSION SUMMARY (independently re-run this session; see document 4
+for full detail)
+  Files: 33 / 33 PASS
+  Individual checks (summed across files reporting counts): 1,042 passed,
+    0 failed
+  npx tsc --noEmit: PASS
+  npm run build: PASS
+  git diff --check: PASS
+  secret scan of Task #76 diff: 0 matches
+  static-check-022: 115 / 115 PASS
+  static-check-023: 455 / 455 PASS
+  migration 023 SHA-256: 810901d484b10431664f60146a61c0b9f5eb053f703d742456
+    18edb07baebf46 (unchanged)
+  migration 024: absent
+
+FINAL CLASSIFICATION
+
+  B — FOCUSED REVIEW FAIL. TASK #57 REMAINS BLOCKED.
+
+  One pre-live item (spec section 9's ban-not-enforced negative-test
+  requirement) is not met in the form the spec requires: no single test
+  proves the real orchestrator and the real transport implementation
+  together fail the whole Task #57 lifecycle when ban enforcement is
+  genuinely absent, at the fake-HTTP boundary. All other 18 reviewed items
+  are CLOSED, including the original Task #75 future-sign-in-denial item,
+  which this review independently confirms is now resolved. Task #57 must
+  not be run against R2 until this specific gap is closed (by adding the
+  test described in phase3e2_task77_blocker_summary.txt's MINIMUM REPAIR)
+  and re-reviewed; per this task's own mandate, no repair was made and no
+  further pre-live review beyond identifying this gap was performed under
+  this task.

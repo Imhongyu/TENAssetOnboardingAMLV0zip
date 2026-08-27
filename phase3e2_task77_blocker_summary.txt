@@ -1,0 +1,117 @@
+PHASE 3E-2 — TASK #77: REQUIRED PRE-LIVE CLOSURE TABLE
+============================================================
+(Task #77 spec sections 1-19, 21)
+
+ 1. authoritative question (real path, real credential, fail-closed) ... CLOSED
+ 2. real production reachability (no test-only path) .................. CLOSED
+ 3. required ordering (ban < future-signin < deactivate) ............... CLOSED
+ 4. same-password proof (identical derivation, no drift) ............... CLOSED
+ 5. password derivation safety (synthetic-only, no persistence/logs) .... CLOSED
+ 6. exact identity ownership binding (userId/persona/email/marker) ..... CLOSED
+ 7. real password-grant path (one concrete low-level mechanism) ........ CLOSED
+ 8. semantic denial (no string matching) ................................ CLOSED
+ 9. ban-not-enforced negative test (real high-level logic + real
+    transport + fake low-level I/O, single combined test) .............. OPEN
+10. wrong-password false-proof protection .............................. CLOSED
+11. wrong-identity false-proof protection ............................... CLOSED
+12. full-composition integration (complete real chain, one test) ....... CLOSED
+13. distinct auth guarantees (old-session / future-login / profile) .... CLOSED
+14. secret safety (no plaintext credential leakage) ..................... CLOSED
+15. no unrelated production change (diff scope) ......................... CLOSED
+16. target safety (R2-only, forbidden projects excluded) ................ CLOSED
+17. inertness (zero I/O at import/construction/derivation) .............. CLOSED
+18. focused regression (fresh run, exact counts) ........................ CLOSED
+19. static validation fresh (tsc/build/diff-check/scans/023 SHA/024) .... CLOSED
+21. live action accounting (all-zero) ................................... CLOSED
+
+RESULT: ONE ITEM OPEN (#9). Per this task's own section 9 language and the
+established pattern in this review chain (any unresolved pre-live gap
+blocks Task #57), Task #57 is NOT authorized by this review.
+
+------------------------------------------------------------------------
+OPEN ITEM #9 — BAN-NOT-ENFORCED NEGATIVE TEST NOT PROVEN THROUGH THE REAL
+ORCHESTRATOR + REAL TRANSPORT TOGETHER
+------------------------------------------------------------------------
+
+FILE
+  scripts/phase3e2-harness/task71-real-entrypoint-integration.test.ts
+  (the fake `/auth/v1/token?grant_type=password` handler added/extended by
+  Task #76, and the single full-composition run it supports), together with
+  scripts/phase3e2-harness/task67-lifecycle-orchestrator.test.ts (test block
+  6, added by Task #76) and scripts/phase3e2-harness/r2-live-access-
+  revocation-transport.test.ts ("stillSignsInFetch" case, added by Task #76).
+
+SYMBOL
+  The seam between task67-lifecycle-orchestrator.ts's `closeOnePersona`
+  (real high-level closure logic) and r2-live-access-revocation-
+  transport.ts's `createR2LiveAccessRevocationTransport(...)
+  .verifyFutureSignInDenied` (real low-level implementation) has no single
+  test exercising both together for the "ban not enforced" scenario.
+
+CURRENT BEHAVIOR
+  Three regressions exist, each covering only part of this seam:
+  (a) r2-live-access-revocation-transport.test.ts calls the REAL transport's
+      verifyFutureSignInDenied directly (over fake HTTP) -- proves the
+      transport method fails closed, but bypasses closeOnePersona/
+      executeTask57Lifecycle entirely. The spec explicitly names this
+      pattern "insufficient as the sole integration proof."
+  (b) task67-lifecycle-orchestrator.test.ts calls the REAL
+      executeTask57Lifecycle with an entirely hand-written FAKE
+      R2AccessRevocationTransport (not the real transport implementation)
+      whose verifyFutureSignInDenied throws -- proves the orchestrator
+      propagates a thrown error into an overall lifecycle failure, but
+      never runs the real transport code at all.
+  (c) task71-real-entrypoint-integration.test.ts uses the REAL entrypoint,
+      REAL composition, and REAL transport implementation, with fake HTTP --
+      but its fake password-grant handler for banned users ALWAYS denies
+      the login. No run/variant simulates a banned user whose password
+      grant still returns a 2xx/access_token through this real+real+fake
+      path.
+  No test combines (real closeOnePersona/executeTask57Lifecycle) +
+  (real createR2LiveAccessRevocationTransport implementation) + (fake HTTP
+  I/O only) + (banned user still signs in) + (assert lifecycle FAILS).
+
+REQUIRED BEHAVIOR
+  At least one regression must exercise the REAL high-level closure logic
+  wired to the REAL transport implementation (the same composition seam
+  task71 already uses for the happy/denied path), with only the HTTP/fetch
+  layer faked, where that fake fetch simulates a banned user's password
+  grant still returning a 2xx response with an access_token -- and the
+  overall Task #57 lifecycle result must be asserted to FAIL.
+
+WHY BLOCKING
+  Without this, no test would catch a defect introduced exactly at the
+  real-orchestrator-to-real-transport seam -- for example, a future
+  refactor of closeOnePersona that wraps verifyFutureSignInDenied in a try/
+  catch and logs-but-continues, or a change to the real transport's error
+  type that an orchestrator-level catch mishandles. Each of the three
+  existing regressions would keep passing unchanged under such a defect,
+  because (a) and (c) never observe an unenforced ban, and (b) never runs
+  the real transport code that such a defect would live in. This is the
+  same class of gap this review chain has previously and repeatedly
+  flagged: a capability that is unit-tested in isolation but not proven
+  wired together at the seam where a regression would actually manifest.
+
+MINIMUM REPAIR (for the record only -- NOT performed under this
+review-only task, per its explicit "NO SOURCE CHANGES" instruction)
+  Add a second run/variant of the Task #71 real-entrypoint full-composition
+  test (or an equivalent new integration test using the same real
+  composition seam already wired by r2-live-task57-composition.ts) in which
+  the fake `/auth/v1/token?grant_type=password` handler, for at least one
+  banned persona, returns a successful 2xx response with an access_token
+  instead of the current unconditional 403 denial. Assert that the overall
+  lifecycle/report from that run reflects a failure (not a PASS
+  classification) for that persona's closure, proving the real orchestrator
+  correctly fails closed when the real transport (over fake HTTP) detects
+  that a ban was not actually enforced. This requires no change to the
+  frozen closure ordering, the retention decision logic, or any other
+  already-accepted step -- only a second fake-HTTP scenario and a matching
+  assertion.
+
+------------------------------------------------------------------------
+No other item above has an open finding. See phase3e2_task77_task76_delta_
+review.txt, phase3e2_task77_future_signin_review.txt, and
+phase3e2_task77_credential_identity_proof.txt for the full evidence behind
+every CLOSED determination, and phase3e2_task77_full_composition_
+regression.txt for the fresh regression/static-validation numbers and the
+full detail behind this OPEN item.

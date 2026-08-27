@@ -1,0 +1,79 @@
+PHASE 3E-2 — TASK #77: FOCUSED INDEPENDENT REVIEW OF TASK #76
+DOCUMENT 1 OF 6 — TASK #76 PRODUCTION DELTA REVIEW
+============================================================
+
+SCOPE
+  Fresh re-derivation of the Task #76 delta against the pre-Task-76 commit
+  (f0051b3, "Document final review failure and auth closure for phase 3e2
+  task 75") vs. the current HEAD (74643ea, "Implement access revocation
+  transport and lifecycle logic updates in phase 3 harness"), not a restate
+  of Task #76's own diff artifact.
+
+1. FILES CHANGED (git diff f0051b3 74643ea --stat -- scripts/phase3e2-harness/)
+   Production (4 files):
+     scripts/phase3e2-harness/r2-live-access-revocation-transport.ts   +49/-?
+     scripts/phase3e2-harness/r2-live-auth-transport.ts                +33/-?
+     scripts/phase3e2-harness/task67-access-revocation-contract.ts     +33/-?
+     scripts/phase3e2-harness/task67-lifecycle-orchestrator.ts         +13/-?
+   Test (5 files):
+     r2-live-access-revocation-transport.test.ts   (+100 new lines)
+     task67-access-revocation-contract.test.ts     (+9)
+     task67-lifecycle-orchestrator.test.ts         (+52)
+     task69-live-entrypoint-wiring.test.ts         (+6/-?)
+     task71-real-entrypoint-integration.test.ts    (+50)
+   Total: 9 files, 322 insertions, 23 deletions. No other file under
+   scripts/phase3e2-harness/ touched. No migrations/, no supabase/, no app
+   route files touched (confirmed by the same git diff --stat).
+
+2. PRODUCTION REACHABILITY TRACE (re-walked directly against current source,
+   not against Task #76's own call-graph claim)
+   live-acceptance.ts
+     -> runtime-factory.ts (builds the real R2 adapter bundle)
+     -> r2-production-adapter-bundle.ts / r2-concrete-production-adapter.ts
+        (assertR2OnlyProject; wires auth.passwordFor = deriveR2SyntheticPassword)
+     -> r2-live-task57-composition.ts: buildR2LiveTask57LifecycleAdapters()
+        builds `accessRevocation` from the REAL
+        createR2LiveAccessRevocationTransport(...) (r2-live-access-revocation-
+        transport.ts), then does
+        Object.freeze({ ...rawAccessRevocation, revokeSyntheticUserSessions: wrapped })
+        -- confirmed this file has ZERO diff in the Task #76 delta, so the
+        spread-through of the new verifyFutureSignInDenied method into the
+        production object is automatic and untouched.
+     -> task67-lifecycle-orchestrator.ts: executeTask57Lifecycle -> closeOnePersona
+        calls adapters.accessRevocation.verifyFutureSignInDenied(target)
+        directly (no wrapper, no shim) between banSyntheticUser and
+        deactivateSyntheticProfile.
+   Conclusion: this is a genuine non-test call path from the real entrypoint
+   through to the new method; it is not reachable only from unit tests.
+   REACHABILITY: CONFIRMED (not a regression from Task #76's own claim).
+
+3. ORDERING (re-read directly from current task67-lifecycle-orchestrator.ts,
+   closeOnePersona, access-revoked branch):
+     removeSyntheticMfaFactors -> revokeSyntheticUserSessions (includes its
+     own internal stale-token re-probe) -> banSyntheticUser ->
+     verifyFutureSignInDenied -> deactivateSyntheticProfile
+   This matches the required ordering (MFA closure -> session/sign-out ->
+   stale-token denial proof -> ban -> future sign-in denial proof -> profile
+   deactivation). verifyFutureSignInDenied runs strictly after banSyntheticUser
+   and strictly before deactivateSyntheticProfile, both by direct code reading
+   and by the receipt fields assembled in the same statement block.
+   ORDERING: CONFIRMED.
+
+4. HARD-DELETE BRANCH: closeOnePersona's non-retained branch (no evidence)
+   calls adapters.execution.closeAuthUser directly and never touches
+   verifyFutureSignInDenied -- correct, since a hard-deleted Auth user has no
+   row to probe. AccessRevocationClosureReceipt's assert function requires
+   futureSignInDenied === undefined on that branch (re-read directly in
+   task67-access-revocation-contract.ts); this is unchanged Task #76 logic
+   and was re-verified against current source, not merely cited.
+
+5. NO CHANGE TO UNRELATED SUBSYSTEMS: grep of the 4 production files' diff
+   confirms no touch to F1-F12 dispatch, G1/G2 transport, committed-F cleanup,
+   retained-evidence classification, migrations, or RLS/schema files. Diff is
+   narrowly scoped to the future-sign-in proof and its direct wiring.
+   SCOPE CREEP: NONE FOUND.
+
+See phase3e2_task77_future_signin_review.txt for the semantic-denial and
+identity-binding review, and phase3e2_task77_full_composition_regression.txt
+for the one finding this review raises (a test-coverage gap, not a
+reachability or ordering defect).

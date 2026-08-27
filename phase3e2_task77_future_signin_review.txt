@@ -1,0 +1,85 @@
+PHASE 3E-2 — TASK #77: FOCUSED INDEPENDENT REVIEW OF TASK #76
+DOCUMENT 2 OF 6 — FUTURE SIGN-IN DENIAL MECHANISM REVIEW
+============================================================
+
+AUTHORITATIVE QUESTION (spec section 1)
+  "After the exact current-run synthetic Auth user is banned, does the real
+  Task #57 production path attempt a new password login using the same
+  valid credential and fail closed unless login is denied?"
+  ANSWER: YES -- confirmed by direct source reading (this document) and by
+  fresh full-composition regression evidence (see document 4).
+
+1. REAL PASSWORD-GRANT PATH (spec section 7)
+   requestPasswordGrant(configuration, {email, password}) in
+   r2-live-auth-transport.ts issues one concrete HTTP call:
+     POST {projectUrl}/auth/v1/token?grant_type=password
+   with the plain GoTrue-standard body {email, password}, using the same
+   fetchJson/authHeaders helpers as every other transport call in this file.
+   It returns the raw {status, body} without throwing (the caller decides
+   pass/fail).
+   The ORIGINAL sign-in path (r2-live-auth-transport.ts,
+   createR2LiveUserSessionTransport -> signInWithPassword) was re-read this
+   session and now internally delegates to this exact same function (grep
+   confirms exactly one literal occurrence of the
+   "/auth/v1/token?grant_type=password" URL template in production code,
+   inside requestPasswordGrant; signInWithPassword calls it, and
+   verifyFutureSignInDenied (r2-live-access-revocation-transport.ts:190-191)
+   calls it too). There is no second, divergent password-grant code path.
+   CONCLUSION: the future-login proof reuses the identical low-level
+   mechanism as the original successful sign-in, not a re-implementation,
+   an admin-side lookup, or a metadata inspection. SECTION 7: SATISFIED.
+
+2. SEMANTIC DENIAL, NOT STRING MATCHING (spec section 8)
+   verifyFutureSignInDenied's fail-closed check (r2-live-access-revocation-
+   transport.ts) is:
+     throw if (status is 2xx) OR (body has a non-empty access_token) OR
+              (body has a non-empty refresh_token)
+   No comparison against any GoTrue error message/code/string. Re-verified
+   directly against the current source this session (not cited from Task
+   #76's own claim). A regression in r2-live-access-revocation-transport.
+   test.ts ("differently-shaped denial body must still pass") uses a denial
+   body with an unfamiliar error shape to confirm the check does not depend
+   on any specific GoTrue error string.
+   SECTION 8: SATISFIED.
+
+3. WRONG-PASSWORD FALSE-PROOF PROTECTION (spec section 10)
+   Both r2-live-access-revocation-transport.test.ts and the extended
+   task71-real-entrypoint-integration.test.ts assert, for every exercised
+   persona, that the password used in the future-login attempt equals
+   deriveR2SyntheticPassword(...) for that exact persona/marker (task71:
+   `attempt.password === expectedPassword`, computed independently by the
+   test from the same pure function with the persona's own recorded
+   marker/email, not copied from the implementation's internal state).
+   A version of the code that deliberately sent a wrong/mismatched password
+   and happened to get denied for that reason (rather than because the
+   account is banned) would fail this assertion.
+   SECTION 10: SATISFIED.
+
+4. WRONG-IDENTITY FALSE-PROOF PROTECTION (spec section 11)
+   r2-live-access-revocation-transport.test.ts includes a case with
+   { ...TARGET_WITH_EMAIL, marker: "WRONG-MARKER" } which must throw at the
+   assertOwnedUser ownership re-check before any password-grant call is
+   attempted (assertOwnedUser compares user_metadata.phase3e2_marker and
+   phase3e2_persona, and email when present -- re-read directly this
+   session, see document 3 for the full excerpt). A denied login for a
+   different, unrelated synthetic user cannot be substituted as proof for
+   the target identity, because the ownership check binds the exact
+   actualUserId/marker/persona/email before the login attempt is made.
+   SECTION 11: SATISFIED.
+
+5. INERTNESS (spec section 17)
+   deriveR2SyntheticPassword is a pure string template with no I/O.
+   requestPasswordGrant and verifyFutureSignInDenied are ordinary async
+   function *values* returned by factory functions; no network call occurs
+   at module import time, at createR2LiveAccessRevocationTransport(...)
+   construction time, or at credential derivation time -- only when the
+   returned async method is actually invoked by orchestration code that is
+   itself only reached when Task #57 is explicitly triggered. Re-confirmed
+   this session by reading both factory functions end to end: neither
+   contains a top-level (non-function-body) await or fetch call.
+   SECTION 17: SATISFIED.
+
+See phase3e2_task77_credential_identity_proof.txt for the password-
+derivation-safety and ownership-binding detail, and
+phase3e2_task77_full_composition_regression.txt for the one finding this
+review raises regarding negative-test completeness (spec section 9).
