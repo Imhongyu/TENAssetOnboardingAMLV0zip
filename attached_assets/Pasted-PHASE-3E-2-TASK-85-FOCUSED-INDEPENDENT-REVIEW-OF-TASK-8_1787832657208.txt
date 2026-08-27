@@ -1,0 +1,593 @@
+PHASE 3E-2 — TASK #85
+FOCUSED INDEPENDENT REVIEW OF TASK #84
+PASSWORD-BOUNDARY + POST-FAILURE RESIDUE-RECONCILIATION REPAIR
+
+REVIEW ONLY
+
+NO SOURCE CHANGES
+NO LIVE SUPABASE
+NO REAL HTTP
+NO REAL DATABASE
+NO AUTH/MFA LIVE ACTION
+NO LIVE F1–F12
+NO LIVE G1/G2
+NO MIGRATIONS
+NO DEPLOYMENT
+DO NOT RUN TASK #57
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #84 returned:
+
+TASK #84 LIVE-AUTH BOUNDARY REPAIR PASS —
+SYNTHETIC PASSWORD DERIVATION BOUNDED BELOW REAL AUTH LIMIT —
+SAME-CREDENTIAL FUTURE-SIGNIN CONTRACT PRESERVED —
+POST-FAILURE RESIDUE RECONCILIATION REPAIRED —
+FULL LOCAL TASK57 COMPOSITION PASS —
+UNAPPROVED RESIDUE ZERO —
+ZERO LIVE I/O —
+READY FOR FOCUSED INDEPENDENT TASK84 REVIEW
+
+Task #84 also disproved an earlier hypothesis:
+
+the observed "cleanup also failed" condition was NOT caused by a later
+double-delete / closure-sweep retry.
+
+The real reproduced cause was:
+
+an unconditional post-failure residue check called an adapter whose own
+bootstrap/precondition guard had never been activated because that adapter was
+never attempted before bootstrap failed.
+
+Task #85 must independently verify ONLY:
+
+1. the bounded password repair;
+2. the reproduced post-failure residue-reconciliation repair;
+3. direct regressions affected by those changes.
+
+Do not reopen unrelated accepted architecture.
+
+============================================================
+1. DIFF SCOPE
+============================================================
+
+Inspect the complete Task #84 actual-file diff.
+
+Confirm production changes are narrowly limited to:
+
+- synthetic password derivation;
+- the demonstrated residue-reconciliation/precondition path;
+- necessary supporting tests.
+
+Unexpected changes to:
+
+F1–F12
+G1/G2
+Auth closure governance
+cleanup classes
+retention semantics
+schema
+migrations
+RLS
+
+are BLOCKING pending explanation.
+
+============================================================
+2. PASSWORD ROOT CAUSE
+============================================================
+
+Independently verify the old implementation could produce passwords exceeding
+the real Auth bcrypt-backed 72-byte boundary.
+
+Use the accepted personas/current-run derivation inputs.
+
+Do not rely on Task #84's narrative alone.
+
+Confirm the real live failure mechanism is plausible and reproduced by the
+old derivation.
+
+============================================================
+3. NEW PASSWORD DERIVATION
+============================================================
+
+Inspect:
+
+deriveR2SyntheticPassword
+
+or exact current equivalent.
+
+Require:
+
+- deterministic;
+- acceptance-only;
+- current run marker remains part of derivation;
+- persona remains part of derivation;
+- cryptographic hash-based bounded representation;
+- final UTF-8 byte length fixed/safely below 72;
+- no raw concatenation whose length grows with input.
+
+Task #84 reports 57 bytes.
+
+Independently calculate/verify this.
+
+============================================================
+4. DO NOT ACCEPT SIMPLE TRUNCATION
+============================================================
+
+Confirm the repair does NOT merely truncate an arbitrarily long raw password.
+
+Require bounded-by-construction derivation.
+
+============================================================
+5. SAME-CREDENTIAL GUARANTEE
+============================================================
+
+Trace BOTH:
+
+initial Task #57 password sign-in
+
+and
+
+Task #76 post-ban future-signin proof.
+
+Require both call the exact same production password derivation.
+
+For the same current-run identity:
+
+credential before ban == credential after ban.
+
+Any separate derivation or divergent input:
+
+BLOCKING.
+
+============================================================
+6. PASSWORD SECRET SAFETY
+============================================================
+
+Require no derived password is:
+
+logged
+persisted
+written to artifacts
+stored in DB
+stored in environment
+stored in manifest
+committed to Git.
+
+Inspect error/debug paths as well.
+
+============================================================
+7. PASSWORD BOUNDARY TESTS
+============================================================
+
+Inspect tests for:
+
+all accepted personas
+
+longest accepted persona
+
+deliberately oversized marker/persona inputs.
+
+Require every output remains below the accepted Auth byte limit.
+
+Also require deterministic equality tests.
+
+============================================================
+8. SECOND LIVE SYMPTOM REPRODUCTION
+============================================================
+
+Independently inspect the Task #84 reproduction of:
+
+persona creation begins
+later persona creation fails
+bootstrap compensates and rethrows
+later lifecycle reports:
+
+"Task #57 lifecycle cleanup/closure/residue also failed."
+
+Require the reproduction uses REAL high-level production code:
+
+bootstrapCommittedF
+→ executeTask57Lifecycle
+
+with only low-level external I/O faked.
+
+============================================================
+9. DISPROVEN DOUBLE-DELETE THEORY
+============================================================
+
+Verify from the actual call graph that in this failure mode:
+
+bootstrap is all-or-nothing;
+
+successful compensation occurs before rethrow;
+
+the later closure-sweep target set is empty;
+
+therefore the prior proposed "later closure double-deletes compensated user"
+mechanism is genuinely unreachable.
+
+This should be documented as DISPROVEN, not left ambiguous.
+
+============================================================
+10. ACTUAL ROOT CAUSE
+============================================================
+
+Trace the reproduced secondary failure to the exact production symbol.
+
+Verify:
+
+the post-failure residue reconciliation invokes an adapter/state path whose
+normal bootstrap/readiness guard was never set because that adapter had never
+actually been attempted before the earlier failure.
+
+Identify:
+
+FILE
+SYMBOL
+OLD BEHAVIOR
+WHY IT THREW
+WHY THERE WAS NOTHING LEGITIMATE TO CHECK YET.
+
+============================================================
+11. REPAIR SEMANTICS
+============================================================
+
+Inspect the Task #84 boolean/state repair.
+
+Require it distinguishes at least:
+
+A. adapter/path NEVER ATTEMPTED
+→ no invalid readiness/precondition query should be forced;
+
+B. adapter/path ATTEMPTED BUT NOT CONFIRMED
+→ remain fail-closed;
+
+C. adapter/path CONFIRMED
+→ normal residue/readiness verification.
+
+Do not accept a broad "skip residue check on failure."
+
+============================================================
+12. FAIL-CLOSED PRESERVATION
+============================================================
+
+Critically verify Task #84 did NOT weaken residue reconciliation.
+
+For the distinct case:
+
+adapter/path WAS attempted
+
+but readiness/final state is unknown or invalid,
+
+the residue check must still execute/fail as contracted.
+
+============================================================
+13. EXACT COMPENSATION COUNT
+============================================================
+
+Inspect the reproduced early-failure scenario.
+
+Require:
+
+owned synthetic Auth user physical delete count = exactly 1
+
+post-delete absence verified
+
+no second delete occurs
+
+unapproved Auth residue = 0.
+
+The absence of a second delete must emerge from the real lifecycle, not from a
+new generic "404 = PASS" rule.
+
+============================================================
+14. ORIGINAL ACCEPTANCE FAILURE REMAINS FAILURE
+============================================================
+
+Verify:
+
+bootstrap failure
+→ compensation success
+→ post-failure residue reconciliation succeeds
+
+does NOT turn the acceptance itself into PASS.
+
+Required:
+
+acceptance remains FAIL/PARTIAL as appropriate
+
+cleanup status is accurate
+
+no false "cleanup also failed" suffix.
+
+============================================================
+15. MULTI-PERSONA BEHAVIOR
+============================================================
+
+If one persona fails during bootstrap:
+
+require exact-owned compensation
+
+no unrelated persona deletion
+
+no hidden residue
+
+no broad closure bypass.
+
+============================================================
+16. TASK #82 REGRESSION
+============================================================
+
+Reconfirm Task #82 remains intact:
+
+creation-vs-readiness separation
+
+immediate Auth ownership capture
+
+full binding deferred until profile exists
+
+AAL1/AAL2 guards
+
+delete-time lightweight ownership proof.
+
+============================================================
+17. TASK #76 / #78 REGRESSION
+============================================================
+
+With the new password derivation, independently verify:
+
+initial sign-in happy path
+
+post-ban same-credential denial
+
+ban-not-enforced => lifecycle FAIL
+
+still use identical credential derivation.
+
+============================================================
+18. FULL LOCAL TASK57 COMPOSITION
+============================================================
+
+Inspect/re-run the genuine high-level Task #57 composition over fake low-level
+I/O.
+
+Require full PASS through:
+
+Auth bootstrap
+profile binding
+sign-in
+MFA/AAL2
+F1–F12
+G1
+G2
+cleanup
+retention
+Auth closure
+future-signin proof
+final residue.
+
+============================================================
+19. NO HIGH-LEVEL MOCKING
+============================================================
+
+For the relevant Task #84 regressions, high-level production logic must remain
+real.
+
+Permitted fakes:
+
+low-level HTTP/Auth wire
+low-level DB/network.
+
+Not permitted:
+
+fake bootstrapCommittedF
+fake executeTask57Lifecycle
+fake compensation logic
+fake residue reconciler.
+
+============================================================
+20. SECRET SAFETY
+============================================================
+
+Run fresh secret/pattern scan.
+
+No password/token/MFA secret/service key/DB credential may appear in:
+
+logs
+exceptions
+artifacts
+snapshots
+diff
+Git.
+
+============================================================
+21. TARGET SAFETY
+============================================================
+
+Confirm Task #84 did not weaken the R2-only boundary.
+
+AUTHORIZED:
+
+mponcjvkshoohlilgjcz
+
+FORBIDDEN:
+
+vwfrvxjiaoqhjaerbwau
+tllpcjwhqmvfkietzghq.
+
+No generic SUPABASE_* fallback.
+
+============================================================
+22. FRESH REGRESSION
+============================================================
+
+Task #84 reports:
+
+36 harness test files PASS
+
+plus r3-local-tests.ts.
+
+Freshly re-run:
+
+all harness tests
+
+Task #84 regressions
+
+Task #82 regressions
+
+Task #80 exception regressions
+
+Task #78 seam regression
+
+Task #76 future-signin regression
+
+Task #74 G2 regression
+
+Task #71 real-entrypoint full composition
+
+r3-local-tests.ts.
+
+Report exact totals.
+
+============================================================
+23. STATIC / MIGRATION VALIDATION
+============================================================
+
+Require:
+
+TypeScript PASS
+
+npm run build PASS
+
+git diff --check PASS
+
+secret scan PASS
+
+static-check-022:
+115 / 115
+
+static-check-023:
+455 / 455.
+
+Migration 023 SHA unchanged:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024:
+
+ABSENT.
+
+============================================================
+24. REQUIRED CLOSURE TABLE
+============================================================
+
+Return CLOSED / OPEN for exactly:
+
+1. old password overflow root cause
+2. bounded password derivation
+3. deterministic same-credential contract
+4. password secret safety
+5. long-input boundary tests
+6. live secondary symptom reproduced
+7. double-delete theory disproven
+8. actual residue-check root cause proven
+9. never-attempted state handled correctly
+10. attempted-but-unconfirmed remains fail-closed
+11. exact compensation count
+12. no false cleanup failure
+13. original acceptance failure preserved
+14. Task #82 regression
+15. Task #76/#78 regression
+16. full local Task57 composition
+17. wrong-project safety
+18. runtime inertness.
+
+ANY OPEN:
+
+TASK #57 REMAINS BLOCKED.
+
+============================================================
+25. LIVE ACTION ACCOUNTING
+============================================================
+
+Task #85 must remain:
+
+REAL HTTP = 0
+REAL DB = 0
+AUTH = 0
+MFA = 0
+LIVE F = 0
+LIVE G1 = 0
+LIVE G2 = 0
+MAIN POC CONTACT = 0
+OLD DISPOSABLE CONTACT = 0
+MIGRATIONS = 0
+DEPLOYMENTS = 0.
+
+============================================================
+26. REQUIRED ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task85_task84_delta_review.txt
+
+phase3e2_task85_password_boundary_review.txt
+
+phase3e2_task85_residue_failure_review.txt
+
+phase3e2_task85_full_composition_review.txt
+
+phase3e2_task85_blocker_summary.txt
+
+phase3e2_task85_result.txt
+
+Review only.
+
+============================================================
+27. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #85 FOCUSED TASK84 REVIEW PASS —
+REAL AUTH PASSWORD BOUNDARY REPAIR ACCEPTED —
+SAME-CREDENTIAL CONTRACT ACCEPTED —
+SECOND LIVE FAILURE ROOT CAUSE ACCEPTED —
+SPECULATIVE DOUBLE-DELETE THEORY REJECTED —
+POST-FAILURE RESIDUE RECONCILIATION REPAIR ACCEPTED —
+NO PRE-LIVE BLOCKERS REMAIN —
+READY TO RESUME CONTROLLED LIVE TASK #57 SYNTHETIC ACCEPTANCE
+
+B.
+
+TASK #85 FOCUSED REVIEW FAIL —
+TASK #57 REMAINS BLOCKED
+
+C.
+
+TASK #85 REVIEW NOT PROVABLE —
+TASK #57 REMAINS BLOCKED
+
+============================================================
+28. STOP
+============================================================
+
+IF CLASSIFICATION A:
+
+STOP.
+
+DO NOT CONTACT R2.
+
+DO NOT RUN TASK #57.
+
+RETURN RESULT FOR EXPLICIT LIVE EXECUTION AUTHORIZATION.
+
+NO ADDITIONAL PRE-LIVE REVIEW IS REQUIRED AFTER A CLEAN TASK #85 PASS.
+
+STOP.
