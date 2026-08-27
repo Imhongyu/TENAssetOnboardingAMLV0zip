@@ -1,0 +1,687 @@
+PHASE 3E-2 — TASK #83
+FOCUSED INDEPENDENT REVIEW OF TASK #82
+REAL R2 AUTH-BOOTSTRAP ORDERING + OWNERSHIP CONTINUITY
+
+REVIEW ONLY
+
+NO SOURCE CHANGES
+NO LIVE SUPABASE
+NO REAL HTTP
+NO REAL DATABASE CONNECTION
+NO AUTH/MFA LIVE ACTION
+NO LIVE F1–F12
+NO LIVE G1
+NO LIVE G2
+NO MIGRATIONS
+NO DEPLOYMENT
+DO NOT RUN TASK #57
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #82 returned:
+
+TASK #82 AUTH-BOOTSTRAP ORDERING REPAIR PASS —
+AUTH CREATION DECOUPLED FROM FUTURE PROFILE READINESS —
+OWNERSHIP CAPTURED IMMEDIATELY AFTER REAL CREATION —
+FULL PROFILE/BINDING VERIFICATION PRESERVED AT CORRECT LIFECYCLE STAGE —
+EARLY FAILURE COMPENSATION PASS —
+UNAPPROVED AUTH RESIDUE ZERO IN REGRESSIONS —
+ZERO LIVE I/O —
+READY FOR FOCUSED INDEPENDENT TASK82 REVIEW
+
+Task #83 must independently review ONLY the Task #82 delta and its direct
+Auth-bootstrap/compensation consequences.
+
+Do not reopen unrelated accepted F/G architecture unless Task #82 changed it.
+
+Central question:
+
+AFTER A REAL SYNTHETIC AUTH USER IS CREATED, DOES TASK #57 IMMEDIATELY KNOW
+THAT IT OWNS THAT USER, EVEN THOUGH ITS PROFILE DOES NOT YET EXIST —
+WHILE STILL REQUIRING FULL AUTH+PROFILE BINDING BEFORE ANY BEHAVIORAL
+SESSION/MFA ACCEPTANCE CAN PROCEED?
+
+============================================================
+1. DIFF SCOPE
+============================================================
+
+Inspect the complete Task #82 source diff from actual files.
+
+Independently confirm changes are confined to:
+
+Auth creation/readiness distinction
+
+creation-record transport
+
+ownership continuity
+
+deferred full binding confirmation
+
+necessary session/AAL guards
+
+delete-time ownership recheck
+
+tests/fakes.
+
+Unexpected changes to:
+
+F1–F12
+G1/G2
+cleanup classes
+retention governance
+RLS
+schema
+migrations
+production application business behavior
+
+are BLOCKING pending explanation.
+
+============================================================
+2. CREATION VS READINESS CONTRACT — CRITICAL
+============================================================
+
+Verify the repaired implementation genuinely distinguishes:
+
+A. AUTH IDENTITY CREATED / OWNED
+
+from:
+
+B. FULL AUTH + PROFILE BINDING READY.
+
+Immediately after successful Auth Admin creation:
+
+A must be provable.
+
+B must NOT be required yet if profile materialization is contractually later.
+
+No production path may again require a profile during the creation-time
+ownership proof.
+
+============================================================
+3. readSyntheticUserCreationRecord
+============================================================
+
+Inspect the new:
+
+readSyntheticUserCreationRecord
+
+or current exact equivalent.
+
+Verify it proves only creation-time facts that legitimately exist immediately
+after Auth creation.
+
+At minimum require exact reconciliation of:
+
+Auth user ID
+synthetic email
+persona / marker metadata where frozen
+run ownership
+authorized R2 target.
+
+It must NOT falsely depend on:
+
+profiles row
+role grants created later
+MFA factor
+session
+AAL state
+later fixture graph.
+
+============================================================
+4. CREATION-TIME FAIL CLOSED
+============================================================
+
+The lightweight creation proof must still fail closed on genuine creation
+identity defects such as:
+
+wrong Auth user ID
+
+wrong email
+
+wrong run marker
+
+wrong persona metadata
+
+ambiguous/multiple user result
+
+wrong project/target.
+
+"Lightweight" must not mean "trust whatever createUser returned."
+
+============================================================
+5. IMMEDIATE OWNERSHIP REGISTRATION
+============================================================
+
+Trace the actual production call graph:
+
+real Task #57 entrypoint
+→ R2 runtime
+→ createSyntheticUser
+→ creation record
+→ ownership registration.
+
+Prove exact ownership becomes available BEFORE:
+
+profile materialization
+
+password sign-in
+
+MFA enrollment
+
+AAL proof
+
+full binding confirmation.
+
+This is the key live-failure repair.
+
+============================================================
+6. StoredIdentity.proof NULLABILITY
+============================================================
+
+Task #82 changed:
+
+StoredIdentity.proof
+
+to nullable.
+
+Review this very carefully.
+
+Require:
+
+proof = null
+
+means ONLY:
+
+AUTH IDENTITY OWNED BUT FULL BINDING NOT YET CONFIRMED.
+
+It must never mean:
+
+identity ready for behavioral use.
+
+Search all reads/callers of StoredIdentity.proof.
+
+Any path treating null proof as ready:
+
+BLOCKING.
+
+============================================================
+7. FULL BINDING CONFIRMATION
+============================================================
+
+Trace the new dedicated:
+
+confirm binding ready
+
+step or exact equivalent.
+
+Require it runs after the relevant profiles/role state is materialized.
+
+It must restore the full previously accepted verification of:
+
+profile existence
+
+profile/Auth-user binding
+
+firm
+
+persona
+
+run marker
+
+email
+
+role/grant state where contracted.
+
+Task #82 must have MOVED this proof, not removed or weakened it.
+
+============================================================
+8. SESSION GUARD
+============================================================
+
+Independently verify:
+
+createAal1Session
+
+cannot proceed while StoredIdentity.proof is null/unconfirmed.
+
+Required:
+
+unconfirmed binding
+→ FAIL CLOSED.
+
+No password/session behavioral test may proceed solely because the Auth user
+exists.
+
+============================================================
+9. AAL2 GUARD
+============================================================
+
+Verify:
+
+upgradeToAal2
+
+or exact equivalent also requires confirmed binding.
+
+No MFA/AAL2 success may upgrade an identity whose full profile binding was
+never independently proven.
+
+============================================================
+10. PROFILE-MISSING FAILURE
+============================================================
+
+Inspect the Task #82 regression where:
+
+Auth create succeeds
+
+profile stage completes/should complete
+
+but expected profile still does not exist.
+
+Require:
+
+full binding confirmation FAILS
+
+Auth identity remains known as owned
+
+safe compensation targets that exact Auth identity
+
+unapproved Auth residue = 0.
+
+Do not allow missing profile to become a permanent "proof=null but continue"
+state.
+
+============================================================
+11. MID-BOOTSTRAP FAILURE
+============================================================
+
+Trace failure after Auth creation but before profile readiness.
+
+Require:
+
+Auth ownership already captured
+
+safe-closure path has exact user ID
+
+cleanup/compensation executes
+
+no dependence on full binding proof for deletion eligibility.
+
+This should reproduce the category of the real live Task #57 failure.
+
+============================================================
+12. DELETE-TIME OWNERSHIP RECHECK — CRITICAL
+============================================================
+
+Task #82 reports the same profile dependency existed in the delete-time
+ownership re-check.
+
+Inspect the repaired path.
+
+Require:
+
+delete-time proof uses exact Auth creation/ownership facts that remain
+available even if profile creation never succeeded.
+
+A profile must NOT be required merely to prove ownership of a partially
+initialized Auth user.
+
+============================================================
+13. verifyAndDeleteOwnedAuthUser
+============================================================
+
+Inspect:
+
+verifyAndDeleteOwnedAuthUser
+
+or current exact equivalent.
+
+Confirm its previous redundant full-profile pre-fetch is gone/deferred where
+appropriate.
+
+It must still independently verify exact Auth ownership before deletion.
+
+Do NOT accept:
+
+delete by email only
+
+delete by guessed user ID
+
+broad user enumeration
+
+profile-required deletion of a user whose profile never existed.
+
+============================================================
+14. EXACT COMPENSATION
+============================================================
+
+For a partially initialized owned Auth identity require:
+
+one exact current-run Auth user selected
+
+one authorized cleanup action
+
+no unrelated users touched
+
+no double deletion accepted as success
+
+post-delete absence verified as contracted.
+
+============================================================
+15. MULTI-PERSONA ISOLATION
+============================================================
+
+Inspect the Task #82 multi-persona regression.
+
+Require, for example:
+
+persona A completed/valid
+
+persona B Auth created then bootstrap fails
+
+B is cleaned exactly
+
+A is not incorrectly cleaned
+
+remaining persona behavior follows frozen aggregate failure semantics
+
+unapproved residue = 0.
+
+============================================================
+16. HAPPY PATH
+============================================================
+
+Inspect the complete production high-level happy-path regression.
+
+Require exact sequence:
+
+Auth user created
+
+creation identity independently verified
+
+ownership captured
+
+profile initially absent is acceptable
+
+profile materialized later
+
+full binding proof confirmed
+
+password sign-in allowed only afterward
+
+MFA/AAL2 allowed only afterward
+
+remaining Task #57 lifecycle reaches PASS locally.
+
+============================================================
+17. REAL TASK #57 REACHABILITY
+============================================================
+
+Do not accept test-only wiring.
+
+Trace from:
+
+live-acceptance.ts
+→ runtime-factory.ts
+→ concrete R2 production adapter
+→ repaired createSyntheticUser
+→ ownership registration
+→ profile bootstrap
+→ full binding confirmation
+→ sign-in/MFA.
+
+All repaired components must have genuine non-test production reachability.
+
+============================================================
+18. TASK #80 SAFE-CLOSURE REGRESSION
+============================================================
+
+Reconfirm Task #80 semantics remain intact:
+
+Auth ownership captured as early as possible
+
+Auth/MFA throws converge to safe closure
+
+G1/G2 throws converge to safe closure
+
+runMfaLifecycle compensation truth source preserved.
+
+Task #82 must not create a second competing ownership model.
+
+============================================================
+19. NORMAL AUTH CLOSURE REGRESSION
+============================================================
+
+Reconfirm successful Task #66/#76 closure remains unaffected:
+
+old session denied
+
+MFA removed/unusable
+
+ban enforced
+
+future same-credential sign-in denied
+
+profile inactive
+
+Class-C evidentiary identity retained where required.
+
+============================================================
+20. SECRET SAFETY
+============================================================
+
+Inspect new creation-record/proof structures.
+
+They must not introduce storage/logging of:
+
+passwords
+
+access tokens
+
+refresh tokens
+
+MFA secrets
+
+service credentials.
+
+Run fresh secret scan.
+
+============================================================
+21. WRONG-PROJECT SAFETY
+============================================================
+
+Require R2-only target safety remains unchanged.
+
+AUTHORIZED:
+
+mponcjvkshoohlilgjcz
+
+FORBIDDEN:
+
+vwfrvxjiaoqhjaerbwau
+
+tllpcjwhqmvfkietzghq.
+
+No generic:
+
+SUPABASE_URL
+SUPABASE_SERVICE_ROLE_KEY
+
+fallback.
+
+============================================================
+22. FRESH REGRESSION
+============================================================
+
+Task #82 reports:
+
+35 harness test files PASS
+
+plus r3-local-tests.ts.
+
+Freshly re-run:
+
+all harness tests
+
+Task #82 regression
+
+Task #80 failure-path regression
+
+Task #78 seam test
+
+Task #76 future-signin tests
+
+Task #74 G2 tests
+
+Task #71 genuine full-composition test
+
+r3-local-tests.ts.
+
+Report exact:
+
+test files passed / total
+
+checks/assertions passed / total.
+
+============================================================
+23. STATIC VALIDATION
+============================================================
+
+Require fresh:
+
+TypeScript PASS
+
+npm run build PASS
+
+git diff --check PASS
+
+secret scan PASS
+
+static-check-022:
+115 / 115
+
+static-check-023:
+455 / 455.
+
+Migration 023 SHA:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+unchanged.
+
+Migration 024:
+
+ABSENT.
+
+============================================================
+24. REQUIRED CLOSURE TABLE
+============================================================
+
+Return CLOSED / OPEN for exactly:
+
+1. creation-vs-readiness separation
+2. lightweight creation proof correctness
+3. immediate Auth ownership capture
+4. nullable proof semantics
+5. full binding verification preserved
+6. profile confirmation correct lifecycle position
+7. AAL1 guard
+8. AAL2 guard
+9. mid-bootstrap failure compensation
+10. permanently-missing-profile failure
+11. delete-time ownership recheck
+12. verifyAndDelete exact targeting
+13. multi-persona isolation
+14. happy-path lifecycle
+15. Task #80 safe-closure regression
+16. normal Auth-closure regression
+17. secret safety
+18. wrong-project safety.
+
+ANY OPEN:
+
+TASK #57 REMAINS BLOCKED.
+
+============================================================
+25. LIVE ACTION ACCOUNTING
+============================================================
+
+Task #83 must remain:
+
+REAL HTTP = 0
+REAL DB = 0
+AUTH = 0
+MFA = 0
+LIVE F = 0
+LIVE G1 = 0
+LIVE G2 = 0
+MAIN POC CONTACT = 0
+OLD DISPOSABLE CONTACT = 0
+MIGRATIONS = 0
+DEPLOYMENTS = 0.
+
+============================================================
+26. REQUIRED ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task83_task82_delta_review.txt
+
+phase3e2_task83_creation_readiness_review.txt
+
+phase3e2_task83_compensation_review.txt
+
+phase3e2_task83_session_guard_review.txt
+
+phase3e2_task83_blocker_summary.txt
+
+phase3e2_task83_result.txt
+
+Review only.
+
+============================================================
+27. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #83 FOCUSED TASK82 REVIEW PASS —
+AUTH CREATION/OWNERSHIP SEPARATION ACCEPTED —
+IMMEDIATE OWNERSHIP CONTINUITY ACCEPTED —
+FULL PROFILE BINDING PROOF PRESERVED —
+SESSION/AAL GUARDS ACCEPTED —
+MID-BOOTSTRAP COMPENSATION ACCEPTED —
+NO PRE-LIVE BLOCKERS REMAIN —
+READY TO RESUME CONTROLLED LIVE TASK #57 SYNTHETIC ACCEPTANCE
+
+B.
+
+TASK #83 FOCUSED REVIEW FAIL —
+TASK #57 REMAINS BLOCKED
+
+C.
+
+TASK #83 REVIEW NOT PROVABLE —
+TASK #57 REMAINS BLOCKED
+
+============================================================
+28. STOP
+============================================================
+
+IF CLASSIFICATION A:
+
+STOP.
+
+DO NOT CONTACT R2.
+
+DO NOT RUN TASK #57.
+
+RETURN RESULT FOR EXPLICIT LIVE EXECUTION AUTHORIZATION.
+
+NO ADDITIONAL PRE-LIVE REVIEW IS REQUIRED AFTER A CLEAN TASK #83 PASS.
+
+STOP.
