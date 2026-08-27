@@ -1,0 +1,290 @@
+PHASE 3 — TASK #93
+ENGINEERING BASELINE FREEZE
++ KNOWN-BLOCKER HANDOVER PACKAGE
+
+DOCUMENTATION / HANDOVER ONLY
+
+NO SOURCE FEATURE CHANGES
+NO LIVE SUPABASE
+NO AUTH/MFA ACTION
+NO DATABASE MUTATION
+NO MIGRATIONS
+NO TASK #57 RETRY
+NO PHASE 4 IMPLEMENTATION
+
+============================================================
+0. PURPOSE
+============================================================
+
+The project owner is ending direct hands-on engineering supervision after
+Phase 3.
+
+Task #57's final controlled live attempt returned:
+
+TASK #57 LIVE SAFETY STOP —
+NO FURTHER LIVE ACCEPTANCE RETRY AUTHORIZED.
+
+The same real post-Auth-create verification failure has occurred in three
+controlled live R2 attempts.
+
+The most recent run additionally proved Task #92's compensation repair works
+against real R2:
+
+raw Auth user creation succeeded
+→ post-create verification failed
+→ exact ownership was available
+→ compensation completed
+→ independent clean-start verification returned R2 exactly to baseline
+→ unapproved residue = 0.
+
+Therefore:
+
+the Phase 3 engineering baseline should now be FROZEN and handed to the
+engineering team with one explicit outstanding live-acceptance blocker.
+
+Do NOT falsely classify Phase 3E-2 behavioral acceptance as PASS.
+
+============================================================
+1. CANONICAL STATUS
+============================================================
+
+Record:
+
+PHASE 3 IMPLEMENTATION:
+ENGINEERING BASELINE FROZEN
+
+PHASE 3E-2 LIVE BEHAVIORAL ACCEPTANCE:
+PENDING
+
+MIGRATION 023:
+APPLIED TO MAIN POC
+STRUCTURAL VALIDATION PASS
+LIVE BEHAVIORAL ACCEPTANCE PENDING
+
+MIGRATION 024:
+ABSENT / NOT REQUIRED
+
+MAIN POC WRITE FREEZE:
+ACTIVE
+
+TASK #57:
+LIVE SAFETY STOP
+NO FURTHER RETRY WITHOUT ENGINEERING ROOT-CAUSE RESOLUTION
+
+============================================================
+2. KNOWN ENGINEERING BLOCKER
+============================================================
+
+Document exactly:
+
+Real Supabase/GoTrue Auth create succeeds and returns a real UUID.
+
+Immediately afterward:
+
+readSyntheticUserCreationRecord
+
+or its current exact production equivalent fails in real R2.
+
+This failure has occurred across three controlled live acceptance attempts.
+
+The precise low-level reason for the verification-read failure remains
+undiagnosed.
+
+Do NOT label it:
+
+random
+intermittent
+resolved
+minor.
+
+It is the explicit outstanding acceptance blocker.
+
+============================================================
+3. WHAT IS ALREADY PROVEN
+============================================================
+
+Document separately that the following have been proven:
+
+- R2 target isolation
+- main POC zero contact during acceptance
+- bounded synthetic password derivation
+- immediate post-create Auth ownership capture
+- exact compensation after post-create verification failure
+- independent zero-residue reconciliation
+- creation-vs-profile-readiness separation
+- Task57 structured failure reporting
+- extensive local harness regression
+- static-check-022 115/115
+- static-check-023 455/455
+- Migration 023 SHA unchanged
+- Migration 024 absent.
+
+Do not imply these constitute full Task57 behavioral acceptance.
+
+============================================================
+4. WHAT IS NOT YET PROVEN LIVE
+============================================================
+
+Record explicitly:
+
+Auth bootstrap complete live PASS = NOT YET PROVEN
+MFA/AAL2 full live PASS = NOT YET PROVEN
+F1–F12 live PASS = NOT YET EXECUTED
+G1 live PASS = NOT YET EXECUTED
+G2 live PASS = NOT YET EXECUTED
+Migration 023 behavioral acceptance = PENDING.
+
+============================================================
+5. ENGINEERING TEAM NEXT ACTION
+============================================================
+
+The engineering team's first technical task is:
+
+diagnose the exact low-level reason why
+readSyntheticUserCreationRecord fails immediately after a successful real
+GoTrue user creation.
+
+They should inspect:
+
+raw create response
+HTTP status
+Auth-admin GET/list semantics
+SDK behavior
+API headers
+timing/eventual-consistency behavior
+response shape
+identifier matching
+metadata matching
+real-vs-fake transport differences.
+
+The team must establish the exact root cause before another Task57 live retry.
+
+============================================================
+6. ACCEPTANCE RESTART CONDITION
+============================================================
+
+Another controlled live Task57 run is permitted only after:
+
+root cause proven
+
+minimum engineering repair implemented
+
+engineering review/tests pass
+
+R2 clean-start confirmed
+
+explicit live execution authorization.
+
+No blind retry.
+
+============================================================
+7. DEFERRED TECHNICAL DEBT
+============================================================
+
+Create a separate technical-debt/backlog section.
+
+Do not make minor harness/reporting/test-quality issues blockers unless they:
+
+create security risk
+create client-data risk
+can leave unapproved live residue
+invalidate an acceptance assertion
+or compromise tenant isolation.
+
+Everything else may be deferred to Phase 4 engineering maintenance.
+
+============================================================
+8. UPDATE CANONICAL DOCUMENTS
+============================================================
+
+Prepare proposed updates to:
+
+docs/PROJECT_HANDOVER.md
+docs/MIGRATION_REGISTER.md
+docs/DEVELOPMENT_ROADMAP.md
+
+Do not falsely state Phase 3E-2 accepted.
+
+Use:
+
+ENGINEERING BASELINE FROZEN —
+LIVE BEHAVIORAL ACCEPTANCE PENDING KNOWN AUTH/GoTrue BLOCKER.
+
+============================================================
+9. HANDOVER PACKAGE
+============================================================
+
+Prepare a concise engineering handover containing:
+
+A. Current architecture
+B. Migration status
+C. Security model
+D. Phase 3 accepted/frozen contracts
+E. R2 acceptance environment
+F. Task57 history
+G. Known blocker
+H. Relevant source files
+I. Relevant tests
+J. Relevant artifacts
+K. Exact next engineering task
+L. Acceptance criteria for eventual Phase 3 closure
+M. Deferred technical debt
+N. Production/main-POC restrictions.
+
+============================================================
+10. GIT CHECKPOINT PROPOSAL
+============================================================
+
+Prepare but do not push unless separately authorized:
+
+recommended checkpoint name/tag
+
+recommended commit contents
+
+explicit status text:
+
+PHASE3-ENGINEERING-BASELINE-FROZEN
+LIVE-ACCEPTANCE-PENDING
+
+Do not use a tag/name implying full Phase 3 acceptance.
+
+============================================================
+11. REQUIRED ARTIFACTS
+============================================================
+
+Create:
+
+phase3_engineering_baseline_status.txt
+
+phase3_known_live_blocker.txt
+
+phase3_engineering_handover.txt
+
+phase3_acceptance_remaining.txt
+
+phase3_deferred_technical_debt.txt
+
+phase3_git_checkpoint_proposal.txt
+
+phase3_task93_result.txt
+
+plus proposed documentation diff.
+
+============================================================
+12. FINAL CLASSIFICATION
+============================================================
+
+Return:
+
+TASK #93 PHASE 3 ENGINEERING BASELINE FREEZE PASS —
+IMPLEMENTATION BASELINE FROZEN —
+KNOWN AUTH/GOTRUE LIVE BLOCKER DOCUMENTED —
+TASK57 LIVE ACCEPTANCE REMAINS PENDING —
+ENGINEERING HANDOVER PACKAGE READY —
+PROJECT OWNER MAY HAND TECHNICAL EXECUTION TO ENGINEERING TEAM
+
+STOP.
+
+DO NOT RUN TASK #57.
+DO NOT START PHASE 4.
+DO NOT CONTACT MAIN POC.
