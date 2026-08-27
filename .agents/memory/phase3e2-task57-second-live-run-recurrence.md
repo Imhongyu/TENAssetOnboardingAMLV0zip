@@ -38,3 +38,10 @@ bootstrap still reaches an ownership-uncaptured failure state, before
 assuming a third live attempt will succeed. Two independent real-R2
 attempts have now produced the identical residue shape — treat this as a
 real, reproducible defect, not a fluke.
+
+**Update:** the second attempt's orphaned user was cleaned up via the same
+bounded-deletion pattern (re-verify identity+dependencies live, one
+Auth-admin DELETE, absence proof via both Auth-admin API and direct SQL)
+and R2 was reconfirmed clean/baseline-only afterward. Root cause of the
+recurring opaque F-stage failure is still not diagnosed — that
+investigation remains the blocker before any third live attempt.

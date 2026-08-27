@@ -1,0 +1,222 @@
+PHASE 3E-2 — TASK #90
+EXACT R2 ORPHAN AUTH CLEANUP AFTER SECOND TASK57 SAFETY STOP
+
+BOUNDED LIVE CLEANUP ONLY
+
+NO SOURCE CHANGES
+NO SCHEMA CHANGES
+NO MIGRATIONS
+NO F1–F12
+NO G1
+NO G2
+NO TASK #57 RETRY
+NO MAIN POC CONTACT
+
+============================================================
+0. AUTHORIZED OBJECT
+============================================================
+
+The second real Task #57 live attempt left exactly one unapproved synthetic
+Auth identity:
+
+Auth user ID:
+48d37210-144a-49ba-9885-ccdc7d8683cb
+
+persona:
+complianceOfficer
+
+It was created by the latest failed Task #57 run.
+
+Current reported state:
+
+profile = absent
+MFA factor = absent
+business dependencies = absent
+audit/security dependencies = absent
+F1–F12 scheduled = 0
+G1 scheduled = 0
+G2 scheduled = 0.
+
+Task #90 authorizes cleanup of ONLY this exact Auth user.
+
+============================================================
+1. AUTHORIZED TARGET
+============================================================
+
+ONLY:
+
+R2:
+mponcjvkshoohlilgjcz
+
+FORBIDDEN:
+
+main POC:
+vwfrvxjiaoqhjaerbwau
+
+old disposable:
+tllpcjwhqmvfkietzghq
+
+Any target ambiguity:
+
+STOP BEFORE MUTATION.
+
+============================================================
+2. PRE-DELETE REVERIFICATION
+============================================================
+
+Before deletion, freshly verify READ-ONLY:
+
+exact Auth UUID matches
+persona = complianceOfficer
+latest failed-run marker matches
+synthetic identity metadata matches
+
+and:
+
+profile count = 0
+MFA factor count = 0
+audit_events references = 0
+security_events references = 0
+case references = 0
+assessment references = 0
+document/evidence references = 0
+other business dependencies = 0.
+
+Also record safe diagnostic metadata needed for later forensic analysis:
+
+created_at
+updated_at
+confirmed_at if present
+last_sign_in_at if present
+ban state
+app/user metadata keys relevant to synthetic ownership
+
+NO password
+NO token
+NO credential
+NO secret.
+
+If any identity mismatch or dependency exists:
+
+STOP.
+DO NOT DELETE.
+
+============================================================
+3. EXACT DELETE
+============================================================
+
+If Section 2 passes:
+
+delete exactly:
+
+48d37210-144a-49ba-9885-ccdc7d8683cb
+
+using the authorized R2 Auth-admin deletion path.
+
+No email-only deletion.
+
+No bulk cleanup.
+
+No deletion of any other Auth user.
+
+============================================================
+4. POST-DELETE PROOF
+============================================================
+
+Independently verify by BOTH available read-only mechanisms:
+
+A. Auth-admin lookup/list
+B. direct SQL count/query on auth.users
+
+Require exact user absent from both.
+
+Require:
+
+Auth users = 0
+marked synthetic Auth residue = 0.
+
+============================================================
+5. R2 CLEAN-START REBASELINE
+============================================================
+
+Run the accepted bounded clean-start check.
+
+Require exact accepted baseline only:
+
+firms = 1
+
+firm:
+f1000000-0000-0000-0000-000000000001
+PHASE3E2 Acceptance Synthetic Firm
+P3E2SYN
+
+pi_classification_config = 9
+cpi_questionnaire_versions = 1
+cpi_readiness_item_config = 9
+
+and no unexpected:
+
+profiles
+cases
+documents
+KYC
+assessments
+audit/security events
+acceptance fixtures
+Auth users
+MFA factors.
+
+============================================================
+6. SOURCE / MIGRATION INTEGRITY
+============================================================
+
+Source changes = 0
+
+Migration 023 SHA remains:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024 = ABSENT
+
+migrations = 0.
+
+============================================================
+7. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #90 EXACT ORPHAN CLEANUP PASS —
+LATEST TASK57 SYNTHETIC AUTH USER REMOVED —
+ABSENCE VERIFIED BY AUTH ADMIN + DIRECT SQL —
+R2 AUTH USERS ZERO —
+R2 BUSINESS STATE MATCHES ACCEPTED BASELINE —
+TASK #57 REMAINS BLOCKED PENDING ROOT-CAUSE FORENSICS
+
+B.
+
+TASK #90 CLEANUP BLOCKED —
+OWNERSHIP / DEPENDENCY REVERIFICATION FAILED —
+TASK #57 REMAINS BLOCKED
+
+C.
+
+TASK #90 CLEANUP FAILED —
+TASK #57 REMAINS BLOCKED
+
+D.
+
+TASK #90 SAFETY STOP —
+UNEXPECTED R2 STATE FOUND —
+TASK #57 REMAINS BLOCKED
+
+============================================================
+8. STOP
+============================================================
+
+STOP.
+
+DO NOT RUN TASK #57.
+DO NOT MODIFY SOURCE.
