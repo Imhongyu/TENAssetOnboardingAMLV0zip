@@ -1,0 +1,775 @@
+PHASE 3E-2 — TASK #75
+FINAL INDEPENDENT PRE-LIVE ACCEPTANCE REVIEW
+
+ACTUAL-FILE REVIEW ONLY
+
+NO SOURCE CHANGES
+NO LIVE SUPABASE
+NO REAL HTTP
+NO REAL DATABASE CONNECTION
+NO AUTH/MFA LIVE ACTION
+NO LIVE F1–F12
+NO LIVE G1
+NO LIVE G2
+NO MIGRATIONS
+NO DEPLOYMENT
+DO NOT RUN TASK #57
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #74 returned:
+
+TASK #74 G2 DUPLICATE CLEANUP REPAIR PASS —
+G2-T7 CONFIRMED AS SOLE SUCCESSOR DELETE OWNER —
+OUTER DUPLICATE PHYSICAL DELETE REMOVED —
+G2 T0–T10 PASS —
+GENUINE TASK57 FULL-COMPOSITION PASS —
+FINAL RESIDUE RECONCILIATION PASS —
+ZERO LIVE I/O —
+READY FOR FINAL INDEPENDENT PRE-LIVE REVIEW
+
+Task #75 is the FINAL independent local review before controlled live
+Task #57 execution.
+
+Do not trust Task #74's own summary.
+
+Review the ACTUAL CURRENT FILES and freshly execute the required local suites.
+
+The governing question is:
+
+IF TASK #57 IS AUTHORIZED AFTER THIS REVIEW,
+IS THE REAL PRODUCTION ACCEPTANCE ENTRYPOINT NOW COMPLETE, CORRECT,
+FAIL-CLOSED, AND READY TO EXECUTE AGAINST DISPOSABLE R2?
+
+============================================================
+1. REVIEW TASK #72 REPAIR
+============================================================
+
+Independently verify the actual Task #72 change.
+
+For:
+
+G2_SUCCESSOR_ASSESSMENT
+
+require:
+
+- frozen ID exists in manifest;
+- bootstrap reserves the ID;
+- bootstrap does NOT materialize its cpi_assessments row;
+- all required Task #52 parent rows are materialized;
+- successor row is absent at G2 T0;
+- writeSupersession performs the intended INSERT;
+- no UPSERT;
+- no relaxed T0;
+- no G2 business-contract amendment.
+
+Return CLOSED / OPEN.
+
+============================================================
+2. REVIEW TASK #73 CLEANUP AUTHORITY
+============================================================
+
+Cross-check actual implementation against frozen Task #49 / Task #52
+authoritative text.
+
+Require:
+
+G2-T7 is the sole authorized physical-delete owner for the successor row.
+
+Confirm the contract states no further deletion in that chain.
+
+Do not rely on Task #73's conclusion alone.
+
+============================================================
+3. REVIEW TASK #74 REPAIR
+============================================================
+
+Inspect:
+
+r2-g-production-adapter.ts
+
+and the actual executeG2 path.
+
+Require:
+
+- G2-T7 still physically deletes the successor;
+- outer G2 phase no longer performs a second DELETE;
+- outer phase performs genuine read-only absence/reconciliation;
+- unexpected row still present => FAIL CLOSED;
+- zero-row second-delete tolerance was NOT introduced;
+- no cleanup error is swallowed.
+
+============================================================
+4. EXACT DELETE COUNT
+============================================================
+
+From actual production high-level execution over fake low-level PG:
+
+require:
+
+G2_SUCCESSOR_ASSESSMENT physical DELETE count = exactly 1.
+
+Not 0.
+
+Not 2.
+
+============================================================
+5. G2 T0–T10
+============================================================
+
+Trace the complete G2 production path.
+
+Require exact frozen T0–T10 semantics remain intact:
+
+T0 successor absent
+
+successor creation occurs at contracted step
+
+concurrency/connection semantics preserved
+
+superseded_at / superseded_by canonical
+
+audit evidence preserved
+
+G2-T7 deletion succeeds
+
+retained evidence reconciles
+
+final G2 state exact.
+
+Return CLOSED / OPEN for every stage.
+
+============================================================
+6. G1
+============================================================
+
+Independently reconfirm G1 remains unchanged.
+
+Require:
+
+two required connections/locking behavior as frozen
+
+canonical review_date lock probe
+
+BEGIN
+
+exact T0–T8
+
+ROLLBACK
+
+independent post-rollback verification
+
+committed business delta = 0.
+
+============================================================
+7. REAL TASK #57 ENTRYPOINT
+============================================================
+
+Trace the ACTUAL production call graph starting from:
+
+scripts/phase3e2-harness/live-acceptance.ts
+
+through:
+
+runtime-factory.ts
+
+into the concrete R2 composition.
+
+Prove the live Task #57 route reaches the corrected lifecycle orchestrator.
+
+Existence of the orchestrator is insufficient.
+
+Require real non-test reachability.
+
+============================================================
+8. OLD PATH EXCLUSION
+============================================================
+
+Verify the Task #57 live route does NOT execute the old whole-lifecycle
+executeCommittedFPlan path that closed Auth before G1/G2.
+
+Unrelated accepted callers may continue to use that function.
+
+Only the Task #57 route must exclude it.
+
+============================================================
+9. COMPLETE LIVE LIFECYCLE ORDER
+============================================================
+
+Prove actual production ordering is:
+
+1. R2 identity / collision precheck
+2. Auth bootstrap
+3. password sign-in
+4. MFA enrollment
+5. MFA challenge/verification
+6. AAL2 proof
+7. fixture materialization
+8. F1–F12
+9. F reconciliation
+10. G1
+11. G2
+12. Class-A cleanup
+13. retained-evidence reconciliation
+14. Auth/MFA closure
+15. final residue reconciliation.
+
+Any Auth closure before G1/G2:
+
+BLOCKING.
+
+============================================================
+10. F1–F12
+============================================================
+
+Trace the production route for:
+
+F1
+F2
+F3
+F4
+F5
+F6
+
+F7-1
+F7-2
+F7-3
+F7-4
+F7-5
+
+F8
+F9
+F10
+F11
+F12.
+
+Require every scenario reconciles through:
+
+request result
++
+canonical business-state observation where required
++
+audit reconciliation
++
+security-event reconciliation
++
+frozen business-delta equality.
+
+No empty/default mutation observation.
+
+============================================================
+11. TASK #63 MUTATION OBSERVATION
+============================================================
+
+Re-review the actual mutation observation reader.
+
+Require independent bounded SQL proof occurs before a mutation observation can
+match expected state.
+
+Reject:
+
+hardcoded []
+expected-object echo without proof
+HTTP success as mutation proof
+audit-only proof.
+
+Unknown mutation shape:
+
+FAIL CLOSED.
+
+============================================================
+12. 57 / 27 FIXTURE COVERAGE
+============================================================
+
+Require:
+
+Committed-F = 57 / 57
+
+Auxiliary = 27 / 27
+
+unsupported frozen keys = 0
+
+duplicate classification = 0
+
+ID collisions = 0.
+
+Task #72's reserved-but-not-materialized successor distinction must not corrupt
+manifest ownership.
+
+============================================================
+13. MANIFEST CONTINUITY
+============================================================
+
+Reverify Task #61:
+
+runtime manifest evolution remains semantically validated;
+
+generated IDs can update immutable manifest state safely;
+
+cleanup does not depend on object-reference identity;
+
+latest semantically valid runtime manifest reaches cleanup/residue.
+
+============================================================
+14. AUTH / MFA CLOSURE
+============================================================
+
+For evidence-linked Class-C personas, trace actual production reachability of:
+
+exact MFA factor removal
+
+global session sign-out/revocation
+
+SAME old-token behavioral denial check
+
+Auth ban/disable
+
+future password sign-in denial
+
+profiles.is_active = false
+
+retained identity verification.
+
+No hard delete for evidentiary identities.
+
+============================================================
+15. REAL ACCESS TOKEN CONTINUITY
+============================================================
+
+Reverify Task #69 actual files.
+
+Trace:
+
+real password sign-in
+→ genuine access token
+→ runtime-only AccessTokenRegistry
+→ identity binding
+→ Auth closure
+→ stale-token behavioral probe.
+
+Require:
+
+no token fabrication
+
+no config token
+
+no admin token substitution
+
+no fake-only production seam.
+
+============================================================
+16. TOKEN SAFETY
+============================================================
+
+Confirm tokens remain ephemeral only.
+
+No access/refresh token may enter:
+
+logs
+errors
+artifacts
+fixture manifests
+database
+environment
+Git
+test snapshots.
+
+Run secret/pattern scan.
+
+============================================================
+17. EVIDENCE-DRIVEN CLASS C
+============================================================
+
+Require the retain-vs-delete decision uses bounded real-state reads of:
+
+audit_events
+security_events
+
+for the exact current-run identity.
+
+No hardcoded retention personas.
+
+No blanket retain-all.
+
+============================================================
+18. NON-EVIDENTIARY USERS
+============================================================
+
+Verify synthetic identities with no immutable-evidence dependency may use the
+exact-owned hard-delete path only where FK/evidence safety permits.
+
+Unknown dependency:
+
+FAIL CLOSED.
+
+============================================================
+19. IMMUTABLE EVIDENCE
+============================================================
+
+Require no closure/cleanup mutation alters:
+
+audit_events
+security_events
+their user_id attribution
+old_value
+new_value
+metadata
+
+or other immutable evidence content.
+
+No anonymization.
+
+No SET NULL.
+
+============================================================
+20. FINAL RESIDUE
+============================================================
+
+Verify production final reconciliation requires:
+
+UNAPPROVED RESIDUE = 0.
+
+Approved Class B/C retention must be exact.
+
+Unexpected synthetic:
+
+Auth user
+profile
+fixture
+case
+assessment
+evidence binding
+
+must fail.
+
+Do NOT require zero synthetic rows when approved evidentiary retention is
+contracted.
+
+============================================================
+21. GENUINE TASK #71 FULL-COMPOSITION TEST
+============================================================
+
+This is CRITICAL.
+
+Inspect:
+
+task71-real-entrypoint-integration.test.ts
+
+or current exact equivalent.
+
+Require it begins through the genuine production live-entrypoint/runtime seam.
+
+It must NOT directly invoke the corrected lifecycle orchestrator.
+
+Only low-level external I/O may be faked.
+
+Trace actual execution through:
+
+live entrypoint
+→ runtime factory
+→ concrete high-level R2 composition
+→ Auth bootstrap
+→ sign-in
+→ token capture
+→ MFA/AAL2
+→ fixtures
+→ F1–F12
+→ G1
+→ G2
+→ cleanup
+→ retention
+→ Auth/MFA closure
+→ residue.
+
+Require genuine PASS.
+
+============================================================
+22. TASK #74 TEST-INSTRUMENTATION FIXES
+============================================================
+
+Task #74 reports two dormant bugs were repaired in test instrumentation:
+
+- a value computed after it was needed;
+- stage-classifier ambiguity.
+
+Independently inspect those changes.
+
+Confirm:
+
+they affect TEST INSTRUMENTATION ONLY;
+
+they do not alter production behavior;
+
+they do not suppress a real failure;
+
+they do not weaken assertions;
+
+they do not reclassify events simply to obtain PASS.
+
+If either masks production behavior:
+
+BLOCKING.
+
+============================================================
+23. NO HIGH-LEVEL MOCKING
+============================================================
+
+In the genuine full-composition proof, high-level production components must
+remain real.
+
+Allowed fakes:
+
+fetch/network wire
+low-level PostgreSQL client/connection
+external Auth wire response.
+
+Not allowed:
+
+fake lifecycle orchestrator
+fake token registry
+fake F executor
+fake G1
+fake G2
+fake cleanup
+fake Auth closure
+fake residue reconciler.
+
+============================================================
+24. WRONG-PROJECT SAFETY
+============================================================
+
+AUTHORIZED ONLY:
+
+mponcjvkshoohlilgjcz
+
+FORBIDDEN:
+
+vwfrvxjiaoqhjaerbwau
+
+tllpcjwhqmvfkietzghq.
+
+No generic fallback to:
+
+SUPABASE_URL
+SUPABASE_SERVICE_ROLE_KEY.
+
+============================================================
+25. LIVE INERTNESS
+============================================================
+
+Verify:
+
+module import = zero I/O
+
+runtime construction = zero I/O
+
+token registry construction = zero I/O
+
+config/secret presence = zero automatic execution.
+
+Only explicit Task #57 execution can trigger live activity.
+
+============================================================
+26. FRESH FULL REGRESSION
+============================================================
+
+Task #74 reports 33 harness test files PASS.
+
+Re-run fresh.
+
+Report:
+
+test files passed / total
+
+assertions/checks passed / total.
+
+Require all relevant suites including:
+
+Task #61
+Task #63
+Task #67
+Task #69
+Task #71
+Task #72
+Task #74
+F suite
+G1
+G2
+wrong-project safety.
+
+============================================================
+27. STATIC VALIDATION
+============================================================
+
+Require fresh:
+
+TypeScript PASS
+
+npm run build PASS
+
+git diff --check PASS
+
+secret scan PASS
+
+static-check-022:
+115 / 115
+
+static-check-023:
+455 / 455.
+
+Migration 023 SHA:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+must remain unchanged.
+
+Migration 024:
+
+ABSENT.
+
+============================================================
+28. NO UNREVIEWED SOURCE DELTA
+============================================================
+
+Identify all current source changes accumulated since the last accepted
+independent review.
+
+Confirm every material production delta is attributable to the reviewed
+Task #69/#71/#72/#74 chain.
+
+Unexpected production source change:
+
+BLOCKING pending explanation.
+
+============================================================
+29. REQUIRED PRE-LIVE CLOSURE TABLE
+============================================================
+
+Return CLOSED / OPEN for:
+
+1. R2-only target boundary
+2. live entrypoint
+3. corrected lifecycle reachability
+4. old path exclusion
+5. Auth bootstrap
+6. password sign-in
+7. token continuity
+8. MFA/AAL2
+9. 57/57 committed-F fixtures
+10. 27/27 auxiliary fixtures
+11. F1–F12
+12. mutation observation
+13. G1
+14. G2 T0–T10
+15. G2 sole-delete ownership
+16. cleanup
+17. retained evidence
+18. Auth/MFA closure
+19. stale-token denial
+20. future-login denial
+21. profile deactivation
+22. final residue
+23. genuine full-composition test
+24. wrong-project safety
+25. runtime inertness.
+
+ANY OPEN:
+
+TASK #57 REMAINS BLOCKED.
+
+For each OPEN item provide:
+
+FILE
+SYMBOL
+CURRENT BEHAVIOR
+REQUIRED BEHAVIOR
+WHY BLOCKING
+MINIMUM REPAIR.
+
+DO NOT REPAIR.
+
+============================================================
+30. LIVE ACTION ACCOUNTING
+============================================================
+
+Task #75 must remain:
+
+REAL HTTP = 0
+REAL DB = 0
+AUTH = 0
+MFA = 0
+LIVE F = 0
+LIVE G1 = 0
+LIVE G2 = 0
+MAIN POC CONTACT = 0
+OLD DISPOSABLE CONTACT = 0
+MIGRATIONS = 0
+DEPLOYMENTS = 0.
+
+============================================================
+31. REQUIRED ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task75_final_pre_live_review.txt
+
+phase3e2_task75_task57_call_graph_review.txt
+
+phase3e2_task75_f_g_cleanup_review.txt
+
+phase3e2_task75_auth_closure_review.txt
+
+phase3e2_task75_blocker_summary.txt
+
+phase3e2_task75_result.txt
+
+Review only.
+
+============================================================
+32. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #75 FINAL PRE-LIVE REVIEW PASS —
+ALL PRE-LIVE CLOSURE ITEMS CLOSED —
+REAL TASK57 ENTRYPOINT ACCEPTED —
+F1–F12 ACCEPTED —
+G1 ACCEPTED —
+G2 T0–T10 AND SINGLE-DELETE OWNERSHIP ACCEPTED —
+AUTH/MFA CLOSURE ACCEPTED —
+GENUINE FULL-COMPOSITION PASS INDEPENDENTLY VERIFIED —
+READY FOR CONTROLLED LIVE TASK #57 SYNTHETIC ACCEPTANCE
+
+B.
+
+TASK #75 FINAL PRE-LIVE REVIEW FAIL —
+TASK #57 REMAINS BLOCKED
+
+C.
+
+TASK #75 REVIEW NOT PROVABLE —
+TASK #57 REMAINS BLOCKED
+
+============================================================
+33. STOP
+============================================================
+
+IF CLASSIFICATION A:
+
+STOP.
+
+DO NOT CONTACT R2.
+
+DO NOT RUN TASK #57.
+
+Return the result for explicit Task #57 execution authorization.
+
+NO ADDITIONAL PRE-LIVE REVIEW IS REQUIRED AFTER A CLEAN TASK #75 PASS.
+
+STOP.

@@ -1,0 +1,162 @@
+PHASE 3E-2 — TASK #75: TASK #57 CALL GRAPH REVIEW
+=====================================================
+(Spec sections 1, 2, 7, 8, 9, 13, 23, 24, 25, 28)
+
+1. REAL CLI CALL GRAPH (section 7)
+-----------------------------------
+scripts/phase3e2-harness/live-acceptance.ts:829-841 -- module-level code
+runs `main()` ONLY when the module is invoked directly as the CLI entry
+(`invokedFile === fileURLToPath(import.meta.url)`); importing the module
+elsewhere (as the Task #71 test does) never triggers it.
+
+main() (809-815): `resolveCliRuntimeOptions(argv)` then
+`runLane2Acceptance(argv, process.env, options)`.
+
+`resolveCliRuntimeOptions` (~802-818) requires `--reviewed-lane2-runtime`;
+without it, returns `{}` and the caller falls back to
+`createExplicitlySelectedReviewedRuntimeFactory()` (a throwing legacy
+guard, runtime-factory.ts:684-692, `ReviewedRuntimeUnavailableError`).
+With `--r2-live-task57` present, it dynamically imports
+`r2-live-task57-entrypoint`, calls
+`buildR2LiveTask57ActivationConfiguration(env, ...)`, and returns
+`createRuntime: entrypoint.createR2LiveTask57ProductionRuntimeFactory(configuration)`.
+A real (non-test) invocation supplies no fetch/pg overrides, so
+`r2-live-task57-entrypoint.ts:161-170` selects `realFetchImpl` and
+`RealR2PgClient` -- genuine network/DB code, not a fake.
+
+2. CORRECTED-ORCHESTRATOR REACHABILITY AND OLD-PATH EXCLUSION
+------------------------------------------------------------------
+`r2-live-task57-entrypoint.ts:206-253`: builds
+`createR2LiveTask57LifecycleWiring(configuration)`, wires dependencies with
+`task57LifecycleWiring` and a THROWING `createCommittedFExecutionAdapter`
+guard, returns `createR2BoundProductionLane2RuntimeFactory(dependencies)`.
+
+`runtime-factory.ts`'s `ReviewedLane2Runtime` constructor (~427-477) branches
+in order: local fake, then `dependencies.task57LifecycleWiring` (sets
+`executeTask57Lifecycle`, leaves `executeCommittedF` UNDEFINED), then the
+legacy `createCommittedFExecutionAdapter` branch. Because the real Task57
+route always supplies `task57LifecycleWiring`, it always takes the middle
+branch and `executeCommittedF` is never assigned on that runtime instance.
+
+`live-acceptance.ts` (~552-560) branches on `if (runtime.executeTask57Lifecycle)`;
+only the `else` branch calls `runtime.executeCommittedF!(context)` (the old
+path). Since the real route's runtime never has `executeCommittedF`
+assigned, the old path is structurally unreachable through it, and the
+throwing `createCommittedFExecutionAdapter` guard would surface loudly if
+that ever changed by accident.
+
+Every non-test caller of `executeCommittedFPlan` (grep-confirmed, excluding
+the function's own definition in committed-f-executor.ts):
+  - `live-acceptance.ts` `runCommittedFLocalMock(plan, adapter)` -- an
+    explicit local/mock-injected path, unrelated to the live R2 Task57
+    route.
+  - `runtime-factory.ts`'s legacy `ReviewedLane2Runtime` branch, taken only
+    when `task57LifecycleWiring` is ABSENT and a legacy
+    `createCommittedFExecutionAdapter` is supplied instead -- an
+    unrelated, pre-Task-69 accepted caller, never the real Task57 route.
+No other non-test file calls it.
+
+The real Task57 production ordering (F1-F12 -> G1/G2 -> Class-A cleanup ->
+retained-evidence -> Auth/MFA closure -> residue) is encoded by
+`executeTask57Lifecycle` in task67-lifecycle-orchestrator.ts (~93-190) as a
+single function with sequential `await`s, not a scheduler: F phase-one,
+then (on success) the single `gIoAdapter.executeG2` dispatch (which
+internally covers both G1 and G2), then nested Class-A cleanup loops, then
+per-persona `closeOnePersona` (retained-evidence read -> classify ->
+closure), then `readUnexpectedResidue`/`assertNoUnexpectedResidue`.
+
+3. AUTH BOOTSTRAP, SIGN-IN, MFA/AAL2, FIXTURES (sections 8, 9 steps 2-7)
+----------------------------------------------------------------------------
+These are NOT part of the "outer" scaffolding (see section 5 below) -- they
+happen inside the real Task57 path, via `executeCommittedFPhaseOne`
+(committed-f-executor.ts ~158-305), which calls `adapter.bootstrapCommittedF`
+first, then `adapter.createUserSession` per persona as F-requests need
+them, backed by the real R2 concrete adapter bundle
+(`createR2ConcreteProductionAdapterBundle`, wired via
+`createR2LiveCommittedFAdapters` in r2-live-composition.ts:108-185).
+
+Personally verified in r2-concrete-production-adapter.ts (~560-582): the
+AAL2 upgrade path performs a genuine TOTP flow against the real Auth
+adapter -- `await user.enrollTotp()`, `await user.challengeTotp({ factorId })`,
+`await user.verifyTotp({ factorId, challengeId, code: totpCode(secret) })`,
+then explicitly checks `await user.currentAal() !== "aal2"` and throws if
+the upgrade did not take effect -- before minting an AAL2 session. This is
+real MFA enrollment/challenge/verification, not a construction-only stub.
+
+4. THE "OUTER" SCAFFOLDING ENTANGLEMENT (disclosed, not classified BLOCKING)
+--------------------------------------------------------------------------------
+`executeAcceptanceFlow` (`live-acceptance.ts` ~552-681) has NO early return
+after the Task57 branch. Control falls through into: an 8-persona
+`runMfaLifecycle` call, outer `runtime.provisionFixtures`, outer
+`runScenario` calls (G2 specially short-circuited to reuse Task57's own
+outcome), outer cleanup, and outer final-state verification -- all in the
+SAME function invocation, and all capable of influencing the final
+returned `classification`.
+
+Personally verified this outer scaffolding is 100% in-memory in the real
+R2 route: `r2-live-task57-entrypoint.ts:231-250` wires
+`auth: new InMemoryAuthLifecycle()`, `fixtureStore: new InMemoryExactFixtureStore()`,
+`scenarioIo: new InMemoryScenarioIo()`, `cleanupCatalog: new InMemoryCatalogCleanupIo(fixtureStore)`
+as the dependencies for every outer capability
+(`createAuthAdapters`/`createAal1Session`/`createAal2Session`/`fixtureStore`/
+`scenarioIo`/`cleanupCatalog`). None of these touch R2 or the primary
+project -- confirmed no fetch/pg objects are threaded into them anywhere in
+the entrypoint's dependency wiring. `r2-live-task57-entrypoint.ts`'s own
+header comment (~194-196) documents this as intentional: "every other
+outer Lane 2 dependency ... uses the existing accepted in-memory
+implementations."
+
+Disposition: this is NOT a wrong-project or live-safety violation (zero
+real I/O in that code), and it is NOT literally "Auth closure before
+G1/G2" (nothing in that outer path performs a real Auth closure of an R2
+identity). It is disclosed because it means the Task57 CLI's reported
+classification is not hermetically Task57-only -- an unrelated legacy bug
+could in principle turn a real PASS into a reported FAIL. This exact
+configuration is already exercised end-to-end by the accepted Task #71
+full-composition regression (34/34 checks, genuine PASS), so it has
+empirically not caused a false result so far. Recommended cleanup (not
+performed, per this task's review-only scope): give `executeAcceptanceFlow`
+an early return immediately after a successful Task57 branch so the CLI's
+result depends only on the real R2 lifecycle.
+
+5. WRONG-PROJECT SAFETY (section 24)
+----------------------------------------
+`committed-f-contract.ts:9-14`: `COMMITTED_F_PROJECT_REF = "mponcjvkshoohlilgjcz"`;
+`FORBIDDEN_PROJECT_REFS = ["vwfrvxjiaoqhjaerbwau", "tllpcjwhqmvfkietzghq"]`.
+`r2-live-config.ts` reads ONLY `PHASE3E2_ACCEPTANCE_R2_DATABASE_URL`,
+`..._R2_SECRET_KEY`, `..._R2_PUBLISHABLE_KEY` (~29-32, ~97-105); header
+comment (~4-10) explicitly documents no generic `SUPABASE_*` fallback; DB
+validation rejects forbidden refs and requires the approved ref
+(~66-76). Defense in depth in `r2-live-task57-entrypoint.ts`:
+`assertApprovedHost` requires an exact `${COMMITTED_F_PROJECT_REF}.supabase.co`
+host; `assertApprovedConnectionString` rejects every forbidden ref. The
+outer legacy `validateLiveEnvironment` in live-acceptance.ts still requires
+generic `SUPABASE_*` vars to be present for its own (in-memory,
+non-R2-touching) outer scaffolding to be considered "configured," but the
+R2 Task57 credentials themselves are read exclusively from the R2-specific
+env vars, never from `SUPABASE_URL`/`SUPABASE_SERVICE_ROLE_KEY`.
+
+6. LIVE INERTNESS (section 25)
+----------------------------------
+Personally verified: `live-acceptance.ts` has no top-level side-effecting
+statement other than the `invokedFile === fileURLToPath(import.meta.url)`
+guard around `main()`; importing the module (as every test file does) does
+not execute it. `resolveCliRuntimeOptions` only performs dynamic
+`import()`s and returns factory functions; it does not itself open a
+connection or make an HTTP request -- those only occur once the returned
+runtime's methods are actually invoked by `runLane2Acceptance`, which
+itself is gated by the `PHASE3E2_HARNESS_EXECUTE === AUTHORIZED_LIVE_ONLY`
+env check plus explicit CLI flags. Module import, runtime construction,
+and token-registry construction are all zero-I/O by inspection.
+
+7. NO UNREVIEWED SOURCE DELTA (section 28)
+-----------------------------------------------
+`git diff d6ab511..HEAD --name-status` (d6ab511 = the last accepted
+review's commit, Task #73's documentation commit) shows exactly the
+reviewed Task #74 change set: r2-g-production-adapter.ts,
+r2-g-production-wiring.test.ts, r2-live-g-transport.ts,
+task71-real-entrypoint-integration.test.ts (all modified), plus one new
+test file task74-g2-duplicate-cleanup-repair.test.ts, plus memory and
+documentation/artifact files. No other production source file changed.
+This matches Task #74's own reported diff exactly -- independently
+re-derived here, not merely re-read from Task #74's summary.

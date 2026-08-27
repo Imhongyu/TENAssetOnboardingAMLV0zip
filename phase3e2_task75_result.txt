@@ -1,0 +1,81 @@
+PHASE 3E-2 — TASK #75: RESULT
+================================
+
+CLASSIFICATION: B.
+
+TASK #75 FINAL PRE-LIVE REVIEW FAIL —
+TASK #57 REMAINS BLOCKED
+
+RATIONALE
+---------
+An independent, fresh, file-level review of the actual current codebase
+(not Task #74's or Task #73's own summaries) found 24 of 25 required
+pre-live closure items genuinely CLOSED, including: the real Task #57 CLI
+call graph and its reachability of the corrected lifecycle orchestrator;
+structural exclusion of the old whole-lifecycle path from the real route;
+real Auth bootstrap, password sign-in, MFA enrollment/challenge/AAL2
+upgrade, and fixture materialization inside the real R2-touching path;
+F1-F12 with genuine bounded-SQL mutation observation; G1 unchanged; G2
+T0-T10 intact; Task #74's G2 duplicate-delete repair independently
+re-verified (exactly 1 physical delete, read-only outer verification,
+fail-closed on a genuine defect); 57/57 and 27/27 fixture coverage with no
+duplicates or collisions; manifest continuity; most of Auth/MFA closure
+(exact MFA factor removal, real global sign-out with a live stale-token
+denial probe, real ban confirmation, real profile-deactivation row proof,
+no hard-delete for evidence-linked identities); token continuity with no
+fabrication or admin-token substitution; token safety; evidence-driven
+Class C retention; immutable evidence; final residue reconciliation;
+wrong-project safety (hardcoded R2-only allowlist, no generic-env
+fallback); runtime inertness; and a genuine Task #71 full-composition test
+that starts at the real CLI seam with only low-level fetch/pg fakes.
+Task #74's two test-instrumentation fixes were independently re-read and
+confirmed to be test-only, with no production-behavior change and no
+weakened assertion.
+
+One item, closure-table item 20 ("future-login denial"), is OPEN: the
+Auth/MFA closure path bans a synthetic identity and confirms the admin API
+accepted the ban, but never independently proves -- via a real subsequent
+sign-in attempt -- that GoTrue actually denies future login for that
+identity. This is a distinct, explicitly named requirement in this task's
+own section 14 and section 29 closure table, separate from the
+already-proven stale-token-denial check. Per section 29's own rule ("ANY
+OPEN: TASK #57 REMAINS BLOCKED"), this single gap is sufficient to block
+authorization. Full FILE/SYMBOL/CURRENT/REQUIRED/WHY/REPAIR detail is in
+phase3e2_task75_blocker_summary.txt.
+
+A second matter is disclosed for transparency in
+phase3e2_task75_task57_call_graph_review.txt (section 4): the real Task
+#57 lifecycle's outer caller (`executeAcceptanceFlow`) falls through into
+a large amount of unrelated, entirely in-memory legacy scaffolding after
+the real R2 lifecycle completes, which could in principle affect the
+CLI's reported classification. This was independently confirmed to
+perform zero live I/O (no wrong-project risk) and to already run cleanly,
+unmodified, through the accepted Task #71 full-composition regression
+(34/34, genuine PASS) -- it is not treated as a blocking defect, but is
+recommended for cleanup before Task #57 sees repeated use.
+
+LIVE ACTION ACCOUNTING FOR THIS REVIEW (section 30)
+--------------------------------------------------------
+  REAL HTTP = 0
+  REAL DB = 0
+  AUTH = 0
+  MFA = 0
+  LIVE F = 0
+  LIVE G1 = 0
+  LIVE G2 = 0
+  MAIN POC CONTACT = 0
+  OLD DISPOSABLE CONTACT = 0
+  MIGRATIONS = 0
+  DEPLOYMENTS = 0
+Task #57 was NOT run. No source file was modified during this review (this
+is a review-only task; the one identified gap was documented, not
+repaired, per this task's explicit "DO NOT REPAIR" instruction).
+
+NEXT STEP
+---------
+Task #57 remains blocked until closure-table item 20 is repaired (see
+phase3e2_task75_blocker_summary.txt for the minimum repair shape) and this
+harness is re-reviewed. Per this task's own instructions, a FAIL
+classification does not itself authorize any further action beyond
+reporting; it does not require the "STOP -- no further review" language
+reserved for a PASS.

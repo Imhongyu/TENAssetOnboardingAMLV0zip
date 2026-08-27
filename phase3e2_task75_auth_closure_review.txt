@@ -1,0 +1,146 @@
+PHASE 3E-2 — TASK #75: AUTH/MFA CLOSURE & TOKEN CONTINUITY REVIEW
+======================================================================
+(Spec sections 14, 15, 16, 17, 18, 19)
+
+1. AUTH/MFA CLOSURE FOR CLASS-C PERSONAS (section 14)
+----------------------------------------------------------
+Real reachable path: `live-acceptance.ts` -> `runtime.executeTask57Lifecycle`
+-> `task67-lifecycle-orchestrator.ts:closeOnePersona`. For an
+evidence-linked persona (`readRetainedEvidence` returns
+`hasRetainedEvidence: true`, backed by real `audit_events`/`security_events`
+reads keyed on that exact run's `user_id` -- see item 4 below), the code
+performs, in this exact order, with NO step skipped or reordered:
+  (a) exact MFA factor removal -- CLOSED. `removeSyntheticMfaFactors`
+      (r2-live-access-revocation-transport.ts) GETs the user's actual
+      factor list and DELETEs each factor by its own `factorId`
+      individually -- not a blanket/bulk operation.
+  (b) global session sign-out/revocation -- CLOSED.
+      `revokeSyntheticUserSessions` POSTs `/auth/v1/logout?scope=global`
+      using the persona's real captured access token.
+  (c) SAME old-token behavioral denial check -- CLOSED. Immediately after
+      the logout call, the SAME function re-probes `GET /auth/v1/user`
+      with the SAME stale bearer token and explicitly THROWS if that probe
+      still returns 2xx -- a genuine live postcondition, not a
+      construction-only assumption.
+  (d) Auth-level ban/disable -- CLOSED. `banSyntheticUser` PUTs
+      `{ ban_duration: "876000h" }` to the admin user endpoint and requires
+      a nonblank `banned_until` in the response.
+  (e) future password sign-in denial -- **OPEN**. See finding below.
+  (f) `profiles.is_active = false` -- CLOSED. `deactivateSyntheticProfile`
+      PATCHes the profile row and requires exactly one returned row with
+      `is_active === false` and matching id -- direct row-level
+      confirmation, not just a 2xx status.
+  (g) retained identity/profile row still present -- CLOSED. Because this
+      branch never calls any delete function, and (f)'s own PATCH response
+      independently proves the row still exists (a delete could not have
+      returned a matching row).
+Evidence-linked identities are never hard-deleted: `closeOnePersona`'s
+`else` branch (no retained evidence) is the ONLY branch that calls
+`closeAuthUser` (the delete path); the `if (evidence.hasRetainedEvidence)`
+branch never calls it. `assertAccessRevocationClosureReceipt` additionally
+enforces this at the type/contract level (a "C" receipt must have
+`hardDeleted === undefined`; a hard-delete receipt must have no
+revocation fields).
+
+FINDING (OPEN, section 14 item (e) / closure-table item 20): There is no
+real, independent, post-ban password sign-in attempt against the same
+identity anywhere in the production closure path.
+`task67-access-revocation-contract.ts`'s own header comment documents "3.
+ban future sign-in" as part of the frozen closure order, but the actual
+`banSyntheticUser` implementation
+(r2-live-access-revocation-transport.ts) only confirms the admin API
+*accepted* the ban request (a nonblank `banned_until` field) -- it never
+attempts an actual `POST /auth/v1/token?grant_type=password` with that
+persona's real (known, synthetic) password afterward to independently
+confirm GoTrue actually *rejects* it. Grepped every non-test file under
+scripts/phase3e2-harness/ for `signInWithPassword`: the only call site is
+`r2-live-auth-transport.ts`'s initial sign-in transport, used solely
+during the pre-closure MFA/AAL2 lifecycle -- never invoked again after
+`banSyntheticUser` in `closeOnePersona`. This is the same category of gap
+the rest of this harness is designed to catch elsewhere (Task #63's
+mutation observation explicitly rejects "HTTP success as proof" of a
+downstream effect) -- a 2xx admin response confirming a ban was
+*requested* is not equivalent to live proof the ban is *enforced*.
+STATUS: OPEN. Full repair-shape detail in
+phase3e2_task75_blocker_summary.txt, closure item 20.
+
+2. TOKEN CONTINUITY (section 15) -- CLOSED
+-----------------------------------------------
+Real sign-in capture: `r2-live-auth-transport.ts`'s
+`signInWithPassword` POSTs `/auth/v1/token?grant_type=password` and
+extracts the real `access_token` and user id/email from GoTrue's own
+response -- never a fabricated or hardcoded value in production code.
+`r2-concrete-production-adapter.ts` calls it with the stored real
+synthetic password and threads the returned token through
+`onAccessTokenCaptured`. The registry
+(`access-token-registry.ts:createAccessTokenRegistry`) is closure-local,
+in-memory only, documented as never persisted/logged; `resolve` binds by
+`actualUserId`/persona/marker (and optional email), rejecting ambiguous
+matches. Composition wiring (`r2-live-task57-composition.ts`) confirms
+closure always calls the REAL revocation function FIRST and only clears
+the registry entry AFTER -- registry deletion is never substituted for
+revocation. No admin/service-role token is ever used in place of a
+persona's own real captured token for revocation calls (revocation uses
+`personaAccessToken`; the secret key is only used as the bearer/apikey for
+admin-level calls like ban/deactivate, which are legitimately
+admin-scoped operations). The only hardcoded token-shaped strings found
+anywhere are inert test literals (e.g. `"local-token"`,
+`"super-secret-real-looking-token-value"`), confined to `*.test.ts` files
+and explicitly used to test that a serializer excludes such fields --
+never present in production code.
+STATUS: CLOSED.
+
+3. TOKEN SAFETY (section 16) -- CLOSED
+--------------------------------------------
+No `phase3e2_task*.txt` artifact file (from any prior task, including this
+one) contains a real access/refresh token -- confirmed by direct
+inspection; these artifacts are prose summaries and code excerpts, not
+runtime captures. Production transport code
+(r2-live-auth-transport.ts, r2-live-access-revocation-transport.ts) never
+logs a captured token; its error messages include only status codes,
+factor IDs, or generic descriptions, never the token value itself. No
+fixture manifest object or committed test snapshot contains a real
+runtime token; the only token-shaped literals in the repo are clearly
+synthetic test sentinels, confined to `*.test.ts` files, several of which
+exist specifically to assert that a result type's serialization EXCLUDES
+the token field. Test-only console output (e.g. task71's own diagnostic
+logging, various `*.test.ts` error dumps) logs report/counter/exception
+objects, not token variables specifically -- these are pre-existing, and
+none were newly introduced by the reviewed Task #74 diff.
+STATUS: CLOSED.
+
+4. EVIDENCE-DRIVEN CLASS C (section 17) -- CLOSED
+-------------------------------------------------------
+`createR2LiveRetainedEvidenceReader.readRetainedEvidence` queries both
+`audit_events` and `security_events` filtered by the CURRENT run's actual
+`user_id` and returns real referencing IDs plus a derived
+`hasRetainedEvidence` boolean -- this is a genuine bounded real-state read
+for the exact identity being closed, not a hardcoded persona list or a
+blanket "retain everyone" rule. `closeOnePersona` calls this BEFORE
+deciding which closure branch to take, so the retain-vs-delete decision is
+driven by the read's result, not a static classification.
+STATUS: CLOSED.
+
+5. NON-EVIDENTIARY USERS / HARD-DELETE SAFETY (section 18) -- CLOSED
+--------------------------------------------------------------------------
+The `else` (no retained evidence) branch of `closeOnePersona` is the only
+branch that calls the exact-owned hard-delete path (`closeAuthUser`), and
+it is only reached when `readRetainedEvidence` positively confirms no
+`audit_events`/`security_events` row references that identity. There is no
+path that hard-deletes an identity whose evidence-dependency is unknown or
+unchecked -- the read always happens first, and its result is what
+selects the branch (fail-closed by construction: an evidence-check failure
+would throw before either branch is chosen, not silently default to
+hard-delete).
+STATUS: CLOSED.
+
+6. IMMUTABLE EVIDENCE (section 19) -- CLOSED
+--------------------------------------------------
+No closure/cleanup function inspected (MFA removal, session revocation,
+ban, profile deactivation, hard-delete) issues any UPDATE/DELETE against
+`audit_events` or `security_events` themselves, their `user_id`
+attribution, `old_value`, `new_value`, or `metadata` fields. The retained-
+evidence reader only performs SELECTs against those tables. No
+anonymization or `SET NULL` pattern targeting those tables was found
+anywhere in the reviewed code or its unchanged dependencies.
+STATUS: CLOSED.

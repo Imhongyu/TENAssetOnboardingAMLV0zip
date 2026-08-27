@@ -36,3 +36,4 @@
 - [Frozen cleanup ownership conflict](frozen-cleanup-ownership-conflict.md) — two accepted subsystems each delete the same row assuming sole ownership; composing them for the first time makes the second always see "0 rows deleted."
 - [Phase 3E-2 live harness debugging patterns](phase3e2-live-harness-debugging-patterns.md) — outer catches swallow real errors (add temp instrumentation); unauthenticated dispatch needs a real-shaped publishable key even in fakes.
 - [Phase 3E-2 Task 74 — G2 duplicate delete repair](phase3e2-task74-duplicate-delete-repair.md) — resolved ownership conflict by swapping the 2nd deleter for a read-only absence check; reaching further exposed unrelated dormant test-instrumentation bugs.
+- [Phase 3E-2 Task 75 — final review FAIL](phase3e2-task75-final-review-fail.md) — ban-acceptance ≠ ban-enforcement; ask "does this observe the effect or just the request's acceptance?" for every fail-closed proof.

@@ -1,0 +1,100 @@
+PHASE 3E-2 — TASK #75: REQUIRED PRE-LIVE CLOSURE TABLE
+============================================================
+(Spec section 29)
+
+ 1. R2-only target boundary ................................ CLOSED
+ 2. live entrypoint ......................................... CLOSED
+ 3. corrected lifecycle reachability ........................ CLOSED
+ 4. old path exclusion ...................................... CLOSED
+ 5. Auth bootstrap .......................................... CLOSED
+ 6. password sign-in ........................................ CLOSED
+ 7. token continuity ........................................ CLOSED
+ 8. MFA/AAL2 ................................................ CLOSED
+ 9. 57/57 committed-F fixtures .............................. CLOSED
+10. 27/27 auxiliary fixtures ................................ CLOSED
+11. F1-F12 .................................................. CLOSED
+12. mutation observation .................................... CLOSED
+13. G1 ...................................................... CLOSED
+14. G2 T0-T10 ................................................ CLOSED
+15. G2 sole-delete ownership ................................ CLOSED
+16. cleanup ................................................. CLOSED
+17. retained evidence ....................................... CLOSED
+18. Auth/MFA closure ........................................ CLOSED
+19. stale-token denial ...................................... CLOSED
+20. future-login denial ..................................... OPEN
+21. profile deactivation .................................... CLOSED
+22. final residue ........................................... CLOSED
+23. genuine full-composition test ........................... CLOSED
+24. wrong-project safety .................................... CLOSED
+25. runtime inertness ....................................... CLOSED
+
+RESULT: ONE ITEM OPEN (#20). PER SECTION 29: "ANY OPEN: TASK #57 REMAINS
+BLOCKED." Task #57 is NOT authorized by this review.
+
+------------------------------------------------------------------------
+OPEN ITEM #20 — FUTURE-LOGIN DENIAL
+------------------------------------------------------------------------
+
+FILE
+  scripts/phase3e2-harness/r2-live-access-revocation-transport.ts
+  (function `banSyntheticUser`), invoked from
+  scripts/phase3e2-harness/task67-lifecycle-orchestrator.ts
+  (`closeOnePersona`).
+
+SYMBOL
+  `banSyntheticUser(request: AccessRevocationOwnershipTarget): Promise<{ readonly banned: true }>`
+
+CURRENT BEHAVIOR
+  `banSyntheticUser` sends `PUT /auth/v1/admin/users/{id}` with
+  `{ ban_duration: "876000h" }` and treats the call as successful once the
+  response is 2xx AND the returned body contains a nonblank
+  `banned_until` timestamp. It returns `{ banned: true }` on that basis
+  alone. No subsequent, independent attempt is made to actually sign in
+  as that identity (e.g. `POST /auth/v1/token?grant_type=password` with
+  the persona's real, known synthetic password) to confirm GoTrue
+  actually rejects a login for the now-banned user. The frozen closure
+  contract's own header comment
+  (task67-access-revocation-contract.ts, "3. ban future sign-in") already
+  names this as a required behavioral outcome, but no code path proves it
+  behaviorally.
+
+REQUIRED BEHAVIOR
+  Per this task's section 14 and the section 29 closure table (item 20,
+  listed separately from item 19's stale-token check and item 18's
+  general closure), the closure path must independently prove -- via a
+  real, live probe against GoTrue, not merely by inspecting the admin
+  API's acceptance response -- that a future password sign-in attempt for
+  the now-closed identity is denied. This mirrors the standard already
+  applied to session revocation (item 19), where a stale-token GET
+  probe is required in addition to the logout call succeeding.
+
+WHY BLOCKING
+  This task's own instructions apply the same standard elsewhere and
+  explicitly reject "HTTP success as proof" for an analogous case (Task
+  #63's mutation observation, section 11). A 2xx admin response
+  confirming GoTrue *accepted* a ban request is not equivalent to live
+  proof that GoTrue *enforces* it against a real subsequent login
+  attempt -- the same gap in reasoning the harness is elsewhere designed
+  to reject. Section 29 states any OPEN item blocks Task #57
+  unconditionally; this is a named, distinct closure-table item (#20),
+  not a duplicate of #18 or #19, and it is not currently proven.
+
+MINIMUM REPAIR (for the record only -- NOT performed under this
+review-only task, per its explicit "DO NOT REPAIR" instruction)
+  After `banSyntheticUser` confirms `banned_until`, add one additional
+  real HTTP call: attempt `POST {projectUrl}/auth/v1/token?grant_type=password`
+  with the persona's real known synthetic email/password (the same
+  credentials used for the original sign-in), and assert the response is
+  NOT 2xx (i.e. the sign-in is genuinely denied). Fail closed
+  (throw, surfacing as a closure failure) if the banned identity can
+  still sign in. This is structurally analogous to the existing stale-
+  token probe pattern in `revokeSyntheticUserSessions` and would not
+  require any change to the frozen closure ordering, the retention
+  decision logic, or any other already-accepted step.
+
+------------------------------------------------------------------------
+No other closure-table item has an open finding. See
+phase3e2_task75_task57_call_graph_review.txt,
+phase3e2_task75_f_g_cleanup_review.txt, and
+phase3e2_task75_auth_closure_review.txt for the full evidence backing
+every CLOSED determination above.

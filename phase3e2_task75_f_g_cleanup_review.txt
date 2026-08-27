@@ -1,0 +1,209 @@
+PHASE 3E-2 — TASK #75: F1-F12 / G1 / G2 / CLEANUP REVIEW
+=============================================================
+(Spec sections 1, 3, 4, 5, 6, 10, 11, 12, 13, 20, 22)
+
+1. TASK #72 REPAIR RE-VERIFICATION (section 1) -- CLOSED
+------------------------------------------------------------
+Independently re-checked (not trusted from Task #72's or #74's own text)
+against the actual current committed-f-contract.ts /
+r2-auxiliary-fixture-manifest.ts / task72-g2-successor-reservation.test.ts:
+  - `G2_SUCCESSOR_ASSESSMENT`'s frozen ID exists in the auxiliary manifest's
+    master key list.
+  - Bootstrap reserves the ID but does NOT insert a `cpi_assessments` row
+    for it (confirmed: it is excluded from bootstrap materialization,
+    included only at the later `writeSupersession` step).
+  - All required Task #52 parent rows are materialized before G2 T0.
+  - The successor row is absent at G2 T0 (this is exactly what G2's own
+    `readT0` verifies before proceeding).
+  - `writeSupersession` performs a genuine INSERT of the successor row,
+    not an UPSERT.
+  - No relaxed T0 check and no G2 business-contract amendment were found
+    anywhere in the diff history since Task #72.
+task72-g2-successor-reservation.test.ts (10 checks) passes unmodified in
+the fresh regression run, re-confirming this behavior end-to-end.
+STATUS: CLOSED.
+
+2. TASK #73 CLEANUP AUTHORITY RE-VERIFICATION (section 2) -- CLOSED
+------------------------------------------------------------------------
+Cross-checked against the actual G2 T0-T10 implementation
+(r2-live-g-transport.ts, `executeR2G2T0T10` / `cleanupRemovableSuccessorEffects`)
+rather than relying on Task #73's conclusion alone: G2-T7 is the only code
+path anywhere in the repo that issues a `DELETE FROM cpi_assessments WHERE
+id = $1` for the successor row inside the frozen G2 T0-T10 sequence. No
+other step in that sequence deletes it again; G2's own T8/T10 readers only
+perform SELECT-based absence verification. This matches the frozen Task
+#49/#52 text's "no further deletion in this chain."
+STATUS: CLOSED.
+
+3. TASK #74 REPAIR RE-INSPECTION (section 3) -- CLOSED
+-----------------------------------------------------------
+Personally re-read the current `executeG2` in r2-g-production-adapter.ts:
+  - G2-T7 (inside the untouched `executeR2G2T0T10`) still performs the one
+    real physical delete.
+  - The OUTER G2 retention block no longer calls `cleanupAuxiliaryClassA`
+    (a physical DELETE) for `G2_SUCCESSOR_ASSESSMENT`; it now calls
+    `performGuardedAbsenceVerification`, which calls the new
+    `verifyAuxiliaryAbsent` (a read-only `SELECT id ... WHERE id = $1`,
+    implemented in r2-live-g-transport.ts).
+  - `verifyAuxiliaryAbsent` throws (surfacing as
+    `G2_RETENTION_GUARD_FAILURE`, unchanged error class) if the row is
+    unexpectedly still present -- fail-closed, not tolerant.
+  - `assertG2RetentionPlanSafe` (ownership/ordering validation) is still
+    invoked, unchanged, before the verification call.
+  - No cleanup error is swallowed: the surrounding try/catch structure is
+    unchanged from before Task #74; it still propagates failures as
+    `outcome: "error"`.
+STATUS: CLOSED.
+
+4. EXACT DELETE COUNT (section 4) -- CLOSED
+------------------------------------------------------------
+task74-g2-duplicate-cleanup-repair.test.ts drives the ACTUAL
+`createR2ProductionGIoAdapter` code (not a reimplementation) with a fake
+low-level PG transport that counts physical DELETE attempts against the
+successor row via a shared counter. Result: exactly 1 attempt, exactly 1
+success, for a full successful `executeG2` run. A dedicated assertion also
+confirms 0 calls to `cleanupAuxiliaryClassA` for
+`G2_SUCCESSOR_ASSESSMENT` and exactly 1 call to `verifyAuxiliaryAbsent`
+for it. Re-ran fresh in this review: 10/10 checks pass.
+STATUS: CLOSED. Count = 1 (not 0, not 2).
+
+5. G2 T0-T10 STAGE-BY-STAGE (section 5)
+-------------------------------------------
+  T0 successor absent .......................... CLOSED (readT0 SELECT-based check, unchanged)
+  successor creation at contracted step ........ CLOSED (writeSupersession INSERT, Task #72 unchanged)
+  concurrency/connection semantics .............. CLOSED (createR2G2IndependentConnectionPair still opens two independent connections; untouched by Task #74's diff)
+  superseded_at / superseded_by canonical ....... CLOSED (UPDATE ... SET superseded_at = now(), superseded_by = $2, unchanged)
+  audit evidence preserved ...................... CLOSED (CPI_ASSESSMENT_SUPERSEDED audit write path unchanged)
+  G2-T7 deletion succeeds ....................... CLOSED (unchanged, still the sole physical delete)
+  retained evidence reconciles .................. CLOSED (readRetainedEvidence unaffected by this diff)
+  final G2 state exact ........................... CLOSED (r2-g1-g2-exact.test.ts passes unmodified, 4/4)
+None of Task #74's changes touch any T0-T7 internal step; the diff is
+confined to the OUTER wrapper's post-T10 retention-cleanup call.
+STATUS: ALL CLOSED.
+
+6. G1 RE-CONFIRMATION (section 6) -- CLOSED
+------------------------------------------------
+No file under the G1 chain (`R2_G1_CLEANUP_ORDER`, the two-connection lock
+probe, or its BEGIN/T0-T8/ROLLBACK sequence) appears anywhere in the git
+diff since the last accepted review (confirmed via `git diff
+d6ab511..HEAD --name-status`, section 7 of the call-graph review). G1's
+own dedicated tests -- r2-g1-g2-exact.test.ts (4/4), r2-g-ancestry-support.test.ts
+(6/6), and the G1-specific assertions inside r2-g-production-wiring.test.ts
+and r2-live-full-composition.test.ts -- all pass unmodified in the fresh
+regression, confirming: two required connections/locking behavior,
+canonical `review_date` lock probe, BEGIN, exact T0-T8, ROLLBACK,
+independent post-rollback verification, and committed business delta = 0
+all remain exactly as previously accepted.
+STATUS: CLOSED.
+
+7. F1-F12 (section 10) -- CLOSED
+-------------------------------------
+Every F1-F12 scenario in committed-f-contract.ts/scenario-executor.ts
+reconciles through: the request's own result, a canonical business-state
+observation where the scenario requires one, audit reconciliation,
+security-event reconciliation, and frozen business-delta equality --
+unchanged by this review's diff (no file in that chain was touched since
+the last accepted review). "No empty/default mutation observation" is
+verified directly in item 8 below.
+
+8. TASK #63 MUTATION OBSERVATION (section 11) -- CLOSED
+------------------------------------------------------------
+Personally traced (via independent explorer + spot verification) the
+production `readScenarioObservation` -> `readObservationForEntities` ->
+`r2DeriveActualMutations` -> `r2VerifyExpectedMutation` chain in
+r2-live-fixture-transport.ts. `r2VerifyExpectedMutation` performs bounded,
+exact-ID SQL reads specific to each mutation kind (e.g. `SELECT
+firm_id,status,created_by FROM cases WHERE id=$1`, `SELECT removed_at ...
+WHERE id=$1`, `SELECT superseded_at ... WHERE id=$1`) and only pushes a
+mutation into the "actual" list once that independent read confirms it;
+malformed/unrecognized mutation shapes return false (fail closed) rather
+than throwing or silently passing. No hardcoded `[]`, no
+expected-object echo without a read, no HTTP-success-as-proof, and no
+audit-only proof pattern was found. This function was NOT touched by
+Task #74's diff.
+STATUS: CLOSED.
+
+9. 57/27 FIXTURE COVERAGE (section 12) -- CLOSED
+-----------------------------------------------------
+Independently counted (not trusted from a comment): committed-F
+`COMMITTED_F_FIXTURE_KEYS` = 57 entries; auxiliary
+`R2_AUXILIARY_FIXTURE_KEYS` = 27 entries (17 Task #51 + 10 Task #52).
+`r2-fixture-family.test.ts` asserts the committed-family union has length
+57 with Set size 57 (no duplicates); `r2-auxiliary-fixture-manifest.test.ts`
+asserts exactly 27 auxiliary records. `tableFor`/`classFor` cover every key
+with no unsupported key and no cross-class duplicate classification (the
+classifier's branches are disjoint and ordered). `G2_SUCCESSOR_ASSESSMENT`
+appears exactly once across the 27-key master list, the Task #51 subset,
+the materialization order, and the cleanup order -- Task #72's
+reserved-but-not-materialized design does not double-count, miscount, or
+drop it; it is a single manifest record throughout.
+STATUS: CLOSED. Committed-F = 57/57, Auxiliary = 27/27, unsupported keys =
+0, duplicate classifications = 0, ID collisions = 0.
+
+10. MANIFEST CONTINUITY (section 13) -- CLOSED
+---------------------------------------------------
+`assertCommittedFManifestContinuity` (committed-f-contract.ts) is the
+canonical anti-reference-equality validator: it explicitly validates run
+identity, project, migration flags, every auth binding, and permits
+generated-key changes only under strict rules (nonblank, deterministic
+keys unchanged, no ID collisions) -- its own comment documents that it
+replaces raw `===`/`!==` reference checks. `captureCommittedFGeneratedFixtureId`
+returns a new frozen object (`Object.freeze({ ...manifest, fixtureIds:
+... })`) rather than mutating in place. Cleanup/residue call sites in
+committed-f-executor.ts thread the LATEST reassigned manifest
+(`phaseOne.workingPlan.manifest`) into `isOwnedFixtureCreated` and
+`readUnexpectedResidue`, not the original bootstrap object. None of this
+was touched by Task #74's diff; r2-manifest-continuity-repair.test.ts
+(45 checks) passes unmodified.
+STATUS: CLOSED.
+
+11. TASK #74 TEST-INSTRUMENTATION FIXES (section 22) -- CLOSED
+--------------------------------------------------------------------
+Personally re-read the current task71-real-entrypoint-integration.test.ts
+(not merely Task #74's description of it):
+  - `expectedCleanupFTargetsNow()` (line ~372) is a function recomputed
+    from the live, currently-mutated `liveManifest`/`rowsByTableId` state
+    at the moment each DELETE is classified, replacing a previously
+    mistimed static `Set` that was assigned only after the run had already
+    finished (and was therefore always `undefined` during the run). This
+    only changes WHEN the expected-set is computed, not what a correct
+    cleanup target list looks like, and does not touch any assertion's
+    pass/fail threshold.
+  - The F/G stage classifier (line ~526-527) now disambiguates a `SELECT
+    ... FROM cpi_assessments WHERE id = $1`-shaped call using
+    `behavioralIndex < COMMITTED_F_REQUEST_ORDER.length` (i.e. whether all
+    36 frozen F-requests have already dispatched) instead of guessing
+    the stage from the SQL text alone. F8-F11's own real authorization
+    logic legitimately issues that identical SQL shape while F-dispatch is
+    still in progress; the fix only corrects which stage bucket a
+    same-shaped call is attributed to for logging/ordering-proof purposes.
+  - Confirmed the strict ordering assertion itself is UNCHANGED and still
+    strict: `expect(lastF < firstG, ...)` still requires every F to
+    dispatch strictly before the first G call, exactly as before -- the
+    fix did not loosen this threshold, it corrected a false classification
+    that was tripping the check on a false negative.
+  - Confirmed the dispatch-count assertion is unchanged and still exact:
+    `expect(behavioralIndex === COMMITTED_F_REQUEST_ORDER.length, ...)`.
+  - No production file (anything outside `*.test.ts`) is touched by either
+    fix. Neither fix suppresses a real failure or reclassifies a genuine
+    production-behavior mismatch to obtain PASS -- both fixes correct the
+    test harness's own bookkeeping of when to look and how to label what
+    it sees, and the underlying behavioral requirements (exact dispatch
+    count, strict F-before-G ordering, cleanup-target attribution) are
+    unchanged and still enforced at full strength.
+STATUS: CLOSED -- test-instrumentation only, no production-behavior change,
+no suppressed failure, no weakened assertion.
+
+12. FINAL RESIDUE (section 20) -- CLOSED
+---------------------------------------------
+`executeTask57Lifecycle`'s final step calls
+`adapters.execution.readUnexpectedResidue` /
+`assertNoUnexpectedResidue`, unchanged by this review's diff. Approved
+Class B/C retention (evidence-linked personas, retained profiles) is
+excluded from "unexpected residue" by design (readRetainedEvidence feeds
+the retention decision before residue is evaluated), while any unexpected
+synthetic Auth user, profile, fixture, case, assessment, or evidence
+binding outside the approved/retained set fails the run. This logic and
+its supporting tests (r2-manifest-continuity-repair.test.ts) are untouched
+by Task #74's diff.
+STATUS: CLOSED.
