@@ -1,0 +1,55 @@
+PHASE 3E-2 TASK #81 — FOCUSED INDEPENDENT REVIEW OF TASK #80 — RESULT
+=========================================================================
+
+SCOPE OF THIS REVIEW
+---------------------
+Review-only, local-only independent verification of Task #80 (partial Auth
+bootstrap compensation + G1/G2 thrown-exception safe-closure repair). No
+source file was modified by this review. No live Supabase/HTTP/DB/Auth/MFA
+action was performed; F1-F12, G1, G2, migrations, and deployment were not
+run; Task #57 was not run.
+
+METHOD
+------
+Independent re-derivation, not re-trust of Task #80's own report:
+- Fresh `git diff a49cb25 17cb657 --stat` to re-confirm diff scope.
+- Direct re-reading (this session) of live-acceptance.ts,
+  task67-lifecycle-orchestrator.ts, provisioning-design.ts,
+  committed-f-executor.ts, r2-live-auth-transport.ts,
+  r2-live-composition.test.ts, task80-partial-auth-compensation.test.ts, and
+  the corrected live-acceptance-runner.test.ts assertions.
+- Fresh, full local regression: 33/33 harness test files, r3-local-tests.ts,
+  tsc --noEmit, npm run build, git diff --check, static-check-022,
+  static-check-023, migration SHA/absence checks, and a targeted secret scan.
+
+FINDINGS
+--------
+All 16 required closure-table items are CLOSED (see
+phase3e2_task81_blocker_summary.txt for the full table). Every additional
+spec requirement (residue accounting, secret leakage, wrong-project safety,
+inertness, fresh regression, static checks, migration state) is also CLOSED.
+Detailed evidence is in the four companion review artifacts:
+  phase3e2_task81_task80_delta_review.txt
+  phase3e2_task81_auth_ownership_review.txt
+  phase3e2_task81_throw_safe_closure_review.txt
+  phase3e2_task81_failure_residue_review.txt
+
+One non-blocking observation was recorded: no automated regression test
+literally throws from the G1/G2 dispatch call site (bindGManifest /
+assertR2ProductionGIoBinding / executeG2). The property those tests would
+protect is independently verified true by direct static trace, and the real
+production executeG2 already has its own internal catch-all (confirmed by a
+pre-existing, unmodified test) that keeps the practical throw surface narrow.
+This is a coverage-hardening recommendation for a future task, not a defect,
+and does not block Task #57.
+
+FINAL CLASSIFICATION: A — PASS
+--------------------------------
+TASK #81 FOCUSED INDEPENDENT REVIEW OF TASK #80: PASS.
+Task #57 (live R2 synthetic acceptance) is READY FOR EXPLICIT LIVE EXECUTION
+AUTHORIZATION.
+
+Per the governing instruction: this review now STOPS. It does not contact R2,
+does not run Task #57, and requires no additional pre-live review beyond this
+clean pass. Live execution of Task #57 requires the user's explicit, separate
+authorization.

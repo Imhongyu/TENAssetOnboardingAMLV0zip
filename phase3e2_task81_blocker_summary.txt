@@ -1,0 +1,77 @@
+PHASE 3E-2 TASK #81 — REQUIRED CLOSURE TABLE (16 ITEMS) + BLOCKER SUMMARY
+============================================================================
+
+ 1. Diff scope confined to the two named files + narrowly necessary
+    test changes, no unexpected F1-F12/G1-G2/schema/migration/RLS/cleanup/
+    retention/Auth-closure changes ................................ CLOSED
+ 2. Auth ownership captured immediately on Auth-user creation, not
+    dependent on session/MFA/map-size/full-init ..................... CLOSED
+ 3. Ownership is exact (Auth user ID + persona + synthetic email/marker
+    binding); no email-only or broad-enumeration deletion ........... CLOSED
+ 4. Caller trusts runMfaLifecycle's actual reported compensation
+    outcome; failed/unknown compensation fails closed; no double
+    deletion ......................................................... CLOSED
+ 5. Sign-in-throws scenario traced and independently reproduced ...... CLOSED
+ 6. Session+MFA-throws scenario traced and independently reproduced .. CLOSED
+ 7. Factor-exists-then-throw scenario traced and independently
+    reproduced ....................................................... CLOSED
+ 8. Multi-persona partial-failure scenario traced and independently
+    reproduced ....................................................... CLOSED
+ 9. G1/G2 thrown-exception convergence: returned AND thrown errors both
+    reach the identical safe-closure path; catch does not swallow/
+    downgrade; cleanup/retention/Auth-closure still execute; PASS is
+    unreachable after a thrown G1/G2 exception ...................... CLOSED
+    (verified by direct static trace; see non-blocking coverage
+    recommendation in item "Open observations" below)
+10. No semantic change to G1 T0-T8, G2 T0-T10, G1 rollback, G2 committed
+    semantics, G2-T7 sole-delete, Task #74 absence verification ...... CLOSED
+11. All failure modes (returned F/G error, thrown Auth/MFA/G1/G2 error)
+    converge on the same reviewed safe-closure machinery per lane, no
+    new ad-hoc branches ............................................. CLOSED
+12. Exactly-once cleanup: no double deletion, no missing-ownership
+    silent no-op, no zero-row-delete treated as automatic success .... CLOSED
+13. New real-throw regression test uses REAL orchestrator/runMfaLifecycle/
+    safe-closure with only the low-level Auth adapter faked to throw .. CLOSED
+14. All 4 required scenarios documented with failure point/owned
+    resources/cleanup actions/final retained resources/residue result  CLOSED
+15. Pre-existing CLEANUP_INCOMPLETE test expectation change is genuinely
+    based on the fixed heuristic, not weakened; exact-deletion checks
+    are stronger than before .......................................  CLOSED
+16. Task #76/#78 normal-closure regression remains intact (old session
+    denied, future sign-in denied, MFA unusable, ban enforced, profile
+    inactive, Class-C evidence retained) ............................ CLOSED
+
+ADDITIONAL SPEC ITEMS (not part of the numbered 16 above, also checked)
+--------------------------------------------------------------------------
+- Unapproved residue = 0 for every Task #80 failure regression .......... CLOSED
+- No secret leakage in thrown-exception handling, artifacts, diff, or
+  test output .............................................................. CLOSED
+- Wrong-project safety unchanged (no forbidden project refs, no generic
+  env-var fallback introduced) ............................................ CLOSED
+- Inertness: zero module-level I/O in the changed files ................. CLOSED
+- Fresh regression: 33/33 harness tests, r3-local-tests.ts exit 0, tsc
+  clean, npm run build succeeded, git diff --check clean, secret scan
+  clean .................................................................... CLOSED
+- static-check-022 115/115, static-check-023 455/455, migration 023 SHA
+  unchanged, migration 024 absent, no schema/migration change ............ CLOSED
+
+OPEN OBSERVATIONS (non-blocking; do not gate Task #57 resumption)
+---------------------------------------------------------------------
+- No automated regression test exercises a LITERAL thrown exception from
+  the G1/G2 dispatch call site (`bindGManifest`, `assertR2ProductionGIoBinding`,
+  or `executeG2` itself). The property is verified correct by direct static
+  trace (executeTask57Lifecycle's cleanup/closure/residue block is
+  unconditional and does not branch on how `gOutcome` became "error"), and
+  the real production `executeG2` is independently confirmed (by a
+  pre-existing, unmodified test) to already have its own internal catch-all
+  and never throw — narrowing the practical throw surface to the two local
+  wiring/identity checks. Recommend a follow-up task to add one dedicated
+  test that forces `bindGManifest` (or a locally-faked `executeG2`) to throw,
+  to regression-proof this path against a future refactor.
+
+BLOCKING FINDINGS: NONE.
+
+All 16 required closure-table items, plus every additional spec item, are
+CLOSED. The one open observation above is a coverage-hardening
+recommendation for future work, not a defect in the current implementation,
+and does not block resumption of live Task #57.

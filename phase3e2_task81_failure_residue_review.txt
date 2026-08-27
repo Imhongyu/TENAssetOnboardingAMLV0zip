@@ -1,0 +1,145 @@
+PHASE 3E-2 TASK #81 — FAILURE-RESIDUE / SECRET / SAFETY / REGRESSION REVIEW
+==============================================================================
+
+1. EXACTLY-ONCE CLEANUP, NO SILENT NO-OP (Section 12)
+---------------------------------------------------------
+- `cleanupOwnedResources`'s persona loop only runs for personas present in
+  BOTH `sessions` and `adapters`; a persona whose bootstrap threw (and was
+  compensated internally) is absent from `sessions` and is `continue`d past
+  -> no double deletion.
+- Zero-row-delete is never silently treated as success in the compensation
+  path: `compensateCreatedUser` requires a positive binding match
+  (`fetchUserBinding` returning the exact userId/marker/persona) before
+  calling `deleteUser`; any mismatch or thrown error is reported as
+  `compensation-failed`, not treated as an automatic success.
+- Both `live-acceptance-runner.test.ts` (`failedAuthLifecycle`) and
+  `task80-partial-auth-compensation.test.ts` assert EXACT set equality
+  between created and deleted Auth user IDs for every scenario (not just
+  non-zero counts), independently re-verified by direct reading of both
+  files this session.
+STATUS: CLOSED.
+
+2. REAL HIGH-LEVEL THROW REGRESSION PURITY (Sections 13-14)
+----------------------------------------------------------------
+`task80-partial-auth-compensation.test.ts` drives the REAL production
+composition end-to-end:
+  `runLane2Acceptance` -> `executeAcceptanceFlow` (live-acceptance.ts, real,
+  unmodified-in-logic-shape aside from Task #80's fix) -> the REAL, untouched
+  `runMfaLifecycle` (provisioning-design.ts).
+Only `Task80Runtime.createAuthAdapters` is a fake, and it fakes exclusively
+the LOW-LEVEL `AuthLifecycleAdapters` transport methods (`createUser`,
+`signIn`, `mfaEnroll`, `mfaChallenge`, `mfaVerify`, `currentAal`), each
+throwing a plain `new Error(...)` at the configured `FailPoint` — never a
+returned `{outcome:"error"}`-shaped object, and never a fake standing in for
+`runMfaLifecycle` or `compensateCreatedUser` themselves. `executeCommittedF`
+also goes through the real local bridge
+(`runLocalLane2Bridge`/`createLocalLane2RuntimeBundle`), not a bare stub.
+All 4 required scenarios are present and each documents, in its own comment
+block plus its own assertions, the exact failure point, which resources were
+owned at the time of the throw, what cleanup action was expected
+(compensated deletion of the exact created ID), and the residue result
+(`cleanupStatus !== "failed"`):
+  Section 10 — sign-in throws (post-creation, pre-session);
+  Section 11 — session established, MFA-enroll throws;
+  Section 12 — MFA factor exists, MFA-verify throws;
+  Section 13 — multi-persona: 3 fully bootstrapped, 4th throws mid-MFA;
+  (plus a Section 9 sanity check: creation itself throws -> zero residue,
+  zero deletion attempts, proving the residue check does not over-report).
+STATUS: CLOSED.
+
+3. PRE-EXISTING TEST EXPECTATION CHANGE (Section 15)
+----------------------------------------------------------
+The old `failedAuthLifecycle` assertion (`classification ===
+"CLEANUP_INCOMPLETE"`) was reachable only through the OLD heuristic:
+`sessions.size < REQUIRED_LIVE_PERSONAS.length && adapters.size > sessions.size`.
+For this exact scenario (an mfa-enroll throw that `runMfaLifecycle` already
+compensates internally by deleting the exact created user), the true state
+after the fix is fully reconciled — no residue exists — so the old
+expectation encoded the bug's output (a false unreconciled report), not a
+real safety requirement. The corrected test now expects `classification ===
+"FAIL"` (the underlying failure is still correctly surfaced, not concealed)
+and `cleanupStatus === "cleaned"` (correctly reconciled), AND adds two new
+assertions absent from the original test: exact `createdUserIds.size === 4`
+and exact set equality between `createdUserIds` and `deletedUserIds`. This
+is strictly stronger than the original test, not weaker — independently
+confirmed by reading both the current file and reasoning through the
+pre-Task-80 heuristic's behavior on this exact scenario.
+STATUS: CLOSED.
+
+4. TASK #76 / #78 NORMAL-CLOSURE REGRESSION (Section 16)
+--------------------------------------------------------------
+Task #80 did not touch task67-access-revocation-contract.ts,
+r2-live-access-revocation-transport.ts, or any Task #76/#78 test file. Fresh
+run of the full harness suite this session (see section 5 below) shows all
+of the following still pass unmodified:
+  task67-access-revocation-contract.test.ts, task67-lifecycle-orchestrator.test.ts,
+  r2-live-access-revocation-transport.test.ts, task71-real-entrypoint-integration.test.ts.
+These cover: old session denied, future sign-in denied, MFA unusable, ban
+enforced, profile inactive, Class-C evidence retained.
+STATUS: CLOSED.
+
+5. FRESH FULL REGRESSION (Section 21) — run independently this session
+---------------------------------------------------------------------------
+- All 33 `scripts/phase3e2-harness/*.test.ts` files: 33/33 PASS, 0 failures
+  (including the new task80-partial-auth-compensation.test.ts).
+- `scripts/phase3e2-harness/r3-local-tests.ts`: exit code 0.
+- `npx tsc --noEmit`: clean, zero errors.
+- `npm run build`: succeeded, 17 routes generated, no build errors.
+- `git diff --check`: clean (no whitespace/conflict-marker issues).
+- Fresh secret scan (Stripe/AWS/JWT/private-key/postgres-credential/
+  hardcoded-password patterns) over the Task #80 diff-scope files and all
+  Task #80/#81 artifact files: zero matches.
+
+6. STATIC CHECKS / MIGRATION STATE (Section 22)
+------------------------------------------------
+- `scripts/static-check-022.ts`: 115 passed, 0 failed.
+- `scripts/static-check-023.ts`: 455 passed, 0 failed.
+- Migration 023 SHA-256 (fresh `sha256sum`):
+  810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+  — matches `MIGRATION_023_SHA256` exactly.
+- Migration 024: confirmed absent (`ls supabase/migrations/` has no `024*`).
+- No schema/migration file was touched by Task #80 (confirmed in delta review).
+
+7. SECRET LEAKAGE IN THROW HANDLING (Section 18)
+------------------------------------------------------
+- `LifecycleError`/`gErrorClass` construction only ever reads `.message` off
+  a caught `Error`, never serializes the full error object, a request body,
+  or headers.
+- The underlying real transport (`r2-live-auth-transport.ts`,
+  unmodified) throws only generic, status-code-based messages
+  (e.g. "R2 Auth admin createSyntheticUser failed (status 400)."); no
+  password, access token, refresh token, TOTP secret, Authorization header,
+  or DB credential ever appears in a thrown message body — confirmed by
+  direct reading of every throw site in that file.
+- `task80-partial-auth-compensation.test.ts`'s synthetic error strings are
+  fixed literals (e.g. "synthetic Auth admin mfa-enroll failure for
+  ${persona}") containing no real or synthetic secret material.
+- Fresh grep secret-scan (see section 5) over the diff-scope files and all
+  Task #80 artifact/diff files: zero matches.
+STATUS: CLOSED.
+
+8. WRONG-PROJECT SAFETY (Section 19)
+----------------------------------------
+Task #80's diff does not touch any project-targeting/safety file. Fresh grep
+for the forbidden project refs (`vwfrvxjiaoqhjaerbwau`, `tllpcjwhqmvfkietzghq`)
+across the two changed source files: zero matches. No generic `SUPABASE_URL`/
+`SUPABASE_SERVICE_ROLE_KEY` fallback was introduced.
+STATUS: CLOSED.
+
+9. INERTNESS (Section 20)
+-------------------------------
+Fresh grep for module-level side effects (bare top-level `await`,
+`process.env` reads outside functions, network/client construction at import
+time) in the two changed source files: zero matches. All Task #80 code
+executes only inside function bodies invoked by the existing entrypoints.
+STATUS: CLOSED.
+
+10. LIVE ACTION ACCOUNTING FOR THIS TASK #81 REVIEW ITSELF (Section 24)
+----------------------------------------------------------------------------
+This review performed zero real HTTP requests, zero real database
+connections, zero real Supabase Auth/MFA calls, and did not invoke F1-F12,
+G1, or G2 against any live project. All commands executed were local
+static/textual inspection (`grep`, `git diff`, `sha256sum`, `ls`), local
+TypeScript compilation, local Next.js build, and local in-memory test runs
+(`npx tsx` against files whose own headers declare "nothing here performs
+network or database access"). Task #57 was not run.

@@ -1,0 +1,599 @@
+PHASE 3E-2 — TASK #81
+FOCUSED INDEPENDENT REVIEW OF TASK #80
+PARTIAL AUTH BOOTSTRAP + THROWN-EXCEPTION SAFE-CLOSURE REPAIR
+
+REVIEW ONLY
+
+NO SOURCE CHANGES
+NO LIVE SUPABASE
+NO REAL HTTP
+NO REAL DATABASE CONNECTION
+NO AUTH/MFA LIVE ACTION
+NO LIVE F1–F12
+NO LIVE G1
+NO LIVE G2
+NO MIGRATIONS
+NO DEPLOYMENT
+DO NOT RUN TASK #57
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #80 returned:
+
+TASK #80 PARTIAL AUTH BOOTSTRAP COMPENSATION PASS —
+AUTH USER OWNERSHIP CAPTURED IMMEDIATELY AFTER CREATION —
+THROWN AUTH/MFA ERRORS ENTER SAFE-CLOSURE PATH —
+PARTIALLY INITIALIZED PERSONAS CLEANED EXACTLY —
+REAL THROW REGRESSION PASS —
+UNAPPROVED RESIDUE ZERO IN FAILURE TESTS —
+ZERO LIVE I/O —
+READY FOR FOCUSED INDEPENDENT TASK80 REVIEW
+
+Task #81 must independently review ONLY the Task #80 exception-path repair.
+
+Do not reopen unrelated accepted F/G/Auth architecture unless Task #80 changed it.
+
+Central question:
+
+IF AUTH/MFA OR G1/G2 THROWS AT ANY PARTIALLY INITIALIZED POINT,
+DOES THE REAL TASK #57 PRODUCTION PATH STILL KNOW EXACTLY WHAT IT OWNS
+AND ENTER THE SAME SAFE-CLOSURE PATH WITHOUT LEAVING UNAPPROVED RESIDUE?
+
+============================================================
+1. DIFF SCOPE
+============================================================
+
+Inspect the complete Task #80 diff.
+
+Independently confirm production changes are limited to the intended exception
+paths in:
+
+live-acceptance.ts
+
+task67-lifecycle-orchestrator.ts
+
+plus narrowly necessary test changes.
+
+Unexpected changes to:
+
+F1–F12
+G1/G2 semantics
+schema
+migrations
+RLS
+cleanup classes
+retention semantics
+Auth closure semantics
+
+are BLOCKING pending explanation.
+
+============================================================
+2. AUTH OWNERSHIP CAPTURE — CRITICAL
+============================================================
+
+Trace a synthetic persona from:
+
+Auth user creation
+→ adapter creation
+→ ownership capture
+→ password sign-in
+→ MFA/session establishment.
+
+Verify ownership is recorded immediately after the exact Auth user becomes
+known/owned, BEFORE later session/MFA success is required.
+
+The cleanup path must not depend on:
+
+session established
+MFA established
+adapter-map size
+fully initialized persona.
+
+============================================================
+3. EXACT OWNERSHIP
+============================================================
+
+Verify captured ownership includes sufficient exact current-run binding to
+prevent broad or wrong-user cleanup.
+
+At minimum inspect:
+
+Auth user ID
+persona
+synthetic email
+run marker
+
+and any other frozen ownership fields required by the existing lifecycle.
+
+No deletion by email alone.
+
+No broad enumeration/delete.
+
+============================================================
+4. runMfaLifecycle COMPENSATION RESULT
+============================================================
+
+Task #80 reports the caller now trusts runMfaLifecycle's own compensation
+outcome rather than an indirect heuristic.
+
+Independently inspect this.
+
+Require:
+
+- compensation success is reported from the operation that actually performed
+  compensation;
+- the caller does not infer deletion merely from collection/map state;
+- a failed/unknown compensation result fails closed;
+- no double deletion is introduced.
+
+============================================================
+5. SIGN-IN THROWS
+============================================================
+
+Trace the exact failure path where:
+
+Auth user exists
+
+but password sign-in throws before full persona initialization.
+
+Require:
+
+owned Auth identity is still known
+
+safe closure executes
+
+exact-owned synthetic user is cleaned/closed as contracted
+
+no unrelated persona is touched
+
+unapproved residue = 0 in the regression.
+
+============================================================
+6. SESSION / MFA THROWS
+============================================================
+
+Trace failure after session creation and/or during MFA lifecycle.
+
+Require:
+
+existing session/token/factor ownership is preserved sufficiently for safe
+closure;
+
+cleanup does not require successful completion of the remaining MFA stages;
+
+partially created factor/session state is not orphaned.
+
+============================================================
+7. FACTOR EXISTS THEN THROW
+============================================================
+
+Inspect the regression where an MFA factor exists before a later exception.
+
+Require:
+
+exact factor ownership is known
+
+factor cleanup/compensation targets only the current-run factor
+
+Auth user closure remains exact
+
+no stale MFA capability remains where the frozen failure contract requires
+removal.
+
+============================================================
+8. MULTI-PERSONA PARTIAL FAILURE
+============================================================
+
+Trace the real high-level regression where one persona fails while others are
+at different lifecycle stages.
+
+Require:
+
+- failed persona cleanup is exact;
+- completed/other personas are not incorrectly deleted;
+- owned partial identities are not missed;
+- aggregate acceptance result is FAIL/PARTIAL as contracted;
+- unapproved residue remains zero.
+
+============================================================
+9. G1/G2 THROWN EXCEPTIONS — CRITICAL
+============================================================
+
+Inspect the Task #80 try/catch added around G1/G2 dispatch.
+
+Verify:
+
+A. returned G1/G2 errors still enter the pre-existing safe-closure path;
+
+B. thrown exceptions now enter that SAME path;
+
+C. the catch does not swallow or downgrade the failure;
+
+D. cleanup/retention/Auth closure still executes as contracted;
+
+E. final classification cannot become PASS after a thrown G1/G2 exception.
+
+============================================================
+10. NO SEMANTIC CHANGE TO G1/G2
+============================================================
+
+The try/catch must wrap dispatch only.
+
+Require no changes to:
+
+G1 T0–T8
+
+G2 T0–T10
+
+G1 rollback semantics
+
+G2 committed semantics
+
+G2-T7 sole-delete ownership
+
+Task #74 absence verification.
+
+============================================================
+11. SAFE-CLOSURE CONVERGENCE
+============================================================
+
+Prove these failure modes converge on the same reviewed safe-closure machinery:
+
+returned F/G error
+
+thrown Auth error
+
+thrown MFA error
+
+thrown G1 error
+
+thrown G2 error.
+
+Do not accept separate ad-hoc cleanup branches with inconsistent semantics.
+
+============================================================
+12. EXACTLY-ONCE CLEANUP
+============================================================
+
+Task #80 reports strengthened exact-deletion checks.
+
+Independently verify:
+
+owned partially initialized resources are cleaned exactly as contracted
+
+no resource receives accidental double deletion
+
+no missing ownership causes silent no-op
+
+no zero-row delete is treated as automatic success where exact deletion is
+required.
+
+============================================================
+13. REAL HIGH-LEVEL THROW REGRESSION
+============================================================
+
+Inspect the new Task #80 regression file.
+
+It must exercise:
+
+REAL Task #57 high-level composition/orchestrator
+
+REAL runMfaLifecycle
+
+REAL safe-closure/compensation logic
+
+with only the LOW-LEVEL Auth adapter/wire behavior faked to throw.
+
+Do NOT accept high-level fake compensation as the sole proof.
+
+============================================================
+14. REQUIRED THROW SCENARIOS
+============================================================
+
+Independently verify coverage of all Task #80-required scenarios:
+
+1. sign-in throws
+
+2. session + MFA throws
+
+3. factor exists then throw
+
+4. multi-persona partial failure.
+
+For each, record:
+
+failure point
+
+owned resources at failure
+
+cleanup actions
+
+final retained resources
+
+unapproved residue result.
+
+============================================================
+15. PRE-EXISTING TEST EXPECTATION CHANGE
+============================================================
+
+Task #80 corrected one old assertion that encoded the buggy heuristic.
+
+Inspect that exact test change.
+
+Require:
+
+- old expectation was genuinely based on the defective heuristic;
+- new expectation reflects real lifecycle semantics;
+- assertion was not weakened merely to obtain PASS;
+- exact-deletion checks are stronger than before.
+
+============================================================
+16. AUTH/MFA CLOSURE REGRESSION
+============================================================
+
+Reconfirm Task #76/#78 behavior remains intact for normal successful closure:
+
+old session denied
+
+future sign-in denied
+
+MFA unusable/removed
+
+ban enforced
+
+profile inactive
+
+Class-C evidence retained where required.
+
+Task #80 failure-path repair must not weaken normal closure.
+
+============================================================
+17. FINAL RESIDUE
+============================================================
+
+For every Task #80 failure regression require:
+
+UNAPPROVED RESIDUE = 0
+
+under the frozen residue contract.
+
+Approved Class B/C retention remains allowed only where contracted.
+
+Unknown retained Auth/profile/factor/session/fixture:
+
+FAIL.
+
+============================================================
+18. NO SECRET LEAKAGE
+============================================================
+
+Inspect thrown exception handling carefully.
+
+Thrown Auth/MFA errors are a common secret-leak boundary.
+
+Verify no:
+
+password
+
+access token
+
+refresh token
+
+MFA secret
+
+Authorization header
+
+R2 secret
+
+DB credential
+
+is included in:
+
+error serialization
+console output
+artifact
+test snapshot
+unified diff.
+
+Run fresh secret scan.
+
+============================================================
+19. WRONG-PROJECT SAFETY
+============================================================
+
+Confirm Task #80 did not weaken R2-only targeting.
+
+Authorized:
+
+mponcjvkshoohlilgjcz
+
+Forbidden:
+
+vwfrvxjiaoqhjaerbwau
+
+tllpcjwhqmvfkietzghq
+
+No fallback to generic:
+
+SUPABASE_URL
+SUPABASE_SERVICE_ROLE_KEY.
+
+============================================================
+20. INERTNESS
+============================================================
+
+Require:
+
+module import = zero I/O
+
+runtime construction = zero I/O
+
+exception-path wiring = zero automatic execution.
+
+Only an explicitly authorized Task #57 run may perform live activity.
+
+============================================================
+21. FRESH REGRESSION
+============================================================
+
+Freshly run:
+
+all harness tests
+
+Task #80 throw-regression tests
+
+Task #78 seam test
+
+Task #76 future-signin tests
+
+Task #74 G2 tests
+
+Task #71 real-entrypoint full-composition test
+
+r3-local-tests.ts
+
+plus:
+
+TypeScript
+
+npm run build
+
+git diff --check
+
+secret scan.
+
+Report exact test/check counts.
+
+============================================================
+22. STATIC / MIGRATION VALIDATION
+============================================================
+
+Require:
+
+static-check-022:
+115 / 115
+
+static-check-023:
+455 / 455
+
+Migration 023 SHA unchanged:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024:
+
+ABSENT.
+
+No schema/migration change.
+
+============================================================
+23. REQUIRED CLOSURE TABLE
+============================================================
+
+Return CLOSED / OPEN for exactly:
+
+1. immediate Auth ownership capture
+2. exact identity binding
+3. sign-in-throw cleanup
+4. session/MFA-throw cleanup
+5. factor-exists-then-throw cleanup
+6. multi-persona partial failure cleanup
+7. runMfaLifecycle compensation truth source
+8. thrown G1 convergence
+9. thrown G2 convergence
+10. no failure swallowing
+11. exactly-once cleanup
+12. normal Auth-closure regression
+13. unapproved residue zero
+14. secret safety
+15. wrong-project safety
+16. runtime inertness.
+
+ANY OPEN:
+
+TASK #57 REMAINS BLOCKED.
+
+============================================================
+24. LIVE ACTION ACCOUNTING
+============================================================
+
+Task #81 must remain:
+
+REAL HTTP = 0
+REAL DB = 0
+AUTH = 0
+MFA = 0
+LIVE F = 0
+LIVE G1 = 0
+LIVE G2 = 0
+MAIN POC CONTACT = 0
+OLD DISPOSABLE CONTACT = 0
+MIGRATIONS = 0
+DEPLOYMENTS = 0.
+
+============================================================
+25. REQUIRED ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task81_task80_delta_review.txt
+
+phase3e2_task81_auth_ownership_review.txt
+
+phase3e2_task81_throw_safe_closure_review.txt
+
+phase3e2_task81_failure_residue_review.txt
+
+phase3e2_task81_blocker_summary.txt
+
+phase3e2_task81_result.txt
+
+Review only.
+
+============================================================
+26. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #81 FOCUSED TASK80 REVIEW PASS —
+IMMEDIATE AUTH OWNERSHIP CAPTURE ACCEPTED —
+THROWN AUTH/MFA/G1/G2 FAILURE CONVERGENCE ACCEPTED —
+PARTIAL-PERSONA SAFE CLOSURE ACCEPTED —
+EXACT CLEANUP ACCEPTED —
+UNAPPROVED RESIDUE ZERO —
+NO PRE-LIVE BLOCKERS REMAIN —
+READY TO RESUME CONTROLLED LIVE TASK #57 SYNTHETIC ACCEPTANCE
+
+B.
+
+TASK #81 FOCUSED REVIEW FAIL —
+TASK #57 REMAINS BLOCKED
+
+C.
+
+TASK #81 REVIEW NOT PROVABLE —
+TASK #57 REMAINS BLOCKED
+
+============================================================
+27. STOP
+============================================================
+
+IF CLASSIFICATION A:
+
+STOP.
+
+DO NOT CONTACT R2.
+
+DO NOT RUN TASK #57.
+
+RETURN THE RESULT FOR EXPLICIT LIVE EXECUTION AUTHORIZATION.
+
+NO ADDITIONAL PRE-LIVE REVIEW IS REQUIRED AFTER A CLEAN TASK #81 PASS.
+
+STOP.

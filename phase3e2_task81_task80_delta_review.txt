@@ -1,0 +1,42 @@
+PHASE 3E-2 TASK #81 — TASK #80 DELTA REVIEW
+=============================================
+Scope: independently confirm Task #80's diff touched only what it claims.
+
+METHOD
+------
+`git diff a49cb25 17cb657 --stat` (a49cb25 = parent commit before Task #80,
+17cb657 = Task #80's commit) run fresh in this review, independent of Task
+#80's own self-reported diff.
+
+RESULT — files changed (6 total)
+---------------------------------
+1. .agents/memory/MEMORY.md                                   (memory index)
+2. .agents/memory/phase3e2-task80-partial-auth-compensation.md (memory topic, new)
+3. scripts/phase3e2-harness/live-acceptance.ts                 (source)
+4. scripts/phase3e2-harness/task67-lifecycle-orchestrator.ts   (source)
+5. scripts/phase3e2-harness/live-acceptance-runner.test.ts     (test, pre-existing file edited)
+6. scripts/phase3e2-harness/task80-partial-auth-compensation.test.ts (test, new)
+
+Net changed lines across the two source files: 64 (`+`/`-` lines combined).
+
+NOT PRESENT in the diff (independently confirmed absent)
+----------------------------------------------------------
+- No change to any F1–F12 scenario definition, committed-F contract, or
+  committed-f-executor.ts business logic.
+- No change to G1/G2 semantics: r2-g-production-adapter.ts,
+  scenario-executor.ts untouched.
+- No change to any supabase/migrations/*.sql file. Migration 023 SHA-256
+  reconfirmed unchanged (see validation artifact); migration 024 remains
+  absent.
+- No change to RLS policies, cleanup-instruction classes (A/B/C), retention
+  semantics, or Auth-closure semantics (task67-access-revocation-contract.ts,
+  r2-live-access-revocation-transport.ts untouched).
+- No change to provisioning-design.ts (runMfaLifecycle, compensateCreatedUser,
+  LifecycleError, CompensationOutcome, step()/compensate() contract) — the
+  contract Task #80 relies on is the exact pre-existing, previously-reviewed
+  one, confirmed by direct read this session.
+- No change to any production live-transport file
+  (r2-live-auth-transport.ts, r2-live-g-transport.ts, r2-g-production-adapter.ts).
+
+CONCLUSION: Task #80's diff scope claim is CONFIRMED independently.
+STATUS: CLOSED

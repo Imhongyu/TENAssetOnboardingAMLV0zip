@@ -1,0 +1,111 @@
+PHASE 3E-2 TASK #81 — THROW / SAFE-CLOSURE CONVERGENCE REVIEW
+=================================================================
+Scope: G1/G2 thrown-exception handling (Section 9-10), safe-closure
+convergence across all failure modes (Section 11), and purity of the new
+real-throw regression test (Sections 13-14).
+
+1. G1/G2 DISPATCH TRY/CATCH — DIRECT TRACE (task67-lifecycle-orchestrator.ts)
+--------------------------------------------------------------------------------
+The try/catch added by Task #80 wraps exactly three calls, nothing else:
+  adapters.bindGManifest(phaseOne.workingPlan.manifest);
+  assertR2ProductionGIoBinding(adapters.gIoAdapter);
+  const gResult = await adapters.gIoAdapter.executeG2(g2Request);
+On success: gOutcome/gErrorClass come from the returned `gResult`.
+On a thrown exception from any of the three calls: gOutcome = "error",
+gErrorClass = the caught error's message (or a fixed fallback string) — the
+identical variable assignment shape a *returned* `{outcome:"error"}` would
+have produced. `callOrder.push("G")` runs unconditionally after the
+try/catch, in both cases.
+
+Below the try/catch, the Class-A cleanup loop, the closure loop
+(`closeOnePersona` over every `phaseOne.authClosureTargets`), and the residue
+read (`readUnexpectedResidue` + `assertNoUnexpectedResidue`) are ALL
+unconditional — none of them branch on `gOutcome` or on how it was derived.
+Only after all three have run does the function check
+`if (gOutcome !== "success") throw ...` — so a thrown G1/G2 exception cannot
+skip cleanup/closure/residue, and cannot produce a successful return value
+(the function only reaches its final `return` after `gOutcome === "success"`
+is confirmed). This satisfies review Section 9 items A-E by direct
+construction:
+  A. returned G errors already reached this same unconditional cleanup/
+     closure/residue block before Task #80 (unchanged code path).
+  B. thrown exceptions now reach the identical block (new code, verified above).
+  C. the catch only reassigns two local variables; it does not swallow,
+     log-and-continue, or downgrade — the function still throws at the end.
+  D. cleanup/closure/residue provably still execute (unconditional, see above).
+  E. success is unreachable whenever gOutcome !== "success"; there is no
+     path back to `outcome: "success"` after either a returned or thrown G
+     failure.
+
+2. NO SEMANTIC CHANGE TO G1/G2 (Section 10)
+-----------------------------------------------
+Confirmed via the diff-scope review (phase3e2_task81_task80_delta_review.txt):
+r2-g-production-adapter.ts and scenario-executor.ts (which implement G1 T0-T8,
+G2 T0-T10, G1 rollback, G2 committed semantics, G2-T7 sole-delete, and Task
+#74's absence verification) are byte-for-byte untouched by Task #80. The
+try/catch wraps only the CALL SITE of `executeG2`, never its internals.
+
+3. IMPORTANT INDEPENDENT FINDING — real executeG2 has its own catch-all
+--------------------------------------------------------------------------
+r2-live-composition.test.ts (line 106, pre-existing, unmodified by Task #80)
+documents and asserts that the REAL production `executeG2` "must resolve
+(not throw) even when the manifest is unbound, per its own catch-all
+contract" — i.e. the real production G-dispatch transport already wraps its
+own internals in a catch-all and always resolves to a structured
+`{outcome:"success"|"error"}` result, never a rejected promise. This means
+the practical reachable throw surface inside Task #80's new try/catch is
+narrower than "any real Auth/G-service error": it is effectively limited to
+`adapters.bindGManifest` and `assertR2ProductionGIoBinding` themselves
+throwing (both are local, synchronous wiring/identity checks, not network
+calls). The protection is still correct and worth keeping (defense in depth
+against a wiring regression), but it is not the primary defense against a
+live G-service failure — that is already handled by `executeG2`'s own
+internal catch-all and its returned `errorClass`.
+
+4. GAP — NO DEDICATED AUTOMATED TEST DRIVES A LITERAL G-DISPATCH THROW
+---------------------------------------------------------------------------
+Searched every test file that constructs a `G2Io`/`executeG2` fake
+(task67-lifecycle-orchestrator.test.ts, task69-live-entrypoint-wiring.test.ts,
+r2-g-production-wiring.test.ts, r2-live-composition.test.ts,
+r2-live-full-composition.test.ts, task74-g2-duplicate-cleanup-repair.test.ts):
+every fake `executeG2` returns `{outcome:"success"}` or
+`{outcome:"error", errorClass}` — none of them literally `throw` from
+`executeG2`, `bindGManifest`, or `assertR2ProductionGIoBinding`. The new
+Task #80 try/catch is therefore verified correct by direct static trace (see
+section 1 above) but is NOT exercised by any executable regression test.
+This is a genuine coverage gap, not a defect in the current code: the
+property (thrown G errors converge on the same safe-closure path) holds by
+construction regardless, but a future refactor that reorders or narrows the
+try/catch would not be caught by the existing suite. RECOMMENDATION
+(non-blocking): add one test asserting `executeTask57Lifecycle` still runs
+cleanup/closure/residue and reports failure when `bindGManifest` (or a
+locally-faked `executeG2`) literally throws.
+
+5. SAFE-CLOSURE CONVERGENCE ACROSS ALL FAILURE MODES (Section 11)
+----------------------------------------------------------------------
+The codebase has two independently-scoped lanes, both pre-existing and
+unchanged in shape by Task #80:
+  (a) The committed-F + G1/G2 lane, sequenced entirely inside
+      `executeTask57Lifecycle`. Every failure mode in this lane — a returned
+      F-stage error, a returned G error, and (as of Task #80) a thrown G
+      error — funnels through the SAME single cleanup/closure/residue block
+      described in section 1. `executeCommittedFPhaseOne` itself is
+      independently confirmed to never throw (its own internal try/catch
+      always returns `{outcome:"success"|"error"}`, per its doc comment and
+      behavior read directly this session), so there is no separate
+      F-throw path to reconcile.
+  (b) The behavioral Auth/MFA lane for `REQUIRED_LIVE_PERSONAS`, sequenced
+      in `executeAcceptanceFlow`'s persona-bootstrap loop. Every failure mode
+      here — any `LifecycleError` thrown by `runMfaLifecycle` at any step
+      (sign-in, persona-binding, mfa-enroll, mfa-challenge, mfa-verify,
+      aal-check) — converges on the same `authResidueStatus` tracking and the
+      same `cleanupOwnedResources` safety net.
+`executeTask57Lifecycle` is invoked and fully resolved (including its own
+internal safety net) BEFORE the Auth/MFA persona loop begins, so the two
+lanes never interleave or share mutable cleanup state; each is independently
+safe-closed. No new ad-hoc branch was added by Task #80 in either lane — the
+existing convergence points were reused, only the residue-detection
+condition feeding into lane (b)'s convergence point was corrected.
+
+STATUS: CLOSED (Sections 9, 10, 11), with one documented non-blocking
+coverage recommendation (item 4 above).

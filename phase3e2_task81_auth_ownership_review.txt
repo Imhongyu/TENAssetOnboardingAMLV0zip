@@ -1,0 +1,87 @@
+PHASE 3E-2 TASK #81 — AUTH OWNERSHIP CAPTURE REVIEW
+======================================================
+Scope: independently trace persona lifecycle -> ownership capture ->
+compensation-trust, and exact-identity deletion targeting.
+
+1. OWNERSHIP CAPTURE TIMING (live-acceptance.ts persona-bootstrap loop)
+------------------------------------------------------------------------
+`authResidueStatus: Map<PersonaKey, "reconciled"|"unreconciled">` is set to
+"unreconciled" the instant `createAuthAdapters(persona, context)` returns
+(before `runMfaLifecycle` is even called), and is only ever cleared to
+"reconciled" after `runMfaLifecycle` either:
+  (a) returns successfully (full session established), or
+  (b) throws a `LifecycleError` whose `compensation.status !== "compensation-failed"`.
+This does NOT depend on `sessions.size`/`adapters.size`, on the session being
+fully established, or on MFA completing. Verified by direct read of the
+current file (not from memory of writing it).
+
+2. EXACT OWNERSHIP AT COMPENSATION TIME (provisioning-design.ts)
+------------------------------------------------------------------
+`runMfaLifecycle`'s `compensate` closure is bound to `created.userId` — the ID
+the low-level adapter's `createUser()` call ACTUALLY reported, never the
+manifest's expected ID by assumption (a mismatched create response instead
+throws a `persona-binding` LifecycleError and compensates the actual ID).
+`compensateCreatedUser`:
+  - calls `adapters.fetchUserBinding(createdUserId)` (ID-based, not email-based);
+  - requires `binding.userId === createdUserId && binding.marker === manifest.marker
+    && binding.persona === persona` to match EXACTLY before ever deleting;
+  - on any mismatch, or any thrown error from the fetch/delete itself, returns
+    `{ status: "compensation-failed", reason }` — i.e. it fails closed and
+    deletes NOTHING rather than guessing.
+There is no email-only deletion path and no broad-enumeration deletion
+anywhere in this file. `endOfRunPersonaCleanup` -> `deleteBoundSyntheticUser`
+uses the identical binding-check-then-delete pattern for the normal
+(non-compensated) end-of-run path.
+
+3. CALLER TRUST OF THE REPORTED COMPENSATION OUTCOME
+------------------------------------------------------
+live-acceptance.ts's catch block for `runMfaLifecycle`:
+  `error instanceof LifecycleError && error.compensation.status !== "compensation-failed"`
+  -> marks the persona "reconciled", then unconditionally rethrows the
+  original error (never swallows it).
+This is a direct trust of the callee's own reported status, not an inference
+from `sessions`/`adapters` map sizes (the old, buggy heuristic this replaced).
+"not-required" (nothing was ever created — e.g. `createUser` itself threw)
+and "compensated" (the exact created ID was deleted) both correctly count as
+reconciled. "compensation-failed" is the only status that leaves the persona
+"unreconciled", which correctly fails the run closed.
+A non-`LifecycleError` throw (an unexpected/unknown error shape, e.g. from
+`assertManifestIsTestScoped`/`assertExplicitExecutionApproval` before any
+user is created) leaves the persona "unreconciled" by default — conservative
+fail-closed behavior for an unrecognized failure shape, which is correct per
+the "unknown compensation must fail closed" requirement even though in that
+specific sub-case nothing was actually created.
+
+4. EXACTLY-ONCE CLEANUP / NO DOUBLE DELETION
+-----------------------------------------------
+`cleanupOwnedResources`'s end-of-run persona loop only processes personas
+present in BOTH the `sessions` map and the `adapters` map. `sessions.set(...)`
+only happens on `runMfaLifecycle`'s successful return — a persona that threw
+(and was compensated internally by `compensate()`) never enters `sessions`,
+so it is `continue`d past and never double-deleted by the end-of-run loop.
+Independently confirmed by the task80-partial-auth-compensation.test.ts
+exact-ID-set assertions (every created ID appears exactly once in
+`deletedUserIds`, via either internal compensation or end-of-run cleanup,
+never both).
+
+5. SCENARIO TRACES (Sections 5-8 of the review spec)
+-------------------------------------------------------
+All four traced directly through the code above and independently re-driven
+through the REAL composition in task80-partial-auth-compensation.test.ts
+(see phase3e2_task81_throw_safe_closure_review.txt for the composition-purity
+check):
+  - Sign-in throws (post-creation, pre-session): user-create succeeds,
+    sign-in throws -> compensate() deletes the exact created ID -> FAIL,
+    cleanupStatus != "failed". [Section 10 test scenario]
+  - Session + MFA throws (post-session, mfa-enroll throws): sign-in and
+    persona-binding checks succeed, mfa-enroll throws -> compensate() deletes
+    the exact created ID -> FAIL, cleanupStatus != "failed". [Section 11]
+  - Factor-exists-then-throw (mfa-verify throws after enroll+challenge
+    succeed): compensate() still deletes the exact created ID -> FAIL,
+    cleanupStatus != "failed". [Section 12]
+  - Multi-persona partial failure (3 personas fully bootstrapped, 4th throws
+    mid-MFA): all 4 created IDs are individually tracked and all 4 are
+    deleted (3 via end-of-run cleanup, 1 via internal compensation); no
+    persona is missed and none is double-deleted. [Section 13]
+
+STATUS: CLOSED (Sections 2, 3, 4, 5, 6, 7, 8 of the review spec)
