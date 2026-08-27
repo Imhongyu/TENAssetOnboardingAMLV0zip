@@ -1,0 +1,118 @@
+PHASE 3E-2 — TASK #66
+AUTH-CLOSURE / RETAINED-EVIDENCE GOVERNANCE DECISION
+READ-ONLY SCHEMA FORENSICS — NO LIVE ACTION, NO SCHEMA CHANGE, NO TASK #57 EXECUTION
+
+DECISION
+--------
+OPTION A ADOPTED: "Auth/MFA closure" (Task #57 mandatory step 12 / final PASS
+criterion) means REVOKE ACCESS to the synthetic identity, not DELETE its
+Auth/profile rows, for any persona whose profile is referenced by retained
+(Class B/C) audit_events or security_events evidence.
+
+This is a governance/interpretation decision only. It authorizes nothing by
+itself: Task #57 execution remains stopped (Classification D, LIVE SAFETY
+STOP) until explicitly resumed in a separate instruction.
+
+CONFLICT RECAP
+--------------
+- profiles.id UUID PRIMARY KEY REFERENCES auth.users (id) ON DELETE CASCADE
+  (supabase/migrations/001_v1_phase1.sql:48). A hard GoTrue admin DELETE of
+  a synthetic Auth user cascade-deletes its profiles row.
+- cases.assigned_to, cases.created_by, audit_events.user_id, and
+  security_events.user_id all REFERENCES profiles (id) with no ON DELETE
+  clause (Postgres default NO ACTION / RESTRICT) — 001_v1_phase1.sql:100-101,
+  153, 173.
+- Task #57 requires both (a) audit_events/security_events for the run's
+  personas to be permanently retained (Class B/C, never deleted) and
+  (b) all synthetic Auth users fully closed. Under the schema above these
+  are mutually exclusive for any persona with retained evidence, in any
+  execution order: the retained row's user_id FK blocks the cascade delete
+  of the profile the moment the Auth user is hard-deleted.
+- The reviewed live Auth-closure transport
+  (scripts/phase3e2-harness/r2-live-auth-transport.ts:201-222,
+  deleteOwnedSyntheticUser) performs an unconditional hard DELETE against
+  the GoTrue admin API with no soft-delete flag — this is the call path
+  that would trigger the cascade.
+
+OPTIONS CONSIDERED
+------------------
+Option A — retain the synthetic Auth/profile identity as approved evidence
+until disposal; close = revoke access, not delete.
+  For: profiles.is_active BOOLEAN NOT NULL DEFAULT TRUE
+  (001_v1_phase1.sql:52) is an existing, already-shipped, already-used
+  production concept — read in RLS-gating RPCs (e.g.
+  "WHERE p.id = auth.uid() AND p.is_active = TRUE" pattern used throughout
+  the migration-023 review corpus), rendered in the admin UI
+  (components/views/RoleAdminView.tsx:69, "(inactive)" label), and returned
+  by app/api/admin/profiles/* routes. Supabase/GoTrue's admin API separately
+  supports banning a user (ban_duration on auth.users, a GoTrue-managed
+  column, not an app migration) without a hard delete, which revokes
+  sign-in without touching the row or firing the profiles cascade. No new
+  column, no new table, no ON DELETE change.
+
+Option B — safely detach/anonymize the profile before Auth deletion using
+existing schema semantics.
+  Against: audit_events and security_events carry no denormalized actor
+  snapshot (no actor_name/actor_email text column) — user_id is the ONLY
+  record of who acted. Nulling it would erase the evidentiary fact, not
+  preserve it anonymized. Both tables are explicitly commented
+  "-- immutable" / "-- access log — immutable" with "No UPDATE or DELETE on
+  audit_events (enforced by RLS + no policies for those ops)"
+  (001_v1_phase1.sql:147, 162, 168-169). Mutating user_id post-hoc —
+  even to NULL — contradicts that documented invariant. No existing schema
+  mechanism supports this option; achieving it would require adding a new
+  column/mechanism, which collapses into Option C.
+
+Option C — separately reviewed schema change (e.g. ON DELETE SET NULL on
+the four FK columns).
+  Against (as the default choice): technically possible, but not what the
+  current schema does, and would itself alter behavior of tables explicitly
+  documented as immutable. Remains available as a future option but is not
+  adopted here; the user has explicitly excluded it for Task #66
+  ("do not use ON DELETE SET NULL").
+
+ADOPTED MECHANISM (INTERPRETATION, NOT YET IMPLEMENTED)
+--------------------------------------------------------
+For any Task #57 persona whose profile is referenced by at least one
+retained (Class B/C) audit_events or security_events row at the time
+Auth/MFA closure would run:
+  1. Do NOT call the hard-delete Auth-closure path
+     (deleteOwnedSyntheticUser / GoTrue admin DELETE) for that persona.
+  2. Instead: (a) set that persona's profiles.is_active = FALSE, and
+     (b) revoke the Auth user's ability to authenticate via GoTrue's admin
+     ban capability (ban_duration far in the future) — neither the
+     auth.users row nor the profiles row is deleted, so the CASCADE never
+     fires and the audit/security FK chain stays intact.
+  3. The retained identity is treated as approved Class B/C evidence
+     (retain-until-disposal / never-mutate) alongside the audit/security
+     rows that reference it — removed only at eventual R2 project
+     disposal, never at per-run cleanup.
+  4. For a persona with NO retained evidence referencing it (if any exist),
+     full hard deletion remains the correct action — this must be
+     determined per-persona from actual retained referents at run time, not
+     assumed in advance.
+  5. Explicit boundary confirmed with the requester: no schema change, no
+     ON DELETE SET NULL, and the retained identity must end the run both
+     inactive (is_active = FALSE) and unable to authenticate (banned) —
+     "retained" is not a synonym for "still able to sign in."
+
+WHAT THIS DECISION DOES NOT DO
+-------------------------------
+- Does not modify supabase/migrations or any application schema.
+- Does not modify scripts/phase3e2-harness source. In particular, no
+  existing reviewed transport currently exposes a ban/deactivate call
+  (grepped: no ban/updateUserById/disable path in
+  r2-live-auth-transport.ts, r2-concrete-production-adapter.ts,
+  committed-f-executor.ts, or committed-f-contract.ts) — adding one, and
+  wiring the executor's Auth-closure step to choose delete-vs-revoke per
+  persona based on retained referents, is follow-on implementation work,
+  not performed here.
+- Does not resume, re-authorize, or execute Task #57. Classification
+  remains D (LIVE SAFETY STOP): zero live Auth users, zero live fixtures,
+  zero F/G1/G2 execution, zero cleanup attempted.
+- Does not relax any other Task #57 PASS criterion.
+
+FINAL GATE
+----------
+TASK #66 GOVERNANCE DECISION FROZEN: OPTION A.
+TASK #57 REMAINS STOPPED PENDING A SEPARATE, EXPLICIT RESUME INSTRUCTION.
