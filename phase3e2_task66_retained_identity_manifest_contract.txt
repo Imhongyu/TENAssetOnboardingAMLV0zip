@@ -1,0 +1,101 @@
+PHASE 3E-2 — TASK #66
+RETAINED IDENTITY MANIFEST CONTRACT
+GOVERNANCE ONLY — NO SOURCE CHANGES — NO LIVE SUPABASE — NO DATABASE MUTATION
+
+============================================================
+1. PURPOSE
+============================================================
+Freezes the exact record shape and residue semantics for every synthetic
+identity a live Task #57 run retains under access-revocation closure
+(phase3e2_task66_auth_mfa_closure_contract.txt), so final reconciliation can
+prove approved retention rather than accept unexplained residue.
+
+============================================================
+2. REQUIRED PER-IDENTITY RECORD (FROZEN SCHEMA)
+============================================================
+For every retained synthetic identity, the run's evidence bundle must
+freeze exactly these fields — omission of any field for a retained identity
+is itself a FAIL:
+
+  persona                 one of the 6 COMMITTED_F_PERSONAS
+                          (admin, complianceOfficer, relationshipManager,
+                          viewer, effectiveRole, secondFirm)
+  actualUserId            the real bound auth.users.id (runtime binding
+                          captured during this run's Auth bootstrap, not a
+                          deterministic pre-bootstrap placeholder)
+  profileId               equal to actualUserId (profiles.id === auth
+                          user id in this schema)
+  firmId                  the synthetic firm this persona's profile belongs
+                          to (firmForPersona mapping already frozen in
+                          r2-live-auth-transport.ts)
+  runMarker               PHASE3E2_TEST_<runId> for this exact run
+  referencingImmutableEvents
+                          the exact (table, id) list of retained
+                          audit_events / security_events rows whose
+                          user_id === actualUserId — this is what makes
+                          the identity "referenced," not an assumption
+  retentionReason         one short fixed string identifying which
+                          referencing event class forced retention (e.g.
+                          "audit_events.user_id", "security_events.user_id")
+  classification          "C" (Class C — retain until disposable R2 project
+                          destruction, per identity-retention decision
+                          Section 4)
+  closureState            the four-part state from the Auth/MFA closure
+                          contract: mfaFactorRemoved, sessionRevoked,
+                          banned (with banned_until), profileInactive —
+                          each boolean, each independently read back, not
+                          inferred from the mutation call's HTTP status
+
+============================================================
+3. HOW MEMBERSHIP IS DETERMINED (EVIDENCE-DRIVEN, NOT ASSUMED)
+============================================================
+A persona belongs on this manifest if and only if a live, independent query
+at closure time finds at least one audit_events or security_events row with
+user_id = that persona's actualUserId. This must be checked per persona,
+per run, against the real database — never assumed from which F-scenario
+class (A/B/C) a persona is "expected" to participate in, and never assumed
+to be all 6 personas or none. A persona with zero such referencing rows
+follows the existing hard-delete path (identity-retention decision Section
+1, second clause) and must NOT appear on this manifest.
+
+============================================================
+4. FINAL RESIDUE SEMANTICS (AMENDS THE ORIGINAL "ZERO SYNTHETIC ROWS" READING)
+============================================================
+Task #57 PASS requires:
+
+  UNAPPROVED RESIDUE = 0
+
+Task #57 PASS does NOT require:
+
+  ALL SYNTHETIC ROWS = 0
+
+A row is "approved" (not residue) if and only if it is one of:
+  (a) an already-approved Class B/C fixture referent, exactly as already
+      frozen in the committed-F / G1 / G2 contracts, or
+  (b) an identity row (auth.users / profiles / approved identity-binding
+      rows) that appears, with every required field populated, on THIS
+      run's retained-identity manifest under Section 2.
+
+Any synthetic Auth user, profile, or fixture row found at final
+reconciliation that is neither an approved Class-A delete-exact target
+already removed, an approved Class B/C referent, nor an entry on this
+manifest is UNAPPROVED RESIDUE and fails the run.
+
+============================================================
+5. UNKNOWN RETAINED IDENTITY = FAIL
+============================================================
+If final reconciliation finds a retained (not hard-deleted) synthetic Auth
+user or profile that is NOT present on this run's frozen manifest with all
+Section 2 fields populated, that is an unconditional FAIL — never
+reclassified as approved residue after the fact, regardless of whether it
+happens to be referenced by real retained evidence. The manifest must be
+produced and frozen as part of the closure step itself, not reconstructed
+post hoc to explain away an unexpected surviving row.
+
+============================================================
+6. GATE
+============================================================
+RETAINED IDENTITY MANIFEST CONTRACT FROZEN. MEMBERSHIP IS EVIDENCE-DRIVEN
+PER PERSONA PER RUN. UNAPPROVED RESIDUE = 0 REPLACES ALL-SYNTHETIC-ROWS = 0
+AS THE TASK #57 RESIDUE BAR. UNKNOWN RETAINED IDENTITY AT RECONCILIATION IS
+AN UNCONDITIONAL FAIL.

@@ -1,0 +1,95 @@
+PHASE 3E-2 — TASK #66
+AUTH / PROFILE / RETAINED-EVIDENCE LIFECYCLE CONTRACT CLOSURE — RESULT
+GOVERNANCE ONLY — NO SOURCE CHANGES — NO LIVE SUPABASE — NO AUTH ACTIONS —
+NO DATABASE MUTATION — NO MIGRATIONS — NO TASK #57 EXECUTION — NO DEPLOYMENT
+
+============================================================
+1. SUMMARY
+============================================================
+Task #57 stopped at CLASSIFICATION D (live safety stop, zero mutations)
+because its Auth-closure step, as originally specified, required hard
+deletion of synthetic Auth users whose profiles were still referenced by
+immutable retained audit/security evidence — a delete that Postgres's own
+FK constraints (profiles ON DELETE CASCADE from auth.users; audit_events /
+security_events REFERENCES profiles with default NO ACTION) will always
+reject while that evidence exists, independent of execution order.
+
+Task #66 froze a governance interpretation, ACCESS-REVOCATION CLOSURE, that
+resolves this without any schema change: for a persona whose profile is
+referenced by retained evidence, "closing" it means banning the Auth user,
+revoking its session, removing its MFA factor, and marking its profile
+inactive — never deleting the row. For a persona with no such referenced
+evidence, the existing hard-delete path remains correct and required.
+
+Every mechanism relied on was verified against the real
+@supabase/auth-js GoTrueAdminApi source and this app's own migration 001,
+not assumed:
+  - profiles.is_active (already-shipped column, already used as an RLS/RPC
+    access gate)
+  - admin.updateUserById(uid, { ban_duration }) → PUT /admin/users/{uid}
+  - admin.signOut(jwt, scope) → POST /logout?scope=global
+  - admin.mfa.deleteFactor({ userId, id }) → DELETE
+    /admin/users/{userId}/factors/{id}
+None of these delete or mutate auth.users, profiles (beyond the one
+is_active flag), audit_events, or security_events for retained personas.
+None requires a migration.
+
+============================================================
+2. ARTIFACTS PRODUCED
+============================================================
+  phase3e2_task66_identity_retention_decision.txt
+      — the decision, its schema-level justification, the four verified
+        mechanisms, retention classification (Class C), migration
+        governance (023 unchanged, 024 absent).
+  phase3e2_task66_auth_mfa_closure_contract.txt
+      — exact four-step closure sequence, why it satisfies "no usable
+        authentication capability" and "no behavioral API access
+        possible," and the required independent read-back verification.
+  phase3e2_task66_retained_identity_manifest_contract.txt
+      — frozen per-identity record schema, evidence-driven membership
+        rule, amended residue semantics (unapproved residue = 0, not
+        all-synthetic-rows = 0), unknown-retained-identity = FAIL rule.
+  phase3e2_task66_task57_contract_delta.txt
+      — the exact amendment to Task #57's step 12 and residue criterion;
+        confirms every other Task #57 requirement (F1-F12, G1, G2, tenant
+        isolation, audit/security reconciliation, Class-A cleanup,
+        Class-B/C retention) is preserved unchanged; documents the
+        still-open executor-ordering implementation gap this governance
+        decision does not itself resolve.
+  phase3e2_task66_result.txt (this file)
+
+Superseded-but-retained for provenance: the earlier, less formally
+structured phase3e2_task66_auth_closure_governance_decision.txt written
+before this session's exact-artifact spec was provided. Its content is
+consistent with, and now subsumed by, the four contract files above.
+
+============================================================
+3. FINAL CLASSIFICATION
+============================================================
+A.
+
+TASK #66 AUTH/PROFILE RETAINED-EVIDENCE LIFECYCLE PASS —
+ACCESS-REVOCATION CLOSURE ADOPTED —
+EVIDENTIARY IDENTITIES CLASS C —
+NO SCHEMA CHANGE REQUIRED —
+TASK #57 MAY RESUME
+
+Note on scope of this PASS: it clears the GOVERNANCE blocker only. As
+recorded in phase3e2_task66_task57_contract_delta.txt Section 3, the
+access-revocation calls verified in this closure are not yet wired into
+scripts/phase3e2-harness/committed-f-executor.ts or
+r2-live-auth-transport.ts, and the executor's current single-call bundling
+of Auth closure with F1-F12/cleanup still needs to consult a live retained-
+evidence check per persona. That implementation and its own review must
+happen, and a separate explicit instruction must be given, before Task #57
+is actually executed.
+
+============================================================
+4. STOP
+============================================================
+PASS reached. STOPPING here per Section 15 of the Task #66 authorization.
+Task #57 will not be executed automatically. It resumes only after
+(a) the implementation gap above is closed and reviewed, and (b) an
+explicit, separate authorization to resume is given.
+
+STOP.

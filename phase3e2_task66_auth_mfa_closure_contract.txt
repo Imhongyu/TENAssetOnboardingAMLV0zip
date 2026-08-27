@@ -1,0 +1,126 @@
+PHASE 3E-2 — TASK #66
+AUTH / MFA CLOSURE CONTRACT (ACCESS-REVOCATION CLOSURE)
+GOVERNANCE ONLY — NO SOURCE CHANGES — NO LIVE SUPABASE — NO AUTH ACTIONS
+
+============================================================
+1. SCOPE
+============================================================
+Applies only to a synthetic Task #57 persona whose profile is referenced,
+at the time Auth/MFA closure would run, by at least one retained
+audit_events or security_events row. For every other persona, the existing
+frozen exact-owned hard-delete path (deleteOwnedSyntheticUser) remains the
+required closure action — this contract does not touch that path.
+
+============================================================
+2. REQUIRED END STATE
+============================================================
+NO USABLE AUTHENTICATION CAPABILITY, while preserving the minimum identity
+row required for immutable evidence attribution:
+  - profiles.is_active = false
+  - future sign-in denied
+  - existing session(s) unusable / revoked
+  - the established AAL2 session no longer usable
+  - no behavioral API access possible
+  - profile/user evidentiary identity remains queryable (persona, email,
+    profile id, auth user id) for retained immutable event attribution
+
+============================================================
+3. FROZEN CLOSURE SEQUENCE (EXISTING API SURFACE ONLY)
+============================================================
+All four actions use already-existing, verified Supabase/GoTrue admin
+capabilities (see phase3e2_task66_identity_retention_decision.txt Section 3
+for verification detail). None deletes the auth.users or profiles row.
+None requires a schema change. Order among the four does not matter
+functionally (none of them can trigger the profiles CASCADE), but the
+listed order is frozen for consistency and auditability:
+
+  1. UN-ENROLL MFA FACTOR
+     admin.mfa.deleteFactor({ userId: <actualUserId>, id: <factorId> })
+     → DELETE /auth/v1/admin/users/{userId}/factors/{id}
+     Removes the synthetic TOTP factor captured during bootstrap. After
+     this call, the persona has no usable second factor and cannot
+     complete an AAL2 challenge even if it re-authenticates.
+
+  2. REVOKE ACTIVE SESSION
+     admin.signOut(<capturedAccessToken>, 'global')
+     → POST /auth/v1/logout?scope=global (jwt = the persona's own access
+     token captured during its MFA/AAL2 bootstrap in this run)
+     Invalidates the user's entire refresh-token family. The established
+     AAL2 session can no longer be renewed; it becomes fully unusable no
+     later than its access token's natural expiry.
+
+  3. BAN FUTURE SIGN-IN
+     admin.updateUserById(<actualUserId>, { ban_duration: '876000h' })
+     → PUT /auth/v1/admin/users/{actualUserId}
+     Sets banned_until far beyond any plausible R2 project lifetime.
+     Blocks all future password sign-in and token refresh for this user.
+
+  4. DEACTIVATE PROFILE
+     UPDATE profiles SET is_active = false WHERE id = <actualUserId>
+     (existing column, no schema change; parameterized, exact-ID,
+     same discipline as every other live write in this harness — no
+     CASCADE, no unscoped UPDATE)
+
+============================================================
+4. WHY THIS SATISFIES "NO BEHAVIORAL API ACCESS POSSIBLE"
+============================================================
+A stateless JWT's cryptographic validity does not by itself prove
+behavioral access is possible. This app's own reviewed RLS/RPC layer
+already gates real data access on profile state — the
+"... WHERE p.id = auth.uid() AND p.is_active = TRUE" pattern appears
+throughout the migration-023 review corpus. Therefore even in the narrow
+residual window before a previously-issued access token's own expiry:
+  - Step 4 (is_active = false) blocks every RLS/RPC-gated read or write
+    the persona could otherwise attempt, independent of token validity.
+  - Step 2 (global sign-out) additionally prevents the session from ever
+    being renewed past that token's natural expiry.
+  - Step 3 (ban) additionally prevents any new sign-in attempt from
+    establishing a fresh session at all.
+  - Step 1 (MFA factor removal) additionally prevents any fresh sign-in
+    from ever reaching AAL2, closing off any AAL2-gated action even if a
+    new AAL1 session were somehow established before the ban is checked.
+Final reconciliation (Section 5) must independently prove each of these,
+not assume the four calls succeeded from their HTTP status alone.
+
+============================================================
+5. REQUIRED FINAL RECONCILIATION READS (INDEPENDENT VERIFICATION)
+============================================================
+For every persona closed under this contract, Task #57's final residue /
+closure reconciliation must independently read-back, not merely trust the
+mutation call's response:
+  - SELECT is_active FROM profiles WHERE id = <actualUserId> → must be
+    false.
+  - GET /auth/v1/admin/users/{actualUserId} → banned_until must be a
+    future timestamp; user row must still exist (proves no hard delete
+    occurred for this persona).
+  - GET /auth/v1/admin/users/{actualUserId}/factors → must show the
+    synthetic TOTP factor removed (absent or not the captured factorId).
+  - A representative RLS/RPC-gated read or write attempted with the
+    persona's previously captured access token must fail (proves no
+    behavioral API access, independent of token expiry timing).
+An unknown or unaccounted-for Auth/profile row in this state at final
+reconciliation is a FAIL, not approved residue (see
+phase3e2_task66_retained_identity_manifest_contract.txt Section on unknown
+retained identities).
+
+============================================================
+6. EXPLICIT NON-GOALS
+============================================================
+This contract does NOT:
+  - call deleteOwnedSyntheticUser / DELETE /auth/v1/admin/users/{id} for
+    any persona in scope of this contract
+  - use admin.deleteUser(..., shouldSoftDelete: true) (considered, not
+    adopted — Section 3 of the identity retention decision)
+  - modify audit_events, security_events, or any FK/ON DELETE behavior
+  - modify any migration or add any column/table/trigger
+  - claim that a stateless JWT becomes cryptographically invalid the
+    instant these calls run — only that no behavioral access remains
+    possible through this app's existing access-control layers
+
+============================================================
+7. GATE
+============================================================
+AUTH/MFA CLOSURE CONTRACT FROZEN: MFA-FACTOR REMOVAL → GLOBAL SIGN-OUT →
+BAN → PROFILE DEACTIVATION, WITH INDEPENDENT READ-BACK VERIFICATION OF ALL
+FOUR. NO HARD DELETE FOR EVIDENCE-REFERENCED PERSONAS. NOT YET IMPLEMENTED
+IN scripts/phase3e2-harness/ — SEE phase3e2_task66_task57_contract_delta.txt.

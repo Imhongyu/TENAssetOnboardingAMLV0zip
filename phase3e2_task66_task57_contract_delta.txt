@@ -1,0 +1,97 @@
+PHASE 3E-2 — TASK #66
+TASK #57 CONTRACT DELTA
+GOVERNANCE ONLY — NO SOURCE CHANGES — NO TASK #57 EXECUTION
+
+============================================================
+1. WHAT CHANGES
+============================================================
+Replace ONLY the prior hard-delete requirement for evidence-referenced
+personas with ACCESS-REVOCATION CLOSURE, exactly as frozen in
+phase3e2_task66_auth_mfa_closure_contract.txt. Concretely, within the
+original Task #57 mandatory 15-step execution order:
+
+  Step 12 "Auth/MFA closure" is amended from:
+    "close all synthetic Auth users" (uniform hard delete)
+  to:
+    "for each persona, close via hard delete (existing frozen path) if no
+    retained evidence references its profile; otherwise close via
+    access-revocation (MFA factor removal → global sign-out → ban →
+    profile deactivation), per phase3e2_task66_auth_mfa_closure_contract.txt,
+    determined per persona from actual retained referents at run time."
+
+  The final PASS checklist's "Auth closure PASS" criterion is amended from:
+    "all synthetic Auth users deleted"
+  to:
+    "every persona closed by the rule above, with the closure state
+    (hard-deleted, or all four access-revocation fields true) independently
+    verified — see phase3e2_task66_auth_mfa_closure_contract.txt Section 5."
+
+  The final PASS checklist's residue requirement is amended per
+  phase3e2_task66_retained_identity_manifest_contract.txt Section 4:
+    "unapproved residue = 0" replaces any reading that required "zero
+    surviving synthetic rows." A retained identity present on the frozen
+    manifest is not residue.
+
+============================================================
+2. WHAT DOES NOT CHANGE
+============================================================
+Everything else in the original Task #57 authorization is preserved
+verbatim:
+  - F1–F12 (all five F7 subchecks)
+  - G1 (T0–T8 rollback lane)
+  - G2 (T0–T10 committed lane)
+  - tenant isolation
+  - audit/security-event reconciliation
+  - Class-A cleanup (exact delete-exact targets, no CASCADE, no raw SQL)
+  - Class-B/C fixture retention (unrelated to identity rows)
+  - final residue reconciliation (amended only as above)
+  - authorized target identity re-confirmation before first mutation
+  - the execution-only rule: no source changes, no inline repair, no
+    redesign of acceptance behavior, STOP SAFE on any other failure
+  - required classification set A/B/C/D and the STOP-on-PASS instruction
+  - migration governance: 023 unchanged, 024 absent
+
+============================================================
+3. KNOWN OPEN GAP THIS DELTA DOES NOT RESOLVE
+============================================================
+Separately from the Auth-closure FK conflict, this session's earlier
+exploration of the reviewed contract found that the only tested, working
+call pattern for F1–F12 — executeCommittedFPlan(plan, executionAdapter)
+(committed-f-executor.ts) — performs bootstrap, F1–F12 execution, Class-A
+cleanup, AND Auth closure as one atomic call, with G1/G2 only invocable
+afterward (via bindGManifest + gIoAdapter.executeG2) using that same
+already-evolved manifest. The original Task #57 mandatory order lists
+G1 (step 8) / G2 (step 9) before cleanup (step 10) / Auth closure (step
+12). This ordering tension is UNCHANGED by the Task #66 identity-retention
+decision: amending WHAT Auth closure does (revoke vs. delete) does not by
+itself change WHEN the executor calls it. Resolving the ordering — e.g. by
+having the executor's Auth-closure step consult the retained-identity
+manifest before choosing delete vs. revoke per persona, regardless of
+whether that step runs before or after G1/G2 — is real implementation work
+against scripts/phase3e2-harness/committed-f-executor.ts,
+r2-live-auth-transport.ts, and r2-production-adapter-bundle.ts. It is
+explicitly NOT performed under Task #66 (governance only, no source
+changes) and must be done, reviewed, and tested before Task #57 can
+actually be executed live — "Task #57 may resume" (Section 4) means the
+governance blocker is cleared, not that the implementation is ready.
+
+============================================================
+4. RESUME CONDITION
+============================================================
+Task #57 may resume ONLY after:
+  (a) this contract delta is accepted, AND
+  (b) the implementation gap in Section 3 is closed and reviewed (adding
+      the access-revocation transport calls verified in
+      phase3e2_task66_identity_retention_decision.txt Section 3, wiring the
+      executor to choose delete-vs-revoke per persona from actual retained
+      referents, and producing the retained-identity manifest per
+      phase3e2_task66_retained_identity_manifest_contract.txt), AND
+  (c) a separate, explicit resume instruction is given.
+None of (a)-(c) is performed by this Task #66 governance closure itself.
+
+============================================================
+5. GATE
+============================================================
+TASK #57 CONTRACT DELTA FROZEN: STEP 12 AND THE RESIDUE CRITERION AMENDED
+AS ABOVE; EVERY OTHER REQUIREMENT PRESERVED; RESUME REMAINS GATED ON THE
+SECTION 3 IMPLEMENTATION GAP PLUS EXPLICIT AUTHORIZATION.

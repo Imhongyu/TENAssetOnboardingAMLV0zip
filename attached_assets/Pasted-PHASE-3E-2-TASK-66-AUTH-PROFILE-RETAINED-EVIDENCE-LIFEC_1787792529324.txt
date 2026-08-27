@@ -1,0 +1,306 @@
+PHASE 3E-2 — TASK #66
+AUTH / PROFILE / RETAINED-EVIDENCE
+LIFECYCLE CONTRACT CLOSURE
+
+GOVERNANCE ONLY
+
+NO SOURCE CHANGES
+NO LIVE SUPABASE
+NO AUTH ACTIONS
+NO DATABASE MUTATION
+NO MIGRATIONS
+NO TASK #57 EXECUTION
+NO DEPLOYMENT
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #57 reached:
+
+CLASSIFICATION D — LIVE SAFETY STOP
+
+before any live mutation because the prior Auth-closure contract required
+deleting synthetic Auth users, while immutable audit/security evidence retains
+FK references to the corresponding profiles.
+
+Canonical-schema investigation has now established:
+
+1. audit_events/security_events are immutable;
+
+2. their actor identity is preserved through user_id → profiles;
+
+3. existing schema has no supported detach/anonymize lifecycle;
+
+4. profiles.is_active already represents active/inactive application access;
+
+5. Supabase Auth supports disabling/banning an identity without deleting the
+   underlying auth.users row;
+
+6. hard deletion risks destroying/breaking retained evidentiary identity.
+
+Task #66 freezes the correct acceptance lifecycle.
+
+============================================================
+1. GOVERNANCE DECISION
+============================================================
+
+For a synthetic Task #57 persona whose identity is referenced by immutable
+retained acceptance evidence:
+
+AUTH CLOSURE SHALL MEAN:
+
+ACCESS REVOKED / IDENTITY RETAINED
+
+not:
+
+AUTH ROW HARD-DELETED.
+
+This is a governance interpretation of existing shipped schema semantics.
+
+No schema change is authorized.
+
+============================================================
+2. PROFILE CLOSURE
+============================================================
+
+At Task #57 closure, retained-evidence personas must have:
+
+profiles.is_active = false
+
+and must fail all application authorization paths requiring an active profile.
+
+The profile row remains solely to preserve immutable evidentiary identity.
+
+============================================================
+3. AUTH CLOSURE
+============================================================
+
+The corresponding synthetic Auth identity must become unable to authenticate.
+
+Freeze the reviewed mechanism as the existing supported equivalent of:
+
+- ban/disable user;
+- revoke/invalidate active sessions;
+- prevent future successful sign-in.
+
+Hard deletion is forbidden when required retained evidence references the
+profile/user chain.
+
+============================================================
+4. MFA / SESSION CLOSURE
+============================================================
+
+Freeze exact closure semantics for:
+
+- active access tokens;
+- refresh tokens;
+- MFA factors / TOTP enrollment;
+- sessions.
+
+Required end state:
+
+NO USABLE AUTHENTICATION CAPABILITY
+
+while preserving the minimum identity row required for immutable evidence.
+
+If supported existing APIs allow removing/un-enrolling the synthetic MFA factor
+without deleting the Auth user, require it.
+
+If MFA factor retention is structurally required, prove that banned/inactive
+state makes it unusable.
+
+Do not invent schema changes.
+
+============================================================
+5. RETENTION CLASS
+============================================================
+
+Reclassify only the exact synthetic identity rows required by retained immutable
+evidence as:
+
+CLASS C — RETAIN UNTIL DISPOSABLE R2 PROJECT DESTRUCTION
+
+This may include the minimum required:
+
+auth.users identity
+profiles row
+approved identity-binding rows
+
+but only where structurally necessary.
+
+Do not broadly retain unrelated Class-A fixtures.
+
+============================================================
+6. EVIDENCE RELATIONSHIP
+============================================================
+
+For each retained synthetic identity record freeze:
+
+persona
+Auth user ID runtime binding
+profile ID
+firm
+run marker
+referencing immutable event(s)
+retention reason
+Class C classification.
+
+Unknown retained identity:
+
+FAIL.
+
+============================================================
+7. FINAL RESIDUE SEMANTICS
+============================================================
+
+Task #57 PASS must require:
+
+UNAPPROVED RESIDUE = 0
+
+It must NOT require:
+
+ALL SYNTHETIC ROWS = 0.
+
+Approved retained Class B/C evidence and required evidentiary identity rows are
+not residue.
+
+============================================================
+8. ACCESS-REVOCATION VERIFICATION
+============================================================
+
+Task #57 final reconciliation must prove for every retained synthetic identity:
+
+profile inactive = true
+
+future sign-in denied
+
+existing session unusable/revoked
+
+required AAL session no longer usable
+
+no behavioral API access possible
+
+while:
+
+profile/user evidentiary identity remains queryable for retained immutable
+event attribution.
+
+============================================================
+9. PERSONAS WITHOUT RETAINED EVIDENCE
+============================================================
+
+If a synthetic persona has NO immutable retained evidence dependency and the
+existing FK graph safely permits deletion:
+
+retain the existing exact-owned hard-delete path if that is already the frozen
+contract.
+
+Do not retain identities unnecessarily.
+
+The retention exception must be evidence-driven.
+
+============================================================
+10. NO ACCEPTANCE WEAKENING
+============================================================
+
+This governance decision does NOT permit:
+
+leaving an active synthetic user
+
+leaving a usable session
+
+leaving an active profile
+
+ignoring failed Auth closure
+
+treating unknown Auth rows as approved residue.
+
+"Retained" means:
+
+INACTIVE + AUTHENTICATION DISABLED + EVIDENCE-REQUIRED.
+
+============================================================
+11. MIGRATION GOVERNANCE
+============================================================
+
+Migration 023 unchanged.
+
+Migration 024 remains ABSENT / NOT REQUIRED.
+
+No ON DELETE behavior changes.
+
+No audit/security schema changes.
+
+============================================================
+12. TASK #57 CONTRACT DELTA
+============================================================
+
+Replace only the prior hard-delete requirement for evidentiary personas with:
+
+ACCESS-REVOCATION CLOSURE.
+
+All other Task #57 requirements remain frozen.
+
+Specifically preserve:
+
+F1–F12
+G1
+G2
+tenant isolation
+audit/security reconciliation
+Class-A cleanup
+Class-B/C retention
+final residue reconciliation.
+
+============================================================
+13. REQUIRED ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task66_identity_retention_decision.txt
+
+phase3e2_task66_auth_mfa_closure_contract.txt
+
+phase3e2_task66_retained_identity_manifest_contract.txt
+
+phase3e2_task66_task57_contract_delta.txt
+
+phase3e2_task66_result.txt
+
+No implementation changes.
+
+============================================================
+14. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #66 AUTH/PROFILE RETAINED-EVIDENCE LIFECYCLE PASS —
+ACCESS-REVOCATION CLOSURE ADOPTED —
+EVIDENTIARY IDENTITIES CLASS C —
+NO SCHEMA CHANGE REQUIRED —
+TASK #57 MAY RESUME
+
+B.
+
+TASK #66 IDENTITY LIFECYCLE CONTRACT UNSAFE —
+TASK #57 REMAINS BLOCKED
+
+============================================================
+15. STOP
+============================================================
+
+If PASS:
+
+STOP.
+
+Do not execute Task #57 automatically.
+
+Task #57 must resume only after explicit authorization using the amended
+closure contract.
+
+STOP.

@@ -1,0 +1,139 @@
+PHASE 3E-2 — TASK #66
+IDENTITY RETENTION DECISION
+GOVERNANCE ONLY — NO SOURCE CHANGES — NO LIVE SUPABASE — NO AUTH ACTIONS —
+NO DATABASE MUTATION — NO MIGRATIONS — NO TASK #57 EXECUTION
+
+============================================================
+1. DECISION
+============================================================
+For a synthetic Task #57 persona whose profile is referenced by at least one
+immutable retained acceptance-evidence row (audit_events.user_id or
+security_events.user_id) at the time Auth/MFA closure would run:
+
+  AUTH CLOSURE MEANS: ACCESS REVOKED / IDENTITY RETAINED.
+  AUTH CLOSURE DOES NOT MEAN: AUTH ROW HARD-DELETED.
+
+For a synthetic persona with NO such retained-evidence dependency, determined
+from the actual retained referents at run time (never assumed in advance):
+
+  AUTH CLOSURE MEANS: the existing frozen exact-owned hard-delete path
+  (deleteOwnedSyntheticUser, r2-live-auth-transport.ts:201-222) remains the
+  correct and required action. Retention is evidence-driven, not blanket.
+
+This is a governance interpretation of existing shipped schema semantics. NO
+SCHEMA CHANGE IS AUTHORIZED OR REQUIRED.
+
+============================================================
+2. WHY OPTION A (ACCESS-REVOCATION) IS THE ONLY SAFE READING
+============================================================
+Schema facts (supabase/migrations/001_v1_phase1.sql), re-verified:
+  - profiles.id UUID PRIMARY KEY REFERENCES auth.users (id) ON DELETE CASCADE
+    (line 48).
+  - cases.assigned_to, cases.created_by, audit_events.user_id,
+    security_events.user_id all REFERENCES profiles (id) with NO ON DELETE
+    clause (Postgres default NO ACTION) (lines 100-101, 153, 173).
+  - audit_events and security_events are explicitly commented immutable:
+    "-- Audit events (business audit trail — immutable)" (line 147),
+    "-- No UPDATE or DELETE on audit_events (enforced by RLS + no policies
+    for those ops)" (line 162), "-- Security events (access log —
+    immutable)" (line 168).
+  - No denormalized actor-identity snapshot column exists on either table
+    (no actor_email/actor_name text field) — user_id is the only record of
+    who acted.
+
+Consequence: hard-deleting a synthetic Auth user whose profile is still
+referenced by a retained audit/security row is not merely risky — the
+cascade DELETE will be rejected by Postgres (FK violation on the
+referencing NO ACTION column) the instant it is attempted, on the real
+database, regardless of execution order. No reordering of cleanup / G1 / G2
+/ Auth-closure steps avoids this: retained evidence is permanent by
+definition, so the profile it references can never be safely
+cascade-deleted while that evidence exists.
+
+Option B (detach/anonymize the FK before deletion) has no supported
+existing mechanism: nulling user_id would erase the exact fact the
+"immutable" comment protects, and no snapshot column exists to preserve
+identity information after nulling. This is rejected (see
+phase3e2_task66_auth_closure_governance_decision.txt for the original
+comparative walk-through of B and C).
+
+Option C (schema change, e.g. ON DELETE SET NULL) is available in principle
+but explicitly excluded by the requester for Task #66 and not required —
+see Section 3 for the verified existing mechanisms that make it
+unnecessary.
+
+============================================================
+3. VERIFIED EXISTING MECHANISMS (NO SCHEMA CHANGE, NO NEW SOURCE)
+============================================================
+Confirmed against the real @supabase/auth-js GoTrueAdminApi source
+(github.com/supabase/supabase-js, packages/core/auth-js/src/GoTrueAdminApi.ts)
+and the app's own migration 001:
+
+  (a) profiles.is_active BOOLEAN NOT NULL DEFAULT TRUE — already-shipped
+      application column. Already read as an access gate in RLS/RPC
+      policies (the "AND p.is_active = TRUE" pattern used throughout the
+      migration-023 review corpus) and surfaced in
+      components/views/RoleAdminView.tsx and app/api/admin/profiles/*.
+      Setting it FALSE is a plain UPDATE, not a schema change.
+
+  (b) GoTrue admin ban: `updateUserById(uid, { ban_duration: '876000h' })`
+      → PUT /auth/v1/admin/users/{uid}. Verified directly in
+      GoTrueAdminApi.ts's own doc example. Sets banned_until far in the
+      future; blocks future sign-in and token refresh. Does not delete or
+      touch the auth.users row, so the profiles cascade never fires.
+
+  (c) GoTrue admin session revocation: `admin.signOut(jwt, scope)` → POST
+      /auth/v1/logout?scope={scope} using the persona's own previously
+      captured access token as bearer. Verified directly in
+      GoTrueAdminApi.ts. scope="global" invalidates that user's entire
+      refresh-token family, so the established AAL2 session cannot be
+      renewed.
+
+  (d) GoTrue admin MFA factor removal: `admin.mfa.deleteFactor({ userId,
+      id })` → DELETE /auth/v1/admin/users/{userId}/factors/{id}. Verified
+      directly in GoTrueAdminApi.ts. Un-enrolls the synthetic TOTP factor
+      without touching the user row.
+
+  Considered and NOT adopted: `admin.deleteUser(id, shouldSoftDelete=true)`
+  — also verified real (GoTrueAdminApi.ts doc comment: "Soft deletion
+  allows user identification from the hashed user ID but is not
+  reversible"). Rejected because it irreversibly hashes identifying fields
+  (email/phone), which would reduce the evidentiary value of the retained
+  identity (Section 6 requires the retained record stay attributable, e.g.
+  by persona/email, to its referencing events) for no benefit over (a)-(d)
+  above, which achieve the same access-denial outcome non-destructively.
+
+None of (a)-(d) is a schema change. None deletes or mutates auth.users or
+profiles rows for retained personas. None mutates audit_events or
+security_events.
+
+============================================================
+4. RETENTION CLASS
+============================================================
+The minimum identity rows structurally required to preserve immutable
+evidence attribution — auth.users identity, profiles row, and any approved
+identity-binding rows actually referenced by retained evidence — are
+reclassified as:
+
+  CLASS C — RETAIN UNTIL DISPOSABLE R2 PROJECT DESTRUCTION.
+
+This reclassification applies ONLY to the exact identity rows a retained
+event actually references. It does not broadly retain unrelated Class-A
+fixtures, and it does not change the Class A/B/C status of any other
+fixture already frozen in the committed-F / G1 / G2 contracts.
+
+============================================================
+5. MIGRATION GOVERNANCE
+============================================================
+Migration 023: unchanged. Migration 024: remains ABSENT / NOT REQUIRED.
+No ON DELETE behavior changes. No audit/security schema changes. No new
+columns, tables, or triggers. This decision is entirely an operational
+(API call sequencing) interpretation, not a schema act.
+
+============================================================
+6. GATE
+============================================================
+IDENTITY RETENTION DECISION FROZEN: ACCESS-REVOCATION CLOSURE FOR
+EVIDENCE-REFERENCED PERSONAS; HARD-DELETE RETAINED FOR ALL OTHERS.
+NO SCHEMA CHANGE REQUIRED. SEE phase3e2_task66_auth_mfa_closure_contract.txt
+FOR EXACT CLOSURE SEMANTICS.
