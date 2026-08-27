@@ -678,22 +678,39 @@ async function main(scenario: "ban-enforced" | "ban-not-enforced" = "ban-enforce
     expect(report.classification === "PASS", `expected PASS through the real CLI seam, got ${report.classification}: ${report.message}`);
     expect(report.cleanupStatus === "cleaned" || report.cleanupStatus === "not-required", `expected reconciled cleanup status, got ${report.cleanupStatus}`);
   } else {
-    // Task #78: when the real, low-level GoTrue response simulates a ban
-    // that was accepted but not enforced (the post-ban password grant for
-    // `notEnforcedTargetUserId` still returns a 2xx access_token/
+    // Task #78/#87: when the real, low-level GoTrue response simulates a
+    // ban that was accepted but not enforced (the post-ban password grant
+    // for `notEnforcedTargetUserId` still returns a 2xx access_token/
     // refresh_token), the REAL Task #57 orchestrator
     // (executeTask57Lifecycle -> closeOnePersona) throws for that persona.
-    // `executeAcceptanceFlow`'s own top-level try/catch (live-acceptance.ts)
-    // catches it, still runs `cleanupOwnedResources` (which reports
-    // "not-required" here because the Task #57 lifecycle path never
-    // populates the outer flow's own fixtures/sessions bookkeeping), and
-    // returns classification "FAIL" carrying that real cleanup status --
-    // not PASS, not a warning, not silently absorbed.
+    // Before Task #87, `executeAcceptanceFlow`'s own top-level try/catch
+    // (live-acceptance.ts) caught it and reported cleanupStatus
+    // "not-required" purely because the Task #57 lifecycle path never
+    // populates the outer flow's own fixtures/sessions bookkeeping -- the
+    // exact Task #86 structural bug. Task #87 repairs this: the real
+    // closure failure now folds into the reported cleanup status via
+    // `task57FailureDetail`, so this run is reported as CLEANUP_INCOMPLETE
+    // with cleanupStatus "failed" -- never PASS, never a silently-absorbed
+    // "not-required", and never the original FAIL/not-required pairing that
+    // used to conceal a real, unreconciled closure failure.
     expect(
-      report.classification === "FAIL",
-      `Task #78: expected the whole real Task #57 lifecycle to fail closed when a ban is accepted but not enforced, got ${report.classification}: ${report.message}`,
+      report.classification === "CLEANUP_INCOMPLETE",
+      `Task #78/#87: expected the whole real Task #57 lifecycle to report an unreconciled cleanup when a ban is accepted but not enforced, got ${report.classification}: ${report.message}`,
     );
-    expect(report.cleanupStatus === "not-required", `expected the real cleanupOwnedResources outcome for the Task #57 lifecycle path, got ${report.cleanupStatus}`);
+    expect(report.cleanupStatus === "failed", `expected the real cleanupOwnedResources outcome for the Task #57 lifecycle path, got ${report.cleanupStatus}`);
+    expect(
+      report.task57FailureDetail !== undefined
+        && report.task57FailureDetail.stage === "closure"
+        && report.task57FailureDetail.safeClosureStatus === "failed",
+      `Task #87: expected a structured closure-stage failure detail, got ${JSON.stringify(report.task57FailureDetail)}`,
+    );
+    expect(
+      report.task57FailureDetail !== undefined
+        && report.task57FailureDetail.ownedResourcesKnown.some(
+          (item) => item.actualUserId === notEnforcedTargetUserId && item.adapterReportedResult === "failed",
+        ),
+      "Task #87: expected the not-enforced persona to appear as a known, failed closure target.",
+    );
   }
 
   // === Bootstrap + F1-F12 dispatch proof =================================

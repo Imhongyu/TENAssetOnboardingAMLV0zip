@@ -49,9 +49,11 @@ import {
   executeCommittedFPhaseOne,
   type CommittedFAuthClosureTarget,
   type CommittedFExecutionAdapter,
+  type CommittedFPhaseOneResult,
 } from "./committed-f-executor";
 import type {
   CommittedFCleanupReceipt,
+  CommittedFPersona,
   CommittedFPlan,
 } from "./committed-f-contract";
 import { COMMITTED_F_PERSONAS } from "./committed-f-contract";
@@ -65,6 +67,75 @@ import {
 } from "./task67-access-revocation-contract";
 import { assertR2ProductionGIoBinding } from "./r2-g-production-adapter";
 import type { G2Io, G2Request } from "./scenario-executor";
+import { redact } from "./safety";
+
+/**
+ * Task #87 — a single shared terminal-status vocabulary for both the Auth/
+ * MFA safe-closure step and the residue-reconciliation step:
+ *
+ *   - "not-required": genuinely provable that nothing needed closing/
+ *     checking (only reachable when zero owned resources could exist).
+ *   - "success": the step ran against a fully known/resolved scope and
+ *     found nothing wrong.
+ *   - "failed": the step ran (or was owed) and did not reconcile.
+ *   - "unknown": the step's own scope cannot be trusted (the opaque-
+ *     bootstrap-failure case Task #86 found) -- never collapsed into
+ *     "not-required", which would silently re-introduce that exact bug.
+ */
+export type Task57SafeOutcomeStatus = "not-required" | "success" | "failed" | "unknown";
+
+/**
+ * One resolved persona's own closure attempt outcome, reported independently
+ * of the overall pass/fail so a caller can see exactly what this layer does
+ * and does not know. `absenceIndependentlyProven` is always `false`: Task
+ * #87 is deliberately observability/reporting-only and adds no new
+ * compensation or verification call (see Task #87 Section 8) -- this field
+ * exists so a future task that does add independent re-verification has an
+ * honest place to report it, instead of overloading `adapterReportedResult`.
+ */
+export interface Task57ClosureTargetOutcome {
+  readonly persona: CommittedFPersona;
+  readonly actualUserId: string;
+  readonly marker: string;
+  readonly compensationAttempted: boolean;
+  readonly adapterReportedResult: "success" | "failed";
+  readonly absenceIndependentlyProven: false;
+}
+
+export type Task57LifecycleFailureStage = "pre-bootstrap" | "F" | "G" | "cleanup" | "closure" | "residue";
+
+export interface Task57LifecycleFailureDetail {
+  readonly stage: Task57LifecycleFailureStage;
+  readonly operation: string;
+  readonly persona?: CommittedFPersona;
+  readonly returnedVsThrown: "returned" | "thrown";
+  readonly safeErrorClass: string;
+  readonly ownedResourcesKnown: readonly Task57ClosureTargetOutcome[];
+  readonly safeClosureAttempted: boolean;
+  readonly safeClosureStatus: Task57SafeOutcomeStatus;
+  readonly residueReconciliationStatus: Task57SafeOutcomeStatus;
+  readonly callOrder: readonly ("F" | "G" | "cleanup" | "closure" | "residue")[];
+}
+
+/**
+ * Task #87 — replaces the plain `Error` this function used to throw on every
+ * failure exit. Every field is already redacted/safe (see `redact()` calls
+ * at each throw site below) -- no password, token, MFA secret, Authorization
+ * header, or DB/R2 credential can reach `.message` or `.detail`.
+ */
+export class Task57LifecycleFailure extends Error {
+  readonly detail: Task57LifecycleFailureDetail;
+
+  constructor(message: string, detail: Task57LifecycleFailureDetail) {
+    super(message);
+    this.name = "Task57LifecycleFailure";
+    this.detail = detail;
+  }
+}
+
+function safeErrorClassOf(error: unknown): string {
+  return redact(error instanceof Error ? error.name : "UnknownError");
+}
 
 export interface Task57LifecycleAdapters {
   readonly execution: CommittedFExecutionAdapter;
@@ -99,11 +170,48 @@ export async function executeTask57Lifecycle(
 ): Promise<Task57LifecycleResult> {
   const callOrder: ("F" | "G" | "cleanup" | "closure" | "residue")[] = [];
 
-  const phaseOne = await executeCommittedFPhaseOne(plan, adapters.execution);
+  let phaseOne: CommittedFPhaseOneResult;
+  try {
+    phaseOne = await executeCommittedFPhaseOne(plan, adapters.execution);
+  } catch (error) {
+    // Task #86/#87: `executeCommittedFPhaseOne`'s own `assertCommittedFPlan`
+    // precondition check runs strictly before its own try block
+    // (committed-f-executor.ts), so a throw here means no adapter call --
+    // and therefore no owned resource of any kind -- was ever reached. This
+    // is the ONLY point in this function where "cleanup not required" is
+    // genuinely provable rather than merely unobserved; every other failure
+    // exit below goes through an opaque adapter call that may have created
+    // real resources before failing (see memory
+    // `phase3e2-task86-safe-closure-blindspot`).
+    throw new Task57LifecycleFailure(
+      redact(error instanceof Error ? `${error.name}: ${error.message}` : "Task 57 lifecycle failed before committed-F phase one could run."),
+      {
+        stage: "pre-bootstrap",
+        operation: "executeCommittedFPhaseOne:precondition",
+        returnedVsThrown: "thrown",
+        safeErrorClass: safeErrorClassOf(error),
+        ownedResourcesKnown: [],
+        safeClosureAttempted: false,
+        safeClosureStatus: "not-required",
+        residueReconciliationStatus: "not-required",
+        callOrder: Object.freeze([]),
+      },
+    );
+  }
   callOrder.push("F");
+
+  // Task #86/#87: once phaseOne has been reached, a `{outcome:"error"}`
+  // return came from INSIDE `bootstrapCommittedF` (or a later step in that
+  // same opaque try block) -- a call that may legitimately have created live
+  // resources before failing. A currently-empty `authClosureTargets` here
+  // does NOT prove absence of a real resource; only a resolved, known target
+  // list is trustworthy. This flag gates every "not-required" claim below so
+  // it can never again be reported from unrelated/missing bookkeeping.
+  const bootstrapOpaquelyFailed = phaseOne.outcome === "error" && phaseOne.authClosureTargets.length === 0;
 
   let gOutcome: "success" | "error" = "error";
   let gErrorClass: string | undefined;
+  let gReturnedVsThrown: "returned" | "thrown" = "returned";
   if (phaseOne.outcome === "success") {
     // Task #80: a *thrown* exception from any of these three calls must be
     // treated exactly like a returned `{outcome:"error"}` — never allowed to
@@ -120,12 +228,14 @@ export async function executeTask57Lifecycle(
     } catch (error) {
       gOutcome = "error";
       gErrorClass = error instanceof Error ? error.message : "G1/G2 dispatch threw an unexpected exception";
+      gReturnedVsThrown = "thrown";
     }
     callOrder.push("G");
   }
 
   const cleanupReceipts: CommittedFCleanupReceipt[] = [];
   const failures: unknown[] = [];
+  const fixtureCleanupFailures: unknown[] = [];
   if (phaseOne.preflightEstablished) {
     for (const scenario of phaseOne.workingPlan.scenarios) {
       for (const instruction of scenario.cleanupInstructions) {
@@ -145,6 +255,7 @@ export async function executeTask57Lifecycle(
           }
         } catch (error) {
           failures.push(error);
+          fixtureCleanupFailures.push(error);
         }
       }
     }
@@ -153,38 +264,127 @@ export async function executeTask57Lifecycle(
 
   const retainedIdentities: RetainedIdentityRecord[] = [];
   const closureReceipts: AccessRevocationClosureReceipt[] = [];
+  const closureOutcomes: Task57ClosureTargetOutcome[] = [];
+  const closureFailures: unknown[] = [];
+  let firstClosureFailurePersona: CommittedFPersona | undefined;
   for (const target of phaseOne.authClosureTargets) {
     try {
       await closeOnePersona(target, adapters, retainedIdentities, closureReceipts);
+      closureOutcomes.push({
+        persona: target.persona,
+        actualUserId: target.actualUserId,
+        marker: target.marker,
+        compensationAttempted: true,
+        adapterReportedResult: "success",
+        absenceIndependentlyProven: false,
+      });
     } catch (error) {
       failures.push(error);
+      closureFailures.push(error);
+      if (firstClosureFailurePersona === undefined) firstClosureFailurePersona = target.persona;
+      closureOutcomes.push({
+        persona: target.persona,
+        actualUserId: target.actualUserId,
+        marker: target.marker,
+        compensationAttempted: true,
+        adapterReportedResult: "failed",
+        absenceIndependentlyProven: false,
+      });
     }
   }
   callOrder.push("closure");
 
+  const safeClosureAttempted = phaseOne.authClosureTargets.length > 0;
+  const safeClosureStatus: Task57SafeOutcomeStatus = bootstrapOpaquelyFailed
+    ? "unknown"
+    : !safeClosureAttempted
+      ? "not-required"
+      : closureFailures.length > 0
+        ? "failed"
+        : "success";
+
   let residue: readonly { readonly table: string; readonly id: string }[] = [];
+  let residueFailed = false;
+  let residueError: unknown;
   try {
     residue = await adapters.execution.readUnexpectedResidue({ manifest: phaseOne.workingPlan.manifest });
     assertNoUnexpectedResidue(residue);
   } catch (error) {
     failures.push(error);
+    residueFailed = true;
+    residueError = error;
   }
   callOrder.push("residue");
 
+  // Task #87: a residue check run against a manifest this layer never
+  // confirmed was fully resolved (the opaque-bootstrap-failure case) cannot
+  // prove absence of residue for resources it never learned about. Report it
+  // as unknown -- never as a trustworthy "reconciled" -- even when the check
+  // itself happened to come back clean; see Task #87 Section 11.
+  const residueReconciliationStatus: Task57SafeOutcomeStatus = bootstrapOpaquelyFailed
+    ? "unknown"
+    : residueFailed
+      ? "failed"
+      : "success";
+
   if (phaseOne.outcome === "error") {
     const reason = phaseOne.error instanceof Error ? phaseOne.error.message : "committed-F execution failed";
-    throw new Error(
-      failures.length > 0 ? `${reason}; Task #57 lifecycle cleanup/closure/residue also failed.` : reason,
+    throw new Task57LifecycleFailure(
+      redact(failures.length > 0 ? `${reason}; Task #57 lifecycle cleanup/closure/residue also failed.` : reason),
+      {
+        stage: "F",
+        operation: "committed-f-phase-one:bootstrap-or-scenario-execution",
+        returnedVsThrown: "returned",
+        safeErrorClass: safeErrorClassOf(phaseOne.error),
+        ownedResourcesKnown: Object.freeze(closureOutcomes),
+        safeClosureAttempted,
+        safeClosureStatus,
+        residueReconciliationStatus,
+        callOrder: Object.freeze([...callOrder]),
+      },
     );
   }
   if (gOutcome !== "success") {
-    throw new Error(
-      `R2 G1/G2 dispatch did not succeed (${gErrorClass ?? "unknown error"})`
-      + (failures.length > 0 ? "; Task #57 lifecycle cleanup/closure/residue also failed." : "."),
+    throw new Task57LifecycleFailure(
+      redact(
+        `R2 G1/G2 dispatch did not succeed (${gErrorClass ?? "unknown error"})`
+        + (failures.length > 0 ? "; Task #57 lifecycle cleanup/closure/residue also failed." : "."),
+      ),
+      {
+        stage: "G",
+        operation: "g1-g2-dispatch",
+        returnedVsThrown: gReturnedVsThrown,
+        safeErrorClass: redact(gErrorClass ?? "UnknownG2Error"),
+        ownedResourcesKnown: Object.freeze(closureOutcomes),
+        safeClosureAttempted,
+        safeClosureStatus,
+        residueReconciliationStatus,
+        callOrder: Object.freeze([...callOrder]),
+      },
     );
   }
   if (failures.length > 0) {
-    throw new Error("Task #57 lifecycle cleanup/closure/residue failed.");
+    const primary: { stage: Task57LifecycleFailureStage; operation: string; error: unknown; persona?: CommittedFPersona } =
+      fixtureCleanupFailures.length > 0
+        ? { stage: "cleanup", operation: "class-a-fixture-cleanup", error: fixtureCleanupFailures[0] }
+        : closureFailures.length > 0
+          ? { stage: "closure", operation: "auth-mfa-closure", error: closureFailures[0], persona: firstClosureFailurePersona }
+          : { stage: "residue", operation: "residue-reconciliation", error: residueError };
+    throw new Task57LifecycleFailure(
+      redact("Task #57 lifecycle cleanup/closure/residue failed."),
+      {
+        stage: primary.stage,
+        operation: primary.operation,
+        persona: primary.persona,
+        returnedVsThrown: "thrown",
+        safeErrorClass: safeErrorClassOf(primary.error),
+        ownedResourcesKnown: Object.freeze(closureOutcomes),
+        safeClosureAttempted,
+        safeClosureStatus,
+        residueReconciliationStatus,
+        callOrder: Object.freeze([...callOrder]),
+      },
+    );
   }
 
   assertClosureCoverage(phaseOne.authClosureTargets, retainedIdentities, closureReceipts);

@@ -46,7 +46,11 @@ import {
   executeCommittedFPlan,
   type CommittedFExecutionAdapter,
 } from "./committed-f-executor";
-import type { Task57LifecycleResult } from "./task67-lifecycle-orchestrator";
+import {
+  Task57LifecycleFailure,
+  type Task57LifecycleFailureDetail,
+  type Task57LifecycleResult,
+} from "./task67-lifecycle-orchestrator";
 
 export const LIVE_EXECUTION_ENABLEMENT = "AUTHORIZED_LIVE_ONLY";
 export const LIVE_LANE = "bounded-committed-concurrency" as const;
@@ -109,7 +113,14 @@ export type CleanupStatus =
   | "not-started"
   | "not-required"
   | "cleaned"
-  | "failed";
+  | "failed"
+  /**
+   * Task #87 — reserved for exactly one case: `executeTask57Lifecycle`
+   * failed opaquely (Task #86's proven blind spot) and this layer cannot
+   * prove whether owned live resources remain. Never a fallback for
+   * ordinary missing bookkeeping -- see `cleanupOwnedResources` below.
+   */
+  | "unknown";
 
 export interface RunnerScenarioCounts {
   readonly scheduled: number;
@@ -127,6 +138,14 @@ export interface RunnerResult {
   readonly cleanupStatus: CleanupStatus;
   readonly immutableEvidenceReconciled: boolean;
   readonly message: string;
+  /**
+   * Task #87 — present only when `runtime.executeTask57Lifecycle` threw a
+   * `Task57LifecycleFailure`. Carries the independent, already-redacted
+   * stage/operation/persona/returned-vs-thrown/safe-closure/residue
+   * breakdown, so a caller never has to re-derive it from `message` or from
+   * unrelated bookkeeping.
+   */
+  readonly task57FailureDetail?: Task57LifecycleFailureDetail;
 }
 
 export interface LiveInvocation {
@@ -272,10 +291,15 @@ function emptyCounts(): MutableRunnerScenarioCounts {
   return { scheduled: 0, passed: 0, failed: 0, unsupported: 0 };
 }
 
+type RunnerResultFields = Partial<Pick<
+  RunnerResult,
+  "runId" | "marker" | "scenarioCounts" | "cleanupStatus" | "immutableEvidenceReconciled" | "task57FailureDetail"
+>>;
+
 function result(
   classification: RunnerClassification,
   message: string,
-  fields: Partial<Pick<RunnerResult, "runId" | "marker" | "scenarioCounts" | "cleanupStatus" | "immutableEvidenceReconciled">> = {},
+  fields: RunnerResultFields = {},
 ): RunnerResult {
   return {
     classification,
@@ -286,12 +310,13 @@ function result(
     message,
     ...(fields.runId ? { runId: fields.runId } : {}),
     ...(fields.marker ? { marker: fields.marker } : {}),
+    ...(fields.task57FailureDetail ? { task57FailureDetail: fields.task57FailureDetail } : {}),
   };
 }
 
 function blocked(
   message: string,
-  fields: Partial<Pick<RunnerResult, "runId" | "marker" | "scenarioCounts" | "cleanupStatus" | "immutableEvidenceReconciled">> = {},
+  fields: RunnerResultFields = {},
 ): RunnerResult {
   return result("BLOCKED", message, fields);
 }
@@ -437,6 +462,39 @@ function validateScenarioScope(runtime: LiveAcceptanceRuntime): readonly LiveSce
   return REQUIRED_LANE2_SCENARIO_IDS.filter((scenarioId) => !runtime.supportsScenario(scenarioId));
 }
 
+/**
+ * Task #87 — folds `Task57LifecycleFailure.detail` (the F1-F12/G1/G2
+ * committed-F persona set's own safe-closure/residue outcome) into the
+ * overall reported `CleanupStatus`. This is a SEPARATE resource/persona set
+ * from the `sessions`/`adapters` maps this function already reconciles
+ * below (Lane 2's outer concurrencyA/concurrencyB personas) -- see Task #86
+ * (memory `phase3e2-task86-safe-closure-blindspot`) for why the two must
+ * never be conflated: this function's own `sessions.size > 0` check has zero
+ * visibility into the Task 57 lifecycle path, and must never be trusted as
+ * a stand-in "not-required" verdict for it.
+ */
+function foldTask57ClosureIntoCleanupStatus(
+  base: CleanupStatus,
+  task57FailureDetail: Task57LifecycleFailureDetail | undefined,
+): CleanupStatus {
+  if (!task57FailureDetail) return base;
+  const { safeClosureStatus, residueReconciliationStatus } = task57FailureDetail;
+  if (base === "failed" || safeClosureStatus === "failed" || residueReconciliationStatus === "failed") {
+    return "failed";
+  }
+  if (safeClosureStatus === "unknown" || residueReconciliationStatus === "unknown") {
+    return "unknown";
+  }
+  // Both are "not-required" or "success" here. If either genuinely
+  // performed reconciliation work, the combined status must say so rather
+  // than falling back to whatever the (unrelated) base status happened to
+  // be computed from.
+  if (safeClosureStatus === "success" || residueReconciliationStatus === "success") {
+    return "cleaned";
+  }
+  return base;
+}
+
 async function cleanupOwnedResources(
   context: LiveRunContext,
   runtime: LiveAcceptanceRuntime,
@@ -446,6 +504,7 @@ async function cleanupOwnedResources(
   fixtureCleanupRequired: boolean,
   fixtureProvisioningUnreconciled: boolean,
   authProvisioningUnreconciled: boolean,
+  task57FailureDetail?: Task57LifecycleFailureDetail,
 ): Promise<{ readonly status: CleanupStatus; readonly reason?: string }> {
   let fixtureCleanupFailed = false;
   if (fixtureCleanupRequired) {
@@ -478,13 +537,17 @@ async function cleanupOwnedResources(
     || authProvisioningUnreconciled
   ) {
     return {
-      status: "failed",
+      status: foldTask57ClosureIntoCleanupStatus("failed", task57FailureDetail),
       reason: "Exact owned-fixture or synthetic-Auth cleanup did not reconcile.",
     };
   }
-  return {
-    status: fixtureCleanupRequired || sessions.size > 0 ? "cleaned" : "not-required",
-  };
+  const base: CleanupStatus = fixtureCleanupRequired || sessions.size > 0 ? "cleaned" : "not-required";
+  const status = foldTask57ClosureIntoCleanupStatus(base, task57FailureDetail);
+  return status === "failed"
+    ? { status, reason: "Task 57 lifecycle safe-closure or residue reconciliation did not reconcile." }
+    : status === "unknown"
+      ? { status, reason: "Task 57 lifecycle failed before its own safe-closure/residue scope could be trusted; owned-resource state is unproven." }
+      : { status };
 }
 
 /**
@@ -530,6 +593,10 @@ async function executeAcceptanceFlow(
   // below must reuse this outcome rather than invoking runtime.runScenario
   // ("G2", ...) a second time against the same shared R2 G-dispatch slot.
   let task57GOutcome: "success" | undefined;
+  // Task #87: captured independently of `stageFailure`'s generic message so
+  // the real Task 57 lifecycle outcome (stage/operation/persona/returned-vs-
+  // thrown/safe-closure/residue) is never lost to the outer catch below.
+  let task57FailureDetail: Task57LifecycleFailureDetail | undefined;
 
   try {
     const unsupported = validateScenarioScope(runtime);
@@ -557,7 +624,15 @@ async function executeAcceptanceFlow(
     const preflight = await runtime.preflight(context);
     validatePreflight(preflight);
     if (runtime.executeTask57Lifecycle) {
-      const task57Result = await runtime.executeTask57Lifecycle(context);
+      let task57Result: Task57LifecycleResult;
+      try {
+        task57Result = await runtime.executeTask57Lifecycle(context);
+      } catch (error) {
+        if (error instanceof Task57LifecycleFailure) {
+          task57FailureDetail = error.detail;
+        }
+        throw error;
+      }
       assertTask57LifecycleResult(context.manifest.runId, task57Result);
       task57GOutcome = task57Result.gOutcome;
       counts.scheduled += 12;
@@ -646,7 +721,9 @@ async function executeAcceptanceFlow(
     }
     const message = error instanceof BlockedInputError
       ? error.reason
-      : "A reviewed acceptance stage failed; later scenarios were not scheduled.";
+      : task57FailureDetail
+        ? `A reviewed acceptance stage failed (Task 57 lifecycle stage: ${task57FailureDetail.stage}, operation: ${task57FailureDetail.operation}); later scenarios were not scheduled.`
+        : "A reviewed acceptance stage failed; later scenarios were not scheduled.";
     stageFailure = result(
       error instanceof BlockedInputError ? "BLOCKED" : "FAIL",
       message,
@@ -654,6 +731,7 @@ async function executeAcceptanceFlow(
         runId: context.manifest.runId,
         marker: context.manifest.marker,
         scenarioCounts: { ...counts },
+        ...(task57FailureDetail ? { task57FailureDetail } : {}),
       },
     );
   }
@@ -667,13 +745,15 @@ async function executeAcceptanceFlow(
     fixturesProvisioned || fixtureProvisioningStarted,
     fixtureProvisioningUnreconciled,
     authProvisioningUnreconciled,
+    task57FailureDetail,
   );
-  if (cleanup.status === "failed") {
+  if (cleanup.status === "failed" || cleanup.status === "unknown") {
     return result("CLEANUP_INCOMPLETE", cleanup.reason ?? "Cleanup did not reconcile.", {
       runId: context.manifest.runId,
       marker: context.manifest.marker,
       scenarioCounts: { ...counts },
-      cleanupStatus: "failed",
+      cleanupStatus: cleanup.status,
+      ...(task57FailureDetail ? { task57FailureDetail } : {}),
     });
   }
 
@@ -810,6 +890,9 @@ export function serializeRunnerResult(resultValue: RunnerResult): string {
     cleanupStatus: resultValue.cleanupStatus,
     immutableEvidenceReconciled: resultValue.immutableEvidenceReconciled,
     message: resultValue.message,
+    // Already redacted at construction time (see Task57LifecycleFailure);
+    // passed through `redact()` again here as defense in depth.
+    task57FailureDetail: resultValue.task57FailureDetail,
   });
 }
 
