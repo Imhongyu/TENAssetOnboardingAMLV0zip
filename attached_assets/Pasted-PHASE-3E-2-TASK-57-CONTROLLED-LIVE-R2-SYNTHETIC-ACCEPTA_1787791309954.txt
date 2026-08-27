@@ -1,0 +1,351 @@
+PHASE 3E-2 — TASK #57
+CONTROLLED LIVE R2 SYNTHETIC ACCEPTANCE
+EXECUTION AUTHORIZATION
+
+Task #65 has passed:
+
+TASK #65 MINIMAL REAL R2 TRANSPORT SMOKE PASS —
+CONCRETE HTTP/AUTH/POSTGRES TRANSPORTS CONFIRMED AGAINST R2 —
+DUAL DB CONNECTION CAPABILITY CONFIRMED —
+ZERO MUTATIONS —
+ZERO SYNTHETIC USERS CREATED —
+READY FOR CONTROLLED TASK #57 LIVE SYNTHETIC ACCEPTANCE
+
+TASK #57 IS NOW EXPLICITLY AUTHORIZED.
+
+Use the EXISTING reviewed Task #57 acceptance contract.
+
+CRITICAL EXECUTION RULE:
+
+Task #57 is now an EXECUTION task, not an implementation task.
+
+Do NOT modify source before or during the acceptance run.
+
+Do NOT repair code inline if any scenario fails.
+
+Do NOT redesign acceptance behavior.
+
+If any source change appears necessary:
+
+STOP SAFE,
+complete only required cleanup/closure,
+and return TASK #57 PARTIAL / FAIL with the exact blocker.
+
+============================================================
+AUTHORIZED LIVE TARGET
+============================================================
+
+ONLY:
+
+Project ref:
+mponcjvkshoohlilgjcz
+
+API:
+https://mponcjvkshoohlilgjcz.supabase.co
+
+FORBIDDEN:
+
+Main POC:
+vwfrvxjiaoqhjaerbwau
+
+Old disposable:
+tllpcjwhqmvfkietzghq
+
+Before the first mutation:
+
+re-confirm target identity using the reviewed Task #65 transport path.
+
+Any ambiguity:
+
+STOP BEFORE MUTATION.
+
+============================================================
+ACCEPTED IMPLEMENTATION BASELINE
+============================================================
+
+Use the independently accepted implementation through:
+
+Task #64:
+FINAL LIVE-TRANSPORT REVIEW PASS
+
+Task #65:
+MINIMAL REAL R2 TRANSPORT SMOKE PASS
+
+Including the accepted repairs from:
+
+Task #58/#58R1
+Task #61
+Task #63
+
+Do not use:
+
+provisioning-design.ts generic Supabase integration
+
+SUPABASE_URL
+
+SUPABASE_SERVICE_ROLE_KEY
+
+generic app Supabase clients
+
+or any transport outside the reviewed R2-specific live composition.
+
+============================================================
+AUTHORIZED MUTATIONS
+============================================================
+
+Task #57 is explicitly authorized, on disposable R2 only, to perform the
+synthetic acceptance actions defined by the frozen Task #57 contract,
+including:
+
+- create exact synthetic Auth users;
+- password sign-in;
+- TOTP enrollment;
+- MFA challenge;
+- MFA verification;
+- AAL2/session proof;
+- materialize frozen synthetic fixtures;
+- execute F1–F12;
+- execute G1 T0–T8 rollback lane;
+- execute G2 T0–T10 committed lane;
+- perform approved Class-A cleanup;
+- delete exact run-owned Auth resources;
+- retain approved Class-B/C evidence;
+- perform final residue reconciliation.
+
+No real client/staff data.
+
+============================================================
+MANDATORY EXECUTION ORDER
+============================================================
+
+Execute fail-closed in this order:
+
+1. live R2 identity recheck
+2. clean-start / collision check
+3. freeze one fresh Task #57 run marker
+4. synthetic Auth lifecycle bootstrap
+5. fixture materialization
+6. F1–F12
+7. F-suite business/audit/security reconciliation
+8. G1
+9. G2
+10. cleanup
+11. retained-evidence reconciliation
+12. Auth/MFA closure
+13. final residue reconciliation
+14. local/static regression
+15. final classification
+
+Do not continue past a critical failed prerequisite except where necessary for
+safe cleanup/closure.
+
+============================================================
+F1–F12
+============================================================
+
+Require independent result for:
+
+F1
+F2
+F3
+F4
+F5
+F6
+
+F7-1
+F7-2
+F7-3
+F7-4
+F7-5
+
+F8
+F9
+F10
+F11
+F12
+
+Use the production mutation-observation path accepted by Task #64.
+
+No empty/default mutation observations.
+
+Every expected business delta must be independently reconciled from canonical
+R2 state.
+
+============================================================
+G1
+============================================================
+
+Execute the reviewed exact T0–T8 contract.
+
+Use canonical:
+
+cpi_assessments.review_date
+
+for the frozen lock probe.
+
+Require:
+
+BEGIN
+exact lock/timing assertions
+ROLLBACK
+independent post-rollback verification
+
+G1 committed business delta must be zero.
+
+============================================================
+G2
+============================================================
+
+Execute the reviewed exact T0–T10 committed contract.
+
+Require:
+
+two distinct live connection identities
+
+dedicated Task #52 questionnaire version
+
+canonical:
+
+superseded_at
+superseded_by
+
+exact committed final state
+
+exact audit evidence
+
+exact retained referents.
+
+Do not use cpi_assessments.status.
+
+============================================================
+CLEANUP
+============================================================
+
+Use the Task #61 accepted latest-runtime-manifest continuity path.
+
+No bootstrap-time stale manifest.
+
+For every Class-A cleanup:
+
+re-prove semantic ownership immediately before mutation.
+
+No CASCADE.
+
+No arbitrary raw cleanup SQL.
+
+Class B/C approved evidence must remain where required.
+
+============================================================
+FINAL PASS REQUIREMENT
+============================================================
+
+PASS requires all of:
+
+Auth lifecycle PASS
+MFA/AAL2 PASS
+tenant isolation PASS
+
+F1–F12 PASS
+all five F7 subchecks PASS
+
+G1 PASS
+G2 PASS
+
+business-state reconciliation PASS
+audit reconciliation PASS
+security-event reconciliation PASS
+
+Class-A cleanup PASS
+Class-B/C retention PASS
+Auth closure PASS
+
+UNAPPROVED RESIDUE = 0
+
+MAIN POC CONTACT = 0
+OLD DISPOSABLE CONTACT = 0
+
+Migration 023 SHA unchanged
+Migration 024 absent
+
+static-check-023 = 455 / 455
+
+============================================================
+FAILURE RULE
+============================================================
+
+If any acceptance assertion fails:
+
+DO NOT FIX SOURCE DURING TASK #57.
+
+Complete only the frozen safe cleanup/closure necessary to prevent unsafe
+residue.
+
+Then record:
+
+exact failed step
+exact live state
+what was cleaned
+what remains intentionally retained
+Auth-user closure state
+unapproved residue count
+minimum local repair required.
+
+============================================================
+REQUIRED FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #57 CONTROLLED LIVE SYNTHETIC ACCEPTANCE PASS —
+F1–F12 PASS —
+G1 PASS —
+G2 PASS —
+AUTH/MFA/AAL2 PASS —
+TENANT ISOLATION PASS —
+AUDIT/SECURITY EVIDENCE PASS —
+APPROVED CLEANUP/RETENTION PASS —
+UNAPPROVED RESIDUE ZERO —
+MIGRATION 023 LIVE BEHAVIORAL ACCEPTANCE PASS —
+READY FOR PHASE 3E-2 CLOSURE
+
+B.
+
+TASK #57 LIVE SYNTHETIC ACCEPTANCE PARTIAL —
+SAFE CLOSURE COMPLETED —
+PHASE 3E-2 REMAINS OPEN
+
+C.
+
+TASK #57 LIVE SYNTHETIC ACCEPTANCE FAIL —
+SAFE CLOSURE COMPLETED —
+PHASE 3E-2 REMAINS OPEN
+
+D.
+
+TASK #57 LIVE SAFETY STOP —
+NO FURTHER ACCEPTANCE ACTION PERFORMED
+
+============================================================
+STOP
+============================================================
+
+If PASS:
+
+STOP.
+
+Do not modify main POC.
+
+Do not start Phase 4.
+
+Do not apply another migration.
+
+The next step after PASS is only:
+
+PHASE 3E-2 ACCEPTANCE EVIDENCE FREEZE
++ DOCUMENTATION
++ GIT CHECKPOINT
++ PHASE 3 CLOSURE.
+
+Proceed with Task #57 now.
