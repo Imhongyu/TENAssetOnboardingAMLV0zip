@@ -169,28 +169,23 @@ function operationReceipt(result: CommittedFOperationResult): RequestReceipt {
   return result.receipt;
 }
 
+/**
+ * Task #82 — compensation must work for a persona whose profile was never
+ * created (the exact case that orphaned a real Auth user previously): it no
+ * longer pre-fetches the full, profile-requiring binding proof before
+ * deleting. `auth.deleteOwnedSyntheticUser` already re-verifies live
+ * ownership (id/marker/persona/email) via the lightweight, always-available
+ * creation record, so this stays fail-closed without depending on a
+ * `profiles` row existing.
+ */
 async function verifyAndDeleteOwnedAuthUser(
   auth: CommittedFAdapterBundle["auth"],
   request: {
     readonly persona: CommittedFPersona;
     readonly actualUserId: string;
     readonly marker: string;
-    readonly email: string;
   },
 ): Promise<void> {
-  const binding = await auth.readSyntheticUserBinding({
-    actualUserId: request.actualUserId,
-    marker: request.marker,
-    persona: request.persona,
-  });
-  if (
-    binding.actualUserId !== request.actualUserId
-    || binding.persona !== request.persona
-    || binding.marker !== request.marker
-    || binding.email !== request.email
-  ) {
-    throw new Error("R2 Auth ownership proof failed before deletion.");
-  }
   const deleted = await auth.deleteOwnedSyntheticUser({
     actualUserId: request.actualUserId,
     marker: request.marker,
@@ -240,6 +235,30 @@ export function composeR2CommittedFExecutionAdapter(
             throw new Error("R2 fixture bootstrap altered an exact synthetic Auth binding.");
           }
         }
+        // Task #82 — the dedicated "confirm full binding ready" step, run
+        // once per persona only after `bootstrapFixtureGraph` (profile
+        // creation) has succeeded for all of them. A failure here still has
+        // every persona's ownership already captured in `created`, so the
+        // catch block below compensates exactly as it would for any other
+        // bootstrap failure.
+        for (const persona of COMMITTED_F_PERSONAS) {
+          const original = request.manifest.auth[persona];
+          const actualUserId = created.get(persona) as string;
+          const proof = await bundle.auth.readSyntheticUserBinding({
+            actualUserId,
+            marker: original.marker,
+            persona,
+          });
+          if (
+            proof.actualUserId !== actualUserId
+            || proof.persona !== persona
+            || proof.marker !== original.marker
+            || proof.email !== original.email
+            || !proof.profileId
+          ) {
+            throw new Error("R2 fixture bootstrap did not produce a genuine full Auth+profile binding.");
+          }
+        }
         manifest = bootstrapped.manifest;
         return {
           ...bootstrapped,
@@ -261,7 +280,6 @@ export function composeR2CommittedFExecutionAdapter(
               persona,
               actualUserId,
               marker: binding.marker,
-              email: binding.email,
             });
           } catch (cleanupError) {
             cleanupFailures.push(cleanupError);
@@ -452,11 +470,13 @@ export function composeR2CommittedFExecutionAdapter(
     async closeAuthUser(request): Promise<AuthClosureReceipt> {
       if (!manifest) throw new Error("Auth closure requested before bootstrap.");
       const expected = manifest.auth[request.persona];
+      if (request.marker !== expected.marker) {
+        throw new Error("Auth closure marker does not match the bootstrapped manifest.");
+      }
       await verifyAndDeleteOwnedAuthUser(bundle.auth, {
         persona: request.persona,
         actualUserId: request.actualUserId,
         marker: request.marker,
-        email: expected.email,
       });
       return {
         persona: request.persona,

@@ -17,6 +17,7 @@ import type {
   R2AdminAuthTransport,
   R2AuthTransportPorts,
   R2SessionIdentityProof,
+  R2SyntheticUserCreationRecord,
   R2UserAuthTransport,
 } from "./r2-concrete-production-adapter";
 import type { AuthUserCreation, BindingProof } from "./production-adapters";
@@ -154,6 +155,35 @@ function firmForPersona(persona: CommittedFPersona): "firm-a" | "firm-b" {
   return persona === "secondFirm" ? "firm-b" : "firm-a";
 }
 
+/**
+ * Task #82 — the single live GET-user-and-check-ownership call shared by
+ * `readSyntheticUserCreationRecord`, `readSyntheticUserBinding`, and
+ * `deleteOwnedSyntheticUser`'s pre-delete re-check. Deliberately reads
+ * nothing from `profiles`: it proves only that a real, owned Auth user
+ * still exists with matching marker/persona metadata, which is true from
+ * the instant `createSyntheticUser` resolves -- independent of whether a
+ * `profiles` row has been provisioned yet.
+ */
+async function fetchOwnedUserRecord(
+  configuration: R2LiveAuthTransportConfiguration,
+  request: { readonly actualUserId: string; readonly marker: string; readonly persona: CommittedFPersona },
+  context: string,
+): Promise<{ readonly email: string }> {
+  const { status, body } = await fetchJson(
+    configuration.fetchImpl,
+    `${configuration.projectUrl}/auth/v1/admin/users/${encodeURIComponent(request.actualUserId)}`,
+    "GET",
+    authHeaders(configuration.secretKey),
+  );
+  if (status < 200 || status >= 300) throw new Error(`R2 Auth admin ${context} failed (status ${status}).`);
+  const record = asRecord(body);
+  const metadata = asRecord(record.user_metadata ?? {});
+  if (metadata.phase3e2_marker !== request.marker || metadata.phase3e2_persona !== request.persona) {
+    throw new Error(`R2 Auth admin ${context}: returned user is not owned by this run's marker/persona.`);
+  }
+  return { email: requireString(record, "email", context) };
+}
+
 export function createR2LiveAdminAuthTransport(configuration: R2LiveAuthTransportConfiguration): R2AdminAuthTransport {
   const transport: R2AdminAuthTransport = {
     async createSyntheticUser(request: AuthUserCreation & { readonly password: string }) {
@@ -173,23 +203,23 @@ export function createR2LiveAdminAuthTransport(configuration: R2LiveAuthTranspor
       const record = asRecord(body);
       return { actualUserId: requireString(record, "id", "admin createSyntheticUser") };
     },
+    async readSyntheticUserCreationRecord(request: {
+      readonly actualUserId: string; readonly marker: string; readonly persona: CommittedFPersona;
+    }): Promise<R2SyntheticUserCreationRecord> {
+      const owned = await fetchOwnedUserRecord(configuration, request, "readSyntheticUserCreationRecord");
+      return Object.freeze({
+        actualUserId: request.actualUserId,
+        email: owned.email,
+        persona: request.persona,
+        marker: request.marker,
+      });
+    },
     async readSyntheticUserBinding(request: { readonly actualUserId: string; readonly marker: string; readonly persona: CommittedFPersona }): Promise<BindingProof> {
-      const { status, body } = await fetchJson(
-        configuration.fetchImpl,
-        `${configuration.projectUrl}/auth/v1/admin/users/${encodeURIComponent(request.actualUserId)}`,
-        "GET",
-        authHeaders(configuration.secretKey),
-      );
-      if (status < 200 || status >= 300) throw new Error(`R2 Auth admin readSyntheticUserBinding failed (status ${status}).`);
-      const record = asRecord(body);
-      const metadata = asRecord(record.user_metadata ?? {});
-      if (metadata.phase3e2_marker !== request.marker || metadata.phase3e2_persona !== request.persona) {
-        throw new Error("R2 Auth admin readSyntheticUserBinding: returned user is not owned by this run's marker/persona.");
-      }
+      const owned = await fetchOwnedUserRecord(configuration, request, "readSyntheticUserBinding");
       const profile = await readProfileRow(configuration, request.actualUserId);
       return Object.freeze({
         actualUserId: request.actualUserId,
-        email: requireString(record, "email", "admin readSyntheticUserBinding"),
+        email: owned.email,
         persona: request.persona,
         marker: request.marker,
         firm: firmForPersona(request.persona),
@@ -199,17 +229,10 @@ export function createR2LiveAdminAuthTransport(configuration: R2LiveAuthTranspor
       });
     },
     async deleteOwnedSyntheticUser(request: { readonly actualUserId: string; readonly marker: string; readonly persona: CommittedFPersona }) {
-      const { status, body } = await fetchJson(
-        configuration.fetchImpl,
-        `${configuration.projectUrl}/auth/v1/admin/users/${encodeURIComponent(request.actualUserId)}`,
-        "GET",
-        authHeaders(configuration.secretKey),
-      );
-      if (status < 200 || status >= 300) throw new Error(`R2 Auth admin deleteOwnedSyntheticUser ownership re-check failed (status ${status}).`);
-      const metadata = asRecord(asRecord(body).user_metadata ?? {});
-      if (metadata.phase3e2_marker !== request.marker || metadata.phase3e2_persona !== request.persona) {
-        throw new Error("R2 Auth admin deleteOwnedSyntheticUser refused: ownership re-check failed just before deletion.");
-      }
+      // Task #82 — re-checks live ownership through the same lightweight,
+      // profile-independent path as creation, so compensation for a persona
+      // whose profile was never created still works.
+      await fetchOwnedUserRecord(configuration, request, "deleteOwnedSyntheticUser ownership re-check");
       const deleteResult = await fetchJson(
         configuration.fetchImpl,
         `${configuration.projectUrl}/auth/v1/admin/users/${encodeURIComponent(request.actualUserId)}`,

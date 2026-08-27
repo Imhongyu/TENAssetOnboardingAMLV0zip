@@ -35,8 +35,31 @@ import {
   type CombinedFixtureRef, type R2AuxiliaryFixtureManifest, type R2AuxiliaryFixtureKey,
 } from "./r2-auxiliary-fixture-manifest";
 
+/**
+ * Task #82 — the immutable identity facts a synthetic Auth user carries the
+ * instant it is created: id/email/persona/marker, proven directly off the
+ * GoTrue user record itself. Deliberately excludes profile/firm/role, which
+ * are provisioned in a later bootstrap phase (see `bootstrapCommittedF` in
+ * r2-production-adapter-bundle.ts) and must never gate ownership capture or
+ * compensation for a freshly-created Auth user.
+ */
+export interface R2SyntheticUserCreationRecord {
+  readonly actualUserId: string;
+  readonly email: string;
+  readonly persona: CommittedFPersona;
+  readonly marker: string;
+}
+
 export interface R2AdminAuthTransport {
   createSyntheticUser(request: AuthUserCreation & { readonly password: string }): Promise<{ readonly actualUserId: string }>;
+  /**
+   * Task #82 — lightweight ownership proof, safe to call the instant
+   * `createSyntheticUser` resolves or immediately before a compensating
+   * delete, regardless of whether a `profiles` row exists yet.
+   */
+  readSyntheticUserCreationRecord(request: {
+    readonly actualUserId: string; readonly marker: string; readonly persona: CommittedFPersona;
+  }): Promise<R2SyntheticUserCreationRecord>;
   readSyntheticUserBinding(request: {
     readonly actualUserId: string; readonly marker: string; readonly persona: CommittedFPersona;
   }): Promise<BindingProof>;
@@ -440,7 +463,16 @@ export interface R2ConcreteProductionAdapterConfiguration {
 }
 
 type StoredIdentity = AuthUserCreation & {
-  readonly actualUserId: string; readonly proof: BindingProof; readonly password: string;
+  readonly actualUserId: string;
+  /**
+   * Task #82 — `null` from the moment the Auth user is created until
+   * `readSyntheticUserBinding` (the dedicated "confirm full binding ready"
+   * step, called once per persona after profiles are provisioned) upgrades
+   * it to a real `BindingProof`. Ownership (id/email/persona/marker) is
+   * captured unconditionally at creation, independent of this field.
+   */
+  readonly proof: BindingProof | null;
+  readonly password: string;
 };
 
 const SECRET_KEY = /pass(word)?|secret|token|authorization|challenge|factor|code/i;
@@ -464,14 +496,22 @@ function redactOperation(result: CommittedFOperationResult): CommittedFOperation
   });
 }
 
+/**
+ * Task #82 — when `expected.proof` is still `null` this is the FIRST full
+ * binding confirmation for this identity: `actual` is checked for internal
+ * consistency (id/email/persona/marker match the creation request, firm
+ * matches the persona formula, a profile is actually attached) with nothing
+ * yet to compare it against. Once `expected.proof` is set, every one of
+ * those same fields must also match the previously-confirmed proof exactly
+ * (no drift) -- this is the original, unweakened check.
+ */
 function assertIdentity(expected: StoredIdentity, actual: BindingProof): void {
   const expectedFirm = expected.persona === "secondFirm" ? "firm-b" : "firm-a";
   if (
     actual.actualUserId !== expected.actualUserId || actual.email !== expected.email
     || actual.persona !== expected.persona || actual.marker !== expected.marker
-    || actual.profileId !== expected.proof.profileId
-    || actual.firm !== expected.proof.firm
     || actual.firm !== expectedFirm || !actual.profileId
+    || (expected.proof !== null && (actual.profileId !== expected.proof.profileId || actual.firm !== expected.proof.firm))
   ) throw new Error("R2 Auth identity proof is not bound to the synthetic user.");
 }
 function assertSessionIdentity(expected: StoredIdentity, actual: R2SessionIdentityProof): void {
@@ -480,11 +520,18 @@ function assertSessionIdentity(expected: StoredIdentity, actual: R2SessionIdenti
     throw new Error("R2 session profile is not owned by the authenticated user.");
   }
 }
+/** Task #82 — lightweight creation-time identity check; no profile/firm/role field exists yet. */
+function assertCreationRecord(expected: AuthUserCreation, actualUserId: string, actual: R2SyntheticUserCreationRecord): void {
+  if (
+    actual.actualUserId !== actualUserId || actual.email !== expected.email
+    || actual.persona !== expected.persona || actual.marker !== expected.marker
+  ) throw new Error("R2 Auth synthetic-user creation record is not bound to the requested identity.");
+}
 
-function sessionFor(identity: StoredIdentity, aal: "aal1" | "aal2"): CommittedFSession {
+function sessionFor(identity: StoredIdentity, aal: "aal1" | "aal2", firm: "firm-a" | "firm-b"): CommittedFSession {
   return Object.freeze({
     kind: "committed-f-user-session", userId: identity.actualUserId, persona: identity.persona,
-    marker: identity.marker, firm: identity.proof.firm, aal,
+    marker: identity.marker, firm, aal,
     origin: aal === "aal1" ? "pre-mfa" : "post-mfa", clientKind: "user-session",
   });
 }
@@ -516,9 +563,19 @@ export function createR2ConcreteProductionAdapterBundle(
         if (!password) throw new Error("missing password");
         const created = await configuration.auth.admin.createSyntheticUser({ ...request, password });
         if (!created.actualUserId) throw new Error("missing user ID");
-        const proof = await configuration.auth.admin.readSyntheticUserBinding({ ...request, actualUserId: created.actualUserId });
-        const stored = Object.freeze({ ...request, actualUserId: created.actualUserId, proof, password });
-        assertIdentity(stored, proof);
+        // Task #82 — verify only the immutable identity facts here, never the
+        // full profile/firm/role binding: profiles are provisioned in a later
+        // bootstrap phase, after every persona's Auth user has been created,
+        // so requiring one here would make the first persona's creation
+        // unconditionally fail (the original live defect). Capturing
+        // ownership at this lightweight checkpoint, before any
+        // profile-dependent read, is what lets a later failure still
+        // compensate (delete) this exact user.
+        const record = await configuration.auth.admin.readSyntheticUserCreationRecord({
+          actualUserId: created.actualUserId, marker: request.marker, persona: request.persona,
+        });
+        assertCreationRecord(request, created.actualUserId, record);
+        const stored: StoredIdentity = Object.freeze({ ...request, actualUserId: created.actualUserId, proof: null, password });
         identities.set(request.persona, stored);
         return Object.freeze({ actualUserId: created.actualUserId });
       });
@@ -529,21 +586,30 @@ export function createR2ConcreteProductionAdapterBundle(
         if (!known || known.actualUserId !== request.actualUserId || known.marker !== request.marker) {
           throw new Error("unowned binding");
         }
+        // Task #82 — this is the dedicated "confirm full binding ready" step:
+        // called once per persona, after profiles have been provisioned, it
+        // upgrades the stored identity's proof from `null` to the real,
+        // profile-bearing `BindingProof`. A later call re-validates against
+        // the already-confirmed proof (no drift), exactly as before.
         const proof = await configuration.auth.admin.readSyntheticUserBinding(request);
         assertIdentity(known, proof);
-        return Object.freeze({ ...proof, additionalRoles: Object.freeze([...proof.additionalRoles]) });
+        const frozenProof = Object.freeze({ ...proof, additionalRoles: Object.freeze([...proof.additionalRoles]) });
+        identities.set(request.persona, Object.freeze({ ...known, proof: frozenProof }));
+        return frozenProof;
       });
     },
     async createAal1Session({ persona }) {
       return authCall("password sign-in", async () => {
         const known = identities.get(persona);
         if (!known) throw new Error("missing synthetic user");
+        if (!known.proof) throw new Error("full Auth+profile binding not yet confirmed");
+        const knownFirm = known.proof.firm;
         const user = configuration.auth.openUserSession();
         const signedIn = await user.signInWithPassword({ email: known.email, password: known.password });
         if (!signedIn.accessToken) throw new Error("missing access token");
         const proof = await user.currentIdentity();
         assertIdentity(known, proof);
-        const session = sessionFor(known, "aal1");
+        const session = sessionFor(known, "aal1", knownFirm);
         liveSessions.add(session);
         sessionTransports.set(session, user);
         sessionTokens.set(session, signedIn.accessToken);
@@ -560,6 +626,11 @@ export function createR2ConcreteProductionAdapterBundle(
         if (!known || !liveSessions.has(session) || session.persona !== persona || session.aal !== "aal1") {
           throw new Error("invalid AAL1 session");
         }
+        // An AAL1 session only ever exists for a persona whose full binding
+        // was already confirmed by `readSyntheticUserBinding` (createAal1Session
+        // requires `known.proof`), so this can never legitimately be null here.
+        if (!known.proof) throw new Error("full Auth+profile binding not yet confirmed");
+        const knownFirm = known.proof.firm;
         const user = sessionTransports.get(session);
         if (!user) throw new Error("missing user transport");
         assertSessionIdentity(known, await user.currentIdentity());
@@ -570,7 +641,7 @@ export function createR2ConcreteProductionAdapterBundle(
         await user.verifyTotp({ factorId: factor.factorId, challengeId: challenge.challengeId, code: configuration.auth.totpCode(factor.secret) });
         assertSessionIdentity(known, await user.currentIdentity());
         if (await user.currentAal() !== "aal2") throw new Error("missing AAL2");
-        const aal2 = sessionFor(known, "aal2");
+        const aal2 = sessionFor(known, "aal2", knownFirm);
         liveSessions.add(aal2);
         sessionTransports.set(aal2, user);
         const aal2Token = sessionTokens.get(session) as string;
@@ -588,7 +659,12 @@ export function createR2ConcreteProductionAdapterBundle(
         if (!known || known.actualUserId !== request.actualUserId || known.marker !== request.marker) {
           throw new Error("unowned user");
         }
-        assertIdentity(known, await configuration.auth.admin.readSyntheticUserBinding(request));
+        // Task #82 — deletion (including compensation for a persona whose
+        // full binding was never confirmed) must never require a profile
+        // row to exist. Re-verify only the lightweight, always-available
+        // creation record immediately before deleting.
+        const record = await configuration.auth.admin.readSyntheticUserCreationRecord(request);
+        assertCreationRecord(known, known.actualUserId, record);
         const deleted = await configuration.auth.admin.deleteOwnedSyntheticUser(request);
         identities.delete(request.persona);
         return deleted;
@@ -602,7 +678,7 @@ export function createR2ConcreteProductionAdapterBundle(
     }
     const known = identities.get(session.persona);
     const user = sessionTransports.get(session);
-    if (!known || !user || session.userId !== known.actualUserId || session.marker !== known.marker || session.firm !== known.proof.firm) {
+    if (!known || !user || !known.proof || session.userId !== known.actualUserId || session.marker !== known.marker || session.firm !== known.proof.firm) {
       throw new Error("R2 behavioral session ownership proof is incomplete.");
     }
     try {

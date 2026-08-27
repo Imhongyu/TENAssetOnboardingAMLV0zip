@@ -55,6 +55,10 @@ function fakeConfiguration(calls: string[], identity = "user-1"): R2ConcreteProd
       totpCode: () => "123456",
       admin: {
         createSyntheticUser: async () => { calls.push("admin.create"); return { actualUserId: "user-1" }; },
+        readSyntheticUserCreationRecord: async () => {
+          calls.push("admin.create-record");
+          return { actualUserId: identity, email: proof.email, persona: proof.persona, marker: proof.marker };
+        },
         readSyntheticUserBinding: async () => { calls.push("admin.read"); return proof; },
         deleteOwnedSyntheticUser: async () => { calls.push("admin.delete"); return { deleted: true as const }; },
       },
@@ -109,6 +113,16 @@ async function run(): Promise<void> {
     "Auth failure diagnostics exposed an injected password value.",
   );
   await bundle.auth.createSyntheticUser({ persona: "viewer", email: "marker-viewer@invalid.example", marker: "MARKER" });
+  expect(!calls.includes("admin.read"), "Creation self-verified via the full, profile-requiring binding check instead of the lightweight creation record.");
+  await rejects(
+    () => bundle.auth.createAal1Session({ persona: "viewer" }),
+    "AAL1 session was issued before the full Auth+profile binding was confirmed (Task #82 ordering).",
+  );
+  // Task #82 — the dedicated "confirm full binding ready" step: called once
+  // per persona after profile provisioning, in real code this lives in
+  // bootstrapCommittedF (r2-production-adapter-bundle.ts).
+  const confirmedProof = await bundle.auth.readSyntheticUserBinding({ actualUserId: "user-1", marker: "MARKER", persona: "viewer" });
+  expect(confirmedProof.actualUserId === "user-1" && !!confirmedProof.profileId, "Full binding confirmation did not return a profile-bearing proof.");
   const aal1 = await bundle.auth.createAal1Session({ persona: "viewer" });
   const aal2 = await bundle.auth.upgradeToAal2({ persona: "viewer", session: aal1 });
   expect(aal2.aal === "aal2" && aal2.origin === "post-mfa", "MFA did not produce a post-MFA AAL2 proof.");

@@ -96,6 +96,56 @@ async function main(): Promise<void> {
   expect(created.actualUserId === "user-abc", "createSyntheticUser must return the id from the GoTrue response");
   expect(adminCalls.every((call) => call.init.headers.apikey === secretKey), "every admin request must carry apikey: <secretKey>");
 
+  // --- Task #82: readSyntheticUserCreationRecord is profile-independent ------
+  // Uses a transport whose fetch throws on any `profiles`/`profile_additional_roles`
+  // read, proving the lightweight creation-record path never touches them --
+  // the exact property that fixes the real ordering defect (createSyntheticUser
+  // used to self-verify via the full, profile-requiring check before any
+  // profile row could possibly exist).
+  const noProfileFetch: R2FetchLike = async (url, init) => {
+    if (url.includes("/rest/v1/profiles") || url.includes("/rest/v1/profile_additional_roles")) {
+      throw new Error("readSyntheticUserCreationRecord must never query profiles");
+    }
+    if (url.includes("/auth/v1/admin/users/user-abc") && init.method === "GET") {
+      return jsonResponse(200, {
+        id: "user-abc",
+        email: "marker-admin@invalid.example",
+        user_metadata: { phase3e2_persona: "admin", phase3e2_marker: "TASK58MARKER" },
+      });
+    }
+    if (url.includes("/auth/v1/admin/users/user-abc") && init.method === "DELETE") {
+      return jsonResponse(200, {});
+    }
+    throw new Error(`unexpected creation-record fetch: ${init.method} ${url}`);
+  };
+  const noProfileAdmin = createR2LiveAdminAuthTransport({ fetchImpl: noProfileFetch, projectUrl: "https://mponcjvkshoohlilgjcz.supabase.co", secretKey });
+  const creationRecord = await passes(
+    () => noProfileAdmin.readSyntheticUserCreationRecord({ actualUserId: "user-abc", marker: "TASK58MARKER", persona: "admin" }),
+    "readSyntheticUserCreationRecord must succeed with no profile row present (Task #82 ordering fix)",
+  );
+  expect(
+    creationRecord.actualUserId === "user-abc" && creationRecord.email === "marker-admin@invalid.example"
+    && creationRecord.persona === "admin" && creationRecord.marker === "TASK58MARKER",
+    "readSyntheticUserCreationRecord must return the exact identity facts from the GoTrue user record",
+  );
+  await throws(
+    () => noProfileAdmin.readSyntheticUserCreationRecord({ actualUserId: "user-abc", marker: "WRONG-MARKER", persona: "admin" }),
+    "readSyntheticUserCreationRecord must refuse a marker mismatch (ownership check)",
+  );
+  // The full binding check, against the same profile-less transport, must
+  // still fail closed once it actually needs a profile row.
+  await throws(
+    () => noProfileAdmin.readSyntheticUserBinding({ actualUserId: "user-abc", marker: "TASK58MARKER", persona: "admin" }),
+    "readSyntheticUserBinding must still fail closed when no profile row exists",
+  );
+  // ...but deletion (compensation) must still work with no profile row,
+  // since it re-checks ownership through the same lightweight path.
+  const compensated = await passes(
+    () => noProfileAdmin.deleteOwnedSyntheticUser({ actualUserId: "user-abc", marker: "TASK58MARKER", persona: "admin" }),
+    "deleteOwnedSyntheticUser must succeed with no profile row present (Task #82 compensation)",
+  );
+  expect(compensated.deleted === true, "deleteOwnedSyntheticUser must report deleted: true even with no profile row");
+
   const binding = await passes(
     () => admin.readSyntheticUserBinding({ actualUserId: "user-abc", marker: "TASK58MARKER", persona: "admin" }),
     "readSyntheticUserBinding must succeed when marker/persona match",

@@ -65,6 +65,11 @@ class ConcretePorts {
             });
             return { actualUserId };
           },
+          readSyntheticUserCreationRecord: async (request) => {
+            const proof = this.users.get(request.persona);
+            if (!proof || proof.actualUserId !== request.actualUserId || proof.marker !== request.marker) throw new Error("unowned");
+            return { actualUserId: proof.actualUserId, email: proof.email, persona: proof.persona, marker: proof.marker };
+          },
           readSyntheticUserBinding: async (request) => {
             const proof = this.users.get(request.persona);
             if (!proof || proof.actualUserId !== request.actualUserId || proof.marker !== request.marker) throw new Error("unowned");

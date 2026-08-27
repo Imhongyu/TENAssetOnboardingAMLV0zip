@@ -1,0 +1,508 @@
+PHASE 3E-2 — TASK #82
+REAL R2 AUTH-BOOTSTRAP ORDERING REPAIR
+
+LOCAL IMPLEMENTATION + LOCAL VALIDATION ONLY
+
+NO LIVE SUPABASE
+NO REAL HTTP
+NO REAL DATABASE CONNECTION
+NO AUTH/MFA LIVE ACTION
+NO LIVE F1–F12
+NO LIVE G1/G2
+NO MIGRATIONS
+NO DEPLOYMENT
+DO NOT RUN TASK #57
+
+============================================================
+0. PURPOSE
+============================================================
+
+The first controlled live Task #57 attempt exposed a real ordering defect in
+the R2 acceptance Auth bootstrap.
+
+Observed live sequence:
+
+1. createSyntheticUser creates a real synthetic Auth user;
+2. the R2 adapter immediately performs full readiness/profile verification;
+3. the corresponding profile row does not yet exist because profile creation
+   occurs later in the accepted bootstrap lifecycle;
+4. createSyntheticUser throws;
+5. the newly created Auth identity is not returned/registered in time for the
+   outer compensation path;
+6. one orphaned synthetic Auth user remains.
+
+The orphan has now been manually removed through a separately authorized,
+bounded cleanup.
+
+R2 clean-start has been re-verified:
+
+marked Auth residue = 0
+business/acceptance tables = zero or known seed baseline
+F1–F12 writes = 0
+G1 writes = 0
+G2 writes = 0.
+
+Task #82 must repair ONLY this Auth-bootstrap ordering defect.
+
+============================================================
+1. CORE LIFECYCLE PRINCIPLE
+============================================================
+
+Separate these two lifecycle facts:
+
+A. AUTH IDENTITY CREATED / OWNED
+
+from:
+
+B. FULL AUTH + PROFILE BINDING READY.
+
+Immediately after successful Admin Auth creation:
+
+the exact Auth identity must be considered OWNED by the current synthetic run.
+
+Full profile-dependent verification may occur only after the profile has been
+created at the proper later lifecycle stage.
+
+============================================================
+2. DO NOT CHANGE PRODUCTION BUSINESS SEMANTICS
+============================================================
+
+Do NOT modify:
+
+F1–F12
+G1
+G2
+Task #66 retained-identity governance
+Task #74 G2 cleanup semantics
+Task #76 future-signin proof
+Task #80 safe-closure policy
+schema
+migrations
+RLS.
+
+This is a bootstrap ordering / ownership-continuity repair only.
+
+============================================================
+3. createSyntheticUser
+============================================================
+
+Inspect the real R2 production implementation of:
+
+createSyntheticUser
+
+in:
+
+r2-concrete-production-adapter.ts
+
+or current exact equivalent.
+
+After successful Admin Auth creation:
+
+return/capture the exact created Auth identity WITHOUT requiring a profile row
+that is not yet contractually expected to exist.
+
+Do not perform full profile readiness verification at this stage.
+
+============================================================
+4. IMMEDIATE OWNERSHIP CAPTURE
+============================================================
+
+As soon as Auth creation succeeds, the caller/runtime must know at minimum:
+
+Auth user ID
+persona
+synthetic email
+run marker
+
+and other existing ownership fields required for exact compensation.
+
+This ownership must be available BEFORE:
+
+password sign-in
+profile materialization
+MFA enrollment
+AAL verification
+full readiness checks.
+
+============================================================
+5. NO SELF-VERIFICATION AGAINST FUTURE STATE
+============================================================
+
+Remove/defer ONLY the part of createSyntheticUser's self-verification that
+requires profile state which is created later.
+
+Do NOT remove valid creation-time verification such as:
+
+returned Auth user ID is present
+returned email matches exact synthetic email
+Auth metadata / marker / persona matches where available
+target project binding remains correct.
+
+Creation-time checks must use only state that should exist immediately after
+Auth creation.
+
+============================================================
+6. PROFILE CREATION REMAINS LATER
+============================================================
+
+Preserve the existing accepted bootstrap order for profile creation.
+
+Do not solve this by creating the profile prematurely inside createSyntheticUser
+unless an authoritative frozen contract explicitly requires that.
+
+The intended lifecycle is:
+
+Auth identity created
+→ Auth ownership captured
+→ subsequent bootstrap stages create/bind profile
+→ full binding verification.
+
+============================================================
+7. FULL READINESS VERIFICATION
+============================================================
+
+The existing full:
+
+readySyntheticUserBinding
+
+readProfileRow
+
+or equivalent verification must still occur.
+
+It must simply execute at the correct lifecycle stage AFTER profile creation.
+
+Do not eliminate the check.
+
+Move/defer it to the earliest point where all required state is contractually
+expected to exist.
+
+============================================================
+8. FAIL-CLOSED FULL BINDING
+============================================================
+
+Once profile creation should have completed, full verification must still fail
+closed on:
+
+missing profile
+
+wrong profile ID
+
+wrong Auth user binding
+
+wrong firm
+
+wrong persona
+
+wrong run marker
+
+wrong email
+
+wrong role/grant state where contracted.
+
+Task #82 must not weaken eventual identity-binding proof.
+
+============================================================
+9. COMPENSATION ON EARLY FAILURE
+============================================================
+
+If any step after successful Auth creation fails, including:
+
+sign-in
+profile creation
+profile verification
+MFA
+session setup
+
+then the accepted Task #80 ownership/compensation path must already know the
+exact Auth identity and be able to close/delete it as contracted.
+
+No created Auth identity may become invisible merely because bootstrap did not
+reach a later stage.
+
+============================================================
+10. AUTH CREATE ITSELF THROWS
+============================================================
+
+Distinguish:
+
+A. Auth create request fails before a user exists
+→ no owned Auth identity to delete;
+
+B. Auth create succeeds and returns exact user, later verification throws
+→ identity is owned and must be compensated.
+
+Do not invent an Auth user ID when creation itself genuinely fails.
+
+============================================================
+11. CREATION RESULT CONTRACT
+============================================================
+
+If necessary, narrow/adjust the internal creation-result type so it clearly
+represents:
+
+CREATED AUTH IDENTITY
+
+rather than:
+
+FULLY READY SYNTHETIC PERSONA.
+
+Do not duplicate parallel identity models unnecessarily.
+
+============================================================
+12. REAL CALL GRAPH
+============================================================
+
+Trace actual Task #57 production path:
+
+live-acceptance.ts
+→ runtime-factory.ts
+→ R2 production adapter
+→ createSyntheticUser
+→ immediate ownership registration
+→ profile materialization
+→ full readiness verification
+→ sign-in/MFA continuation.
+
+The repaired path must be genuinely reachable from Task #57.
+
+No test-only helper.
+
+============================================================
+13. REGRESSION — ORIGINAL LIVE FAILURE
+============================================================
+
+Add a focused regression reproducing the exact live defect:
+
+Auth Admin create:
+SUCCESS
+
+profile immediately afterward:
+ABSENT, because not yet materialized
+
+OLD BEHAVIOR:
+createSyntheticUser throws before ownership can be compensated
+
+REPAIRED BEHAVIOR:
+Auth creation succeeds
+ownership is registered
+bootstrap proceeds to later profile stage
+profile is then created/verified
+persona continues successfully.
+
+============================================================
+14. REGRESSION — FAILURE AFTER AUTH CREATE
+============================================================
+
+Simulate:
+
+Auth create succeeds
+ownership captured
+next bootstrap step throws BEFORE profile creation completes.
+
+Require:
+
+exact Auth user enters compensation
+exact deletion/closure occurs
+unapproved Auth residue = 0.
+
+============================================================
+15. REGRESSION — PROFILE NEVER APPEARS
+============================================================
+
+Simulate:
+
+Auth user successfully created
+profile stage runs
+expected profile never appears.
+
+Require:
+
+full readiness verification fails closed
+
+AND
+
+the already-owned Auth identity is compensated correctly.
+
+Do not turn missing profile into success.
+
+============================================================
+16. MULTI-PERSONA REGRESSION
+============================================================
+
+Simulate:
+
+persona A completes
+persona B Auth create succeeds then later bootstrap fails
+persona C not yet started or independently proceeds as contracted.
+
+Require:
+
+B exact-owned identity cleaned
+
+A not incorrectly deleted
+
+no broad cleanup
+
+aggregate acceptance fails/halts as contracted
+
+unapproved residue = 0.
+
+============================================================
+17. TASK #80 REGRESSION
+============================================================
+
+Preserve Task #80:
+
+immediate ownership capture
+
+runMfaLifecycle compensation truth source
+
+thrown Auth/MFA errors converge to safe closure
+
+thrown G1/G2 errors converge to safe closure.
+
+Task #82 must strengthen, not bypass, Task #80.
+
+============================================================
+18. NORMAL HAPPY PATH
+============================================================
+
+Using real high-level production composition over fake low-level I/O prove:
+
+Auth user created
+ownership captured immediately
+profile absent immediately after Auth create is ACCEPTABLE
+profile subsequently materialized
+full binding verification then PASS
+sign-in PASS
+MFA/AAL2 PASS
+remaining Task #57 lifecycle PASS.
+
+============================================================
+19. NO LIVE I/O
+============================================================
+
+Task #82 is local only.
+
+Required:
+
+REAL HTTP = 0
+REAL DB = 0
+LIVE AUTH = 0
+LIVE MFA = 0
+LIVE F = 0
+LIVE G1 = 0
+LIVE G2 = 0
+MAIN POC CONTACT = 0
+OLD DISPOSABLE CONTACT = 0.
+
+============================================================
+20. FULL REGRESSION
+============================================================
+
+Freshly run:
+
+all harness tests
+r3-local-tests.ts
+Task #80 exception regressions
+Task #78 seam regression
+Task #76 future-signin regression
+Task #74 G2 regression
+Task #71 genuine full-composition test.
+
+Require:
+
+TypeScript PASS
+npm run build PASS
+git diff --check PASS
+secret scan PASS
+
+static-check-022:
+115 / 115
+
+static-check-023:
+455 / 455.
+
+Migration 023 SHA remains:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024:
+
+ABSENT.
+
+============================================================
+21. REQUIRED ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task82_auth_bootstrap_root_cause.txt
+
+phase3e2_task82_creation_vs_readiness_contract.txt
+
+phase3e2_task82_compensation_regression.txt
+
+phase3e2_task82_full_composition_regression.txt
+
+phase3e2_task82_validation.txt
+
+phase3e2_task82_result.txt
+
+plus genuine unified diff.
+
+No credentials.
+
+============================================================
+22. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #82 AUTH-BOOTSTRAP ORDERING REPAIR PASS —
+AUTH CREATION DECOUPLED FROM FUTURE PROFILE READINESS —
+OWNERSHIP CAPTURED IMMEDIATELY AFTER REAL CREATION —
+FULL PROFILE/BINDING VERIFICATION PRESERVED AT CORRECT LIFECYCLE STAGE —
+EARLY FAILURE COMPENSATION PASS —
+UNAPPROVED AUTH RESIDUE ZERO IN REGRESSIONS —
+ZERO LIVE I/O —
+READY FOR FOCUSED INDEPENDENT TASK82 REVIEW
+
+B.
+
+TASK #82 REPAIR PARTIAL —
+TASK #57 REMAINS BLOCKED
+
+C.
+
+TASK #82 REPAIR FAIL —
+TASK #57 REMAINS BLOCKED
+
+D.
+
+TASK #82 NEW LIFECYCLE CONTRACT CONFLICT FOUND —
+STOP FOR GOVERNANCE REVIEW
+
+============================================================
+23. STOP
+============================================================
+
+IF CLASSIFICATION A:
+
+STOP.
+
+DO NOT CONTACT R2.
+
+DO NOT RUN TASK #57.
+
+Next gate:
+
+ONE FOCUSED INDEPENDENT REVIEW OF THE TASK #82 AUTH-BOOTSTRAP ORDERING DELTA.
+
+If that passes:
+
+RESUME CONTROLLED LIVE TASK #57 DIRECTLY.
+
+STOP.
