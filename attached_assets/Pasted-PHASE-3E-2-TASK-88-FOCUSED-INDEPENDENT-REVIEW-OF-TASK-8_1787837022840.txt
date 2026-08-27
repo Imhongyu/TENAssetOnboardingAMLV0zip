@@ -1,0 +1,571 @@
+PHASE 3E-2 — TASK #88
+FOCUSED INDEPENDENT REVIEW OF TASK #87
+LIVE FAILURE OUTCOME + SAFE-CLOSURE REPORTING REPAIR
+
+REVIEW ONLY
+
+NO SOURCE CHANGES
+NO LIVE SUPABASE
+NO REAL HTTP
+NO REAL DATABASE
+NO AUTH/MFA LIVE ACTION
+NO LIVE F1–F12
+NO LIVE G1/G2
+NO MIGRATIONS
+NO DEPLOYMENT
+DO NOT RUN TASK #57
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #87 reports that it repaired the Task #86-proven reporting defect:
+
+cleanupStatus in live-acceptance.ts previously depended on unrelated outer
+bookkeeping that may never populate when executeTask57Lifecycle fails early.
+
+Task #87 introduced:
+
+Task57LifecycleFailure
+
+with structured information including:
+
+- failure stage;
+- operation;
+- returned-vs-thrown classification;
+- per-persona owned-resource outcomes;
+- safe-closure result;
+- residue result.
+
+executeAcceptanceFlow now preserves this structured failure detail and derives
+cleanupStatus from actual lifecycle/safe-closure outcomes rather than unrelated
+late bookkeeping.
+
+Task #88 must independently verify this repair.
+
+Central question:
+
+IF TASK #57 FAILS EARLY AGAIN IN REAL R2,
+WILL THE FINAL RESULT ACCURATELY PRESERVE:
+
+1. THE PRIMARY FAILURE,
+2. THE REAL SAFE-CLOSURE RESULT,
+3. THE REAL RESIDUE RESULT,
+
+WITHOUT FALSELY REPORTING cleanup = not-required?
+
+============================================================
+1. GOVERNANCE STATUS
+============================================================
+
+Task #87 A/PASS does NOT close Task #57.
+
+Task #57 remains unresolved until a complete controlled live synthetic
+acceptance returns PASS.
+
+The correct next state after a clean Task #88 review is:
+
+READY TO RESUME TASK #57 LIVE ACCEPTANCE.
+
+Do not classify Task #57 live execution as "not required."
+
+============================================================
+2. DIFF SCOPE
+============================================================
+
+Inspect the actual Task #87 diff.
+
+Confirm production changes are limited to:
+
+- structured lifecycle failure/outcome propagation;
+- cleanup-status reconciliation;
+- sanitized error preservation;
+- necessary tests.
+
+Unexpected changes to:
+
+F1–F12
+G1/G2
+Auth bootstrap
+Auth closure
+cleanup classes
+retention governance
+schema
+migrations
+RLS
+
+are BLOCKING.
+
+============================================================
+3. Task57LifecycleFailure
+============================================================
+
+Inspect the actual structured failure type.
+
+Require it independently represents at least:
+
+primary acceptance failure
+
+failure stage
+
+operation
+
+returned vs thrown
+
+owned resource outcome
+
+safe-closure attempted/not-attempted
+
+safe-closure result
+
+residue reconciliation result.
+
+Do not accept one overloaded boolean.
+
+============================================================
+4. PRIMARY FAILURE PRESERVATION
+============================================================
+
+Trace:
+
+inner Task #57 failure
+→ executeTask57Lifecycle
+→ Task57LifecycleFailure
+→ executeAcceptanceFlow
+→ final Task #57 result.
+
+Require the original failure remains visible after cleanup.
+
+Example:
+
+AUTH BOOTSTRAP FAIL
++
+CLEANUP PASS
+=
+ACCEPTANCE FAIL
+CLEANUP PASS
+
+not overall PASS.
+
+============================================================
+5. CLEANUP STATUS SOURCE — CRITICAL
+============================================================
+
+Inspect the actual cleanupStatus derivation.
+
+Verify it no longer depends solely on persona/bookkeeping maps populated after
+the failure point.
+
+Require actual structured lifecycle outcome drives the status.
+
+============================================================
+6. CLEANUP STATUS STATES
+============================================================
+
+Verify the final system can distinguish:
+
+NOT_REQUIRED
+
+SUCCESS
+
+FAILED
+
+UNKNOWN.
+
+Require:
+
+NOT_REQUIRED only when it is positively proven that no owned mutable resource
+needed safe closure.
+
+Missing information must not default to NOT_REQUIRED.
+
+============================================================
+7. UNKNOWN PRECEDENCE
+============================================================
+
+Task #87 reports precedence similar to:
+
+failed
+>
+unknown
+>
+success-promotes-base
+>
+base.
+
+Independently inspect this.
+
+Require an unprovable cleanup outcome cannot be overwritten by optimistic
+unrelated bookkeeping.
+
+UNKNOWN must remain visible where appropriate.
+
+============================================================
+8. CLEANUP FAILURE
+============================================================
+
+Simulate/inspect:
+
+primary lifecycle fails
+
+cleanup is attempted
+
+cleanup also fails.
+
+Require final reporting preserves BOTH:
+
+primary failure
+
+cleanup failure.
+
+No error swallowing.
+
+No replacement with NOT_REQUIRED.
+
+============================================================
+9. CLEANUP SUCCESS
+============================================================
+
+Simulate:
+
+primary lifecycle fails
+
+exact safe closure executes
+
+absence/residue verification passes.
+
+Require:
+
+acceptance = FAIL
+
+cleanup = SUCCESS
+
+residue = PASS.
+
+============================================================
+10. LEGITIMATE NOT_REQUIRED
+============================================================
+
+Simulate failure before any mutable owned resource is created.
+
+Require:
+
+cleanup = NOT_REQUIRED
+
+and prove this status is derived positively from resource/lifecycle state.
+
+============================================================
+11. RESIDUE OVERRIDES FALSE SUCCESS
+============================================================
+
+Critical regression:
+
+compensation reports success
+
+BUT independent residue verification finds an owned synthetic object.
+
+Require:
+
+safe closure/final reconciliation cannot report successful cleanup.
+
+No optimistic result may override actual residue.
+
+============================================================
+12. Task #86 FAILURE SHAPE
+============================================================
+
+Inspect the regression reproducing the Task #86 structural defect:
+
+failure occurs before later bookkeeping is populated.
+
+Require OLD behavior would yield false:
+
+cleanup = not-required
+
+and NEW behavior yields the actual structured cleanup outcome.
+
+============================================================
+13. INNER ERROR PRESERVATION
+============================================================
+
+Inspect the repaired catch/error boundary.
+
+Require a future live failure preserves sanitized diagnostic context sufficient
+to identify:
+
+stage
+
+operation
+
+persona
+
+returned vs thrown
+
+safe error category/message.
+
+This is essential because Task #86 could not prove the deeper inner live
+failure.
+
+============================================================
+14. SECRET SAFETY
+============================================================
+
+Verify diagnostic propagation structurally redacts:
+
+password
+
+access token
+
+refresh token
+
+Authorization header
+
+MFA secret
+
+R2 secret key
+
+DB credentials.
+
+Test thrown errors containing fake secret values and verify none survive in
+result/log/artifact output.
+
+============================================================
+15. NO SPECULATIVE CLEANUP CHANGE
+============================================================
+
+Confirm Task #87 did NOT add:
+
+new Auth deletes
+
+compensated-identity state machine
+
+generic 404 success
+
+extra cleanup fallback
+
+broad residue deletion.
+
+Task #87 should repair reporting/outcome propagation only.
+
+============================================================
+16. Task #84 REGRESSION
+============================================================
+
+Reconfirm:
+
+57-byte bounded password derivation
+
+same credential pre/post ban
+
+three-state residue adapter behavior
+
+remain unchanged.
+
+============================================================
+17. Task #82 / #80 REGRESSION
+============================================================
+
+Reconfirm:
+
+immediate Auth ownership capture
+
+creation-vs-readiness split
+
+partial bootstrap compensation
+
+Auth/MFA thrown-error safe closure
+
+remain intact.
+
+============================================================
+18. HAPPY-PATH FULL COMPOSITION
+============================================================
+
+Run the genuine local Task #57 production composition over fake low-level I/O.
+
+Require normal full acceptance remains PASS locally.
+
+Task #87's failure-reporting work must not alter the happy path.
+
+============================================================
+19. EARLY-FAILURE FULL COMPOSITION
+============================================================
+
+Using the same real high-level production path with fake low-level failure,
+require final result accurately contains:
+
+primary failure
+
+cleanup outcome
+
+residue outcome
+
+without using unrelated map state as its truth source.
+
+============================================================
+20. FRESH REGRESSION
+============================================================
+
+Run fresh:
+
+all harness test files
+
+Task #87 regressions
+
+Task #84 regressions
+
+Task #82 regressions
+
+Task #80 regressions
+
+Task #78 seam tests
+
+Task #76 tests
+
+Task #74 tests
+
+Task #71 full composition
+
+r3-local-tests.ts.
+
+Report exact counts.
+
+============================================================
+21. STATIC VALIDATION
+============================================================
+
+Require:
+
+TypeScript PASS
+
+npm run build PASS
+
+git diff --check PASS
+
+secret scan PASS
+
+static-check-022:
+115 / 115
+
+static-check-023:
+455 / 455.
+
+Migration 023 SHA unchanged:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024:
+
+ABSENT.
+
+============================================================
+22. REQUIRED CLOSURE TABLE
+============================================================
+
+Return CLOSED / OPEN for exactly:
+
+1. structured lifecycle failure exists
+2. primary failure preserved
+3. returned/thrown classification preserved
+4. owned-resource outcome preserved
+5. cleanup required state preserved
+6. cleanup success preserved
+7. cleanup failure preserved
+8. cleanup unknown preserved
+9. legitimate not-required preserved
+10. false not-required eliminated
+11. residue reconciled independently
+12. residue can invalidate claimed cleanup success
+13. inner error context preserved safely
+14. secret redaction
+15. no speculative cleanup semantics added
+16. happy-path regression
+17. early-failure regression
+18. Task #84/#82/#80 regression.
+
+ANY OPEN:
+
+TASK #57 REMAINS BLOCKED.
+
+============================================================
+23. LIVE ACTION ACCOUNTING
+============================================================
+
+Task #88 must remain:
+
+REAL HTTP = 0
+REAL DB = 0
+AUTH = 0
+MFA = 0
+LIVE F = 0
+LIVE G1 = 0
+LIVE G2 = 0
+MAIN POC CONTACT = 0
+OLD DISPOSABLE CONTACT = 0
+MIGRATIONS = 0
+DEPLOYMENTS = 0.
+
+============================================================
+24. REQUIRED ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task88_task87_delta_review.txt
+
+phase3e2_task88_failure_outcome_review.txt
+
+phase3e2_task88_cleanup_status_review.txt
+
+phase3e2_task88_error_redaction_review.txt
+
+phase3e2_task88_blocker_summary.txt
+
+phase3e2_task88_result.txt
+
+Review only.
+
+============================================================
+25. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #88 FOCUSED TASK87 REVIEW PASS —
+STRUCTURED FAILURE PROPAGATION ACCEPTED —
+PRIMARY ACCEPTANCE FAILURE PRESERVED —
+SAFE-CLOSURE OUTCOME PRESERVED INDEPENDENTLY —
+FALSE NOT-REQUIRED REPORTING CLOSED —
+RESIDUE RECONCILIATION ACCEPTED —
+NO PRE-LIVE BLOCKERS REMAIN —
+READY TO RESUME CONTROLLED LIVE TASK #57 SYNTHETIC ACCEPTANCE
+
+B.
+
+TASK #88 FOCUSED REVIEW FAIL —
+TASK #57 REMAINS BLOCKED
+
+C.
+
+TASK #88 REVIEW NOT PROVABLE —
+TASK #57 REMAINS BLOCKED
+
+============================================================
+26. STOP
+============================================================
+
+IF CLASSIFICATION A:
+
+STOP.
+
+DO NOT CONTACT R2.
+
+DO NOT RUN TASK #57.
+
+RETURN RESULT FOR EXPLICIT LIVE EXECUTION AUTHORIZATION.
+
+NO ADDITIONAL PRE-LIVE REVIEW IS REQUIRED AFTER A CLEAN TASK #88 PASS.
+
+STOP.
