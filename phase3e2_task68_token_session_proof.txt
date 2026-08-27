@@ -1,0 +1,97 @@
+PHASE 3E-2 — TASK #68
+STALE-TOKEN / SESSION-REVOCATION PROOF TRACE (Task #68 Sections 9-10 —
+marked CRITICAL)
+============================================================
+Required trace: real password sign-in -> session/token return -> token
+capture/storage -> Task #57 lifecycle -> Auth closure -> stale-token
+behavioral probe. Traced by reading actual code, not inferred from types.
+
+============================================================
+STEP 1 — real password sign-in / session return
+============================================================
+`r2-live-auth-transport.ts` (read this review) has real sign-in
+functions that return a session/token shape (used elsewhere, e.g. by
+`r2-live-composition.ts`'s auth transport). These exist and are real.
+
+============================================================
+STEP 2 — token capture/storage for later closure use
+============================================================
+Searched the entire `scripts/phase3e2-harness/` tree (grep, non-test
+files) for any code that takes a sign-in response's access token and
+stores/threads it toward a closure call. FOUND: NONE.
+`CommittedFSession` / `authClosureTargets`
+(`CommittedFAuthClosureTarget`, committed-f-executor.ts) are, by Task
+#67's own explicit design decision (recorded in this session's memory
+and confirmed by reading the type definition this review), token-free:
+`{ persona, actualUserId, marker, email }`. No field carries a token.
+No other struct in this codebase carries a persona's access token forward
+past the point where `r2-live-auth-transport.ts` returns it from sign-in.
+
+============================================================
+STEP 3 — resolveAccessToken supplied a real value
+============================================================
+`resolveAccessToken` (R2LiveAccessRevocationConfiguration, r2-live-
+access-revocation-transport.ts) is a required field with NO default and
+NO real implementation anywhere in this repository. `grep -rn
+"resolveAccessToken"` across every non-test `.ts` file in
+scripts/phase3e2-harness/ returns matches ONLY inside
+r2-live-access-revocation-transport.ts itself (the interface declaration
+and its own internal usage). The only OTHER match anywhere in the
+codebase is inside that file's own test, which supplies a fake
+(`(request) => \`token-for-${request.persona}\``) -- explicitly a
+synthetic placeholder, not a real captured token.
+
+============================================================
+STEP 4 — Task #57 lifecycle -> Auth closure -> stale-token probe
+============================================================
+Even setting aside Step 3's gap: `executeTask57Lifecycle`
+(task67-lifecycle-orchestrator.ts) itself is not reachable from any real
+entrypoint (see phase3e2_task68_lifecycle_ordering_review.txt). So this
+whole chain -- even if a token WERE captured and supplied -- has no live
+path to execute through today.
+
+============================================================
+CLASSIFICATION PER TASK #68 SECTION 9
+============================================================
+B. BLOCKING: no real Task #57 path supplies a genuine token, so the
+required independent post-sign-out session-invalidity proof cannot
+execute. (Confirmed by direct code inspection at Steps 2-4, not inferred
+from interface types alone -- the interface's existence was explicitly
+excluded as sufficient evidence per Section 9's own instruction, "Do not
+infer this from types/interfaces. Inspect actual code," which this trace
+did.)
+
+============================================================
+PROBE QUALITY (Task #68 Section 10) -- evaluated on its own merits, in
+case Step 3's gap is closed by a future task
+============================================================
+Assuming a real token were supplied, the probe itself
+(`revokeSyntheticUserSessions`, r2-live-access-revocation-transport.ts)
+correctly:
+  - uses the SAME captured token for both the sign-out call and the
+    follow-up probe (not a fresh/admin token) -- verified by reading the
+    function: `personaAccessToken` is captured once and reused for both
+    the `POST /auth/v1/logout` and the `GET /auth/v1/user` calls.
+  - performs a real authorization-sensitive bounded call
+    (`GET /auth/v1/user` with that bearer) -- this is GoTrue's own
+    "who am I" endpoint, which requires the bearer to still be a valid,
+    non-revoked session; it is not local state introspection.
+  - does not reuse the admin secret key for the probe (only for the
+    earlier, separate ownership re-check, which is a deliberately
+    different, admin-scoped call).
+  - does not substitute a synthetic/expected-denial object: the actual
+    HTTP status code returned by the (injected) `fetchImpl` is what
+    decides pass/fail.
+  - fails closed: `if (probe.status >= 200 && probe.status < 300) throw`.
+This satisfies Task #68 Section 10's quality bar as WRITTEN CODE. It
+remains unreachable in practice per Step 4.
+
+DISCLOSED-GAP CLASSIFICATION (Task #68 Section 21, explicit requirement):
+`resolveAccessToken` seam: OPEN BLOCKER. (Not CLOSED -- Task #67's own
+framing of this as "a defined seam, not yet wired" undersold the
+severity; combined with Section 4 of this review, it is a full blocker on
+the entire access-revocation closure path, not merely a narrower
+"read-back proof deferred to live execution" as Task #67 characterized
+it. Task #67's disclosed-gap #1 -- "independent RLS/RPC read-back proof
+deferred to live Task #57" -- is also reclassified BLOCKING here for the
+same underlying reason: see phase3e2_task68_blocker_summary.txt item 8.)

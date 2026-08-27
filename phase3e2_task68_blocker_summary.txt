@@ -1,0 +1,155 @@
+PHASE 3E-2 — TASK #68
+REQUIRED CLOSURE TABLE (Task #68 Section 25)
+============================================================
+REVIEW ONLY. NO REPAIR PERFORMED, per Section 25's explicit instruction.
+
+1. Task #57 lifecycle ordering ................................ OPEN
+2. Real Task #57 entrypoint reachability ....................... OPEN
+3. Evidence-driven Class-C branching ........................ CLOSED (logic correct; unreachable — see item 2)
+4. Identity ownership proof .................................. CLOSED (logic correct; unreachable — see item 2)
+5. MFA deletion ................................................ OPEN
+6. Session revocation ........................................... OPEN
+7. Real token capture ........................................... OPEN
+8. Stale-token re-probe ......................................... OPEN
+9. Profile deactivation ......................................... OPEN
+10. Auth ban .................................................... OPEN
+11. Future sign-in denial ....................................... OPEN
+12. Hard-delete safety ....................................... CLOSED (logic correct; unreachable — see item 2)
+13. Immutable evidence preservation .......................... CLOSED
+14. Retained identity manifest ............................... CLOSED (logic correct; unreachable — see item 2)
+15. Final residue reconciliation ............................. CLOSED (pre-existing scope already excludes Auth/profile rows — see phase3e2_task67_retained_identity_reconciliation.txt Section 3; unaffected by item 2)
+16. G1/G2 ordering/regression within the real entrypoint ....... OPEN
+
+Note on the "CLOSED (logic correct; unreachable)" items: these mean the
+CODE, read directly and tested against fakes, does exactly what Task #66
+requires, in isolation. They are marked CLOSED rather than OPEN because
+their own internal correctness is not in question -- but they cannot
+independently make Task #57 executable while item 2 is open, since none
+of them is on any path a real run takes. Items 5-11 are marked fully OPEN
+(not "closed-but-unreachable") because Section 25's own numbering asks
+about these as parts of a working END-TO-END closure, and Section 9 (a
+named-CRITICAL item folded into 6-8 here) is independently, definitively
+blocking per phase3e2_task68_token_session_proof.txt regardless of the
+transport code's isolated quality.
+
+============================================================
+OPEN ITEM DETAIL
+============================================================
+
+--- 1. Task #57 lifecycle ordering ---
+FILE:      scripts/phase3e2-harness/committed-f-executor.ts (executeCommittedFPlan)
+           scripts/phase3e2-harness/live-acceptance.ts (executeAcceptanceFlow)
+SYMBOL:    executeCommittedFPlan; executeAcceptanceFlow
+CURRENT BEHAVIOR: The only reachable call graph runs Auth/profile closure
+  (adapter.closeAuthUser, inside executeCommittedFPlan) to completion and
+  returns BEFORE G1/G2 (runtime.runScenario("G2", ...)) is ever dispatched.
+REQUIRED BEHAVIOR: Auth/MFA access-revocation closure must run after G1
+  and G2, per the frozen 12-step order.
+WHY BLOCKING: This is the exact defect Task #57/#66/#67 exist to repair;
+  it is present, unchanged, in the only path a real run takes.
+MINIMUM REPAIR: Make the real entrypoint's runtime call
+  executeCommittedFPhaseOne + a G dispatch + executeTask57Lifecycle's
+  cleanup/closure/residue sequence (or an equivalent), instead of
+  executeCommittedFPlan, and move the G1/G2 scenario dispatch to before
+  that sequence's closure step -- i.e., actually wire
+  executeTask57Lifecycle (or equivalent logic) into
+  ReviewedLane2Runtime/executeAcceptanceFlow.
+
+--- 2. Real Task #57 entrypoint reachability ---
+FILE:      scripts/phase3e2-harness/task67-lifecycle-orchestrator.ts;
+           scripts/phase3e2-harness/runtime-factory.ts;
+           scripts/phase3e2-harness/r2-live-composition.ts
+SYMBOL:    executeTask57Lifecycle
+CURRENT BEHAVIOR: Referenced by nothing outside its own test file.
+REQUIRED BEHAVIOR: Reachable from the real Task #57 live entrypoint (or
+  its accepted future-activation composition function,
+  createR2LiveCommittedFAdapters), directly or via an equivalent call.
+WHY BLOCKING: Task #68 Section 4's named failure mode: "a standalone
+  orchestrator merely because it exists."
+MINIMUM REPAIR: Same as item 1's repair, plus extending
+  r2-live-composition.ts's createR2LiveCommittedFAdapters to also
+  construct createR2LiveAccessRevocationTransport /
+  createR2LiveRetainedEvidenceReader so a future activation step has
+  something to wire in.
+
+--- 5. MFA deletion / 6. Session revocation / 9. Profile deactivation /
+    10. Auth ban ---
+FILE:      scripts/phase3e2-harness/r2-live-access-revocation-transport.ts
+SYMBOL:    createR2LiveAccessRevocationTransport (all four methods)
+CURRENT BEHAVIOR: Implemented correctly (verified: exact-owned-id
+  targeting, correct HTTP verbs/bodies, real postconditions) but
+  constructed by nothing outside its own test.
+REQUIRED BEHAVIOR: Invoked as part of a real Task #57 run.
+WHY BLOCKING: Cascades directly from items 1-2: correct code with zero
+  live callers cannot make the Task #66 contract "actually executable."
+MINIMUM REPAIR: Same as item 2 -- wire createR2LiveAccessRevocationTransport
+  into r2-live-composition.ts's assembly function and thread it into
+  whatever calls executeTask57Lifecycle/closeOnePersona for real.
+
+--- 7. Real token capture ---
+FILE:      scripts/phase3e2-harness/r2-live-access-revocation-transport.ts;
+           scripts/phase3e2-harness/r2-live-auth-transport.ts
+SYMBOL:    resolveAccessToken (interface field, R2LiveAccessRevocationConfiguration)
+CURRENT BEHAVIOR: No file captures a persona's real sign-in access token
+  and threads it to this callback; only the transport's own test supplies
+  a synthetic fake.
+REQUIRED BEHAVIOR: A real composition site must capture the token
+  r2-live-auth-transport.ts's sign-in call returns for each persona and
+  supply it here.
+WHY BLOCKING: Without it, global sign-out (mechanism 2 of 4) cannot
+  target the right session live, and the stale-token probe has nothing
+  real to re-probe.
+MINIMUM REPAIR: At the point a live composition opens each persona's
+  session (wherever that ends up living once G1/G2's real Auth-bootstrap
+  path is activated), retain the returned access token per persona and
+  supply a `resolveAccessToken` implementation that looks it up by
+  (actualUserId, marker, persona).
+
+--- 8. Stale-token re-probe ---
+FILE:      scripts/phase3e2-harness/r2-live-access-revocation-transport.ts
+SYMBOL:    revokeSyntheticUserSessions
+CURRENT BEHAVIOR: The probe logic itself is correct (see
+  phase3e2_task68_token_session_proof.txt "PROBE QUALITY") but cannot run
+  against a real token per item 7, and the function itself is unreached
+  per item 2.
+REQUIRED BEHAVIOR: Executes against a real, previously valid token as
+  part of a real closure run.
+WHY BLOCKING: Same root cause as items 2 and 7; Task #68 Section 9 marks
+  this CRITICAL explicitly.
+MINIMUM REPAIR: Same as items 2 and 7.
+
+--- 11. Future sign-in denial ---
+FILE:      scripts/phase3e2-harness/r2-live-access-revocation-transport.ts
+SYMBOL:    banSyntheticUser
+CURRENT BEHAVIOR: banned_until confirmation implemented and unit-tested;
+  no live path exercises it.
+REQUIRED BEHAVIOR: Task #66's frozen, semantically-equivalent ban-state
+  check (banned_until non-empty) must be provable on a real run.
+WHY BLOCKING: Cascades from item 2.
+MINIMUM REPAIR: Same as item 2.
+
+--- 16. G1/G2 ordering/regression within the real entrypoint ---
+FILE:      scripts/phase3e2-harness/live-acceptance.ts
+SYMBOL:    executeAcceptanceFlow
+CURRENT BEHAVIOR: G1/G2 (via runtime.runScenario("G2", ...)) execute
+  correctly, unregressed, relative to committed-F's OLD ordering (i.e.
+  G1/G2 still run after committed-F returns, exactly as they always did)
+  -- Task #67 introduced no NEW regression to this specific relationship.
+  However this "unregressed" relationship is itself the pre-existing bug:
+  G1/G2 running after the OLD executeCommittedFPlan means they still run
+  after that function's internal Auth closure too, which restates item 1.
+REQUIRED BEHAVIOR: G1/G2 must execute strictly before Auth/MFA
+  access-revocation closure, per the corrected 12-step order.
+WHY BLOCKING: Same underlying defect as item 1; listed separately here
+  because Section 25 lists it as its own closure-table line.
+MINIMUM REPAIR: Same as item 1.
+
+============================================================
+LIVE ACTION ACCOUNTING (Task #68 Section 26) -- confirmed zero throughout
+this review
+============================================================
+REAL HTTP = 0, REAL DB = 0, AUTH = 0, MFA = 0, LIVE F = 0, LIVE G1 = 0,
+LIVE G2 = 0, MAIN PROJECT CONTACT = 0, OLD DISPOSABLE-PROJECT CONTACT = 0,
+MIGRATIONS = 0, DEPLOYMENTS = 0. No network or database call was made;
+every "test" run this session used fake transports over tsx-run local
+scripts. No file was edited.

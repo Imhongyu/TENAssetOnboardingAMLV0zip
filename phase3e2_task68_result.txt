@@ -1,0 +1,116 @@
+PHASE 3E-2 — TASK #68
+INDEPENDENT ACTUAL-FILE REVIEW OF TASK #67 — FINAL RESULT
+============================================================
+
+CLASSIFICATION: B — TASK #68 REVIEW FAIL — TASK #57 REMAINS BLOCKED
+
+============================================================
+BASIS
+============================================================
+Task #67 produced correct, well-tested, ISOLATED code:
+  - `executeTask57Lifecycle` implements the exact frozen 12-step order
+    (F -> G1/G2 -> cleanup -> retained-evidence -> access-revocation
+    closure -> residue), proven by 21/21 passing checks re-run fresh this
+    session.
+  - `createR2LiveAccessRevocationTransport` implements all four required
+    live mechanisms (MFA factor removal, global session revocation with a
+    genuine stale-token re-probe, Auth ban with `banned_until`
+    confirmation, profile deactivation with row-level read-back), each
+    with real bounded postconditions rather than bare-HTTP-success
+    checks, proven by 25/25 passing checks re-run fresh this session.
+  - `executeCommittedFPlan` (the pre-existing bundled executor) is
+    unmodified in externally observable behavior, proven by the full,
+    unchanged existing regression suite passing.
+
+However, direct tracing of the ACTUAL call graph -- not Task #67's own
+summaries -- establishes that NONE of Task #67's new lifecycle-ordering
+or access-revocation code is reachable from the real Task #57 live
+entrypoint (`live-acceptance.ts` -> `runtime-factory.ts`) or from the one
+production composition function a future activation step would extend
+(`r2-live-composition.ts`'s `createR2LiveCommittedFAdapters`). The real,
+reachable call graph still runs the OLD, uncorrected order: Auth/profile
+closure completes and returns before G1/G2 are ever dispatched -- this is
+confirmed by direct code reading, including `executeCommittedFPlan`'s own
+doc comment stating in its own words that the corrected order lives only
+in the unreached orchestrator. Additionally, `resolveAccessToken` (the
+seam a real session-revocation call needs) has no real implementation or
+caller anywhere in the codebase; only the transport's own test supplies a
+synthetic token.
+
+Per Task #68 Section 4's explicit named failure mode ("Do not accept a
+standalone orchestrator merely because it exists... If Task #67 only
+created an unused orchestrator: BLOCKING") and Section 9's explicit
+option B ("no real Task #57 path supplies a genuine token: BLOCKING"),
+this review classifies the overall state as FAIL, not PASS -- the Task
+#66 access-revocation contract is NOT currently executable through the
+real Task #57 live composition, despite being correctly implemented in
+isolation.
+
+============================================================
+CLOSURE TABLE SUMMARY (full detail in phase3e2_task68_blocker_summary.txt)
+============================================================
+CLOSED:  3, 4, 12, 13, 14, 15   (6 of 16 -- logic-correctness items; three
+                                 of these are "correct but unreachable")
+OPEN:    1, 2, 5, 6, 7, 8, 9, 10, 11, 16   (10 of 16)
+
+Two items (1/2 and 7/8) are root causes; items 5, 6, 9, 10, 11, and 16 are
+cascading consequences of the same two root causes, not independent new
+defects.
+
+============================================================
+DISCLOSED-GAP RECLASSIFICATION (relative to Task #67's own self-report)
+============================================================
+- Gap "independent RLS/RPC read-back proof deferred to live Task #57":
+  Task #67 characterized this as merely deferred (wiring present, proof
+  live-only). This review finds no wiring is present at all -- the whole
+  closure mechanism is unreachable -- so this gap is RECLASSIFIED
+  BLOCKING, not NON-BLOCKING/deferred.
+- Gap "resolveAccessToken not wired to a real sign-in flow": CONFIRMED
+  OPEN BLOCKER, matching Task #67's own honest disclosure of this one
+  item, now independently verified rather than merely accepted.
+
+============================================================
+WHAT WOULD BE REQUIRED FOR A FUTURE PASS (not performed -- review only)
+============================================================
+1. Make the real live entrypoint's runtime call
+   executeTask57Lifecycle (or an equivalent that runs G1/G2 before
+   cleanup/closure/residue) instead of executeCommittedFPlan.
+2. Extend r2-live-composition.ts's createR2LiveCommittedFAdapters to
+   also construct createR2LiveAccessRevocationTransport and
+   createR2LiveRetainedEvidenceReader so they are part of the one real
+   assembly point.
+3. Capture each persona's real sign-in access token at composition time
+   and implement resolveAccessToken to return it, so the session-
+   revocation stale-token probe has a genuine token to invalidate and
+   re-check.
+None of this was performed in this review, per its explicit "review
+only, no source changes" scope.
+
+============================================================
+LIVE ACTION ACCOUNTING
+============================================================
+REAL HTTP = 0, REAL DB = 0, AUTH = 0, MFA = 0, LIVE F/G1/G2 = 0,
+MIGRATIONS = 0, DEPLOYMENTS = 0, SOURCE FILES MODIFIED = 0.
+
+============================================================
+REGRESSION EVIDENCE (fresh this session)
+============================================================
+- 29/29 harness test files pass (all local/fake-only; zero live calls).
+- static-check-022: 115/115 passed.
+- static-check-023: all checks passed.
+- `tsc --noEmit`: exit 0.
+- `npm run build`: succeeded.
+- `git diff --check`: no whitespace errors (no diff exists -- no files
+  changed).
+- Migration 023 SHA unchanged (810901d4...); no migration 024 exists.
+- No secret-shaped strings found in scripts/phase3e2-harness/.
+
+============================================================
+ARTIFACTS PRODUCED THIS TASK
+============================================================
+1. phase3e2_task68_task67_actual_file_review.txt
+2. phase3e2_task68_auth_closure_review.txt
+3. phase3e2_task68_token_session_proof.txt
+4. phase3e2_task68_lifecycle_ordering_review.txt
+5. phase3e2_task68_blocker_summary.txt
+6. phase3e2_task68_result.txt (this file)

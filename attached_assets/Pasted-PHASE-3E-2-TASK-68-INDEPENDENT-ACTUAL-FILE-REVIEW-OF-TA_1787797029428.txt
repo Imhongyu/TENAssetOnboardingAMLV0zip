@@ -1,0 +1,629 @@
+PHASE 3E-2 — TASK #68
+INDEPENDENT ACTUAL-FILE REVIEW
+OF TASK #67 ACCESS-REVOCATION WIRING
+AND TASK #57 LIFECYCLE ORDERING
+
+REVIEW ONLY
+
+NO SOURCE CHANGES
+NO LIVE SUPABASE
+NO HTTP
+NO DATABASE CONNECTION
+NO AUTH/MFA LIVE ACTION
+NO F1–F12
+NO G1/G2
+NO MIGRATIONS
+NO DEPLOYMENT
+DO NOT RUN TASK #57
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #67 returned:
+
+TASK #67 ACCESS-REVOCATION WIRING PASS —
+TASK #66 CLOSURE CONTRACT IMPLEMENTED —
+AUTH CLOSURE MOVED AFTER G1/G2 —
+CLASS-C EVIDENTIARY IDENTITIES RETAINED BUT UNUSABLE —
+FINAL RESIDUE CONTRACT PASS —
+FULL LOCAL ACCEPTANCE COMPOSITION PASS —
+ZERO LIVE I/O —
+READY FOR INDEPENDENT FINAL CLOSURE REVIEW
+
+Task #68 must independently verify the actual current files.
+
+Do not rely on Task #67 summaries.
+
+The critical question is:
+
+IS THE TASK #66 ACCESS-REVOCATION CONTRACT ACTUALLY EXECUTABLE
+THROUGH THE REAL TASK #57 LIVE COMPOSITION?
+
+============================================================
+1. REVIEW SCOPE
+============================================================
+
+Inspect all current files changed by Task #67 plus their actual callers.
+
+At minimum trace:
+
+executeCommittedFPhaseOne
+
+the preserved original committed-F wrapper
+
+executeTask57Lifecycle
+
+Auth/MFA closure transport
+
+profile deactivation transport
+
+sign-out transport
+
+ban/disable transport
+
+MFA-factor removal transport
+
+retention/evidence classifier
+
+final residue reconciliation
+
+real Task #57/live composition construction.
+
+============================================================
+2. NO BEHAVIOR REGRESSION
+============================================================
+
+Verify splitting the committed-F executor did not change behavior for existing
+callers.
+
+Require:
+
+all prior callers still get their original semantics
+
+no duplicate cleanup
+
+no duplicate Auth closure
+
+no skipped cleanup
+
+no changed F1–F12 behavior
+
+no altered G1/G2 behavior.
+
+============================================================
+3. TASK #57 ORDERING — CRITICAL
+============================================================
+
+Prove from the real call graph that Task #57 lifecycle is now exactly:
+
+1. precheck / run ownership
+2. Auth bootstrap
+3. MFA/AAL2
+4. fixture materialization
+5. F1–F12
+6. F reconciliation
+7. G1
+8. G2
+9. Class-A cleanup
+10. retained-evidence reconciliation
+11. Auth/MFA access-revocation closure
+12. final residue reconciliation.
+
+Any production path that still closes Auth before G1/G2:
+
+BLOCKING.
+
+============================================================
+4. REAL LIVE ENTRYPOINT REACHABILITY
+============================================================
+
+Do not accept a standalone orchestrator merely because it exists.
+
+Trace whether the actual Task #57 live execution path can call:
+
+executeTask57Lifecycle
+
+or exact equivalent.
+
+Require a complete production call graph from the intended live entrypoint
+through all closure operations.
+
+If Task #67 only created an unused orchestrator:
+
+BLOCKING.
+
+============================================================
+5. CLASS-C EVIDENCE-DRIVEN BRANCH
+============================================================
+
+Verify retention decision is based on bounded live reads of:
+
+audit_events
+
+security_events
+
+for the exact synthetic identity/run.
+
+Do not accept:
+
+hardcoded persona lists
+
+assumed retention
+
+expected-event objects substituted for actual evidence.
+
+Require exact ownership binding.
+
+============================================================
+6. OWNERSHIP RE-CHECKS
+============================================================
+
+For every closure mutation verify immediate fail-closed ownership proof using
+the frozen Task #66 identity tuple, including:
+
+Auth user ID
+profile ID where applicable
+run marker
+persona
+synthetic email
+firm / retention binding where contracted.
+
+No mutation by email alone.
+
+No broad user search mutation.
+
+============================================================
+7. MFA CLOSURE
+============================================================
+
+Trace the real operation for the exact current-run factor.
+
+Verify:
+
+factor ID originates from the real enrollment lifecycle;
+
+deletion targets the exact Auth user/factor;
+
+wrong/missing factor fails closed;
+
+factor removal occurs before final Auth closure as contracted.
+
+============================================================
+8. GLOBAL SESSION REVOCATION
+============================================================
+
+Inspect the actual sign-out implementation.
+
+Verify it is capable of revoking the exact synthetic user's active sessions
+using the supported Auth-admin mechanism frozen by Task #66.
+
+Do not accept a local fake-only implementation.
+
+============================================================
+9. STALE-TOKEN RE-PROBE — CRITICAL
+============================================================
+
+Task #67 disclosed:
+
+resolveAccessToken is a defined seam but is not yet wired to a real sign-in flow.
+
+Determine exactly whether this is:
+
+A. NON-BLOCKING:
+the real Task #57 lifecycle obtains/captures the genuine pre-closure access
+token elsewhere and supplies it to the stale-token verifier;
+
+B. BLOCKING:
+no real Task #57 path supplies a genuine token, so the required independent
+post-sign-out session-invalidity proof cannot execute;
+
+C. NOT PROVABLE.
+
+Trace:
+
+real password sign-in
+→ session/token return
+→ token capture/storage
+→ Task #57 lifecycle
+→ Auth closure
+→ stale-token behavioral probe.
+
+Do not infer this from types/interfaces.
+
+Inspect actual code.
+
+============================================================
+10. STALE-TOKEN PROBE QUALITY
+============================================================
+
+If token wiring exists, verify the post-closure probe:
+
+uses the previously valid real token;
+
+performs a real authorization-sensitive bounded call;
+
+does NOT merely introspect local state;
+
+does NOT reuse admin credentials;
+
+does NOT substitute an expected denial object;
+
+fails closed if the old token still works.
+
+The proof should demonstrate:
+
+OLD BEHAVIORAL SESSION NO LONGER USABLE.
+
+============================================================
+11. PROFILE DEACTIVATION
+============================================================
+
+Verify exact production implementation of:
+
+profiles.is_active = false
+
+for the owned retained profile.
+
+Require:
+
+exact row target
+
+exact row-count/postcondition
+
+bounded read-back
+
+failure on missing/wrong profile.
+
+============================================================
+12. AUTH BAN / DISABLE
+============================================================
+
+Verify the concrete R2 Auth-admin transport performs the Task #66-approved
+ban/disable operation.
+
+Require independent postcondition evidence that future sign-in is disabled.
+
+Do not rely solely on HTTP success.
+
+============================================================
+13. FUTURE SIGN-IN DENIAL
+============================================================
+
+Determine whether Task #57 can independently prove after closure:
+
+a new password sign-in attempt for the retained synthetic identity is denied.
+
+If Task #66 contract requires this and no production path exists:
+
+BLOCKING.
+
+If a semantically equivalent, independently verified ban-state check is frozen
+by Task #66, identify it precisely.
+
+============================================================
+14. HARD-DELETE SAFETY
+============================================================
+
+Verify:
+
+Class-C evidentiary identities can never enter hard-delete path;
+
+non-evidentiary identities may hard-delete only after exact FK/evidence check;
+
+no broad fallback deletes all synthetic identities.
+
+============================================================
+15. IMMUTABLE EVIDENCE
+============================================================
+
+Verify access-revocation closure does not UPDATE/DELETE:
+
+audit_events
+
+security_events
+
+user_id attribution
+
+old_value/new_value
+
+metadata
+
+or any other immutable evidence field.
+
+No anonymization.
+
+No SET NULL.
+
+============================================================
+16. RETAINED IDENTITY MANIFEST
+============================================================
+
+Verify exact retained identity records can be produced containing Task #66
+required fields.
+
+Require reconciliation of:
+
+persona
+Auth user ID
+profile ID
+firm
+run marker
+evidence dependency
+retention reason
+Class C status.
+
+Unknown retained identity:
+
+FAIL.
+
+============================================================
+17. FINAL RESIDUE
+============================================================
+
+Verify final production reconciliation uses:
+
+UNAPPROVED RESIDUE = 0
+
+rather than:
+
+ALL SYNTHETIC ROWS = 0.
+
+Require approved Class-B/C retention is exact and bounded.
+
+Unexpected retained Auth/profile row must fail.
+
+============================================================
+18. G1/G2 REGRESSION
+============================================================
+
+Verify G1/G2 remain unchanged and execute before Auth closure.
+
+Re-run existing G tests.
+
+No Task #67 regression accepted.
+
+============================================================
+19. FULL LOCAL COMPOSITION
+============================================================
+
+Inspect the Task #67 full local composition test.
+
+Require the production high-level path over fake low-level I/O to exercise:
+
+Auth bootstrap
+MFA
+F1–F12
+G1
+G2
+cleanup
+evidence classification
+MFA deletion
+session revocation
+ban
+profile deactivation
+retained-identity reconciliation
+final residue.
+
+No high-level closure transport may be mocked out.
+
+============================================================
+20. DISCLOSED GAP #1
+============================================================
+
+Task #67 states:
+
+independent RLS/RPC-level read-back proof of session invalidation is deferred
+to live Task #57.
+
+Determine whether this is acceptable as a live-only assertion with all
+implementation wiring already present.
+
+If the assertion can execute live with the existing production path:
+
+NON-BLOCKING.
+
+If implementation is absent:
+
+BLOCKING.
+
+============================================================
+21. DISCLOSED GAP #2
+============================================================
+
+Task #67 states:
+
+resolveAccessToken is a defined seam but not yet wired to a real sign-in flow.
+
+This must receive an explicit classification:
+
+CLOSED
+
+or
+
+OPEN BLOCKER.
+
+Do not call Task #68 PASS while leaving this ambiguous.
+
+============================================================
+22. WRONG-PROJECT SAFETY
+============================================================
+
+Preserve explicit R2-only configuration.
+
+Authorized:
+
+mponcjvkshoohlilgjcz
+
+Forbidden:
+
+vwfrvxjiaoqhjaerbwau
+
+tllpcjwhqmvfkietzghq
+
+No generic:
+
+SUPABASE_URL
+
+SUPABASE_SERVICE_ROLE_KEY
+
+fallback.
+
+============================================================
+23. LOCAL VALIDATION
+============================================================
+
+Freshly run:
+
+all harness test files
+
+Task #67 new tests
+
+Task #63 mutation-observation tests
+
+Task #61 manifest-continuity tests
+
+G1/G2 tests
+
+wrong-project tests
+
+TypeScript
+
+npm run build
+
+git diff --check
+
+secret scan
+
+static-check-022
+
+static-check-023.
+
+Report exact counts.
+
+============================================================
+24. MIGRATION GOVERNANCE
+============================================================
+
+Migration 023 SHA must remain:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024:
+
+ABSENT.
+
+No schema change.
+
+============================================================
+25. REQUIRED CLOSURE TABLE
+============================================================
+
+Return CLOSED / OPEN for:
+
+1. Task #57 lifecycle ordering
+2. real Task #57 entrypoint reachability
+3. evidence-driven Class-C branching
+4. identity ownership proof
+5. MFA deletion
+6. session revocation
+7. real token capture
+8. stale-token re-probe
+9. profile deactivation
+10. Auth ban
+11. future sign-in denial
+12. hard-delete safety
+13. immutable evidence preservation
+14. retained identity manifest
+15. final residue reconciliation
+16. G1/G2 ordering/regression.
+
+For each OPEN item report:
+
+FILE
+SYMBOL
+CURRENT BEHAVIOR
+REQUIRED BEHAVIOR
+WHY BLOCKING
+MINIMUM REPAIR.
+
+DO NOT REPAIR.
+
+============================================================
+26. LIVE ACTION ACCOUNTING
+============================================================
+
+Must remain:
+
+REAL HTTP = 0
+REAL DB = 0
+AUTH = 0
+MFA = 0
+LIVE F = 0
+LIVE G1 = 0
+LIVE G2 = 0
+MAIN POC CONTACT = 0
+OLD DISPOSABLE CONTACT = 0
+MIGRATIONS = 0
+DEPLOYMENTS = 0.
+
+============================================================
+27. REQUIRED ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task68_task67_actual_file_review.txt
+
+phase3e2_task68_auth_closure_review.txt
+
+phase3e2_task68_token_session_proof.txt
+
+phase3e2_task68_lifecycle_ordering_review.txt
+
+phase3e2_task68_blocker_summary.txt
+
+phase3e2_task68_result.txt
+
+Review only.
+
+============================================================
+28. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #68 FINAL AUTH-CLOSURE REVIEW PASS —
+TASK #67 IMPLEMENTATION ACCEPTED —
+TASK #66 ACCESS-REVOCATION CONTRACT FULLY EXECUTABLE —
+REAL TOKEN / SESSION INVALIDATION PATH PROVEN —
+TASK #57 LIFECYCLE ORDERING ACCEPTED —
+READY TO RESUME CONTROLLED TASK #57 LIVE SYNTHETIC ACCEPTANCE
+
+B.
+
+TASK #68 REVIEW FAIL —
+TASK #57 REMAINS BLOCKED
+
+C.
+
+TASK #68 REVIEW NOT PROVABLE —
+TASK #57 REMAINS BLOCKED
+
+============================================================
+29. STOP
+============================================================
+
+If PASS:
+
+STOP.
+
+DO NOT CONTACT R2.
+
+DO NOT RUN TASK #57.
+
+Task #57 resumes only after explicit authorization.
+
+STOP.

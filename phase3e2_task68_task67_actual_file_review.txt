@@ -1,0 +1,139 @@
+PHASE 3E-2 — TASK #68
+INDEPENDENT ACTUAL-FILE REVIEW OF TASK #67
+============================================================
+Method: read the actual current files and their actual callers (not Task
+#67's own summaries), traced with `grep -rn`/`grep -rl` across
+scripts/phase3e2-harness/*.ts, cross-checked against file contents. No
+source file was modified during this review.
+
+============================================================
+1. THE REAL LIVE ENTRYPOINT (traced, not assumed)
+============================================================
+`package.json` -> `"phase3e2:live-acceptance": "tsx scripts/phase3e2-
+harness/live-acceptance.ts"`. That file's `main()` calls
+`resolveCliRuntimeOptions(argv)` (which, only if `--reviewed-lane2-runtime`
+is passed, dynamically imports `runtime-factory.ts` and calls
+`createExplicitlySelectedReviewedRuntimeFactory()`), then
+`runLane2Acceptance(argv, process.env, options)`, which calls
+`executeAcceptanceFlow(context, runtime)`.
+
+`executeAcceptanceFlow` (live-acceptance.ts) does, in this exact order:
+  1. `runtime.preflight(context)`
+  2. `runtime.createCommittedFPlan(context)` + `assertCommittedFPlan`
+  3. `runtime.executeCommittedF(context)` + `assertCommittedFResult` --
+     this single call is where ALL of committed-F's bootstrap, F1-F12,
+     Class-A cleanup, Auth/profile closure, and residue reconciliation
+     happen, because of what `executeCommittedF` actually resolves to
+     (see Section 2 below).
+  4. `runtime.createAuthAdapters` + `runMfaLifecycle` for
+     `REQUIRED_LIVE_PERSONAS` (a SEPARATE, Lane-2-scoped persona/session
+     set, distinct from committed-F's own personas)
+  5. `runtime.provisionFixtures`
+  6. a loop over `REQUIRED_LANE2_SCENARIO_IDS` (which explicitly includes
+     `"G2"`) calling `runtime.runScenario(scenarioId, ...)` -- THIS is
+     where G1/G2 actually execute in the real entrypoint.
+  7. `runtime.readLane2FinalState` + `assertLaneFinalState` +
+     `verifyLaneFinalState`.
+
+Critically: step 3 (committed-F's own closure) runs to completion and
+returns BEFORE step 6 (G1/G2) is ever reached. This is true regardless of
+which runtime implementation is plugged in, because `executeAcceptanceFlow`
+itself is what sequences the two calls.
+
+============================================================
+2. WHAT `executeCommittedF` ACTUALLY RESOLVES TO
+============================================================
+`runtime-factory.ts`, class `ReviewedLane2Runtime` (the concrete runtime
+`createExplicitlySelectedReviewedRuntimeFactory()` builds), constructor:
+
+  if (enableLocalCommittedF) {
+    this.executeCommittedF = async (context) => (await
+      runLocalLane2Bridge(createLocalLane2RuntimeBundle(plan), plan)).committedF;
+  } else if (this.dependencies.createCommittedFExecutionAdapter) {
+    this.executeCommittedF = async (context) => executeCommittedFPlan(
+      plan,
+      createCommittedFExecutionAdapter(context),
+    );
+  }
+
+Both branches resolve to `executeCommittedFPlan` (directly, or via
+`runLocalLane2Bridge`, itself confirmed by `grep` to also call
+`executeCommittedFPlan` -- see lane2-runtime-bridge.ts). NEITHER branch,
+and no other code path in `runtime-factory.ts`, calls
+`executeTask57Lifecycle` or anything in `task67-lifecycle-orchestrator.ts`.
+
+`executeCommittedFPlan` (committed-f-executor.ts, current file, read in
+full this review) is -- BY TASK #67'S OWN DESIGN, confirmed by its own doc
+comment at the function's definition -- UNCHANGED in behavior: it still
+runs cleanup, then `adapter.closeAuthUser(...)` (the old hard-delete-only
+closure), then `adapter.readUnexpectedResidue(...)`, all before returning,
+in that fixed internal order. Its own doc comment states explicitly:
+
+  "Task #67's lifecycle orchestrator (task67-lifecycle-orchestrator.ts)
+  does NOT call this function -- it calls executeCommittedFPhaseOne
+  directly so it can run G1/G2 before cleanup/closure/residue, which this
+  function's fixed internal order cannot express."
+
+This is Task #67's own file admitting, in its own comment, that the real
+entrypoint's function (`executeCommittedFPlan`) still has the old,
+uncorrected internal order, and that the corrected order lives ONLY in a
+separate function nothing calls.
+
+============================================================
+3. REACHABILITY OF TASK #67'S NEW SYMBOLS -- EXHAUSTIVE GREP
+============================================================
+  `executeTask57Lifecycle`             -- defined in task67-lifecycle-
+                                           orchestrator.ts. Referenced
+                                           ONLY by that file's own test
+                                           (task67-lifecycle-orchestrator.
+                                           test.ts). Zero non-test callers.
+  `createR2LiveAccessRevocationTransport` -- defined in r2-live-access-
+                                           revocation-transport.ts.
+                                           Referenced ONLY by that file's
+                                           own test. Zero non-test callers.
+  `createR2LiveRetainedEvidenceReader`  -- same file, same result: zero
+                                           non-test callers.
+  `resolveAccessToken`                  -- appears only inside r2-live-
+                                           access-revocation-transport.ts
+                                           (as an interface field and its
+                                           own usage) and that file's test
+                                           (as a fake). No composition file
+                                           (`runtime-factory.ts`,
+                                           `r2-live-composition.ts`,
+                                           `live-acceptance.ts`) references
+                                           it at all.
+  `R2AccessRevocationTransport`/
+  `R2RetainedEvidenceReader`            -- (task67-access-revocation-
+                                           contract.ts) referenced only by
+                                           the live transport file and the
+                                           two Task #67 test files.
+
+`r2-live-composition.ts` -- the ONE function in this codebase whose own
+doc comment describes itself as "the single call site that assembles
+every live transport for a given validated configuration"
+(`createR2LiveCommittedFAdapters`) -- returns exactly
+`{ executionAdapter, gIoAdapter, bindGManifest }`. It does not construct,
+import, or reference the access-revocation transport, the retained-
+evidence reader, or the Task #67 orchestrator. A future activation task
+that wires `r2-live-composition.ts`'s output into `runtime-factory.ts`
+(the currently-dormant, pre-existing, self-disclosed state carried over
+from Task #58 -- see that file's own module doc comment) would inherit
+the OLD ordering and NO access-revocation closure, because Task #67's new
+pieces are not part of this assembly function either.
+
+============================================================
+4. CONCLUSION OF THIS SECTION
+============================================================
+Task #67 produced correct, well-tested, ISOLATED code: the corrected
+12-step orchestrator and the four live access-revocation mechanisms both
+pass their own local unit/integration tests with fakes. But neither is
+reachable from the real Task #57 live entrypoint (`live-acceptance.ts` /
+`runtime-factory.ts`) or from the one production composition function a
+future activation task would naturally extend (`r2-live-composition.ts`).
+This is precisely the failure mode Task #68 Section 4 names explicitly:
+"Do not accept a standalone orchestrator merely because it exists... If
+Task #67 only created an unused orchestrator: BLOCKING."
+
+See phase3e2_task68_lifecycle_ordering_review.txt and
+phase3e2_task68_blocker_summary.txt for the full consequence of this
+finding across the required closure table.

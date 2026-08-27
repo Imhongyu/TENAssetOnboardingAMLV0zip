@@ -1,0 +1,73 @@
+PHASE 3E-2 — TASK #68
+LIFECYCLE ORDERING REVIEW (Task #68 Section 3)
+============================================================
+
+REQUIRED ORDER:
+  1 precheck/run ownership, 2 Auth bootstrap, 3 MFA/AAL2,
+  4 fixture materialization, 5 F1-F12, 6 F reconciliation, 7 G1, 8 G2,
+  9 Class-A cleanup, 10 retained-evidence reconciliation,
+  11 Auth/MFA access-revocation closure, 12 final residue reconciliation.
+
+============================================================
+A. WITHIN `task67-lifecycle-orchestrator.ts` (isolated) -- CORRECT
+============================================================
+Read in full this review. `executeTask57Lifecycle`'s control flow is:
+  `executeCommittedFPhaseOne` (steps 1-6, awaited, result checked)
+  -> if success: `adapters.g.executeG2(...)` (steps 7-8, single dispatch
+     slot per the frozen Task #54 architecture)
+  -> unconditionally (even on F or G failure): cleanup instructions over
+     `phaseOne.workingPlan` (step 9)
+  -> per persona: `retainedEvidence.readRetainedEvidence` (step 10) then
+     branch to access-revocation or hard-delete (step 11)
+  -> `adapters.execution.readUnexpectedResidue` (step 12), always last.
+This exact order is what `task67-lifecycle-orchestrator.test.ts` asserts
+(21/21 checks, re-run fresh this session) via the recorded `order[]` call
+sequence, including the negative property that G is unreachable before
+closure by construction (see Task #67's own ordering-test artifact for
+detail; re-verified by direct code reading this session, not just by
+trusting that artifact).
+
+CONCLUSION: as an isolated function, this ordering is correct and proven.
+
+============================================================
+B. THE REAL TASK #57 CALL GRAPH (`live-acceptance.ts` -> `runtime-
+   factory.ts`) -- STILL THE OLD, INCORRECT ORDER
+============================================================
+Traced directly in `phase3e2_task68_task67_actual_file_review.txt`
+Sections 1-2. Reproduced here as the ordering-specific consequence:
+
+  executeAcceptanceFlow (live-acceptance.ts):
+    step: runtime.executeCommittedF(context)
+      -> ReviewedLane2Runtime.executeCommittedF
+        -> executeCommittedFPlan(plan, adapter)          [committed-f-executor.ts]
+          -> executeCommittedFPhaseOne  (F1-F12, steps 1-6 equivalent)
+          -> cleanup instructions                         (step 9 equivalent)
+          -> adapter.closeAuthUser(...)  <-- AUTH CLOSURE HERE
+          -> adapter.readUnexpectedResidue(...)           (step 12 equivalent)
+        <- returns CommittedFResult
+    step (LATER, only after the above has fully returned):
+      loop over REQUIRED_LANE2_SCENARIO_IDS including "G2"
+        -> runtime.runScenario("G2", ...)                 <-- G1/G2 HERE
+
+So in the actual, currently-reachable call graph: Auth closure (via
+`closeAuthUser`, inside `executeCommittedFPlan`) executes and returns
+BEFORE G1/G2 are dispatched at all. This is the exact ordering defect
+Task #57/#66/#67 exist to repair, and it is UNCHANGED in the only call
+graph that a real live run actually uses.
+
+This is independently confirmed by `committed-f-executor.ts`'s own doc
+comment on `executeCommittedFPlan` (quoted in full in
+phase3e2_task68_task67_actual_file_review.txt Section 2), which explicitly
+states the corrected order "cannot [be expressed]" by this function and
+lives only in the separate, uncalled orchestrator.
+
+============================================================
+C. VERDICT
+============================================================
+Per Task #68 Section 3: "Any production path that still closes Auth
+before G1/G2: BLOCKING." The production path identified in part B is
+exactly this case.
+
+CLOSURE TABLE ITEM 1 (Task #57 lifecycle ordering): OPEN.
+CLOSURE TABLE ITEM 2 (real Task #57 entrypoint reachability): OPEN.
+See phase3e2_task68_blocker_summary.txt for FILE/SYMBOL/repair detail.

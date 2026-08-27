@@ -1,0 +1,139 @@
+PHASE 3E-2 — TASK #68
+AUTH/MFA CLOSURE TRANSPORT REVIEW (Task #68 Sections 5-8, 11-14)
+============================================================
+Scope note: this section reviews the QUALITY of the closure transports'
+implementation as isolated units (they are well-built and correctly
+tested against fakes). Section "REACHABILITY" at the end of each item
+records the separate, and ultimately decisive, finding that none of this
+is reachable from a real Task #57 run today (see
+phase3e2_task68_lifecycle_ordering_review.txt).
+
+============================================================
+5. CLASS-C EVIDENCE-DRIVEN BRANCH (Section 5)
+============================================================
+`createR2LiveRetainedEvidenceReader.readRetainedEvidence` (r2-live-access-
+revocation-transport.ts) issues two real PostgREST GET queries --
+`audit_events?user_id=eq.{id}` and `security_events?user_id=eq.{id}` --
+and reports `hasRetainedEvidence` from the actual row count. No hardcoded
+persona list, no assumed retention: `closeOnePersona`
+(task67-lifecycle-orchestrator.ts) calls this per persona, per run, and
+branches on its live result. Ownership binding is exact: queried by the
+captured `actualUserId`, not by email or persona label.
+IMPLEMENTATION: CORRECT. REACHABILITY: NOT REACHABLE (see Section 1/2 of
+the file review) -- nothing in the real call graph invokes
+`closeOnePersona` or its evidence reader.
+
+============================================================
+6. OWNERSHIP RE-CHECKS (Section 6)
+============================================================
+`assertOwnedUser` (r2-live-access-revocation-transport.ts) re-fetches the
+live GoTrue admin record for the exact `actualUserId` immediately before
+EVERY closure mutation and checks `user_metadata.phase3e2_marker`,
+`user_metadata.phase3e2_persona`, and (when supplied -- the orchestrator
+always supplies it) `email`, rejecting on any mismatch. This covers 4 of
+the 7 fields Task #66/#67 enumerate (Auth user ID by construction, marker,
+persona, email) at the transport layer itself. `profile ID` is not a
+separate field checked by this transport (profile mutations are addressed
+by primary key = `actualUserId`, which IS the profile's own id in this
+schema); `firm` and `retention classification` are established one layer
+up, by which target `closeOnePersona` was given in the first place (each
+`CommittedFAuthClosureTarget` originates from a specific persona/firm
+binding in the manifest, and retention classification is exactly what
+Section 5's live read establishes before any mutation is attempted) --
+this codebase distributes ownership proof across layers the same way
+`assertRequestSession` does for F-request firm/persona/aal checks
+elsewhere in this harness; it is not a gap unique to Task #67.
+No mutation is ever keyed by email alone; no broad user-search/enumeration
+exists anywhere in this file (every GET/PUT/PATCH/DELETE targets one
+`actualUserId` in its URL path or query filter).
+IMPLEMENTATION: CORRECT. REACHABILITY: NOT REACHABLE.
+
+============================================================
+7. MFA CLOSURE (Section 7)
+============================================================
+`removeSyntheticMfaFactors` GETs the owned user's OWN current factor list
+(after the ownership re-check) and DELETEs only those exact factor ids --
+it structurally cannot target a foreign factor since it never accepts a
+factor id as an external input. Order: MFA removal is called FIRST in
+`closeOnePersona`, before sign-out/ban/deactivation, matching the frozen
+Task #66 Section 3 order.
+GAP: "factor ID originates from the real enrollment lifecycle" (Section 7
+bullet 1) cannot be independently verified, because there is no real
+enrollment lifecycle in this call graph to originate it from -- the
+factor id here is READ live from GoTrue at closure time, not carried
+forward from a captured enrollment record. This is actually a stronger
+property than what was asked (it re-derives the current truth rather than
+trusting a stale captured id), but it means this claim is untestable
+against "the real enrollment lifecycle" while none exists in the reachable
+call graph.
+IMPLEMENTATION: CORRECT (arguably stronger than specified).
+REACHABILITY: NOT REACHABLE.
+
+============================================================
+8/10/13. GLOBAL SESSION REVOCATION + STALE-TOKEN PROOF + FUTURE SIGN-IN
+DENIAL (Sections 8, 10, 13)
+============================================================
+See phase3e2_task68_token_session_proof.txt for the full, dedicated
+trace this deserves (Task #68 marks this "CRITICAL"). Summary: the
+mechanism (`POST /auth/v1/logout?scope=global` + a stale-token
+`GET /auth/v1/user` re-probe) is real GoTrue-admin-mechanism code, not a
+"local fake-only implementation" in the sense of using a stub HTTP client
+-- it issues real request shapes against an injected `R2FetchLike`. But
+NO caller anywhere in this repository supplies a REAL token to
+`resolveAccessToken`; only the transport's own test supplies a fake one.
+"Future sign-in denial" (Section 13) is addressed by the ban mechanism
+(Section 12), not by a separate sign-in attempt -- Task #66's contract
+uses `banned_until` confirmation as the frozen, semantically equivalent,
+independently-verified check in place of literally attempting a new
+sign-in; this substitution is appropriate and matches Task #66's own
+contract, but it is likewise unreached in practice.
+
+============================================================
+9. PROFILE DEACTIVATION (Section 11 in Task #68 numbering / Section 9
+document numbering)
+============================================================
+`deactivateSyntheticProfile` PATCHes `profiles?id=eq.{actualUserId}`
+with `Prefer: return=representation`, and requires the response to
+contain EXACTLY one row whose `id` matches and whose `is_active === false`
+-- any other shape (zero rows, wrong id, wrong value) throws. This is a
+genuine bounded read-back postcondition, not a bare-HTTP-success check.
+IMPLEMENTATION: CORRECT. REACHABILITY: NOT REACHABLE.
+
+============================================================
+12. AUTH BAN/DISABLE (Section 12)
+============================================================
+`banSyntheticUser` issues `PUT admin/users/{id} {ban_duration:"876000h"}`
+and requires the response to echo a non-empty `banned_until` timestamp,
+throwing otherwise -- this is independent postcondition evidence beyond
+bare HTTP success, satisfying Task #68 Section 12's explicit requirement
+("Do not rely solely on HTTP success"). It does not attempt a live sign-in
+to further prove denial; per Section 13 above, `banned_until` confirmation
+is treated as the frozen, sufficient proxy.
+IMPLEMENTATION: CORRECT. REACHABILITY: NOT REACHABLE.
+
+============================================================
+14. HARD-DELETE SAFETY (Section 14)
+============================================================
+`closeOnePersona`'s branch on `evidence.hasRetainedEvidence` makes it
+structurally impossible for a Class-C (retained) persona to reach
+`adapters.execution.closeAuthUser` (the hard-delete path) -- that call
+only appears in the `else` branch. `assertAccessRevocationClosureReceipt`
+independently re-enforces this by rejecting any receipt that claims
+`hardDeleted: true` for a target with a matching `RetainedIdentityRecord`.
+There is no broad "delete all synthetic identities" fallback anywhere in
+this file or the orchestrator -- every closure call is keyed to one
+`actualUserId` from one `CommittedFAuthClosureTarget`.
+IMPLEMENTATION: CORRECT. REACHABILITY: NOT REACHABLE (same caveat).
+
+============================================================
+15. IMMUTABLE EVIDENCE (Section 15)
+============================================================
+Read every method in `r2-live-access-revocation-transport.ts` line by
+line this review: none issues any UPDATE/DELETE/PATCH against
+`audit_events` or `security_events`; the retained-evidence reader only
+ever GETs `?select=id` from those tables. No `SET NULL`, no anonymization,
+no `user_id` mutation anywhere in this file or in
+`task67-lifecycle-orchestrator.ts`.
+CLOSED -- this holds independent of reachability, since it is a property
+of what the code refrains from doing, and it refrains from it everywhere,
+reached or not.
