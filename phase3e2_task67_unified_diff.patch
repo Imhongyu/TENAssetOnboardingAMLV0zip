@@ -1,0 +1,1806 @@
+diff --git a/scripts/phase3e2-harness/committed-f-executor.ts b/scripts/phase3e2-harness/committed-f-executor.ts
+index 3dba462..6d35249 100644
+--- a/scripts/phase3e2-harness/committed-f-executor.ts
++++ b/scripts/phase3e2-harness/committed-f-executor.ts
+@@ -86,10 +86,87 @@ export interface CommittedFExecutionAdapter {
+   }): Promise<readonly { readonly table: string; readonly id: string }[]>;
+ }
+ 
+-export async function executeCommittedFPlan(
++/**
++ * One resolved synthetic Auth identity that still needs closure (cleanup or
++ * Auth/MFA action) once the rest of the run has finished with it. Shared by
++ * `executeCommittedFPlan`'s own (unchanged) internal closure step and by
++ * Task #67's lifecycle orchestrator, which performs closure later, after
++ * G1/G2, instead of here.
++ */
++export interface CommittedFAuthClosureTarget {
++  readonly persona: CommittedFPersona;
++  readonly actualUserId: string;
++  readonly marker: string;
++  readonly email: string;
++}
++
++function resolveAuthClosureTargets(
++  createdAuthUsers: readonly CommittedFAuthClosureTarget[],
++  preflightEstablished: boolean,
++  sessionOwnedAuth: ReadonlyMap<CommittedFPersona, CommittedFSession>,
++  workingPlan: CommittedFPlan,
++): readonly CommittedFAuthClosureTarget[] {
++  return createdAuthUsers.length > 0
++    ? createdAuthUsers
++    : preflightEstablished
++      ? [...sessionOwnedAuth.values()].map((session) => ({
++        persona: session.persona,
++        actualUserId: session.userId,
++        marker: session.marker,
++        email: workingPlan.manifest.auth[session.persona].email,
++      }))
++      : [];
++}
++
++/**
++ * Committed-F execution only: bootstrap, preflight, and the full F1-F12
++ * scenario loop (including the F7 independent subchecks). Deliberately does
++ * NOT perform Class-A cleanup, Auth closure, or residue reconciliation --
++ * those used to live in `executeCommittedFPlan`'s own `finally` block, which
++ * ran them immediately after this loop and, critically, before G1/G2 could
++ * ever run (Task #57's actual lifecycle-ordering defect). Every existing
++ * caller keeps using `executeCommittedFPlan` (below) unchanged; this export
++ * exists so Task #67's lifecycle orchestrator can run F1-F12 and defer
++ * cleanup/closure/residue until after G1/G2.
++ *
++ * Never throws: F-stage failure is reported via `outcome: "error"` (with the
++ * original error attached) rather than a rejected promise, so a caller can
++ * still recover `workingPlan`/`authClosureTargets`/`preflightEstablished`
++ * for its own cleanup/closure safety net even when the F-stage itself
++ * failed -- exactly the property `executeCommittedFPlan`'s old try/finally
++ * used to provide internally.
++ */
++export type CommittedFPhaseOneResult =
++  | {
++    readonly outcome: "success";
++    readonly workingPlan: CommittedFPlan;
++    readonly preflightEstablished: true;
++    readonly authClosureTargets: readonly CommittedFAuthClosureTarget[];
++    readonly proofs: readonly CallerAalProof[];
++    readonly receipts: readonly RequestReceipt[];
++    readonly reconciliations: readonly ScenarioReconciliation[];
++    readonly f7Subchecks: readonly CommittedFResult["f7Subchecks"][number][];
++  }
++  | {
++    readonly outcome: "error";
++    readonly error: unknown;
++    readonly workingPlan: CommittedFPlan;
++    readonly preflightEstablished: boolean;
++    readonly authClosureTargets: readonly CommittedFAuthClosureTarget[];
++  };
++
++export async function executeCommittedFPhaseOne(
+   plan: CommittedFPlan,
+-  adapter: CommittedFExecutionAdapter,
+-): Promise<CommittedFResult> {
++  adapter: Pick<
++    CommittedFExecutionAdapter,
++    | "bootstrapCommittedF"
++    | "preflightCommittedF"
++    | "createUserSession"
++    | "executeRequest"
++    | "readScenarioObservation"
++    | "readF7SubcheckObservation"
++  >,
++): Promise<CommittedFPhaseOneResult> {
+   assertCommittedFPlan(plan, { requireBoundAuth: false });
+   const sessions = new Map<string, CommittedFSession>();
+   const sessionOwnedAuth = new Map<CommittedFPersona, CommittedFSession>();
+@@ -97,19 +174,9 @@ export async function executeCommittedFPlan(
+   const receipts: RequestReceipt[] = [];
+   const reconciliations: ScenarioReconciliation[] = [];
+   const f7Subchecks: CommittedFResult["f7Subchecks"][number][] = [];
+-  const cleanupReceipts: CommittedFCleanupReceipt[] = [];
+-  const authClosureReceipts: AuthClosureReceipt[] = [];
+-  let residue: readonly { readonly table: string; readonly id: string }[] = [];
+-  let stageFailure: unknown;
+-  const cleanupFailures: unknown[] = [];
+   let workingPlan = plan;
+   let preflightEstablished = false;
+-  let createdAuthUsers: readonly {
+-    readonly persona: CommittedFPersona;
+-    readonly actualUserId: string;
+-    readonly marker: string;
+-    readonly email: string;
+-  }[] = [];
++  let createdAuthUsers: readonly CommittedFAuthClosureTarget[] = [];
+ 
+   try {
+     const bootstrap = await adapter.bootstrapCommittedF({ manifest: plan.manifest });
+@@ -119,7 +186,7 @@ export async function executeCommittedFPlan(
+     workingPlan = createCommittedFPlanFromManifest(bootstrap.manifest);
+     assertCommittedFPlan(workingPlan);
+     createdAuthUsers = bootstrap.createdAuthUsers ?? [];
+-    const authClosureTargets = preflightEstablished
++    const preflightCheckTargets = preflightEstablished
+       ? COMMITTED_F_PERSONAS.map((persona) => ({
+         persona,
+         actualUserId: workingPlan.manifest.auth[persona].actualUserId as string,
+@@ -127,7 +194,7 @@ export async function executeCommittedFPlan(
+         email: workingPlan.manifest.auth[persona].email,
+       }))
+       : createdAuthUsers;
+-    for (const created of authClosureTargets) {
++    for (const created of preflightCheckTargets) {
+       const resolved = workingPlan.manifest.auth[created.persona];
+       if (
+         resolved.actualUserId !== created.actualUserId
+@@ -219,76 +286,110 @@ export async function executeCommittedFPlan(
+         }
+       }
+     }
++    return Object.freeze({
++      outcome: "success" as const,
++      workingPlan,
++      preflightEstablished: true as const,
++      authClosureTargets: resolveAuthClosureTargets(createdAuthUsers, preflightEstablished, sessionOwnedAuth, workingPlan),
++      proofs: Object.freeze(proofs),
++      receipts: Object.freeze(receipts),
++      reconciliations: Object.freeze(reconciliations),
++      f7Subchecks: Object.freeze(f7Subchecks),
++    });
+   } catch (error) {
+-    stageFailure = error;
+-  } finally {
+-    if (preflightEstablished) {
+-      for (const scenario of workingPlan.scenarios) {
+-        for (const instruction of scenario.cleanupInstructions) {
+-          try {
+-            if (await adapter.isOwnedFixtureCreated({ instruction, manifest: workingPlan.manifest })) {
+-              cleanupReceipts.push(await adapter.cleanupInstruction({ instruction, manifest: workingPlan.manifest }));
+-            }
+-          } catch (error) {
+-            cleanupFailures.push(error);
++    return Object.freeze({
++      outcome: "error" as const,
++      error,
++      workingPlan,
++      preflightEstablished,
++      authClosureTargets: resolveAuthClosureTargets(createdAuthUsers, preflightEstablished, sessionOwnedAuth, workingPlan),
++    });
++  }
++}
++
++/**
++ * The full, unchanged committed-F contract: bootstrap, F1-F12, Class-A
++ * cleanup, Auth closure, residue reconciliation, and `assertCommittedFResult`
++ * -- in that exact order, exactly as before Task #67. Every existing caller
++ * keeps this behavior byte-for-byte; internally it now delegates the F-only
++ * portion to `executeCommittedFPhaseOne` above instead of duplicating it.
++ *
++ * Task #67's lifecycle orchestrator (task67-lifecycle-orchestrator.ts) does
++ * NOT call this function -- it calls `executeCommittedFPhaseOne` directly so
++ * it can run G1/G2 before cleanup/closure/residue, which this function's
++ * fixed internal order cannot express.
++ */
++export async function executeCommittedFPlan(
++  plan: CommittedFPlan,
++  adapter: CommittedFExecutionAdapter,
++): Promise<CommittedFResult> {
++  const phaseOne = await executeCommittedFPhaseOne(plan, adapter);
++  const cleanupReceipts: CommittedFCleanupReceipt[] = [];
++  const authClosureReceipts: AuthClosureReceipt[] = [];
++  const cleanupFailures: unknown[] = [];
++  let residue: readonly { readonly table: string; readonly id: string }[] = [];
++
++  if (phaseOne.preflightEstablished) {
++    for (const scenario of phaseOne.workingPlan.scenarios) {
++      for (const instruction of scenario.cleanupInstructions) {
++        try {
++          if (await adapter.isOwnedFixtureCreated({ instruction, manifest: phaseOne.workingPlan.manifest })) {
++            cleanupReceipts.push(await adapter.cleanupInstruction({ instruction, manifest: phaseOne.workingPlan.manifest }));
+           }
++        } catch (error) {
++          cleanupFailures.push(error);
+         }
+       }
+     }
+-    const authClosureTargets = createdAuthUsers.length > 0
+-      ? createdAuthUsers
+-      : preflightEstablished
+-        ? [...sessionOwnedAuth.values()].map((session) => ({
+-          persona: session.persona,
+-          actualUserId: session.userId,
+-          marker: session.marker,
+-          email: workingPlan.manifest.auth[session.persona].email,
+-        }))
+-        : [];
+-    for (const created of authClosureTargets) {
+-      try {
+-        authClosureReceipts.push(await adapter.closeAuthUser({
+-          persona: created.persona,
+-          actualUserId: created.actualUserId,
+-          marker: created.marker,
+-        }));
+-      } catch (error) {
+-        cleanupFailures.push(error);
+-      }
+-    }
++  }
++  for (const created of phaseOne.authClosureTargets) {
+     try {
+-      residue = await adapter.readUnexpectedResidue({ manifest: workingPlan.manifest });
+-      assertNoUnexpectedResidue(residue);
++      authClosureReceipts.push(await adapter.closeAuthUser({
++        persona: created.persona,
++        actualUserId: created.actualUserId,
++        marker: created.marker,
++      }));
+     } catch (error) {
+       cleanupFailures.push(error);
+     }
+   }
+-  if (stageFailure || cleanupFailures.length > 0) {
+-    const stageMessage = stageFailure instanceof Error ? stageFailure.message : "committed-F execution failed";
++  try {
++    residue = await adapter.readUnexpectedResidue({ manifest: phaseOne.workingPlan.manifest });
++    assertNoUnexpectedResidue(residue);
++  } catch (error) {
++    cleanupFailures.push(error);
++  }
++
++  if (phaseOne.outcome === "error") {
++    const stageMessage = phaseOne.error instanceof Error ? phaseOne.error.message : "committed-F execution failed";
+     throw new Error(
+       cleanupFailures.length > 0
+         ? `${stageMessage}; cleanup/Auth reconciliation also failed.`
+         : stageMessage,
+     );
+   }
++  if (cleanupFailures.length > 0) {
++    throw new Error("committed-F execution failed; cleanup/Auth reconciliation also failed.");
++  }
++
+   const result: CommittedFResult = Object.freeze({
+     lane: "committed-f",
+     runId: plan.runId,
+     projectRef: plan.projectRef,
+-    resolvedManifest: workingPlan.manifest,
+-    callerAalProof: Object.freeze(proofs),
+-    requestReceipts: Object.freeze(receipts),
+-    scenarioReconciliations: Object.freeze(reconciliations),
+-    f7Subchecks: Object.freeze(f7Subchecks),
++    resolvedManifest: phaseOne.workingPlan.manifest,
++    callerAalProof: phaseOne.proofs,
++    requestReceipts: phaseOne.receipts,
++    scenarioReconciliations: phaseOne.reconciliations,
++    f7Subchecks: phaseOne.f7Subchecks,
+     cleanupReceipts: Object.freeze(cleanupReceipts),
+     authClosureReceipts: Object.freeze(authClosureReceipts),
+-    retainedReferents: workingPlan.scenarios.flatMap((scenario) => scenario.retainedReferents),
++    retainedReferents: phaseOne.workingPlan.scenarios.flatMap((scenario) => scenario.retainedReferents),
+     unexpectedResidueCount: residue.length,
+     sanitizedDiagnostic: sanitizeCommittedFDiagnostic({
+       lane: "committed-f",
+-      scenarios: reconciliations.map((item) => ({ id: item.scenarioId, passed: item.passed })),
++      scenarios: phaseOne.reconciliations.map((item) => ({ id: item.scenarioId, passed: item.passed })),
+     }),
+   });
+-  assertCommittedFResult(workingPlan, result);
++  assertCommittedFResult(phaseOne.workingPlan, result);
+   return result;
+-}
+\ No newline at end of file
++}
+diff --git a/scripts/phase3e2-harness/r2-live-access-revocation-transport.test.ts b/scripts/phase3e2-harness/r2-live-access-revocation-transport.test.ts
+new file mode 100644
+index 0000000..417ed07
+--- /dev/null
++++ b/scripts/phase3e2-harness/r2-live-access-revocation-transport.test.ts
+@@ -0,0 +1,273 @@
++/**
++ * Task #67 tests -- live GoTrue/PostgREST access-revocation transport and
++ * retained-evidence reader. Same fake-fetch pattern as
++ * r2-live-auth-transport.test.ts (Task #58): no real network access.
++ */
++import {
++  createR2LiveAccessRevocationTransport,
++  createR2LiveRetainedEvidenceReader,
++  type R2LiveAccessRevocationConfiguration,
++} from "./r2-live-access-revocation-transport";
++import type { R2FetchLike, R2FetchResponse } from "./r2-live-http-transport";
++
++let checks = 0;
++function expect(ok: boolean, message: string): void {
++  checks += 1;
++  if (!ok) throw new Error(message);
++}
++async function throws(action: () => unknown | Promise<unknown>, message: string): Promise<void> {
++  try {
++    await action();
++  } catch {
++    checks += 1;
++    return;
++  }
++  throw new Error(message);
++}
++async function passes<T>(action: () => T | Promise<T>, message: string): Promise<T> {
++  try {
++    const result = await action();
++    checks += 1;
++    return result;
++  } catch (error) {
++    throw new Error(`${message}: ${error instanceof Error ? error.message : String(error)}`);
++  }
++}
++
++function jsonResponse(status: number, body: unknown): R2FetchResponse {
++  const raw = body === undefined ? "" : JSON.stringify(body);
++  return { status, headers: { get: (name) => (name.toLowerCase() === "content-type" ? "application/json" : null) }, text: async () => raw };
++}
++
++const PROJECT_URL = "https://mponcjvkshoohlilgjcz.supabase.co";
++const SECRET_KEY = "sb_secret_test12345678";
++const TARGET = { actualUserId: "user-abc", marker: "TASK67MARKER", persona: "admin" as const };
++
++function ownedUserResponder(url: string, method: string, extra: Record<string, unknown> = {}): R2FetchResponse | undefined {
++  if (url.endsWith("/auth/v1/admin/users/user-abc") && method === "GET") {
++    return jsonResponse(200, {
++      id: "user-abc",
++      user_metadata: { phase3e2_persona: "admin", phase3e2_marker: "TASK67MARKER" },
++      ...extra,
++    });
++  }
++  return undefined;
++}
++
++async function main(): Promise<void> {
++  // --- removeSyntheticMfaFactors ---------------------------------------------
++  {
++    const calls: string[] = [];
++    const fetchImpl: R2FetchLike = async (url, init) => {
++      calls.push(`${init.method} ${new URL(url).pathname}`);
++      const owned = ownedUserResponder(url, init.method, { factors: [{ id: "factor-1" }, { id: "factor-2" }] });
++      if (owned) return owned;
++      if (url.endsWith("/auth/v1/admin/users/user-abc/factors/factor-1") && init.method === "DELETE") return jsonResponse(200, {});
++      if (url.endsWith("/auth/v1/admin/users/user-abc/factors/factor-2") && init.method === "DELETE") return jsonResponse(200, {});
++      throw new Error(`unexpected fetch: ${init.method} ${url}`);
++    };
++    const configuration: R2LiveAccessRevocationConfiguration = {
++      fetchImpl,
++      projectUrl: PROJECT_URL,
++      secretKey: SECRET_KEY,
++      resolveAccessToken: () => "persona-access-token",
++    };
++    const transport = createR2LiveAccessRevocationTransport(configuration);
++    const result = await passes(
++      () => transport.removeSyntheticMfaFactors(TARGET),
++      "removeSyntheticMfaFactors must succeed against a well-formed admin response",
++    );
++    expect(
++      result.factorsRemoved.length === 2 && result.factorsRemoved.includes("factor-1") && result.factorsRemoved.includes("factor-2"),
++      "removeSyntheticMfaFactors must report every deleted factor id",
++    );
++
++    await throws(
++      () => transport.removeSyntheticMfaFactors({ ...TARGET, marker: "WRONG-MARKER" }),
++      "removeSyntheticMfaFactors must refuse a marker mismatch (ownership check)",
++    );
++  }
++
++  // --- revokeSyntheticUserSessions: uses the persona's own captured token,
++  //     not the secret key, and verifies the token is actually dead after --
++  {
++    let capturedAuthHeader: string | undefined;
++    const fetchImpl: R2FetchLike = async (url, init) => {
++      const owned = ownedUserResponder(url, init.method);
++      if (owned) return owned;
++      if (url.endsWith("/auth/v1/logout?scope=global") && init.method === "POST") {
++        capturedAuthHeader = (init.headers as Record<string, string>).Authorization;
++        return jsonResponse(204, undefined);
++      }
++      if (url.endsWith("/auth/v1/user") && init.method === "GET") {
++        // Sign-out succeeded: the stale token must now be rejected.
++        return jsonResponse(401, { message: "invalid token" });
++      }
++      throw new Error(`unexpected fetch: ${init.method} ${url}`);
++    };
++    const configuration: R2LiveAccessRevocationConfiguration = {
++      fetchImpl,
++      projectUrl: PROJECT_URL,
++      secretKey: SECRET_KEY,
++      resolveAccessToken: (request) => `token-for-${request.persona}`,
++    };
++    const transport = createR2LiveAccessRevocationTransport(configuration);
++    const result = await passes(() => transport.revokeSyntheticUserSessions(TARGET), "revokeSyntheticUserSessions must succeed");
++    expect(result.revoked === true, "revokeSyntheticUserSessions must report revoked: true");
++    expect(
++      capturedAuthHeader === "Bearer token-for-admin",
++      "revokeSyntheticUserSessions must authenticate the global sign-out with the persona's own captured access token, not the admin secret key",
++    );
++
++    await throws(
++      () =>
++        createR2LiveAccessRevocationTransport({
++          ...configuration,
++          resolveAccessToken: () => "",
++        }).revokeSyntheticUserSessions(TARGET),
++      "revokeSyntheticUserSessions must refuse to proceed with no captured access token",
++    );
++
++    // "session remains valid -> FAIL": the logout call reports success but a
++    // follow-up call with the same stale token still succeeds -- this must
++    // be treated as a revocation failure, not a false "revoked: true".
++    const staleTokenStillWorksFetch: R2FetchLike = async (url, init) => {
++      const owned = ownedUserResponder(url, init.method);
++      if (owned) return owned;
++      if (url.endsWith("/auth/v1/logout?scope=global") && init.method === "POST") return jsonResponse(204, undefined);
++      if (url.endsWith("/auth/v1/user") && init.method === "GET") return jsonResponse(200, { id: "user-abc" });
++      throw new Error(`unexpected fetch: ${init.method} ${url}`);
++    };
++    await throws(
++      () => createR2LiveAccessRevocationTransport({ ...configuration, fetchImpl: staleTokenStillWorksFetch }).revokeSyntheticUserSessions(TARGET),
++      "revokeSyntheticUserSessions must fail closed when the stale token still permits access after sign-out",
++    );
++
++    // Ownership re-check must also catch an email mismatch, not just marker/persona.
++    await throws(
++      () => transport.removeSyntheticMfaFactors({ ...TARGET, email: "not-the-real-email@invalid.example" }),
++      "ownership re-check must reject a synthetic-email mismatch even when marker/persona match",
++    );
++  }
++
++  // --- banSyntheticUser --------------------------------------------------
++  {
++    const fetchImpl: R2FetchLike = async (url, init) => {
++      const owned = ownedUserResponder(url, init.method);
++      if (owned) return owned;
++      if (url.endsWith("/auth/v1/admin/users/user-abc") && init.method === "PUT") {
++        const body = JSON.parse((init as { readonly body?: string }).body ?? "{}");
++        expect(body.ban_duration === "876000h", "banSyntheticUser must request an effectively-permanent ban_duration");
++        return jsonResponse(200, { id: "user-abc", banned_until: "2100-01-01T00:00:00Z" });
++      }
++      throw new Error(`unexpected fetch: ${init.method} ${url}`);
++    };
++    const configuration: R2LiveAccessRevocationConfiguration = {
++      fetchImpl,
++      projectUrl: PROJECT_URL,
++      secretKey: SECRET_KEY,
++      resolveAccessToken: () => "token",
++    };
++    const transport = createR2LiveAccessRevocationTransport(configuration);
++    const result = await passes(() => transport.banSyntheticUser(TARGET), "banSyntheticUser must succeed");
++    expect(result.banned === true, "banSyntheticUser must report banned: true");
++
++    const noBanConfirmationFetch: R2FetchLike = async (url, init) => {
++      const owned = ownedUserResponder(url, init.method);
++      if (owned) return owned;
++      if (url.endsWith("/auth/v1/admin/users/user-abc") && init.method === "PUT") return jsonResponse(200, { id: "user-abc" });
++      throw new Error(`unexpected fetch: ${init.method} ${url}`);
++    };
++    await throws(
++      () => createR2LiveAccessRevocationTransport({ ...configuration, fetchImpl: noBanConfirmationFetch }).banSyntheticUser(TARGET),
++      "banSyntheticUser must fail closed when GoTrue does not confirm banned_until",
++    );
++    await throws(
++      () => transport.banSyntheticUser({ ...TARGET, marker: "WRONG-MARKER" }),
++      "banSyntheticUser must refuse a marker mismatch (wrong-identity rejection)",
++    );
++  }
++
++  // --- deactivateSyntheticProfile -----------------------------------------
++  {
++    const fetchImpl: R2FetchLike = async (url, init) => {
++      const owned = ownedUserResponder(url, init.method);
++      if (owned) return owned;
++      if (url.includes("/rest/v1/profiles") && init.method === "PATCH") {
++        const body = JSON.parse((init as { readonly body?: string }).body ?? "{}");
++        expect(body.is_active === false, "deactivateSyntheticProfile must PATCH is_active: false");
++        return jsonResponse(200, [{ id: "user-abc", is_active: false }]);
++      }
++      throw new Error(`unexpected fetch: ${init.method} ${url}`);
++    };
++    const configuration: R2LiveAccessRevocationConfiguration = {
++      fetchImpl,
++      projectUrl: PROJECT_URL,
++      secretKey: SECRET_KEY,
++      resolveAccessToken: () => "token",
++    };
++    const transport = createR2LiveAccessRevocationTransport(configuration);
++    const result = await passes(() => transport.deactivateSyntheticProfile(TARGET), "deactivateSyntheticProfile must succeed");
++    expect(result.deactivated === true, "deactivateSyntheticProfile must report deactivated: true");
++
++    const zeroRowFetch: R2FetchLike = async (url, init) => {
++      const owned = ownedUserResponder(url, init.method);
++      if (owned) return owned;
++      if (url.includes("/rest/v1/profiles") && init.method === "PATCH") return jsonResponse(200, []);
++      throw new Error(`unexpected fetch: ${init.method} ${url}`);
++    };
++    await throws(
++      () => createR2LiveAccessRevocationTransport({ ...configuration, fetchImpl: zeroRowFetch }).deactivateSyntheticProfile(TARGET),
++      "deactivateSyntheticProfile must fail closed when the PATCH affects zero owned rows",
++    );
++    await throws(
++      () => transport.deactivateSyntheticProfile({ ...TARGET, marker: "WRONG-MARKER" }),
++      "deactivateSyntheticProfile must refuse a marker mismatch (wrong-identity rejection)",
++    );
++  }
++
++  // --- retained-evidence reader --------------------------------------------
++  {
++    const calls: string[] = [];
++    const fetchImpl: R2FetchLike = async (url, init) => {
++      calls.push(url);
++      if (url.includes("/rest/v1/audit_events")) return jsonResponse(200, [{ id: "audit-1" }]);
++      if (url.includes("/rest/v1/security_events")) return jsonResponse(200, []);
++      throw new Error(`unexpected fetch: ${init.method} ${url}`);
++    };
++    const configuration: R2LiveAccessRevocationConfiguration = {
++      fetchImpl,
++      projectUrl: PROJECT_URL,
++      secretKey: SECRET_KEY,
++      resolveAccessToken: () => "token",
++    };
++    const reader = createR2LiveRetainedEvidenceReader(configuration);
++    const result = await passes(() => reader.readRetainedEvidence(TARGET), "readRetainedEvidence must succeed");
++    expect(result.hasRetainedEvidence === true, "readRetainedEvidence must report retained evidence when audit_events references the user");
++    expect(
++      result.referencingEventIds.length === 1 && result.referencingEventIds[0] === "audit-1",
++      "readRetainedEvidence must surface the referencing row ids",
++    );
++    expect(
++      calls.some((url) => url.includes("audit_events")) && calls.some((url) => url.includes("security_events")),
++      "readRetainedEvidence must check both audit_events and security_events",
++    );
++
++    const noneFetch: R2FetchLike = async (url) => {
++      if (url.includes("/rest/v1/audit_events") || url.includes("/rest/v1/security_events")) return jsonResponse(200, []);
++      throw new Error(`unexpected fetch: ${url}`);
++    };
++    const emptyResult = await passes(
++      () => createR2LiveRetainedEvidenceReader({ ...configuration, fetchImpl: noneFetch }).readRetainedEvidence(TARGET),
++      "readRetainedEvidence must succeed when there is no retained evidence",
++    );
++    expect(emptyResult.hasRetainedEvidence === false, "readRetainedEvidence must report false when neither table references the user");
++  }
++
++  console.log(`r2-live-access-revocation-transport.test.ts: ${checks} checks passed`);
++}
++
++main().catch((error) => {
++  console.error(error);
++  process.exit(1);
++});
+diff --git a/scripts/phase3e2-harness/r2-live-access-revocation-transport.ts b/scripts/phase3e2-harness/r2-live-access-revocation-transport.ts
+new file mode 100644
+index 0000000..6f593ca
+--- /dev/null
++++ b/scripts/phase3e2-harness/r2-live-access-revocation-transport.ts
+@@ -0,0 +1,225 @@
++/**
++ * Task #67 — live GoTrue/PostgREST transport for access-revocation closure
++ * and retained-evidence reconciliation.
++ *
++ * Reuses the exact fetchJson/authHeaders/asRecord/requireString helpers from
++ * r2-live-auth-transport.ts (Task #58): every call goes through an injected
++ * `R2FetchLike`, no environment reads, no fallback, one attempt per call.
++ * Implements the four mechanisms frozen in
++ * phase3e2_task66_auth_mfa_closure_contract.txt Section 3:
++ *
++ *   1. MFA factor removal   DELETE /auth/v1/admin/users/{id}/factors/{fid}
++ *   2. Global sign-out      POST   /auth/v1/logout?scope=global
++ *                           (jwt = the persona's OWN access token captured
++ *                           at sign-in -- GoTrue's admin API has no
++ *                           by-user-id session-revocation endpoint; the
++ *                           frozen contract requires the persona's captured
++ *                           token here, not the secret key)
++ *   3. Ban future sign-in   PUT    /auth/v1/admin/users/{id}  {ban_duration}
++ *   4. Profile deactivation PATCH  /rest/v1/profiles?id=eq.{id} {is_active:false}
++ *
++ * `resolveAccessToken` is a required composition-time input: the executor
++ * layer's `CommittedFSession` is deliberately token-free (see
++ * production-adapters.ts), so only the composition site that actually opened
++ * each persona's user session can supply its captured access token here.
++ *
++ * Retained-evidence reads use the same secret-key PostgREST GET pattern
++ * already used throughout r2-live-fixture-transport.ts, against
++ * `audit_events`/`security_events` (both have a `user_id` column -- see
++ * migration 001).
++ */
++import type { R2FetchLike } from "./r2-live-http-transport";
++import { asRecord, authHeaders, fetchJson, requireString } from "./r2-live-auth-transport";
++import type {
++  AccessRevocationOwnershipTarget,
++  R2AccessRevocationTransport,
++  R2RetainedEvidenceReader,
++} from "./task67-access-revocation-contract";
++import type { CommittedFPersona } from "./committed-f-contract";
++
++export interface R2LiveAccessRevocationConfiguration {
++  readonly fetchImpl: R2FetchLike;
++  readonly projectUrl: string;
++  readonly secretKey: string;
++  /**
++   * Returns the persona's own access token, captured by the composition
++   * site at sign-in time. Must throw rather than return an empty/undefined
++   * token -- global sign-out with no token would be a silent no-op, not a
++   * safe default.
++   */
++  readonly resolveAccessToken: (request: AccessRevocationOwnershipTarget) => string;
++}
++
++async function assertOwnedUser(
++  configuration: R2LiveAccessRevocationConfiguration,
++  request: AccessRevocationOwnershipTarget,
++): Promise<void> {
++  const { status, body } = await fetchJson(
++    configuration.fetchImpl,
++    `${configuration.projectUrl}/auth/v1/admin/users/${encodeURIComponent(request.actualUserId)}`,
++    "GET",
++    authHeaders(configuration.secretKey),
++  );
++  if (status < 200 || status >= 300) {
++    throw new Error(`R2 access-revocation ownership re-check failed (status ${status}).`);
++  }
++  const record = asRecord(body);
++  const metadata = asRecord(record.user_metadata ?? {});
++  if (metadata.phase3e2_marker !== request.marker || metadata.phase3e2_persona !== request.persona) {
++    throw new Error("R2 access-revocation refused: ownership re-check failed for this actualUserId.");
++  }
++  if (request.email !== undefined && record.email !== request.email) {
++    throw new Error("R2 access-revocation refused: synthetic email re-check failed for this actualUserId.");
++  }
++}
++
++export function createR2LiveAccessRevocationTransport(
++  configuration: R2LiveAccessRevocationConfiguration,
++): R2AccessRevocationTransport {
++  return Object.freeze({
++    async removeSyntheticMfaFactors(request: AccessRevocationOwnershipTarget) {
++      await assertOwnedUser(configuration, request);
++      const { status, body } = await fetchJson(
++        configuration.fetchImpl,
++        `${configuration.projectUrl}/auth/v1/admin/users/${encodeURIComponent(request.actualUserId)}`,
++        "GET",
++        authHeaders(configuration.secretKey),
++      );
++      if (status < 200 || status >= 300) {
++        throw new Error(`R2 access-revocation removeSyntheticMfaFactors: could not read factors (status ${status}).`);
++      }
++      const factors = asRecord(body).factors;
++      const factorIds = Array.isArray(factors)
++        ? factors.map((factor) => requireString(asRecord(factor), "id", "admin user factors"))
++        : [];
++      const removed: string[] = [];
++      for (const factorId of factorIds) {
++        const deleteResult = await fetchJson(
++          configuration.fetchImpl,
++          `${configuration.projectUrl}/auth/v1/admin/users/${encodeURIComponent(request.actualUserId)}/factors/${encodeURIComponent(factorId)}`,
++          "DELETE",
++          authHeaders(configuration.secretKey),
++        );
++        if (deleteResult.status < 200 || deleteResult.status >= 300) {
++          throw new Error(
++            `R2 access-revocation removeSyntheticMfaFactors failed for factor ${factorId} (status ${deleteResult.status}).`,
++          );
++        }
++        removed.push(factorId);
++      }
++      return { factorsRemoved: Object.freeze(removed) };
++    },
++    async revokeSyntheticUserSessions(request: AccessRevocationOwnershipTarget) {
++      await assertOwnedUser(configuration, request);
++      const personaAccessToken = configuration.resolveAccessToken(request);
++      if (!personaAccessToken) {
++        throw new Error("R2 access-revocation revokeSyntheticUserSessions: no captured access token for this persona.");
++      }
++      const { status } = await fetchJson(
++        configuration.fetchImpl,
++        `${configuration.projectUrl}/auth/v1/logout?scope=global`,
++        "POST",
++        authHeaders(configuration.secretKey, personaAccessToken),
++      );
++      if (status < 200 || status >= 300) {
++        throw new Error(`R2 access-revocation revokeSyntheticUserSessions failed (status ${status}).`);
++      }
++      // Postcondition (Section 10/18): the previously valid session token
++      // must no longer permit access. GoTrue's own /auth/v1/user endpoint,
++      // called with the same stale bearer token, is the narrowest available
++      // proof of this that needs no application-level RLS/RPC access -- if
++      // it still returns 2xx, the sign-out did not actually take effect and
++      // this must fail closed rather than report a false "revoked".
++      const probe = await fetchJson(
++        configuration.fetchImpl,
++        `${configuration.projectUrl}/auth/v1/user`,
++        "GET",
++        authHeaders(configuration.secretKey, personaAccessToken),
++      );
++      if (probe.status >= 200 && probe.status < 300) {
++        throw new Error(
++          "R2 access-revocation revokeSyntheticUserSessions postcondition failed: the stale session token still permits access.",
++        );
++      }
++      return { revoked: true as const };
++    },
++    async banSyntheticUser(request: AccessRevocationOwnershipTarget) {
++      await assertOwnedUser(configuration, request);
++      const { status, body } = await fetchJson(
++        configuration.fetchImpl,
++        `${configuration.projectUrl}/auth/v1/admin/users/${encodeURIComponent(request.actualUserId)}`,
++        "PUT",
++        authHeaders(configuration.secretKey),
++        { ban_duration: "876000h" },
++      );
++      if (status < 200 || status >= 300) {
++        throw new Error(`R2 access-revocation banSyntheticUser failed (status ${status}).`);
++      }
++      const bannedUntil = asRecord(body).banned_until;
++      if (typeof bannedUntil !== "string" || bannedUntil.length === 0) {
++        throw new Error("R2 access-revocation banSyntheticUser: GoTrue did not confirm a banned_until timestamp.");
++      }
++      return { banned: true as const };
++    },
++    async deactivateSyntheticProfile(request: AccessRevocationOwnershipTarget) {
++      await assertOwnedUser(configuration, request);
++      const { status, body } = await fetchJson(
++        configuration.fetchImpl,
++        `${configuration.projectUrl}/rest/v1/profiles?id=eq.${encodeURIComponent(request.actualUserId)}`,
++        "PATCH",
++        { ...authHeaders(configuration.secretKey), Prefer: "return=representation" },
++        { is_active: false },
++      );
++      if (status < 200 || status >= 300) {
++        throw new Error(`R2 access-revocation deactivateSyntheticProfile failed (status ${status}).`);
++      }
++      if (!Array.isArray(body) || body.length !== 1) {
++        throw new Error("R2 access-revocation deactivateSyntheticProfile did not affect exactly one owned profile row.");
++      }
++      const row = asRecord(body[0]);
++      if (row.id !== request.actualUserId || row.is_active !== false) {
++        throw new Error("R2 access-revocation deactivateSyntheticProfile postcondition failed.");
++      }
++      return { deactivated: true as const };
++    },
++  });
++}
++
++async function readReferencingIds(
++  configuration: R2LiveAccessRevocationConfiguration,
++  table: "audit_events" | "security_events",
++  actualUserId: string,
++): Promise<readonly string[]> {
++  const url = `${configuration.projectUrl}/rest/v1/${table}?user_id=eq.${encodeURIComponent(actualUserId)}&select=id&limit=50`;
++  const { status, body } = await fetchJson(
++    configuration.fetchImpl,
++    url,
++    "GET",
++    { apikey: configuration.secretKey, Authorization: `Bearer ${configuration.secretKey}`, Accept: "application/json" },
++  );
++  if (status < 200 || status >= 300) {
++    throw new Error(`R2 retained-evidence read of ${table} failed (status ${status}).`);
++  }
++  if (!Array.isArray(body)) {
++    throw new Error(`R2 retained-evidence read of ${table} returned an unexpected (non-array) shape.`);
++  }
++  return Object.freeze(body.map((row) => requireString(asRecord(row), "id", table)));
++}
++
++export function createR2LiveRetainedEvidenceReader(
++  configuration: R2LiveAccessRevocationConfiguration,
++): R2RetainedEvidenceReader {
++  return Object.freeze({
++    async readRetainedEvidence(request: AccessRevocationOwnershipTarget) {
++      const [auditIds, securityIds] = await Promise.all([
++        readReferencingIds(configuration, "audit_events", request.actualUserId),
++        readReferencingIds(configuration, "security_events", request.actualUserId),
++      ]);
++      const referencingEventIds = Object.freeze([...auditIds, ...securityIds]);
++      return {
++        hasRetainedEvidence: referencingEventIds.length > 0,
++        referencingEventIds,
++      };
++    },
++  });
++}
+diff --git a/scripts/phase3e2-harness/r2-live-auth-transport.ts b/scripts/phase3e2-harness/r2-live-auth-transport.ts
+index 121aa1b..85b2002 100644
+--- a/scripts/phase3e2-harness/r2-live-auth-transport.ts
++++ b/scripts/phase3e2-harness/r2-live-auth-transport.ts
+@@ -22,7 +22,7 @@ import type {
+ import type { AuthUserCreation, BindingProof } from "./production-adapters";
+ import type { CommittedFPersona } from "./committed-f-contract";
+ 
+-async function readJson(response: R2FetchResponse): Promise<unknown> {
++export async function readJson(response: R2FetchResponse): Promise<unknown> {
+   const raw = await response.text();
+   if (raw.length === 0) return undefined;
+   try {
+@@ -32,14 +32,14 @@ async function readJson(response: R2FetchResponse): Promise<unknown> {
+   }
+ }
+ 
+-function asRecord(value: unknown): Record<string, unknown> {
++export function asRecord(value: unknown): Record<string, unknown> {
+   if (!value || typeof value !== "object" || Array.isArray(value)) {
+     throw new Error("R2 Auth transport received an unexpected (non-object) GoTrue response shape.");
+   }
+   return value as Record<string, unknown>;
+ }
+ 
+-function requireString(record: Record<string, unknown>, key: string, context: string): string {
++export function requireString(record: Record<string, unknown>, key: string, context: string): string {
+   const value = record[key];
+   if (typeof value !== "string" || value.length === 0) {
+     throw new Error(`R2 Auth transport response for ${context} is missing string field "${key}".`);
+@@ -69,7 +69,7 @@ export interface R2LiveAuthTransportConfiguration {
+   readonly clockNowSeconds?: () => number;
+ }
+ 
+-function authHeaders(secretKey: string, bearer?: string): Record<string, string> {
++export function authHeaders(secretKey: string, bearer?: string): Record<string, string> {
+   return {
+     apikey: secretKey,
+     Authorization: `Bearer ${bearer ?? secretKey}`,
+@@ -77,7 +77,7 @@ function authHeaders(secretKey: string, bearer?: string): Record<string, string>
+   };
+ }
+ 
+-async function fetchJson(
++export async function fetchJson(
+   fetchImpl: R2FetchLike,
+   url: string,
+   method: string,
+diff --git a/scripts/phase3e2-harness/task67-access-revocation-contract.test.ts b/scripts/phase3e2-harness/task67-access-revocation-contract.test.ts
+new file mode 100644
+index 0000000..d27b781
+--- /dev/null
++++ b/scripts/phase3e2-harness/task67-access-revocation-contract.test.ts
+@@ -0,0 +1,138 @@
++/**
++ * Task #67 tests -- `assertAccessRevocationClosureReceipt` validator matrix.
++ * Pure function, no I/O: covers every combination the orchestrator relies on
++ * (correct hard-delete, correct access-revocation, and every way a receipt
++ * can be wrong) so the orchestrator test doesn't have to enumerate them all.
++ */
++import {
++  assertAccessRevocationClosureReceipt,
++  type AccessRevocationClosureReceipt,
++  type RetainedIdentityRecord,
++} from "./task67-access-revocation-contract";
++import type { CommittedFPersona } from "./committed-f-contract";
++
++let checks = 0;
++function expect(ok: boolean, message: string): void {
++  checks += 1;
++  if (!ok) throw new Error(message);
++}
++function throwsSync(action: () => void, message: string): void {
++  try {
++    action();
++  } catch {
++    checks += 1;
++    return;
++  }
++  throw new Error(message);
++}
++function passesSync(action: () => void, message: string): void {
++  try {
++    action();
++    checks += 1;
++  } catch (error) {
++    throw new Error(`${message}: ${error instanceof Error ? error.message : String(error)}`);
++  }
++}
++
++const TARGET = { persona: "admin" as CommittedFPersona, actualUserId: "user-1" };
++const RETAINED: RetainedIdentityRecord = {
++  persona: "admin",
++  actualUserId: "user-1",
++  marker: "MARK",
++  referencingEventIds: ["evt-1"],
++  classification: "C",
++};
++const VALID_REVOKED: AccessRevocationClosureReceipt = {
++  persona: "admin",
++  actualUserId: "user-1",
++  ownershipVerified: true,
++  action: "access-revoked",
++  mfaFactorsRemoved: ["factor-1"],
++  sessionsRevoked: true,
++  banned: true,
++  profileDeactivated: true,
++};
++const VALID_DELETED: AccessRevocationClosureReceipt = {
++  persona: "admin",
++  actualUserId: "user-1",
++  ownershipVerified: true,
++  action: "hard-deleted",
++  hardDeleted: true,
++};
++
++function main(): void {
++  passesSync(
++    () => assertAccessRevocationClosureReceipt(TARGET, RETAINED, VALID_REVOKED),
++    "a complete access-revocation receipt for a retained persona must pass",
++  );
++  passesSync(
++    () => assertAccessRevocationClosureReceipt(TARGET, undefined, VALID_DELETED),
++    "a hard-delete receipt for a non-retained persona must pass",
++  );
++
++  throwsSync(
++    () => assertAccessRevocationClosureReceipt(TARGET, RETAINED, VALID_DELETED),
++    "a hard-delete receipt must be rejected for a retained persona",
++  );
++  throwsSync(
++    () => assertAccessRevocationClosureReceipt(TARGET, undefined, VALID_REVOKED),
++    "an access-revocation receipt must be rejected for a non-retained persona",
++  );
++  throwsSync(
++    () => assertAccessRevocationClosureReceipt(TARGET, RETAINED, { ...VALID_REVOKED, banned: undefined }),
++    "an access-revocation receipt missing the ban mechanism must be rejected",
++  );
++  throwsSync(
++    () => assertAccessRevocationClosureReceipt(TARGET, RETAINED, { ...VALID_REVOKED, sessionsRevoked: undefined }),
++    "an access-revocation receipt missing the global-sign-out mechanism must be rejected",
++  );
++  throwsSync(
++    () => assertAccessRevocationClosureReceipt(TARGET, RETAINED, { ...VALID_REVOKED, profileDeactivated: undefined }),
++    "an access-revocation receipt missing profile deactivation must be rejected",
++  );
++  throwsSync(
++    () => assertAccessRevocationClosureReceipt(TARGET, RETAINED, { ...VALID_REVOKED, mfaFactorsRemoved: undefined }),
++    "an access-revocation receipt missing MFA factor removal must be rejected",
++  );
++  throwsSync(
++    () => assertAccessRevocationClosureReceipt(TARGET, RETAINED, { ...VALID_REVOKED, hardDeleted: true }),
++    "an access-revocation receipt must not also claim hardDeleted",
++  );
++  throwsSync(
++    () => assertAccessRevocationClosureReceipt(TARGET, undefined, { ...VALID_DELETED, mfaFactorsRemoved: ["factor-1"] }),
++    "a hard-delete receipt must not carry any revocation-mechanism fields",
++  );
++  throwsSync(
++    () => assertAccessRevocationClosureReceipt(TARGET, undefined, { ...VALID_DELETED, hardDeleted: undefined } as unknown as AccessRevocationClosureReceipt),
++    "a hard-delete receipt missing hardDeleted: true must be rejected",
++  );
++  throwsSync(
++    () => assertAccessRevocationClosureReceipt(TARGET, RETAINED, { ...VALID_REVOKED, actualUserId: "user-2" }),
++    "a receipt targeting a different actualUserId must be rejected (wrong target)",
++  );
++  throwsSync(
++    () => assertAccessRevocationClosureReceipt(TARGET, RETAINED, { ...VALID_REVOKED, persona: "viewer" }),
++    "a receipt targeting a different persona must be rejected (wrong target)",
++  );
++  throwsSync(
++    () => assertAccessRevocationClosureReceipt(TARGET, RETAINED, undefined),
++    "a missing receipt must be rejected",
++  );
++  throwsSync(
++    () =>
++      assertAccessRevocationClosureReceipt(
++        TARGET,
++        { ...RETAINED, actualUserId: "user-2" },
++        VALID_REVOKED,
++      ),
++    "a retained-identity record that does not match the closure target must be rejected",
++  );
++  throwsSync(
++    () => assertAccessRevocationClosureReceipt(TARGET, RETAINED, { ...VALID_REVOKED, ownershipVerified: false as unknown as true }),
++    "a receipt without ownership verification must be rejected even if otherwise complete",
++  );
++
++  console.log(`task67-access-revocation-contract.test.ts: ${checks} checks passed`);
++}
++
++main();
+diff --git a/scripts/phase3e2-harness/task67-access-revocation-contract.ts b/scripts/phase3e2-harness/task67-access-revocation-contract.ts
+new file mode 100644
+index 0000000..d768880
+--- /dev/null
++++ b/scripts/phase3e2-harness/task67-access-revocation-contract.ts
+@@ -0,0 +1,139 @@
++/**
++ * Task #67 — access-revocation closure contract.
++ *
++ * Frozen governance source: Task #66's four artifacts (identity retention
++ * decision, Auth/MFA closure contract, retained-identity manifest contract,
++ * Task #57 contract delta -- see phase3e2_task66_*.txt at the repo root).
++ * This file turns that governance decision into the narrow types and
++ * validator Task #67's lifecycle orchestrator uses; it makes no new policy
++ * decisions of its own.
++ *
++ * Closure semantics (restated here only for the type layer):
++ *   - A synthetic persona with NO retained audit_events/security_events
++ *     reference keeps the original Task #57 behavior: hard delete via the
++ *     existing, untouched `closeAuthUser`/`deleteOwnedSyntheticUser` path.
++ *   - A synthetic persona WITH a retained audit_events/security_events
++ *     reference is never hard-deleted. It is access-revoked instead, in the
++ *     frozen order from phase3e2_task66_auth_mfa_closure_contract.txt:
++ *       1. remove its MFA (TOTP) factor(s)
++ *       2. revoke its session(s) (global sign-out)
++ *       3. ban future sign-in
++ *       4. deactivate its `profiles` row (`is_active = false`)
++ *     The Auth user and its profile row continue to exist, so the
++ *     NO ACTION FK from audit_events/security_events never breaks -- this is
++ *     the actual fix for the Task #57 FK-cascade blocker, not merely a
++ *     policy label.
++ */
++import type { CommittedFPersona } from "./committed-f-contract";
++
++export interface RetainedIdentityRecord {
++  readonly persona: CommittedFPersona;
++  readonly actualUserId: string;
++  readonly marker: string;
++  readonly referencingEventIds: readonly string[];
++  readonly classification: "C";
++}
++
++export type AccessRevocationAction = "hard-deleted" | "access-revoked";
++
++export interface AccessRevocationClosureReceipt {
++  readonly persona: CommittedFPersona;
++  readonly actualUserId: string;
++  readonly ownershipVerified: true;
++  readonly action: AccessRevocationAction;
++  readonly mfaFactorsRemoved?: readonly string[];
++  readonly sessionsRevoked?: true;
++  readonly banned?: true;
++  readonly profileDeactivated?: true;
++  readonly hardDeleted?: true;
++}
++
++/**
++ * Narrow, additive transport ports for the four frozen access-revocation
++ * mechanisms. Deliberately separate from `R2AdminAuthTransport`
++ * (r2-concrete-production-adapter.ts) rather than adding required methods to
++ * it: `R2AdminAuthTransport` is implemented by nine existing production and
++ * test files, none of which need to change for Task #67. Every method takes
++ * only the same ownership triple (`actualUserId`/`marker`/`persona`) that
++ * `deleteOwnedSyntheticUser` already uses, so a concrete implementation can
++ * perform the same ownership re-check discipline before mutating anything.
++ */
++export interface AccessRevocationOwnershipTarget {
++  readonly actualUserId: string;
++  readonly marker: string;
++  readonly persona: CommittedFPersona;
++  readonly email?: string;
++}
++
++export interface R2AccessRevocationTransport {
++  removeSyntheticMfaFactors(request: AccessRevocationOwnershipTarget): Promise<{ readonly factorsRemoved: readonly string[] }>;
++  revokeSyntheticUserSessions(request: AccessRevocationOwnershipTarget): Promise<{ readonly revoked: true }>;
++  banSyntheticUser(request: AccessRevocationOwnershipTarget): Promise<{ readonly banned: true }>;
++  deactivateSyntheticProfile(request: AccessRevocationOwnershipTarget): Promise<{ readonly deactivated: true }>;
++}
++
++/**
++ * Reads whether a persona's synthetic Auth user is still referenced by any
++ * retained (immutable) audit_events/security_events row. This is the only
++ * signal that decides hard-delete vs. access-revocation for that persona,
++ * and it is deliberately read AFTER G1/G2 have run, since G1/G2 can add new
++ * references to the same personas.
++ */
++export interface R2RetainedEvidenceReader {
++  readRetainedEvidence(request: AccessRevocationOwnershipTarget): Promise<{
++    readonly hasRetainedEvidence: boolean;
++    readonly referencingEventIds: readonly string[];
++  }>;
++}
++
++function fail(message: string): never {
++  throw new Error(message);
++}
++
++/**
++ * Validates one closure receipt against Task #66's frozen semantics: a
++ * Class-C (evidence-referenced) persona must be access-revoked with all
++ * four mechanisms proven and must never carry `hardDeleted`; any other
++ * persona must be hard-deleted and must never carry a revocation field.
++ * `retained` must be the exact retained-identity record for this persona
++ * (or `undefined` if none was produced), never inferred from the receipt
++ * itself -- the receipt is what is being checked, not the source of truth.
++ */
++export function assertAccessRevocationClosureReceipt(
++  target: { readonly persona: CommittedFPersona; readonly actualUserId: string },
++  retained: RetainedIdentityRecord | undefined,
++  receipt: AccessRevocationClosureReceipt | undefined,
++): void {
++  if (!receipt || receipt.persona !== target.persona || receipt.actualUserId !== target.actualUserId) {
++    fail(`access-revocation closure receipt is missing or mistargeted for ${target.persona}.`);
++  }
++  if (receipt.ownershipVerified !== true) {
++    fail(`access-revocation closure receipt for ${target.persona} lacks ownership verification.`);
++  }
++  if (retained) {
++    if (retained.persona !== target.persona || retained.actualUserId !== target.actualUserId) {
++      fail(`retained-identity record does not match the closure target for ${target.persona}.`);
++    }
++    if (
++      receipt.action !== "access-revoked"
++      || !Array.isArray(receipt.mfaFactorsRemoved)
++      || receipt.sessionsRevoked !== true
++      || receipt.banned !== true
++      || receipt.profileDeactivated !== true
++      || receipt.hardDeleted !== undefined
++    ) {
++      fail(`persona ${target.persona} has retained evidence and must be fully access-revoked, not hard-deleted.`);
++    }
++  } else {
++    if (
++      receipt.action !== "hard-deleted"
++      || receipt.hardDeleted !== true
++      || receipt.mfaFactorsRemoved !== undefined
++      || receipt.sessionsRevoked !== undefined
++      || receipt.banned !== undefined
++      || receipt.profileDeactivated !== undefined
++    ) {
++      fail(`persona ${target.persona} has no retained evidence and must be hard-deleted, not access-revoked.`);
++    }
++  }
++}
+diff --git a/scripts/phase3e2-harness/task67-lifecycle-orchestrator.test.ts b/scripts/phase3e2-harness/task67-lifecycle-orchestrator.test.ts
+new file mode 100644
+index 0000000..bb0c0a3
+--- /dev/null
++++ b/scripts/phase3e2-harness/task67-lifecycle-orchestrator.test.ts
+@@ -0,0 +1,396 @@
++/**
++ * Task #67 tests -- lifecycle ordering repair + access-revocation wiring.
++ *
++ * Uses the same full F1-F12 committed-F plan and fake per-request
++ * receipt/session helpers as committed-f-local.test.ts (Task #44), since
++ * `executeCommittedFPhaseOne` runs `assertCommittedFPlan` against the real
++ * frozen scenario set. All I/O here is an in-memory fake; nothing in this
++ * file performs network or database access.
++ */
++import {
++  bindCommittedFAuthUser,
++  COMMITTED_F_PERSONAS,
++  createCommittedFManifest,
++  createCommittedFPlanFromManifest,
++  type CommittedFPlan,
++  type CommittedFPersona,
++  type CommittedFRequest,
++  type RequestReceipt,
++} from "./committed-f-contract";
++import type { CommittedFExecutionAdapter } from "./committed-f-executor";
++import type { CommittedFSession } from "./production-adapters";
++import { deterministicUuid } from "./types";
++import { executeTask57Lifecycle, type Task57LifecycleAdapters } from "./task67-lifecycle-orchestrator";
++import type {
++  AccessRevocationClosureReceipt,
++  R2AccessRevocationTransport,
++  R2RetainedEvidenceReader,
++} from "./task67-access-revocation-contract";
++import type { G2Io, G2Request } from "./scenario-executor";
++import { R2_PRODUCTION_G_IO_BRAND } from "./r2-g-production-adapter";
++
++let checks = 0;
++function expect(condition: boolean, message: string): void {
++  checks += 1;
++  if (!condition) throw new Error(message);
++}
++async function expectThrows(action: () => unknown | Promise<unknown>, message: string): Promise<void> {
++  try {
++    await action();
++  } catch {
++    checks += 1;
++    return;
++  }
++  throw new Error(message);
++}
++
++function boundPlan(runId: string): CommittedFPlan {
++  let manifest = createCommittedFManifest(runId);
++  for (const persona of COMMITTED_F_PERSONAS) {
++    manifest = bindCommittedFAuthUser(manifest, persona, deterministicUuid(runId, `runtime-auth:${persona}`));
++  }
++  return createCommittedFPlanFromManifest(manifest);
++}
++
++function receiptFor(request: CommittedFRequest): RequestReceipt {
++  if (request.expectedOutcome === "success") {
++    return {
++      requestId: request.requestId,
++      statusClass: "2xx",
++      returnedId: deterministicUuid("TASK67RECEIPT", request.requestId),
++      returnedObject: true,
++      attempts: 1,
++      sanitizedBody: { id: "captured" },
++    };
++  }
++  if (request.expectedOutcome === "empty-result") {
++    return { requestId: request.requestId, statusClass: "2xx", returnedObject: false, attempts: 1, sanitizedBody: [] };
++  }
++  return {
++    requestId: request.requestId,
++    statusClass: "4xx",
++    normalizedClass: "AUTHORIZATION_OR_VALIDATION",
++    returnedObject: false,
++    attempts: 1,
++    sanitizedBody: { code: "redacted" },
++  };
++}
++
++function payloadsFor(scenario: CommittedFPlan["scenarios"][number]) {
++  return scenario.expectedAuditEvents.map((auditEvent) => ({
++    eventType: auditEvent.eventType,
++    actorUserId: auditEvent.actorUserId as string,
++    firmId: auditEvent.firmId,
++    ...(auditEvent.caseId ? { caseId: auditEvent.caseId } : {}),
++    entityType: auditEvent.entityType,
++    entityId: auditEvent.entityId,
++    payload: { actor_user_id: auditEvent.actorUserId, firm_id: auditEvent.firmId, entity_id: auditEvent.entityId },
++  }));
++}
++
++function sessionFor(
++  plan: CommittedFPlan,
++  persona: CommittedFPersona,
++  aal: "aal1" | "aal2",
++  firm: "firm-a" | "firm-b" = persona === "secondFirm" ? "firm-b" : "firm-a",
++): CommittedFSession {
++  return {
++    kind: "committed-f-user-session",
++    userId: plan.manifest.auth[persona].actualUserId as string,
++    persona,
++    marker: plan.marker,
++    firm,
++    aal,
++    origin: aal === "aal1" ? "pre-mfa" : "post-mfa",
++    clientKind: "user-session",
++  };
++}
++
++function baseExecutionAdapter(plan: CommittedFPlan, f7: CommittedFPlan["scenarios"][number]): CommittedFExecutionAdapter {
++  return {
++    async bootstrapCommittedF({ manifest }) {
++      return { manifest, fixtureGraphProvisioned: true };
++    },
++    async preflightCommittedF() {
++      return {
++        projectRef: plan.projectRef,
++        projectUrl: "https://mponcjvkshoohlilgjcz.supabase.co",
++        migration023Sha256: plan.migration023Sha256,
++        migration024Absent: true,
++      };
++    },
++    async createUserSession({ persona, aal }) {
++      return sessionFor(plan, persona, aal);
++    },
++    async executeRequest({ request }) {
++      return receiptFor(request);
++    },
++    async readScenarioObservation(scenario) {
++      return { actualMutations: scenario.expectedMutations, actualAuditEvents: payloadsFor(scenario), actualSecurityEventCount: 0 };
++    },
++    async readF7SubcheckObservation(request) {
++      const index = f7.requests.findIndex((item) => item.requestId === request.requestId);
++      const capturedId = deterministicUuid("TASK67RECEIPT", request.requestId);
++      return {
++        actualMutations: index === 0
++          ? [{ ...f7.expectedMutations[0], rowId: capturedId }]
++          : index === 4 ? [f7.expectedMutations[1]] : [],
++        actualAuditEvents: index === 0
++          ? [{ ...payloadsFor(f7)[0], entityId: capturedId, payload: {
++            actor_user_id: f7.expectedAuditEvents[0].actorUserId,
++            firm_id: f7.expectedAuditEvents[0].firmId,
++            entity_id: capturedId,
++          } }]
++          : index === 4 ? [payloadsFor(f7)[1]] : [],
++        actualSecurityEventCount: 0,
++      };
++    },
++    async isOwnedFixtureCreated() { return true; },
++    async cleanupInstruction({ instruction }) {
++      return {
++        class: instruction.class,
++        table: instruction.table,
++        id: instruction.id,
++        ownershipVerified: true,
++        action: instruction.allowedOperation === "delete-exact"
++          ? "deleted-exact"
++          : instruction.allowedOperation === "retain-until-disposal" ? "retained-for-disposal" : "not-mutate",
++        postconditionSatisfied: true,
++      };
++    },
++    async closeAuthUser({ persona }) {
++      return { persona, actualUserId: plan.manifest.auth[persona].actualUserId as string, ownershipVerified: true, deleted: true };
++    },
++    async readUnexpectedResidue() { return []; },
++  };
++}
++
++function fakeGIoAdapter(outcome: "success" | "error" = "success"): { io: G2Io; calls: G2Request[] } {
++  const calls: G2Request[] = [];
++  // Carries the same production brand Task #54's own fake-but-branded test
++  // transports use (r2-g-production-adapter.ts's no-fallback gate), so this
++  // in-memory fake can pass `assertR2ProductionGIoBinding` in these tests.
++  const io = {
++    [R2_PRODUCTION_G_IO_BRAND]: true as const,
++    async executeG2(request: G2Request) {
++      calls.push(request);
++      return outcome === "success" ? { outcome: "success" as const } : { outcome: "error" as const, errorClass: "SYNTHETIC_G_FAILURE" };
++    },
++  } as unknown as G2Io;
++  return { io, calls };
++}
++
++function evidenceReader(retainedPersonas: readonly CommittedFPersona[]): R2RetainedEvidenceReader {
++  return {
++    async readRetainedEvidence(request) {
++      return retainedPersonas.includes(request.persona)
++        ? { hasRetainedEvidence: true, referencingEventIds: [`evt-${request.persona}`] }
++        : { hasRetainedEvidence: false, referencingEventIds: [] };
++    },
++  };
++}
++
++function fakeAccessRevocation(): { transport: R2AccessRevocationTransport; calls: string[] } {
++  const calls: string[] = [];
++  const transport: R2AccessRevocationTransport = {
++    async removeSyntheticMfaFactors(request) {
++      calls.push(`mfa:${request.persona}`);
++      return { factorsRemoved: ["factor-1"] };
++    },
++    async revokeSyntheticUserSessions(request) {
++      calls.push(`logout:${request.persona}`);
++      return { revoked: true as const };
++    },
++    async banSyntheticUser(request) {
++      calls.push(`ban:${request.persona}`);
++      return { banned: true as const };
++    },
++    async deactivateSyntheticProfile(request) {
++      calls.push(`deactivate:${request.persona}`);
++      return { deactivated: true as const };
++    },
++  };
++  return { transport, calls };
++}
++
++async function run(): Promise<void> {
++  const plan = boundPlan("TASK67BOUND");
++  const f7 = plan.scenarios.find((scenario) => scenario.id === "F7");
++  if (!f7) throw new Error("F7 fixture is unavailable.");
++
++  // --- 1. Ordering: F, then G, then cleanup, then closure, then residue -----
++  {
++    let manifestBoundAt: number | null = null;
++    const order: string[] = [];
++    const { io: gIoAdapter, calls: gCalls } = fakeGIoAdapter("success");
++    const retainedPersonas: CommittedFPersona[] = ["admin"];
++    const { transport: accessRevocation, calls: revocationCalls } = fakeAccessRevocation();
++    const execution = baseExecutionAdapter(plan, f7);
++    const wrappedExecution: CommittedFExecutionAdapter = {
++      ...execution,
++      async executeRequest(request) {
++        order.push("F");
++        return execution.executeRequest(request);
++      },
++      async closeAuthUser(request) {
++        order.push("closure:hard-delete");
++        return execution.closeAuthUser(request);
++      },
++      async readUnexpectedResidue(request) {
++        order.push("residue");
++        return execution.readUnexpectedResidue(request);
++      },
++      async cleanupInstruction(request) {
++        order.push("cleanup");
++        return execution.cleanupInstruction(request);
++      },
++    };
++    const adapters: Task57LifecycleAdapters = {
++      execution: wrappedExecution,
++      gIoAdapter: {
++        [R2_PRODUCTION_G_IO_BRAND]: true as const,
++        async executeG2(request: G2Request) {
++          order.push("G");
++          return gIoAdapter.executeG2(request);
++        },
++      } as unknown as G2Io,
++      bindGManifest: () => { manifestBoundAt = order.length; },
++      accessRevocation: {
++        removeSyntheticMfaFactors: async (request) => { order.push(`closure:mfa:${request.persona}`); return accessRevocation.removeSyntheticMfaFactors(request); },
++        revokeSyntheticUserSessions: (request) => accessRevocation.revokeSyntheticUserSessions(request),
++        banSyntheticUser: (request) => accessRevocation.banSyntheticUser(request),
++        deactivateSyntheticProfile: (request) => accessRevocation.deactivateSyntheticProfile(request),
++      },
++      retainedEvidence: evidenceReader(retainedPersonas),
++    };
++    const result = await executeTask57Lifecycle(plan, adapters, { marker: plan.marker } as unknown as G2Request);
++    expect(result.fOutcome === "success" && result.gOutcome === "success", "Lifecycle did not report success for a clean run.");
++    expect(gCalls.length === 1, "G2 dispatch was not called exactly once.");
++    expect(manifestBoundAt !== null, "bindGManifest was never called.");
++    expect(order[0] === "F", "F did not run first.");
++    const gIndex = order.indexOf("G");
++    const firstCleanupIndex = order.indexOf("cleanup");
++    const firstClosureIndex = order.findIndex((item) => item.startsWith("closure"));
++    const residueIndex = order.indexOf("residue");
++    expect(gIndex > 0 && gIndex < firstCleanupIndex, "G did not run strictly between F and cleanup.");
++    expect(firstCleanupIndex < firstClosureIndex, "Cleanup did not run strictly before Auth closure.");
++    expect(firstClosureIndex < residueIndex, "Auth closure did not run strictly before the final residue read.");
++    expect(
++      result.retainedIdentities.length === 1 && result.retainedIdentities[0].persona === "admin",
++      "Retained-identity reconciliation did not flag the persona with retained evidence.",
++    );
++    expect(
++      revocationCalls.filter((call) => call.endsWith(":admin")).length === 4,
++      "Access-revocation did not invoke all four mechanisms for the retained persona.",
++    );
++    const adminReceipt = result.closureReceipts.find((receipt) => receipt.persona === "admin");
++    expect(!!adminReceipt && adminReceipt.action === "access-revoked", "Retained persona was not access-revoked.");
++    const otherReceipts = result.closureReceipts.filter((receipt) => receipt.persona !== "admin");
++    expect(
++      otherReceipts.every((receipt) => receipt.action === "hard-deleted"),
++      "Non-evidence personas were not hard-deleted.",
++    );
++    expect(result.unexpectedResidueCount === 0, "Unexpected residue was reported for a clean run.");
++  }
++
++  // --- 2. All personas hard-deleted when nobody has retained evidence ------
++  {
++    const { io: gIoAdapter } = fakeGIoAdapter("success");
++    const { transport: accessRevocation, calls } = fakeAccessRevocation();
++    const adapters: Task57LifecycleAdapters = {
++      execution: baseExecutionAdapter(plan, f7),
++      gIoAdapter,
++      bindGManifest: () => {},
++      accessRevocation,
++      retainedEvidence: evidenceReader([]),
++    };
++    const result = await executeTask57Lifecycle(plan, adapters, { marker: plan.marker } as unknown as G2Request);
++    expect(calls.length === 0, "Access-revocation was invoked despite no retained evidence anywhere.");
++    expect(
++      result.closureReceipts.every((receipt) => receipt.action === "hard-deleted"),
++      "A persona was access-revoked despite no retained evidence.",
++    );
++    expect(result.retainedIdentities.length === 0, "Retained-identity list was non-empty with no retained evidence.");
++  }
++
++  // --- 3. Fail-closed: G failure still runs cleanup/closure/residue, then throws
++  {
++    const { io: gIoAdapter } = fakeGIoAdapter("error");
++    const { transport: accessRevocation, calls } = fakeAccessRevocation();
++    const adapters: Task57LifecycleAdapters = {
++      execution: baseExecutionAdapter(plan, f7),
++      gIoAdapter,
++      bindGManifest: () => {},
++      accessRevocation,
++      retainedEvidence: evidenceReader(["admin"]),
++    };
++    await expectThrows(
++      () => executeTask57Lifecycle(plan, adapters, { marker: plan.marker } as unknown as G2Request),
++      "Lifecycle did not throw when G1/G2 dispatch failed.",
++    );
++    expect(calls.filter((call) => call.endsWith(":admin")).length === 4, "Closure safety net did not still run after a G failure.");
++  }
++
++  // --- 4. Fail-closed: F failure still runs closure using phase-one's own
++  //         best-effort targets, then throws -------------------------------
++  {
++    const execution = baseExecutionAdapter(plan, f7);
++    let requestCount = 0;
++    const failingExecution: CommittedFExecutionAdapter = {
++      ...execution,
++      async executeRequest(request) {
++        requestCount += 1;
++        if (requestCount > 3) throw new Error("synthetic F-stage failure");
++        return execution.executeRequest(request);
++      },
++    };
++    const { io: gIoAdapter, calls: gCalls } = fakeGIoAdapter("success");
++    const adapters: Task57LifecycleAdapters = {
++      execution: failingExecution,
++      gIoAdapter,
++      bindGManifest: () => {},
++      accessRevocation: fakeAccessRevocation().transport,
++      retainedEvidence: evidenceReader([]),
++    };
++    await expectThrows(
++      () => executeTask57Lifecycle(plan, adapters, { marker: plan.marker } as unknown as G2Request),
++      "Lifecycle did not throw when the F stage failed.",
++    );
++    expect(gCalls.length === 0, "G1/G2 was dispatched despite the F stage failing.");
++  }
++
++  // --- 5. Access-revocation receipt validator rejects a mistargeted receipt -
++  {
++    const { assertAccessRevocationClosureReceipt } = await import("./task67-access-revocation-contract");
++    const target = { persona: "admin" as CommittedFPersona, actualUserId: "user-1" };
++    const retained = {
++      persona: "admin" as CommittedFPersona,
++      actualUserId: "user-1",
++      marker: "MARK",
++      referencingEventIds: ["evt-1"],
++      classification: "C" as const,
++    };
++    const wrongAction: AccessRevocationClosureReceipt = {
++      persona: "admin",
++      actualUserId: "user-1",
++      ownershipVerified: true,
++      action: "hard-deleted",
++      hardDeleted: true,
++    };
++    let threw = false;
++    try {
++      assertAccessRevocationClosureReceipt(target, retained, wrongAction);
++    } catch {
++      threw = true;
++    }
++    expect(threw, "Validator accepted a hard-delete receipt for a persona with retained evidence.");
++    checks += 1;
++  }
++
++  console.log(`\nTask #67 lifecycle-orchestrator local check complete: ${checks} checks passed.\n`);
++}
++
++run().catch((error) => {
++  console.error(error instanceof Error ? error.message : error);
++  process.exit(1);
++});
+diff --git a/scripts/phase3e2-harness/task67-lifecycle-orchestrator.ts b/scripts/phase3e2-harness/task67-lifecycle-orchestrator.ts
+new file mode 100644
+index 0000000..f20f37a
+--- /dev/null
++++ b/scripts/phase3e2-harness/task67-lifecycle-orchestrator.ts
+@@ -0,0 +1,260 @@
++/**
++ * Task #67 — lifecycle ordering repair.
++ *
++ * Task #57 found a genuine correctness bug, not merely a governance gap:
++ * `executeCommittedFPlan` closed (deleted) synthetic Auth users in its own
++ * `finally` block, immediately after the F1-F12 scenario loop and strictly
++ * before G1/G2 ever ran. G1/G2 can attribute their own audit_events/
++ * security_events rows to the same personas, so closing a persona before
++ * G1/G2 either breaks that later attribution or, per Task #66's decision,
++ * simply closes access before the run has actually finished touching that
++ * identity. Either way, cleanup/closure must happen strictly after G1/G2.
++ *
++ * This module is the only place that sequences the corrected full lifecycle:
++ *
++ *   1. F1-F12            `executeCommittedFPhaseOne` (committed-f-executor.ts)
++ *                         -- cleanup/closure/residue deliberately deferred.
++ *   2. G1 + G2            one bound `executeG2` dispatch (G1 and G2 are both
++ *                         run from that single call; see
++ *                         r2-g-production-adapter.ts's module doc for why
++ *                         there is no separate G1 entry point).
++ *   3. Class-A cleanup    the exact same cleanup instructions/adapter calls
++ *                         `executeCommittedFPlan` used to run in its own
++ *                         `finally`, run here instead, after G1/G2.
++ *   4. Retained-evidence  per persona: does audit_events or security_events
++ *      reconciliation     still reference this actualUserId, now that G1/G2
++ *                         have run?
++ *   5. Auth/MFA closure   access-revocation (Task #66's four frozen
++ *                         mechanisms) for every persona with retained
++ *                         evidence; the existing, untouched hard-delete path
++ *                         (`closeAuthUser`) for every other persona.
++ *   6. Final residue      `readUnexpectedResidue`, exactly as before.
++ *
++ * `executeCommittedFPlan` itself is completely unchanged and untouched by
++ * this file: every existing caller/test keeps today's exact all-in-one
++ * behavior (F -> cleanup -> Auth closure -> residue, in that fixed order).
++ * This orchestrator instead calls `executeCommittedFPhaseOne` (F-only, no
++ * cleanup/closure/residue) directly, and performs cleanup/closure/residue
++ * itself, later, in the corrected order.
++ *
++ * Fail-closed: if the F-stage failed, G1/G2 did not succeed, or any
++ * cleanup/closure/residue step failed, this function always still attempts
++ * every remaining cleanup/closure/residue step (the same safety-net
++ * property `executeCommittedFPlan`'s old try/finally used to provide) and
++ * then throws -- it never returns a result object for a failed run.
++ */
++import {
++  executeCommittedFPhaseOne,
++  type CommittedFAuthClosureTarget,
++  type CommittedFExecutionAdapter,
++} from "./committed-f-executor";
++import type {
++  CommittedFCleanupReceipt,
++  CommittedFPlan,
++} from "./committed-f-contract";
++import { COMMITTED_F_PERSONAS } from "./committed-f-contract";
++import { assertNoUnexpectedResidue } from "./committed-f-validator";
++import {
++  assertAccessRevocationClosureReceipt,
++  type AccessRevocationClosureReceipt,
++  type R2AccessRevocationTransport,
++  type R2RetainedEvidenceReader,
++  type RetainedIdentityRecord,
++} from "./task67-access-revocation-contract";
++import { assertR2ProductionGIoBinding } from "./r2-g-production-adapter";
++import type { G2Io, G2Request } from "./scenario-executor";
++
++export interface Task57LifecycleAdapters {
++  readonly execution: CommittedFExecutionAdapter;
++  readonly gIoAdapter: G2Io;
++  readonly bindGManifest: (manifest: CommittedFPlan["manifest"]) => void;
++  readonly accessRevocation: R2AccessRevocationTransport;
++  readonly retainedEvidence: R2RetainedEvidenceReader;
++}
++
++export interface Task57LifecycleResult {
++  readonly lane: "task57-lifecycle";
++  readonly runId: string;
++  readonly fOutcome: "success";
++  readonly gOutcome: "success";
++  readonly cleanupReceipts: readonly CommittedFCleanupReceipt[];
++  readonly retainedIdentities: readonly RetainedIdentityRecord[];
++  readonly closureReceipts: readonly AccessRevocationClosureReceipt[];
++  readonly unexpectedResidueCount: number;
++  /**
++   * The exact sequence of lifecycle stages this run reached, in order.
++   * Consulted only by the Task #67 ordering test; pass/fail is always
++   * decided independently, from the actual outcomes above, never from this
++   * log.
++   */
++  readonly callOrder: readonly ("F" | "G" | "cleanup" | "closure" | "residue")[];
++}
++
++export async function executeTask57Lifecycle(
++  plan: CommittedFPlan,
++  adapters: Task57LifecycleAdapters,
++  g2Request: G2Request,
++): Promise<Task57LifecycleResult> {
++  const callOrder: ("F" | "G" | "cleanup" | "closure" | "residue")[] = [];
++
++  const phaseOne = await executeCommittedFPhaseOne(plan, adapters.execution);
++  callOrder.push("F");
++
++  let gOutcome: "success" | "error" = "error";
++  let gErrorClass: string | undefined;
++  if (phaseOne.outcome === "success") {
++    adapters.bindGManifest(phaseOne.workingPlan.manifest);
++    assertR2ProductionGIoBinding(adapters.gIoAdapter);
++    const gResult = await adapters.gIoAdapter.executeG2(g2Request);
++    gOutcome = gResult.outcome;
++    gErrorClass = gResult.errorClass;
++    callOrder.push("G");
++  }
++
++  const cleanupReceipts: CommittedFCleanupReceipt[] = [];
++  const failures: unknown[] = [];
++  if (phaseOne.preflightEstablished) {
++    for (const scenario of phaseOne.workingPlan.scenarios) {
++      for (const instruction of scenario.cleanupInstructions) {
++        try {
++          if (
++            await adapters.execution.isOwnedFixtureCreated({
++              instruction,
++              manifest: phaseOne.workingPlan.manifest,
++            })
++          ) {
++            cleanupReceipts.push(
++              await adapters.execution.cleanupInstruction({
++                instruction,
++                manifest: phaseOne.workingPlan.manifest,
++              }),
++            );
++          }
++        } catch (error) {
++          failures.push(error);
++        }
++      }
++    }
++  }
++  callOrder.push("cleanup");
++
++  const retainedIdentities: RetainedIdentityRecord[] = [];
++  const closureReceipts: AccessRevocationClosureReceipt[] = [];
++  for (const target of phaseOne.authClosureTargets) {
++    try {
++      await closeOnePersona(target, adapters, retainedIdentities, closureReceipts);
++    } catch (error) {
++      failures.push(error);
++    }
++  }
++  callOrder.push("closure");
++
++  let residue: readonly { readonly table: string; readonly id: string }[] = [];
++  try {
++    residue = await adapters.execution.readUnexpectedResidue({ manifest: phaseOne.workingPlan.manifest });
++    assertNoUnexpectedResidue(residue);
++  } catch (error) {
++    failures.push(error);
++  }
++  callOrder.push("residue");
++
++  if (phaseOne.outcome === "error") {
++    const reason = phaseOne.error instanceof Error ? phaseOne.error.message : "committed-F execution failed";
++    throw new Error(
++      failures.length > 0 ? `${reason}; Task #57 lifecycle cleanup/closure/residue also failed.` : reason,
++    );
++  }
++  if (gOutcome !== "success") {
++    throw new Error(
++      `R2 G1/G2 dispatch did not succeed (${gErrorClass ?? "unknown error"})`
++      + (failures.length > 0 ? "; Task #57 lifecycle cleanup/closure/residue also failed." : "."),
++    );
++  }
++  if (failures.length > 0) {
++    throw new Error("Task #57 lifecycle cleanup/closure/residue failed.");
++  }
++
++  assertClosureCoverage(phaseOne.authClosureTargets, retainedIdentities, closureReceipts);
++
++  return Object.freeze({
++    lane: "task57-lifecycle" as const,
++    runId: plan.runId,
++    fOutcome: "success" as const,
++    gOutcome: "success" as const,
++    cleanupReceipts: Object.freeze(cleanupReceipts),
++    retainedIdentities: Object.freeze(retainedIdentities),
++    closureReceipts: Object.freeze(closureReceipts),
++    unexpectedResidueCount: residue.length,
++    callOrder: Object.freeze(callOrder),
++  });
++}
++
++async function closeOnePersona(
++  target: CommittedFAuthClosureTarget,
++  adapters: Task57LifecycleAdapters,
++  retainedIdentities: RetainedIdentityRecord[],
++  closureReceipts: AccessRevocationClosureReceipt[],
++): Promise<void> {
++  const evidence = await adapters.retainedEvidence.readRetainedEvidence(target);
++  if (evidence.hasRetainedEvidence) {
++    const retained: RetainedIdentityRecord = Object.freeze({
++      persona: target.persona,
++      actualUserId: target.actualUserId,
++      marker: target.marker,
++      referencingEventIds: evidence.referencingEventIds,
++      classification: "C" as const,
++    });
++    retainedIdentities.push(retained);
++    // Frozen order (phase3e2_task66_auth_mfa_closure_contract.txt Section 3):
++    // MFA factor removal -> global sign-out -> ban -> profile deactivation.
++    const mfa = await adapters.accessRevocation.removeSyntheticMfaFactors(target);
++    const revoke = await adapters.accessRevocation.revokeSyntheticUserSessions(target);
++    const ban = await adapters.accessRevocation.banSyntheticUser(target);
++    const deactivate = await adapters.accessRevocation.deactivateSyntheticProfile(target);
++    const receipt: AccessRevocationClosureReceipt = Object.freeze({
++      persona: target.persona,
++      actualUserId: target.actualUserId,
++      ownershipVerified: true as const,
++      action: "access-revoked" as const,
++      mfaFactorsRemoved: mfa.factorsRemoved,
++      sessionsRevoked: revoke.revoked,
++      banned: ban.banned,
++      profileDeactivated: deactivate.deactivated,
++    });
++    assertAccessRevocationClosureReceipt(target, retained, receipt);
++    closureReceipts.push(receipt);
++  } else {
++    const deleted = await adapters.execution.closeAuthUser({
++      persona: target.persona,
++      actualUserId: target.actualUserId,
++      marker: target.marker,
++    });
++    const receipt: AccessRevocationClosureReceipt = Object.freeze({
++      persona: target.persona,
++      actualUserId: target.actualUserId,
++      ownershipVerified: true as const,
++      action: "hard-deleted" as const,
++      hardDeleted: deleted.deleted,
++    });
++    assertAccessRevocationClosureReceipt(target, undefined, receipt);
++    closureReceipts.push(receipt);
++  }
++}
++
++function assertClosureCoverage(
++  targets: readonly CommittedFAuthClosureTarget[],
++  retainedIdentities: readonly RetainedIdentityRecord[],
++  closureReceipts: readonly AccessRevocationClosureReceipt[],
++): void {
++  if (closureReceipts.length !== targets.length) {
++    throw new Error("Task #57 lifecycle did not close exactly one Auth identity per persona.");
++  }
++  for (const target of targets) {
++    if (!(COMMITTED_F_PERSONAS as readonly string[]).includes(target.persona)) {
++      throw new Error(`Task #57 lifecycle closure targeted an unknown persona ${target.persona}.`);
++    }
++    const retained = retainedIdentities.find((item) => item.persona === target.persona);
++    const receipt = closureReceipts.find((item) => item.persona === target.persona);
++    assertAccessRevocationClosureReceipt(target, retained, receipt);
++  }
++}

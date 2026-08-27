@@ -1,0 +1,96 @@
+PHASE 3E-2 — TASK #67
+ARTIFACT: RETAINED IDENTITY RECONCILIATION
+============================================================
+
+1. EVIDENCE-DRIVEN CLASSIFICATION (Task #67 Sections 6, 12, 13)
+------------------------------------------------------------
+For each `CommittedFAuthClosureTarget` returned by phase one,
+`closeOnePersona` (task67-lifecycle-orchestrator.ts) calls
+`adapters.retainedEvidence.readRetainedEvidence(target)` BEFORE any
+closure mutation. The live implementation
+(`createR2LiveRetainedEvidenceReader`, r2-live-access-revocation-transport.ts)
+checks both `audit_events` and `security_events` by `user_id` (PostgREST
+GET, secret-key bearer, `select=id&limit=50`) and reports
+`hasRetainedEvidence: referencingEventIds.length > 0`.
+
+  - hasRetainedEvidence === true  -> Class C: access-revocation closure
+    (Section 5 of phase3e2_task67_auth_closure_wiring.txt), NEVER
+    hard-delete. `assertAccessRevocationClosureReceipt` (called right after
+    the four closure calls) independently re-enforces this: it throws if a
+    receipt for a retained target claims `action: "hard-deleted"`.
+  - hasRetainedEvidence === false -> pre-existing hard-delete path
+    (`adapters.execution.closeAuthUser`), completely unchanged from before
+    Task #67, gated on the same "existing FK graph safely permits it"
+    contract it always used.
+
+Nobody is retained by default and nobody is hard-deleted by default --
+the branch is decided per persona, at closure time, from a live read.
+
+2. EVIDENCE MUST REMAIN INTACT (Task #67 Section 13)
+------------------------------------------------------------
+None of the four access-revocation mechanisms touch `audit_events`,
+`security_events`, or any row's `user_id` attribution:
+  - MFA factor removal and ban and sign-out operate only against
+    `auth.users` via the GoTrue admin API.
+  - Profile deactivation is a narrow `PATCH is_active=false` against
+    `public.profiles` by exact id -- it does not touch any other column,
+    does not run a broad `UPDATE`, and is verified by exact row-count/id
+    postcondition (Task #67 Section 8).
+  - No SQL in this diff performs `SET NULL`, anonymization, or any DDL.
+    Migration 023's SHA is unchanged and no migration 024 exists (see
+    phase3e2_task67_validation.txt Section 5).
+
+3. FINAL RESIDUE CONTRACT (Task #67 Section 14) -- NO CODE CHANGE NEEDED
+------------------------------------------------------------
+Section 14 asks the final reconciliation to distinguish "APPROVED CLASS
+B/C RETENTION" from "UNAPPROVED RESIDUE", with PASS requiring
+`UNAPPROVED RESIDUE = 0`, not `SYNTHETIC ROWS = 0`.
+
+Verified (read, not modified, this task) that this distinction already
+exists structurally in `readUnexpectedResidue`
+(r2-live-fixture-transport.ts): it only ever queries
+`R2_FIXTURE_TABLE_ALLOWLIST` business/fixture tables for rows matching a
+scenario's `delete-exact` cleanup instructions. It never queries
+`auth.users` or `public.profiles`, and a retained Class-C identity's rows
+live ONLY in `auth.users` / `public.profiles` (plus the untouched
+`audit_events`/`security_events` rows, which are evidence, not residue,
+by definition, and were never in scope for this check either). Therefore
+a retained Class-C identity structurally cannot be reported as residue by
+this check -- there was no "SYNTHETIC ROWS = 0" semantics to correct here,
+because Auth/profile rows were never part of what this residue check
+counts in the first place. `assertNoUnexpectedResidue` (committed-f-
+validator.ts) simply asserts the array this function returns is empty,
+which remains correct unchanged.
+
+This satisfies Task #67 Section 14's PASS condition
+(`UNAPPROVED RESIDUE = 0`) without any code change; it is documented here
+rather than implemented because there was nothing incorrect to fix.
+
+4. FINAL CLOSURE POSTCONDITIONS PER RETAINED IDENTITY (Task #67 Section 21)
+------------------------------------------------------------
+For every Class-C `RetainedIdentityRecord`, after `closeOnePersona`
+completes:
+  - profile row retained, `is_active = false`               -- proven by
+    `deactivateSyntheticProfile`'s own postcondition (exact row + column
+    check) before the receipt is even constructed.
+  - Auth user row retained (never deleted)                  -- structural:
+    the Class-C branch never calls `closeAuthUser`.
+  - Auth login denied / previous session unusable           -- `banned:
+    true` postcondition (non-empty `banned_until`) plus
+    `revokeSyntheticUserSessions`'s own stale-token re-probe postcondition
+    (Section 10 of phase3e2_task67_auth_closure_wiring.txt).
+  - MFA unusable/removed                                    -- `mfa
+    FactorsRemoved` is a non-empty-checked array in
+    `assertAccessRevocationClosureReceipt` whenever the receipt's action is
+    "access-revoked".
+  - immutable audit/security attribution preserved          -- Section 2
+    above; no closure mechanism issues any statement against those tables.
+  - retention manifest match                                -- the
+    `RetainedIdentityRecord` pushed to `retainedIdentities` carries the
+    exact `referencingEventIds` observed in step 1, and
+    `assertAccessRevocationClosureReceipt` cross-checks the receipt's
+    persona/actualUserId against that exact record before accepting it.
+
+`assertClosureCoverage` (task67-lifecycle-orchestrator.ts) additionally
+proves every `CommittedFAuthClosureTarget` from phase one produced exactly
+one closure receipt (no persona silently skipped, none double-closed).

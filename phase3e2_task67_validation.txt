@@ -1,0 +1,103 @@
+PHASE 3E-2 — TASK #67
+ARTIFACT: VALIDATION / REGRESSION SUMMARY
+============================================================
+All commands run from the repository root on 2026-08-27. Zero live
+network, database, Auth, MFA, F, G1, or G2 calls were made anywhere in
+this session (Task #67 Section 22).
+
+1. New/changed Task #67 test files
+------------------------------------------------------------
+  task67-lifecycle-orchestrator.test.ts             21/21 PASS
+  task67-access-revocation-contract.test.ts         16/16 PASS
+  r2-live-access-revocation-transport.test.ts       25/25 PASS
+
+2. Full existing harness regression (27 pre-existing test files)
+------------------------------------------------------------
+  committed-f-local.test.ts                         57/57 PASS
+  lane2-runtime-bridge.test.ts                       5/5  PASS
+  live-acceptance-runner.test.ts                    38/38 PASS
+  r2-auxiliary-fixture-manifest.test.ts        80/80 + 105/105 PASS
+  r2-concrete-production-adapter.test.ts            15/15 PASS
+  r2-concrete-production-normal-path.test.ts         5/5  PASS
+  r2-evidence-label.test.ts                         67/67 PASS
+  r2-fixture-family.test.ts                       245/245 PASS
+  r2-g1-g2-exact.test.ts                             4/4  PASS
+  r2-g-ancestry-support.test.ts                      6/6  PASS
+  r2-g-production-wiring.test.ts                   42/42 PASS
+  r2-live-auth-transport.test.ts                    32/32 PASS
+  r2-live-composition.test.ts                       18/18 PASS
+  r2-live-config.test.ts                            20/20 PASS
+  r2-live-fixture-transport.test.ts                 91/91 PASS
+  r2-live-full-composition.test.ts                  23/23 PASS
+  r2-live-g-transport.test.ts                       20/20 PASS
+  r2-live-http-transport.test.ts                    26/26 PASS
+  r2-live-pg.test.ts                                22/22 PASS
+  r2-live-totp.test.ts                              15/15 PASS
+  r2-manifest-continuity-repair.test.ts             45/45 PASS
+  r2-production-adapter-bundle.test.ts               6/6  PASS
+  r2-production-composition.test.ts                 17/17 PASS
+  r2-role-model.test.ts                             14/14 PASS
+  r2-schema-defect-regression.test.ts               36/36 PASS
+  task32-local.test.ts                              33/33 PASS
+All 27 re-run individually AFTER the committed-f-executor.ts refactor,
+confirming executeCommittedFPlan is unchanged for every existing caller.
+
+3. static-check-022.ts -- 115/115 PASS (unchanged)
+------------------------------------------------------------
+4. static-check-023.ts -- ALL CHECKS PASS (unchanged, includes the R12-4
+   ordering checks and the R12-4 negative case)
+------------------------------------------------------------
+No static-check file was touched this session; both scripts re-run clean
+against the current tree, confirming Migration 023's static-check
+regression suite is unaffected.
+
+5. Migration governance (Task #67 Section 24)
+------------------------------------------------------------
+  Migration 023 SHA-256:
+    810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+  -- matches the frozen value exactly (recomputed this session).
+  Migration 024: ABSENT (confirmed via directory listing).
+  No supabase/migrations/*.sql file appears in this session's diff.
+
+6. TypeScript -- PASS
+------------------------------------------------------------
+  `npx tsc --noEmit -p tsconfig.json` -- zero errors, project-wide.
+
+7. Production build -- PASS
+------------------------------------------------------------
+  `npm run build` completed successfully: TypeScript check, static page
+  generation (17/17), and route manifest all completed with no errors.
+
+8. git diff --check -- PASS
+------------------------------------------------------------
+  No whitespace errors in any changed/new file.
+
+9. Secret scan -- PASS
+------------------------------------------------------------
+  Grepped the full diff and every new Task #67 file for live-key/JWT/
+  private-key/inline-credential patterns (sk_live, eyJhbGciOi..., PEM
+  BEGIN blocks, inline PHASE3E2_*= assignments, embedded project-ref
+  query-string keys): no matches. All secrets remain sourced exclusively
+  from environment variables the caller must supply
+  (`R2LiveAccessRevocationConfiguration.secretKey`/`projectUrl`), never
+  hardcoded, never logged. `revokeSyntheticUserSessions` and its
+  postcondition probe never log the captured access token (Task #67
+  Section 10: "Do not log tokens" -- verified by inspection, no `console.*`
+  call in this file touches `personalAccessToken`/`personaAccessToken`).
+
+10. Known, disclosed scope limitations (carried into the final
+    classification, not hidden)
+------------------------------------------------------------
+  a. The session-revocation postcondition (Section 10/18) is proven at the
+     GoTrue layer (`/auth/v1/user` with the stale token must reject) using
+     fake transports. A fully independent application-level RLS/RPC-gated
+     read-back with the captured token, against a real database, is a
+     live-only check that cannot be meaningfully exercised under Task #67's
+     "no live database" constraint; it remains deferred to actual Task #57
+     execution.
+  b. `resolveAccessToken` is a required, well-typed seam on the live
+     transport's configuration, not a working end-to-end live-composition
+     wiring. No file in this repository yet captures a persona's access
+     token at live sign-in time and threads it through. A future
+     live-activation task must supply that composition before this
+     transport can run against a real R2 project.

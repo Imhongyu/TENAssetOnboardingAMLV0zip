@@ -1,0 +1,118 @@
+PHASE 3E-2 — TASK #67
+ARTIFACT: AUTH CLOSURE WIRING
+============================================================
+
+1. PROBLEM STATEMENT (Task #66 blocker #1)
+------------------------------------------------------------
+Task #66 adopted access-revocation closure (not hard delete) for every
+evidentiary synthetic identity classified Class C, but that closure logic
+was not wired into the production acceptance executor. This artifact
+records exactly what was wired, where, and how it stays consistent with
+the four mechanisms frozen in phase3e2_task66_auth_mfa_closure_contract.txt
+Section 3.
+
+2. NARROWEST SEAM USED
+------------------------------------------------------------
+`executeCommittedFPlan` (committed-f-executor.ts) previously bundled, in one
+un-interruptible function: bootstrap -> preflight -> F1-F12 -> cleanup ->
+Auth/profile closure -> residue -> final assertion.
+
+It is now split at exactly one seam, with the wrapper kept byte-for-byte
+behaviorally identical for every existing caller:
+
+  - NEW: `executeCommittedFPhaseOne` -- bootstrap, preflight, F1-F12
+    (including F7 subchecks). Never throws; returns a discriminated
+    `{ outcome: "success", workingPlan, authClosureTargets, ... }` or
+    `{ outcome: "error", ... }` so a caller can still recover state after
+    an F-stage failure instead of losing it to a thrown exception.
+  - `executeCommittedFPlan` (UNCHANGED SIGNATURE/BEHAVIOR) now internally
+    calls `executeCommittedFPhaseOne`, then runs the exact same
+    cleanup/closure/residue/assert sequence it always did, in the same
+    order, throwing on failure exactly as before. No existing caller
+    (committed-f-local.test.ts, live-acceptance.ts, task32/44/50/54/58/61/
+    62/63/64/65 tests) observes any behavior change; all of them still
+    pass unmodified.
+  - `CommittedFAuthClosureTarget` is a new exported type: the minimal
+    (persona, actualUserId, marker, email) tuple needed to later close an
+    identity. `executeCommittedFPhaseOne` returns the list of these for
+    every identity it created, WITHOUT closing any of them itself.
+
+This is not a second acceptance engine and does not duplicate F1-F12,
+G1/G2, the 57 committed-F fixtures, the 27 auxiliary fixtures, Task #61
+manifest continuity, Task #63 mutation observation, or Task #64/#65
+transports -- none of those files were touched except for five
+already-computed helper functions in r2-live-auth-transport.ts being
+marked `export` (readJson/asRecord/requireString/authHeaders/fetchJson),
+a pure visibility change with no behavior change, so the new live
+access-revocation transport can reuse them instead of re-implementing them.
+
+3. NEW ORCHESTRATOR
+------------------------------------------------------------
+`task67-lifecycle-orchestrator.ts` : `executeTask57Lifecycle` is the ONLY
+new call site that sequences phase one, G, cleanup, retained-evidence
+reconciliation and closure together (see
+phase3e2_task67_lifecycle_ordering.txt for the exact order and why it is
+correct). It calls `executeCommittedFPhaseOne` directly -- it does NOT call
+`executeCommittedFPlan` -- because `executeCommittedFPlan`'s own internal
+closure step still runs closure immediately after cleanup, before G1/G2,
+which is exactly the bug Task #67 exists to repair. Existing callers that
+still want the old (pre-Task-#67) bundled behavior keep using
+`executeCommittedFPlan` unchanged; only a NEW composition site that wants
+the corrected Task #57 order uses the orchestrator.
+
+4. FOUR ACCESS-REVOCATION MECHANISMS (per Task #66 Section 3)
+------------------------------------------------------------
+Implemented in `r2-live-access-revocation-transport.ts`,
+`createR2LiveAccessRevocationTransport`, each preceded by an independent
+ownership re-check (`assertOwnedUser`) against the live GoTrue admin
+record for the exact `actualUserId` -- verifying marker + persona always,
+and email too whenever the caller supplies it (the orchestrator always
+does, since `CommittedFAuthClosureTarget` carries email):
+
+  1. MFA factor removal   -- GET admin/users/{id} to enumerate this owned
+     user's own factor ids, then DELETE admin/users/{id}/factors/{fid} for
+     each. Only ever deletes factor ids this exact GET returned for this
+     exact owned user -- structurally cannot reach another user's factor.
+  2. Global sign-out      -- POST /auth/v1/logout?scope=global, authenticated
+     with the PERSONA'S OWN captured access token (not the admin secret
+     key) as bearer. GoTrue's admin API has no by-user-id session-revocation
+     endpoint; global sign-out is scoped by whichever JWT's `sub` claim is
+     presented. A required `resolveAccessToken(target)` callback on the
+     transport's configuration is the seam a future live-composition site
+     must fill in with the token it captured at sign-in.
+     POSTCONDITION: immediately re-probes GET /auth/v1/user with the SAME
+     stale token; if that still returns 2xx, the call throws (fail closed)
+     instead of reporting a false "revoked: true". This is what proves, at
+     the transport level, that "a previously valid synthetic session/token
+     must no longer permit access" (Task #66/#67 Section 10).
+  3. Ban                  -- PUT admin/users/{id} { ban_duration: "876000h" }
+     (~100 years, the standard GoTrue "effectively permanent" idiom).
+     POSTCONDITION: the response must echo a non-empty `banned_until`
+     timestamp, or the call throws.
+  4. Profile deactivation -- PATCH rest/v1/profiles?id=eq.{id}
+     { is_active: false }, Prefer: return=representation.
+     POSTCONDITION: exactly one row returned, with the right id and
+     is_active === false, or the call throws.
+
+Order within closure of one persona (frozen, matches Task #66 exactly):
+MFA factor removal -> global sign-out -> ban -> profile deactivation.
+
+5. NON-EVIDENTIARY PERSONAS
+------------------------------------------------------------
+Personas with no retained audit_events/security_events row (per
+`R2RetainedEvidenceReader.readRetainedEvidence`, which checks both tables
+by `user_id`) still go through the PRE-EXISTING `adapters.execution.
+closeAuthUser` hard-delete path, unchanged. Nobody is retained by default;
+retention is entirely evidence-driven, decided per persona at closure time,
+not pre-declared.
+
+6. KNOWN, DISCLOSED SCOPE LIMITATION
+------------------------------------------------------------
+`resolveAccessToken` is a required seam, not a working live-composition
+wiring. No file in this repository yet captures a persona's sign-in access
+token at the moment a live session is opened and threads it through to
+this transport -- Task #67 is local-implementation-only and building that
+end-to-end live composition (which would need a real Auth bootstrap call
+site) was judged out of scope for "no live Supabase / no live Auth". A
+future live-activation task must supply a working `resolveAccessToken`
+before this transport can be pointed at a real R2 project.

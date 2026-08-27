@@ -1,0 +1,549 @@
+PHASE 3E-2 — TASK #67
+ACCESS-REVOCATION WIRING
++ TASK #57 LIFECYCLE ORDERING REPAIR
+
+LOCAL IMPLEMENTATION + LOCAL VALIDATION ONLY
+
+NO LIVE SUPABASE
+NO REAL HTTP
+NO REAL DATABASE CONNECTION
+NO AUTH/MFA LIVE ACTION
+NO LIVE F1–F12
+NO LIVE G1/G2
+NO MIGRATIONS
+NO DEPLOYMENT
+DO NOT RUN TASK #57
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #66 returned:
+
+TASK #66 AUTH/PROFILE RETAINED-EVIDENCE LIFECYCLE PASS —
+ACCESS-REVOCATION CLOSURE ADOPTED —
+EVIDENTIARY IDENTITIES CLASS C —
+NO SCHEMA CHANGE REQUIRED —
+TASK #57 MAY RESUME
+
+However Task #66 also identified two implementation blockers:
+
+1. the adopted access-revocation closure operations are not yet wired into the
+   production acceptance executor;
+
+2. current execution bundles Auth closure into the committed-F execution path
+   before G1/G2, which contradicts the amended Task #57 lifecycle.
+
+Task #67 must repair ONLY these implementation/lifecycle gaps.
+
+============================================================
+1. AUTHORITATIVE TASK #66 ARTIFACTS
+============================================================
+
+Use exactly:
+
+phase3e2_task66_identity_retention_decision.txt
+
+phase3e2_task66_auth_mfa_closure_contract.txt
+
+phase3e2_task66_retained_identity_manifest_contract.txt
+
+phase3e2_task66_task57_contract_delta.txt
+
+phase3e2_task66_result.txt
+
+Do not reinterpret the governance decision.
+
+============================================================
+2. PRESERVE ACCEPTED ACCEPTANCE LOGIC
+============================================================
+
+Do NOT redesign or materially alter:
+
+F1–F12
+
+G1 T0–T8
+
+G2 T0–T10
+
+57 committed-F fixtures
+
+27 auxiliary fixtures
+
+Task #61 manifest continuity
+
+Task #63 mutation observation
+
+Task #64 accepted live transports
+
+Task #65 transport bindings
+
+Migration 023
+
+Migration 024 decision.
+
+============================================================
+3. REQUIRED FINAL TASK #57 ORDER
+============================================================
+
+The production acceptance lifecycle must be:
+
+1. identity / collision precheck
+2. Auth bootstrap
+3. MFA/AAL2
+4. fixture materialization
+5. F1–F12
+6. F business/audit/security reconciliation
+7. G1
+8. G2
+9. Class-A cleanup
+10. retained-evidence reconciliation
+11. Auth/MFA access-revocation closure
+12. final residue reconciliation
+
+Auth closure must NOT happen before G1/G2.
+
+============================================================
+4. DECOUPLE AUTH CLOSURE
+============================================================
+
+If the current committed-F executor performs Auth closure internally before
+returning to G1/G2:
+
+separate the closure phase from that execution boundary using the narrowest
+existing lifecycle/composition seam.
+
+Do NOT duplicate the committed-F executor.
+
+Do NOT create a second acceptance engine.
+
+The executor may return the owned synthetic identity bindings required for
+later closure.
+
+============================================================
+5. ACCESS-REVOCATION CLOSURE
+============================================================
+
+For every evidentiary synthetic identity classified Class C, implement the
+Task #66 closure semantics:
+
+A. set:
+
+profiles.is_active = false
+
+B. ban/disable the exact Auth user using the supported GoTrue admin mechanism
+   equivalent to:
+
+ban_duration
+
+C. invalidate/revoke the exact user's active sessions using the accepted admin
+   sign-out mechanism;
+
+D. remove/un-enroll the exact synthetic MFA factor using the accepted admin
+   MFA-factor deletion mechanism, where supported by Task #66.
+
+Do NOT hard-delete the Auth user/profile when retained evidence requires the
+identity.
+
+============================================================
+6. NON-EVIDENTIARY PERSONAS
+============================================================
+
+For synthetic personas with no retained immutable-evidence dependency:
+
+preserve the Task #66 rule permitting exact-owned hard deletion only if the
+existing FK graph safely permits it.
+
+Do not retain every synthetic user by default.
+
+Closure behavior must be evidence-driven.
+
+============================================================
+7. EXACT IDENTITY OWNERSHIP
+============================================================
+
+Before ANY Auth/profile closure mutation prove:
+
+captured Auth user ID
+
+profile ID
+
+synthetic email
+
+persona
+
+firm
+
+run marker
+
+retention classification
+
+evidence dependency.
+
+No mutation by email alone.
+
+No broad user enumeration/deactivation.
+
+============================================================
+8. PROFILE DEACTIVATION
+============================================================
+
+Implement a narrow typed transport operation for:
+
+profiles.is_active = false
+
+against the exact owned synthetic profile.
+
+Require exact row-count/postcondition verification.
+
+Wrong/missing profile:
+
+FAIL CLOSED.
+
+============================================================
+9. AUTH BAN
+============================================================
+
+Wire the concrete reviewed R2 Auth-admin transport to perform the exact
+ban/disable operation frozen by Task #66.
+
+Use only R2-specific credentials.
+
+No generic SUPABASE_* fallback.
+
+Postcondition must prove the identity is disabled/banned.
+
+============================================================
+10. SESSION REVOCATION
+============================================================
+
+Wire exact owned-user session invalidation.
+
+After closure, a previously valid synthetic session/token must no longer permit
+behavioral access.
+
+Do not log tokens.
+
+============================================================
+11. MFA CLOSURE
+============================================================
+
+Wire exact deletion/un-enrollment of the current-run synthetic MFA factor where
+supported.
+
+Use captured:
+
+Auth user ID
+factor ID
+run/persona binding.
+
+Never delete another user's factor.
+
+If Task #66 explicitly permits factor retention only under a banned unusable
+identity, implement that exact alternative and test it.
+
+============================================================
+12. RETAINED IDENTITY CLASS C
+============================================================
+
+After closure, the retained evidentiary identity must satisfy:
+
+Auth user row retained
+
+profile row retained
+
+profiles.is_active = false
+
+Auth login disabled
+
+sessions unusable
+
+MFA unusable/removed as contracted
+
+immutable audit/security attribution preserved.
+
+Class C rows remain until disposable R2 destruction.
+
+============================================================
+13. EVIDENCE MUST REMAIN INTACT
+============================================================
+
+Access revocation must not mutate:
+
+audit_events
+
+security_events
+
+their user_id attribution
+
+other immutable evidence fields.
+
+No SET NULL.
+
+No anonymization.
+
+No schema change.
+
+============================================================
+14. FINAL RESIDUE CONTRACT
+============================================================
+
+Update production final reconciliation to distinguish:
+
+APPROVED CLASS B/C RETENTION
+
+from:
+
+UNAPPROVED RESIDUE.
+
+PASS requires:
+
+UNAPPROVED RESIDUE = 0
+
+not:
+
+SYNTHETIC ROWS = 0.
+
+The expected retained identity rows must be checked exactly.
+
+============================================================
+15. AUTH CLOSURE FAILURE
+============================================================
+
+If any required closure action fails:
+
+profile still active
+
+ban fails
+
+session remains usable
+
+MFA remains usable contrary to contract
+
+identity classification mismatch
+
+then acceptance must FAIL CLOSED.
+
+Do not mark Task #57 PASS with partially active synthetic identity.
+
+============================================================
+16. ORDERING TEST
+============================================================
+
+Add a full local lifecycle test proving call order:
+
+F suite
+→ G1
+→ G2
+→ cleanup/retention
+→ Auth closure
+→ final residue
+
+Auth closure before G1/G2 must fail the test.
+
+============================================================
+17. G1/G2 IDENTITY AVAILABILITY
+============================================================
+
+Prove the synthetic identity/profile references required for G1/G2 and their
+evidence remain intact while G1/G2 execute.
+
+No premature profile deactivation or Auth revocation.
+
+============================================================
+18. ACCESS-REVOCATION TESTS
+============================================================
+
+Using fake low-level R2 Auth/PG transports, test:
+
+profile deactivation success
+
+wrong profile rejection
+
+Auth ban success
+
+Auth ban failure
+
+session revocation success
+
+session remains valid → FAIL
+
+MFA factor removal success
+
+wrong factor rejection
+
+retained Class-C identity preserved
+
+immutable evidence attribution preserved.
+
+============================================================
+19. HARD-DELETE TEST
+============================================================
+
+Prove evidentiary personas cannot enter the hard-delete path.
+
+For a non-evidentiary persona, prove hard deletion is allowed only when exact
+contract/FK conditions permit it.
+
+============================================================
+20. FULL CONCRETE COMPOSITION
+============================================================
+
+Run the real high-level production acceptance composition over fake low-level
+I/O through:
+
+Auth bootstrap
+MFA
+F1–F12
+G1
+G2
+cleanup
+retained evidence
+access-revocation closure
+final residue.
+
+Require complete PASS.
+
+============================================================
+21. FINAL CLOSURE POSTCONDITIONS
+============================================================
+
+For each retained Class-C identity verify:
+
+profile inactive = true
+
+Auth identity retained = true
+
+Auth login denied = true
+
+previous session unusable = true
+
+MFA usable = false
+
+audit/security user attribution intact = true
+
+retention manifest match = true.
+
+============================================================
+22. NO LIVE I/O
+============================================================
+
+Task #67 is strictly local.
+
+Require:
+
+REAL HTTP = 0
+REAL DB = 0
+LIVE AUTH = 0
+LIVE MFA = 0
+LIVE F = 0
+LIVE G1 = 0
+LIVE G2 = 0.
+
+============================================================
+23. REGRESSIONS
+============================================================
+
+Preserve all Task #64 accepted suites and Task #65 transport implementation.
+
+At minimum require:
+
+Task #63 full harness baseline PASS
+
+static-check-023:
+455 / 455
+
+TypeScript PASS
+
+production build PASS
+
+git diff --check PASS
+
+secret scan PASS.
+
+============================================================
+24. MIGRATION GOVERNANCE
+============================================================
+
+Migration 023 SHA remains:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024:
+
+ABSENT.
+
+No schema changes.
+
+============================================================
+25. REQUIRED ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task67_auth_closure_wiring.txt
+
+phase3e2_task67_lifecycle_ordering.txt
+
+phase3e2_task67_retained_identity_reconciliation.txt
+
+phase3e2_task67_test_matrix.txt
+
+phase3e2_task67_validation.txt
+
+phase3e2_task67_result.txt
+
+plus genuine unified diff.
+
+No credentials.
+
+============================================================
+26. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #67 ACCESS-REVOCATION WIRING PASS —
+TASK #66 CLOSURE CONTRACT IMPLEMENTED —
+AUTH CLOSURE MOVED AFTER G1/G2 —
+CLASS-C EVIDENTIARY IDENTITIES RETAINED BUT UNUSABLE —
+FINAL RESIDUE CONTRACT PASS —
+FULL LOCAL ACCEPTANCE COMPOSITION PASS —
+ZERO LIVE I/O —
+READY FOR INDEPENDENT FINAL CLOSURE REVIEW
+
+B.
+
+TASK #67 IMPLEMENTATION PARTIAL —
+TASK #57 REMAINS BLOCKED
+
+C.
+
+TASK #67 IMPLEMENTATION FAIL —
+TASK #57 REMAINS BLOCKED
+
+D.
+
+TASK #67 SCOPE EXPANSION REQUIRED
+
+============================================================
+27. STOP
+============================================================
+
+If PASS:
+
+STOP.
+
+DO NOT CONTACT R2.
+
+DO NOT RUN TASK #57.
+
+Next gate:
+
+INDEPENDENT ACTUAL-FILE REVIEW OF TASK #67 ONLY.
+
+After that review passes, Task #57 may resume.
+
+STOP.

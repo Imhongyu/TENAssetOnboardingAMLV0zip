@@ -22,7 +22,7 @@ import type {
 import type { AuthUserCreation, BindingProof } from "./production-adapters";
 import type { CommittedFPersona } from "./committed-f-contract";
 
-async function readJson(response: R2FetchResponse): Promise<unknown> {
+export async function readJson(response: R2FetchResponse): Promise<unknown> {
   const raw = await response.text();
   if (raw.length === 0) return undefined;
   try {
@@ -32,14 +32,14 @@ async function readJson(response: R2FetchResponse): Promise<unknown> {
   }
 }
 
-function asRecord(value: unknown): Record<string, unknown> {
+export function asRecord(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new Error("R2 Auth transport received an unexpected (non-object) GoTrue response shape.");
   }
   return value as Record<string, unknown>;
 }
 
-function requireString(record: Record<string, unknown>, key: string, context: string): string {
+export function requireString(record: Record<string, unknown>, key: string, context: string): string {
   const value = record[key];
   if (typeof value !== "string" || value.length === 0) {
     throw new Error(`R2 Auth transport response for ${context} is missing string field "${key}".`);
@@ -69,7 +69,7 @@ export interface R2LiveAuthTransportConfiguration {
   readonly clockNowSeconds?: () => number;
 }
 
-function authHeaders(secretKey: string, bearer?: string): Record<string, string> {
+export function authHeaders(secretKey: string, bearer?: string): Record<string, string> {
   return {
     apikey: secretKey,
     Authorization: `Bearer ${bearer ?? secretKey}`,
@@ -77,7 +77,7 @@ function authHeaders(secretKey: string, bearer?: string): Record<string, string>
   };
 }
 
-async function fetchJson(
+export async function fetchJson(
   fetchImpl: R2FetchLike,
   url: string,
   method: string,

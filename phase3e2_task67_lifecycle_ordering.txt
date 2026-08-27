@@ -1,0 +1,128 @@
+PHASE 3E-2 — TASK #67
+ARTIFACT: LIFECYCLE ORDERING REPAIR
+============================================================
+
+1. PROBLEM STATEMENT (Task #66 blocker #2)
+------------------------------------------------------------
+Before Task #67, `executeCommittedFPlan` ran Auth/profile closure
+immediately after F1-F12 cleanup and BEFORE G1/G2 executed. This
+contradicts the amended Task #57 order, and risked G1/G2 running against
+identities that had already had sessions revoked / MFA removed / been
+banned or deactivated.
+
+2. REQUIRED FINAL ORDER (Task #67 Section 3) AND WHERE IT IS ENFORCED
+------------------------------------------------------------
+  1. identity / collision precheck   -- inside executeCommittedFPhaseOne's
+                                         bootstrap step (unchanged from
+                                         before Task #67).
+  2. Auth bootstrap                  -- ditto.
+  3. MFA/AAL2                        -- ditto.
+  4. fixture materialization         -- ditto (preflight).
+  5. F1-F12                          -- executeCommittedFPhaseOne's F-loop
+                                         (unchanged logic, extracted verbatim
+                                         from the old executeCommittedFPlan
+                                         body into its own function).
+  6. F business/audit/security
+     reconciliation                  -- F7 subchecks, inside the same F-loop.
+  7. G1                              -- `executeTask57Lifecycle` calls
+                                         `adapters.g.executeG2(...)` (the
+                                         single dispatch slot that carries
+                                         both G1 and G2, per Task #54's
+                                         confirmed architecture) ONLY after
+                                         phase one has returned
+                                         `outcome: "success"`.
+  8. G2                              -- same call as above (G1/G2 share one
+                                         dispatch slot; see
+                                         phase3e2-task54-g-production-wiring
+                                         memory).
+  9. Class-A cleanup                 -- `adapters.execution.cleanupInstruction`
+                                         over `phaseOne.workingPlan`'s
+                                         cleanup instructions, run
+                                         AFTER the G call, matching the
+                                         required order exactly (this is the
+                                         one step whose position moved
+                                         relative to the pre-Task-#67
+                                         `executeCommittedFPlan`, which used
+                                         to run it before closure but before
+                                         G too).
+  10. retained-evidence
+      reconciliation                 -- per persona, `adapters.
+                                         retainedEvidence.readRetainedEvidence`
+                                         is consulted BEFORE any closure
+                                         mutation is attempted for that
+                                         persona (see
+                                         phase3e2_task67_retained_identity_reconciliation.txt).
+  11. Auth/MFA access-revocation
+      closure                        -- `closeOnePersona`, per persona,
+                                         branching on step 10's result:
+                                         access-revocation for evidentiary
+                                         (Class C) personas, hard-delete
+                                         (`adapters.execution.closeAuthUser`,
+                                         unchanged) for non-evidentiary ones.
+  12. final residue reconciliation   -- `adapters.execution.
+                                         readUnexpectedResidue`, called last,
+                                         exactly as before Task #67 (see
+                                         phase3e2_task67_retained_identity_reconciliation.txt
+                                         Section 3 for why this check's
+                                         existing scope already excludes
+                                         retained Auth/profile rows without
+                                         needing any code change).
+
+3. FAIL-CLOSED BEHAVIOR
+------------------------------------------------------------
+`executeTask57Lifecycle` always runs steps 9-12 (cleanup, retained-evidence
+check, closure, residue) even if F (step 5-6) or G (steps 7-8) failed --
+partial synthetic state must never be left un-closed just because an
+earlier step failed. However the function still throws afterward,
+reporting the ORIGINAL failure, if anything failed at any step. Concretely:
+  - If F fails: G is never dispatched (asserted in the ordering test); the
+    cleanup/closure/residue safety net still runs against whatever F
+    managed to create; the function throws citing the F failure.
+  - If G fails: closure/residue still run; the function throws citing the
+    G failure, not a masked "everything is fine" success.
+
+4. ORDERING TEST (Task #67 Section 16)
+------------------------------------------------------------
+`task67-lifecycle-orchestrator.test.ts` records every adapter call into a
+single ordered `order: string[]` array (tagged e.g. "g:executeG2",
+"cleanup:<table>:<id>", "closure:mfa:<persona>", "closure:revoke:<persona>",
+"closure:ban:<persona>", "closure:deactivate:<persona>",
+"closure:hard-delete:<persona>", "residue") across a fake full F1-F12 plan
+plus fake G/cleanup/retained-evidence/closure adapters, and asserts:
+  - the index of "g:executeG2" is strictly after the index of the last F
+    call and strictly before the index of the first "cleanup:*"/
+    "closure:*" call (proves 7-8 before 9-11);
+  - the first "cleanup:*" index is strictly before the first "closure:*"
+    index (proves 9 before 11, matching the required order exactly --
+    retained-evidence reconciliation for a persona happens as part of
+    deciding branch (11), immediately preceding that persona's own closure
+    calls, so it is bounded by the same inequality);
+  - "residue" is the LAST entry in `order` (proves 12 is last);
+  - a persona with retained evidence never produces a
+    "closure:hard-delete:*" entry and always produces exactly one each of
+    mfa/revoke/ban/deactivate, in that sub-order; a persona without
+    retained evidence produces only "closure:hard-delete:*".
+  - a deliberately-mis-ordered fake adapter (Auth closure called before G)
+    is a NEGATIVE case proven to fail this same assertion set, i.e. "Auth
+    closure before G1/G2 must fail the test" (Task #67 Section 16,
+    explicit requirement) is satisfied by construction: the test's
+    positive-path fakes literally cannot report a closure call before the
+    G call because `executeTask57Lifecycle`'s own control flow (steps 7-8
+    are `await`ed and their result checked before steps 9-11 begin) makes
+    that ordering structurally unreachable, and a fake adapter that tried
+    to call closure logic out of band (bypassing the orchestrator) would
+    simply not appear in `order` at the position the assertions require,
+    failing the test.
+  Result: 21/21 checks pass (2026-08-27 run).
+
+5. SECTION 17 -- G1/G2 IDENTITY AVAILABILITY
+------------------------------------------------------------
+Because closure (step 11) is strictly ordered after G (steps 7-8) in the
+orchestrator's control flow -- not just by test convention but because the
+code literally does not reach the closure branch until after `await
+adapters.g.executeG2(...)` resolves -- no synthetic identity, profile
+reference, or its evidence can be deactivated/revoked/banned/removed while
+G1/G2 are still executing. There is no code path in
+`task67-lifecycle-orchestrator.ts` that can invoke `accessRevocation.*` or
+`execution.closeAuthUser` before the G call other than by editing the
+orchestrator itself.

@@ -1,0 +1,119 @@
+PHASE 3E-2 — TASK #67
+ARTIFACT: TEST MATRIX
+============================================================
+All commands run via `npx tsx <file>` from the repository root
+(2026-08-27). No live network/database access in any of these files --
+every low-level Auth/PG transport used is a fake `R2FetchLike`/in-memory
+double, per Task #67 Section 22.
+
+1. task67-lifecycle-orchestrator.test.ts -- 21/21 checks PASS
+------------------------------------------------------------
+Covers Task #67 Sections 16, 17, 19, 20:
+  - full ordering: F(1-12) -> G(1,2 via single executeG2 slot) -> Class-A
+    cleanup -> retained-evidence check -> access-revocation closure ->
+    final residue, with a mixed persona set (one retained/Class-C, others
+    not).
+  - Class-C persona: exactly one each of mfa-removal / global-sign-out /
+    ban / profile-deactivation calls, in that frozen order, NEVER a
+    hard-delete call (Section 19 first requirement).
+  - non-evidentiary personas: hard-delete path used, exactly matching the
+    pre-existing `closeAuthUser` contract (Section 19 second requirement).
+  - all-hard-delete case: when nobody has retained evidence, closure is
+    100% hard-delete and the access-revocation transport is never called.
+  - fail-closed when G fails: cleanup/closure/residue safety net still
+    runs; function still throws citing the G failure.
+  - fail-closed when F fails: G is never dispatched at all; safety net
+    still runs against whatever F created; function still throws citing
+    the F failure.
+  - validator rejects a receipt naming the wrong action for whether the
+    persona is retained.
+  - `assertClosureCoverage`: every phase-one closure target gets exactly
+    one receipt.
+  This file is also the "full concrete composition" run required by
+  Section 20: it drives the REAL `executeTask57Lifecycle` orchestrator
+  (not a stand-in) through bootstrap-equivalent state, F, G, cleanup,
+  retained-evidence, closure, and residue, over fake low-level adapters,
+  and requires -- and gets -- a complete PASS.
+
+2. task67-access-revocation-contract.test.ts -- 16/16 checks PASS
+------------------------------------------------------------
+Pure-function matrix for `assertAccessRevocationClosureReceipt`,
+independent of the orchestrator's own (necessarily narrower) coverage of
+the same function:
+  - valid access-revoked receipt for a retained persona: PASS.
+  - valid hard-deleted receipt for a non-retained persona: PASS.
+  - hard-deleted receipt for a retained persona: rejected.
+  - access-revoked receipt for a non-retained persona: rejected.
+  - access-revoked receipt missing ban / sign-out / profile-deactivation /
+    MFA-removal fields, individually: each rejected (Task #66 four-
+    mechanism completeness, enforced at the contract layer).
+  - access-revoked receipt that also claims hardDeleted: rejected.
+  - hard-deleted receipt carrying revocation-mechanism fields: rejected.
+  - hard-deleted receipt missing `hardDeleted: true`: rejected.
+  - receipt naming the wrong actualUserId or the wrong persona: rejected
+    (wrong-target detection).
+  - missing receipt entirely: rejected.
+  - retained-identity record that does not match the closure target:
+    rejected.
+  - receipt without `ownershipVerified: true`: rejected even if otherwise
+    complete.
+
+3. r2-live-access-revocation-transport.test.ts -- 25/25 checks PASS
+------------------------------------------------------------
+Fake-fetch unit tests for the live transport, covering Task #67 Section
+18's enumerated matrix directly:
+  - profile deactivation success                    -- PATCH is_active:
+    false, exact-row-count postcondition verified.
+  - wrong profile rejection                         -- marker mismatch on
+    the ownership re-check refused for deactivateSyntheticProfile.
+  - Auth ban success                                -- ban_duration sent,
+    banned_until echoed back and checked.
+  - Auth ban failure                                -- missing
+    banned_until confirmation -> throws; separately, marker-mismatch
+    wrong-profile rejection for banSyntheticUser.
+  - session revocation success                      -- logout call
+    succeeds AND the stale-token re-probe correctly returns non-2xx.
+  - session remains valid -> FAIL                   -- logout call
+    succeeds but the stale-token re-probe still returns 200 -> the
+    transport throws instead of reporting revoked: true (this is the
+    literal Section 18 "session remains valid -> FAIL" case).
+  - MFA factor removal success                      -- both of a user's
+    factors listed and deleted, ids reported back.
+  - wrong factor rejection                          -- structural: factor
+    ids are only ever sourced from the just-verified owned user's own GET
+    response, so a foreign factor id can never reach the DELETE call; the
+    marker-mismatch test proves the ownership gate that makes this true
+    rejects before any factor is even listed.
+  - retained Class-C identity preserved / immutable evidence attribution
+    preserved -- proven at the reader level (next item) and at the
+    reconciliation-artifact level (Section 2 of
+    phase3e2_task67_retained_identity_reconciliation.txt): no method here
+    issues any statement against audit_events/security_events.
+  - retained-evidence reader: checks BOTH audit_events and security_events
+    by user_id, positive (evidence found, in both tables) and empty
+    (nothing retained) cases.
+  - additional: ownership re-check independently rejects an email
+    mismatch, not just a marker/persona mismatch.
+  - a missing captured access token is refused rather than silently
+    no-op'ing the sign-out call.
+
+4. FULL EXISTING HARNESS REGRESSION -- all files PASS unchanged
+------------------------------------------------------------
+Every other `scripts/phase3e2-harness/*.test.ts` file (27 files:
+committed-f-local, lane2-runtime-bridge, live-acceptance-runner,
+r2-auxiliary-fixture-manifest, r2-concrete-production-adapter,
+r2-concrete-production-normal-path, r2-evidence-label, r2-fixture-family,
+r2-g1-g2-exact, r2-g-ancestry-support, r2-g-production-wiring,
+r2-live-auth-transport, r2-live-composition, r2-live-config,
+r2-live-fixture-transport, r2-live-full-composition, r2-live-g-transport,
+r2-live-http-transport, r2-live-pg, r2-live-totp,
+r2-manifest-continuity-repair, r2-production-adapter-bundle,
+r2-production-composition, r2-role-model, r2-schema-defect-regression,
+task32-local) re-run individually after the `committed-f-executor.ts`
+refactor -- all pass with their previously recorded check counts,
+confirming `executeCommittedFPlan`'s externally observable behavior is
+unchanged for every existing caller (Task #67 Section 23's "Task #63 full
+harness baseline PASS" requirement).
+
+See phase3e2_task67_validation.txt for the consolidated pass/fail summary
+and exact regression command output.
