@@ -246,6 +246,10 @@ function fakeAccessRevocation(order: string[]): { transport: R2AccessRevocationT
       calls.push(`ban:${request.persona}`);
       return { banned: true as const };
     },
+    async verifyFutureSignInDenied(request) {
+      calls.push(`future-signin:${request.persona}`);
+      return { denied: true as const };
+    },
     async deactivateSyntheticProfile(request) {
       calls.push(`deactivate:${request.persona}`);
       return { deactivated: true as const };
@@ -415,7 +419,7 @@ async function main(): Promise<void> {
       { runIdFactory: () => runId, createRuntime: factory },
     );
     expect(report.classification === "PASS", `Report did not pass with a retained-evidence persona present: ${report.message}`);
-    expect(revocationCalls.filter((c) => c.endsWith(":admin")).length === 4, "Access-revocation did not run all four mechanisms for the retained persona through the real entrypoint.");
+    expect(revocationCalls.filter((c) => c.endsWith(":admin")).length === 5, "Access-revocation did not run all five mechanisms for the retained persona through the real entrypoint.");
   }
 
   // === Section 3: access-token registry fail-closed cases (6+) ==============

@@ -1,0 +1,598 @@
+diff --git a/scripts/phase3e2-harness/r2-live-access-revocation-transport.test.ts b/scripts/phase3e2-harness/r2-live-access-revocation-transport.test.ts
+index 417ed07..f2564ce 100644
+--- a/scripts/phase3e2-harness/r2-live-access-revocation-transport.test.ts
++++ b/scripts/phase3e2-harness/r2-live-access-revocation-transport.test.ts
+@@ -8,6 +8,7 @@ import {
+   createR2LiveRetainedEvidenceReader,
+   type R2LiveAccessRevocationConfiguration,
+ } from "./r2-live-access-revocation-transport";
++import { deriveR2SyntheticPassword } from "./r2-live-auth-transport";
+ import type { R2FetchLike, R2FetchResponse } from "./r2-live-http-transport";
+ 
+ let checks = 0;
+@@ -226,6 +227,105 @@ async function main(): Promise<void> {
+     );
+   }
+ 
++  // --- verifyFutureSignInDenied (Task #76) ---------------------------------
++  {
++    const TARGET_WITH_EMAIL = { ...TARGET, email: "admin-task67marker@phase3e2.example" };
++    const expectedPassword = deriveR2SyntheticPassword({
++      persona: TARGET_WITH_EMAIL.persona,
++      marker: TARGET_WITH_EMAIL.marker,
++      email: TARGET_WITH_EMAIL.email,
++    });
++
++    // Denial confirmed: GoTrue rejects the password sign-in, no tokens issued.
++    let capturedBody: Record<string, unknown> | undefined;
++    const deniedFetch: R2FetchLike = async (url, init) => {
++      const owned = ownedUserResponder(url, init.method, { email: TARGET_WITH_EMAIL.email });
++      if (owned) return owned;
++      if (url.includes("/auth/v1/token?grant_type=password") && init.method === "POST") {
++        capturedBody = JSON.parse((init as { readonly body?: string }).body ?? "{}");
++        return jsonResponse(400, { error_code: "user_banned" });
++      }
++      throw new Error(`unexpected fetch: ${init.method} ${url}`);
++    };
++    const configuration: R2LiveAccessRevocationConfiguration = {
++      fetchImpl: deniedFetch,
++      projectUrl: PROJECT_URL,
++      secretKey: SECRET_KEY,
++      resolveAccessToken: () => "token",
++    };
++    const transport = createR2LiveAccessRevocationTransport(configuration);
++    const result = await passes(
++      () => transport.verifyFutureSignInDenied(TARGET_WITH_EMAIL),
++      "verifyFutureSignInDenied must succeed when GoTrue denies the post-ban sign-in",
++    );
++    expect(result.denied === true, "verifyFutureSignInDenied must report denied: true");
++    expect(
++      capturedBody?.email === TARGET_WITH_EMAIL.email && capturedBody?.password === expectedPassword,
++      "verifyFutureSignInDenied must attempt sign-in with the exact same current-run synthetic email/password (Section 17), not a deliberately wrong credential",
++    );
++
++    // Section 8: denial must be recognized semantically (no 2xx, no tokens),
++    // never by matching a specific GoTrue error string/code. A denial body
++    // shaped completely differently from the one above must still pass.
++    const differentlyShapedDenialFetch: R2FetchLike = async (url, init) => {
++      const owned = ownedUserResponder(url, init.method, { email: TARGET_WITH_EMAIL.email });
++      if (owned) return owned;
++      if (url.includes("/auth/v1/token?grant_type=password") && init.method === "POST") {
++        return jsonResponse(403, { msg: "Forbidden", weird_field: 42 });
++      }
++      throw new Error(`unexpected fetch: ${init.method} ${url}`);
++    };
++    await passes(
++      () => createR2LiveAccessRevocationTransport({ ...configuration, fetchImpl: differentlyShapedDenialFetch }).verifyFutureSignInDenied(TARGET_WITH_EMAIL),
++      "verifyFutureSignInDenied must accept any non-2xx, token-free denial shape, not just one specific error format",
++    );
++
++    // Section 16 regression: ban was reported successful but a subsequent
++    // password sign-in with the same credential STILL succeeds (2xx +
++    // access_token) -- this is exactly the gap Task #75 found, and it must
++    // fail closed, never report a false "denied: true".
++    const stillSignsInFetch: R2FetchLike = async (url, init) => {
++      const owned = ownedUserResponder(url, init.method, { email: TARGET_WITH_EMAIL.email });
++      if (owned) return owned;
++      if (url.includes("/auth/v1/token?grant_type=password") && init.method === "POST") {
++        return jsonResponse(200, { access_token: "still-valid-token", user: { id: "user-abc" } });
++      }
++      throw new Error(`unexpected fetch: ${init.method} ${url}`);
++    };
++    await throws(
++      () => createR2LiveAccessRevocationTransport({ ...configuration, fetchImpl: stillSignsInFetch }).verifyFutureSignInDenied(TARGET_WITH_EMAIL),
++      "verifyFutureSignInDenied must fail closed when the banned identity can still sign in (a session/token was issued)",
++    );
++
++    // A non-2xx status that nonetheless smuggles a refresh_token must also
++    // be treated as "not denied" -- status alone is not sufficient proof.
++    const nonStandardTokenLeakFetch: R2FetchLike = async (url, init) => {
++      const owned = ownedUserResponder(url, init.method, { email: TARGET_WITH_EMAIL.email });
++      if (owned) return owned;
++      if (url.includes("/auth/v1/token?grant_type=password") && init.method === "POST") {
++        return jsonResponse(200, { refresh_token: "leaked-refresh-token" });
++      }
++      throw new Error(`unexpected fetch: ${init.method} ${url}`);
++    };
++    await throws(
++      () => createR2LiveAccessRevocationTransport({ ...configuration, fetchImpl: nonStandardTokenLeakFetch }).verifyFutureSignInDenied(TARGET_WITH_EMAIL),
++      "verifyFutureSignInDenied must fail closed if a refresh_token is present in the response body even without checking access_token",
++    );
++
++    // Missing email: cannot recompute the deterministic password without it.
++    await throws(
++      () => transport.verifyFutureSignInDenied(TARGET),
++      "verifyFutureSignInDenied must refuse to proceed without the synthetic identity's email",
++    );
++
++    // Wrong-identity rejection (Section 18): ownership re-check must still
++    // apply, exactly as it does for every other mechanism in this file.
++    await throws(
++      () => transport.verifyFutureSignInDenied({ ...TARGET_WITH_EMAIL, marker: "WRONG-MARKER" }),
++      "verifyFutureSignInDenied must refuse a marker mismatch (wrong-identity rejection)",
++    );
++  }
++
+   // --- retained-evidence reader --------------------------------------------
+   {
+     const calls: string[] = [];
+diff --git a/scripts/phase3e2-harness/r2-live-access-revocation-transport.ts b/scripts/phase3e2-harness/r2-live-access-revocation-transport.ts
+index 6f593ca..57fa602 100644
+--- a/scripts/phase3e2-harness/r2-live-access-revocation-transport.ts
++++ b/scripts/phase3e2-harness/r2-live-access-revocation-transport.ts
+@@ -6,7 +6,8 @@
+  * r2-live-auth-transport.ts (Task #58): every call goes through an injected
+  * `R2FetchLike`, no environment reads, no fallback, one attempt per call.
+  * Implements the four mechanisms frozen in
+- * phase3e2_task66_auth_mfa_closure_contract.txt Section 3:
++ * phase3e2_task66_auth_mfa_closure_contract.txt Section 3, plus the Task #76
++ * future-sign-in denial proof:
+  *
+  *   1. MFA factor removal   DELETE /auth/v1/admin/users/{id}/factors/{fid}
+  *   2. Global sign-out      POST   /auth/v1/logout?scope=global
+@@ -16,7 +17,21 @@
+  *                           frozen contract requires the persona's captured
+  *                           token here, not the secret key)
+  *   3. Ban future sign-in   PUT    /auth/v1/admin/users/{id}  {ban_duration}
+- *   4. Profile deactivation PATCH  /rest/v1/profiles?id=eq.{id} {is_active:false}
++ *   4. Future sign-in proof POST   /auth/v1/token?grant_type=password
++ *                           (Task #76 -- goes through the exact
++ *                           same `requestPasswordGrant` call
++ *                           r2-live-auth-transport.ts's own
++ *                           `signInWithPassword` uses for the initial
++ *                           Task #57 login; there is only ever one concrete
++ *                           R2 password-sign-in transport, never a second
++ *                           one built for this proof. The credential is
++ *                           recomputed via `deriveR2SyntheticPassword`
++ *                           (same deterministic function used to create it);
++ *                           nothing is stored or looked up. Denial is
++ *                           verified semantically -- non-2xx AND no
++ *                           access_token/refresh_token in the body -- never
++ *                           by matching a specific error string.)
++ *   5. Profile deactivation PATCH  /rest/v1/profiles?id=eq.{id} {is_active:false}
+  *
+  * `resolveAccessToken` is a required composition-time input: the executor
+  * layer's `CommittedFSession` is deliberately token-free (see
+@@ -29,7 +44,7 @@
+  * migration 001).
+  */
+ import type { R2FetchLike } from "./r2-live-http-transport";
+-import { asRecord, authHeaders, fetchJson, requireString } from "./r2-live-auth-transport";
++import { asRecord, authHeaders, deriveR2SyntheticPassword, fetchJson, requestPasswordGrant, requireString } from "./r2-live-auth-transport";
+ import type {
+   AccessRevocationOwnershipTarget,
+   R2AccessRevocationTransport,
+@@ -161,6 +176,34 @@ export function createR2LiveAccessRevocationTransport(
+       }
+       return { banned: true as const };
+     },
++    async verifyFutureSignInDenied(request: AccessRevocationOwnershipTarget) {
++      await assertOwnedUser(configuration, request);
++      const email = request.email;
++      if (!email) {
++        throw new Error("R2 access-revocation verifyFutureSignInDenied requires the synthetic identity's email.");
++      }
++      // Recomputed, never stored: the exact same deterministic function used
++      // to create this persona's synthetic credential in the first place
++      // (r2-live-auth-transport.ts). Passing marker/persona/email straight
++      // through means there is no new credential registry to keep in sync
++      // and nothing new to accidentally leak or persist.
++      const password = deriveR2SyntheticPassword({ persona: request.persona, marker: request.marker, email });
++      const { status, body } = await requestPasswordGrant(configuration, { email, password });
++      // Semantic postcondition (Section 7/8 of the Task #76 spec): denial
++      // means no session was created. Checked as "no 2xx status AND no
++      // access_token/refresh_token field in the body", never by matching a
++      // specific GoTrue error string/code -- those are an implementation
++      // detail this proof must not depend on.
++      const record = body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>) : undefined;
++      const accessTokenIssued = typeof record?.access_token === "string" && record.access_token.length > 0;
++      const refreshTokenIssued = typeof record?.refresh_token === "string" && record.refresh_token.length > 0;
++      if ((status >= 200 && status < 300) || accessTokenIssued || refreshTokenIssued) {
++        throw new Error(
++          "R2 access-revocation verifyFutureSignInDenied postcondition failed: a banned synthetic identity was still able to sign in (a session/token was issued).",
++        );
++      }
++      return { denied: true as const };
++    },
+     async deactivateSyntheticProfile(request: AccessRevocationOwnershipTarget) {
+       await assertOwnedUser(configuration, request);
+       const { status, body } = await fetchJson(
+diff --git a/scripts/phase3e2-harness/r2-live-auth-transport.ts b/scripts/phase3e2-harness/r2-live-auth-transport.ts
+index 85b2002..c4f4860 100644
+--- a/scripts/phase3e2-harness/r2-live-auth-transport.ts
++++ b/scripts/phase3e2-harness/r2-live-auth-transport.ts
+@@ -230,18 +230,37 @@ export function createR2LiveAdminAuthTransport(configuration: R2LiveAuthTranspor
+  * own access token/identity state -- nothing is shared across sessions, and
+  * nothing is cached at module scope.
+  */
++/**
++ * The single, literal password-grant call used by every password sign-in
++ * attempt in this harness -- initial Task #57 login (`signInWithPassword`
++ * below) and the Task #76 post-ban future-sign-in denial proof
++ * (`verifyFutureSignInDenied` in r2-live-access-revocation-transport.ts)
++ * both go through this exact function. Deliberately returns the raw
++ * status/body rather than throwing, so callers can each apply their own
++ * pass/fail semantics (2xx-or-throw for a real login; non-2xx-and-no-token
++ * for a denial proof) without duplicating the request itself -- there is
++ * only ever one concrete R2 password-sign-in transport, never a second
++ * "alternate" one built for the denial proof.
++ */
++export async function requestPasswordGrant(
++  configuration: Pick<R2LiveAuthTransportConfiguration, "fetchImpl" | "projectUrl" | "secretKey">,
++  request: { readonly email: string; readonly password: string },
++): Promise<{ readonly status: number; readonly body: unknown }> {
++  return fetchJson(
++    configuration.fetchImpl,
++    `${configuration.projectUrl}/auth/v1/token?grant_type=password`,
++    "POST",
++    { apikey: configuration.secretKey, "Content-Type": "application/json" },
++    { email: request.email, password: request.password },
++  );
++}
++
+ export function createR2LiveUserSessionTransport(configuration: R2LiveAuthTransportConfiguration): R2UserAuthTransport {
+   let accessToken: string | undefined;
+   let identity: { readonly userId: string; readonly email: string } | undefined;
+   const transport: R2UserAuthTransport = {
+     async signInWithPassword(request: { readonly email: string; readonly password: string }) {
+-      const { status, body } = await fetchJson(
+-        configuration.fetchImpl,
+-        `${configuration.projectUrl}/auth/v1/token?grant_type=password`,
+-        "POST",
+-        { apikey: configuration.secretKey, "Content-Type": "application/json" },
+-        { email: request.email, password: request.password },
+-      );
++      const { status, body } = await requestPasswordGrant(configuration, request);
+       if (status < 200 || status >= 300) throw new Error(`R2 Auth signInWithPassword failed (status ${status}).`);
+       const record = asRecord(body);
+       accessToken = requireString(record, "access_token", "signInWithPassword");
+diff --git a/scripts/phase3e2-harness/task67-access-revocation-contract.test.ts b/scripts/phase3e2-harness/task67-access-revocation-contract.test.ts
+index d27b781..9ffd83e 100644
+--- a/scripts/phase3e2-harness/task67-access-revocation-contract.test.ts
++++ b/scripts/phase3e2-harness/task67-access-revocation-contract.test.ts
+@@ -50,6 +50,7 @@ const VALID_REVOKED: AccessRevocationClosureReceipt = {
+   mfaFactorsRemoved: ["factor-1"],
+   sessionsRevoked: true,
+   banned: true,
++  futureSignInDenied: true,
+   profileDeactivated: true,
+ };
+ const VALID_DELETED: AccessRevocationClosureReceipt = {
+@@ -94,6 +95,14 @@ function main(): void {
+     () => assertAccessRevocationClosureReceipt(TARGET, RETAINED, { ...VALID_REVOKED, mfaFactorsRemoved: undefined }),
+     "an access-revocation receipt missing MFA factor removal must be rejected",
+   );
++  throwsSync(
++    () => assertAccessRevocationClosureReceipt(TARGET, RETAINED, { ...VALID_REVOKED, futureSignInDenied: undefined }),
++    "an access-revocation receipt missing the Task #76 future-sign-in denial proof must be rejected",
++  );
++  throwsSync(
++    () => assertAccessRevocationClosureReceipt(TARGET, undefined, { ...VALID_DELETED, futureSignInDenied: true }),
++    "a hard-delete receipt must not carry a future-sign-in denial proof",
++  );
+   throwsSync(
+     () => assertAccessRevocationClosureReceipt(TARGET, RETAINED, { ...VALID_REVOKED, hardDeleted: true }),
+     "an access-revocation receipt must not also claim hardDeleted",
+diff --git a/scripts/phase3e2-harness/task67-access-revocation-contract.ts b/scripts/phase3e2-harness/task67-access-revocation-contract.ts
+index d768880..0b8f4b4 100644
+--- a/scripts/phase3e2-harness/task67-access-revocation-contract.ts
++++ b/scripts/phase3e2-harness/task67-access-revocation-contract.ts
+@@ -14,11 +14,18 @@
+  *     existing, untouched `closeAuthUser`/`deleteOwnedSyntheticUser` path.
+  *   - A synthetic persona WITH a retained audit_events/security_events
+  *     reference is never hard-deleted. It is access-revoked instead, in the
+- *     frozen order from phase3e2_task66_auth_mfa_closure_contract.txt:
++ *     frozen order from phase3e2_task66_auth_mfa_closure_contract.txt, as
++ *     extended by Task #76:
+  *       1. remove its MFA (TOTP) factor(s)
+- *       2. revoke its session(s) (global sign-out)
+- *       3. ban future sign-in
+- *       4. deactivate its `profiles` row (`is_active = false`)
++ *       2. revoke its session(s) (global sign-out), then re-probe the SAME
++ *          stale access token and require it to be denied
++ *       3. ban future sign-in (Auth-level ban/disable)
++ *       4. independently prove future sign-in is actually denied: attempt a
++ *          NEW password sign-in with the exact same current-run synthetic
++ *          identity/credential and require no session/access token/refresh
++ *          token to be issued (Task #76 -- closes the Task #75 finding that
++ *          a `banned_until` confirmation alone is not behavioral proof)
++ *       5. deactivate its `profiles` row (`is_active = false`)
+  *     The Auth user and its profile row continue to exist, so the
+  *     NO ACTION FK from audit_events/security_events never breaks -- this is
+  *     the actual fix for the Task #57 FK-cascade blocker, not merely a
+@@ -44,13 +51,15 @@ export interface AccessRevocationClosureReceipt {
+   readonly mfaFactorsRemoved?: readonly string[];
+   readonly sessionsRevoked?: true;
+   readonly banned?: true;
++  readonly futureSignInDenied?: true;
+   readonly profileDeactivated?: true;
+   readonly hardDeleted?: true;
+ }
+ 
+ /**
+- * Narrow, additive transport ports for the four frozen access-revocation
+- * mechanisms. Deliberately separate from `R2AdminAuthTransport`
++ * Narrow, additive transport ports for the five frozen access-revocation
++ * mechanisms (four from Task #66/#67, plus the Task #76 future-sign-in
++ * denial proof). Deliberately separate from `R2AdminAuthTransport`
+  * (r2-concrete-production-adapter.ts) rather than adding required methods to
+  * it: `R2AdminAuthTransport` is implemented by nine existing production and
+  * test files, none of which need to change for Task #67. Every method takes
+@@ -69,6 +78,16 @@ export interface R2AccessRevocationTransport {
+   removeSyntheticMfaFactors(request: AccessRevocationOwnershipTarget): Promise<{ readonly factorsRemoved: readonly string[] }>;
+   revokeSyntheticUserSessions(request: AccessRevocationOwnershipTarget): Promise<{ readonly revoked: true }>;
+   banSyntheticUser(request: AccessRevocationOwnershipTarget): Promise<{ readonly banned: true }>;
++  /**
++   * Task #76: independently proves the ban actually denies a NEW sign-in,
++   * rather than only trusting GoTrue's `banned_until` acceptance response.
++   * Implementations must attempt a real password sign-in with the exact
++   * same current-run synthetic identity/credential used to create the user
++   * and require that no session/access token/refresh token is issued.
++   * Requires `request.email` (the synthetic identity's own email); throws
++   * if it is missing.
++   */
++  verifyFutureSignInDenied(request: AccessRevocationOwnershipTarget): Promise<{ readonly denied: true }>;
+   deactivateSyntheticProfile(request: AccessRevocationOwnershipTarget): Promise<{ readonly deactivated: true }>;
+ }
+ 
+@@ -119,6 +138,7 @@ export function assertAccessRevocationClosureReceipt(
+       || !Array.isArray(receipt.mfaFactorsRemoved)
+       || receipt.sessionsRevoked !== true
+       || receipt.banned !== true
++      || receipt.futureSignInDenied !== true
+       || receipt.profileDeactivated !== true
+       || receipt.hardDeleted !== undefined
+     ) {
+@@ -131,6 +151,7 @@ export function assertAccessRevocationClosureReceipt(
+       || receipt.mfaFactorsRemoved !== undefined
+       || receipt.sessionsRevoked !== undefined
+       || receipt.banned !== undefined
++      || receipt.futureSignInDenied !== undefined
+       || receipt.profileDeactivated !== undefined
+     ) {
+       fail(`persona ${target.persona} has no retained evidence and must be hard-deleted, not access-revoked.`);
+diff --git a/scripts/phase3e2-harness/task67-lifecycle-orchestrator.test.ts b/scripts/phase3e2-harness/task67-lifecycle-orchestrator.test.ts
+index bb0c0a3..52d8ec0 100644
+--- a/scripts/phase3e2-harness/task67-lifecycle-orchestrator.test.ts
++++ b/scripts/phase3e2-harness/task67-lifecycle-orchestrator.test.ts
+@@ -205,6 +205,10 @@ function fakeAccessRevocation(): { transport: R2AccessRevocationTransport; calls
+       calls.push(`ban:${request.persona}`);
+       return { banned: true as const };
+     },
++    async verifyFutureSignInDenied(request) {
++      calls.push(`future-signin:${request.persona}`);
++      return { denied: true as const };
++    },
+     async deactivateSyntheticProfile(request) {
+       calls.push(`deactivate:${request.persona}`);
+       return { deactivated: true as const };
+@@ -259,6 +263,7 @@ async function run(): Promise<void> {
+         removeSyntheticMfaFactors: async (request) => { order.push(`closure:mfa:${request.persona}`); return accessRevocation.removeSyntheticMfaFactors(request); },
+         revokeSyntheticUserSessions: (request) => accessRevocation.revokeSyntheticUserSessions(request),
+         banSyntheticUser: (request) => accessRevocation.banSyntheticUser(request),
++        verifyFutureSignInDenied: (request) => accessRevocation.verifyFutureSignInDenied(request),
+         deactivateSyntheticProfile: (request) => accessRevocation.deactivateSyntheticProfile(request),
+       },
+       retainedEvidence: evidenceReader(retainedPersonas),
+@@ -280,8 +285,15 @@ async function run(): Promise<void> {
+       "Retained-identity reconciliation did not flag the persona with retained evidence.",
+     );
+     expect(
+-      revocationCalls.filter((call) => call.endsWith(":admin")).length === 4,
+-      "Access-revocation did not invoke all four mechanisms for the retained persona.",
++      revocationCalls.filter((call) => call.endsWith(":admin")).length === 5,
++      "Access-revocation did not invoke all five mechanisms for the retained persona.",
++    );
++    const banIndex = revocationCalls.findIndex((call) => call === "ban:admin");
++    const futureSignInIndex = revocationCalls.findIndex((call) => call === "future-signin:admin");
++    const deactivateIndex = revocationCalls.findIndex((call) => call === "deactivate:admin");
++    expect(
++      banIndex >= 0 && banIndex < futureSignInIndex && futureSignInIndex < deactivateIndex,
++      "Future-sign-in denial proof did not run strictly between ban and profile deactivation.",
+     );
+     const adminReceipt = result.closureReceipts.find((receipt) => receipt.persona === "admin");
+     expect(!!adminReceipt && adminReceipt.action === "access-revoked", "Retained persona was not access-revoked.");
+@@ -328,7 +340,7 @@ async function run(): Promise<void> {
+       () => executeTask57Lifecycle(plan, adapters, { marker: plan.marker } as unknown as G2Request),
+       "Lifecycle did not throw when G1/G2 dispatch failed.",
+     );
+-    expect(calls.filter((call) => call.endsWith(":admin")).length === 4, "Closure safety net did not still run after a G failure.");
++    expect(calls.filter((call) => call.endsWith(":admin")).length === 5, "Closure safety net did not still run after a G failure.");
+   }
+ 
+   // --- 4. Fail-closed: F failure still runs closure using phase-one's own
+@@ -387,6 +399,40 @@ async function run(): Promise<void> {
+     checks += 1;
+   }
+ 
++  // --- 6. Task #76 fail-closed: ban reports success but the future-sign-in
++  //         denial proof fails (i.e. the ban was not actually enforced) ----
++  //         must fail the whole lifecycle closed, not silently continue. ---
++  {
++    const { io: gIoAdapter } = fakeGIoAdapter("success");
++    const { transport: baseTransport, calls } = fakeAccessRevocation();
++    const banNotEnforcedTransport: R2AccessRevocationTransport = {
++      ...baseTransport,
++      async verifyFutureSignInDenied(request) {
++        calls.push(`future-signin:${request.persona}`);
++        throw new Error("synthetic: banned identity could still sign in");
++      },
++    };
++    const adapters: Task57LifecycleAdapters = {
++      execution: baseExecutionAdapter(plan, f7),
++      gIoAdapter,
++      bindGManifest: () => {},
++      accessRevocation: banNotEnforcedTransport,
++      retainedEvidence: evidenceReader(["admin"]),
++    };
++    await expectThrows(
++      () => executeTask57Lifecycle(plan, adapters, { marker: plan.marker } as unknown as G2Request),
++      "Lifecycle did not fail closed when the post-ban future-sign-in denial proof failed.",
++    );
++    expect(
++      calls.some((call) => call === "future-signin:admin"),
++      "The future-sign-in denial proof was never attempted for the retained persona.",
++    );
++    expect(
++      !calls.some((call) => call === "deactivate:admin"),
++      "Profile deactivation ran even though the future-sign-in denial proof (which must precede it) failed.",
++    );
++  }
++
+   console.log(`\nTask #67 lifecycle-orchestrator local check complete: ${checks} checks passed.\n`);
+ }
+ 
+diff --git a/scripts/phase3e2-harness/task67-lifecycle-orchestrator.ts b/scripts/phase3e2-harness/task67-lifecycle-orchestrator.ts
+index f20f37a..dce7213 100644
+--- a/scripts/phase3e2-harness/task67-lifecycle-orchestrator.ts
++++ b/scripts/phase3e2-harness/task67-lifecycle-orchestrator.ts
+@@ -25,7 +25,9 @@
+  *      reconciliation     still reference this actualUserId, now that G1/G2
+  *                         have run?
+  *   5. Auth/MFA closure   access-revocation (Task #66's four frozen
+- *                         mechanisms) for every persona with retained
++ *                         mechanisms, plus Task #76's future-sign-in denial
++ *                         proof inserted between "ban" and "deactivate
++ *                         profile") for every persona with retained
+  *                         evidence; the existing, untouched hard-delete path
+  *                         (`closeAuthUser`) for every other persona.
+  *   6. Final residue      `readUnexpectedResidue`, exactly as before.
+@@ -205,11 +207,15 @@ async function closeOnePersona(
+       classification: "C" as const,
+     });
+     retainedIdentities.push(retained);
+-    // Frozen order (phase3e2_task66_auth_mfa_closure_contract.txt Section 3):
+-    // MFA factor removal -> global sign-out -> ban -> profile deactivation.
++    // Frozen order (phase3e2_task66_auth_mfa_closure_contract.txt Section 3,
++    // extended by Task #76): MFA factor removal -> global sign-out -> ban ->
++    // future-sign-in denial proof -> profile deactivation. The Task #76 step
++    // sits strictly after the ban call it verifies and strictly before
++    // profile deactivation, per the Task #76 spec's required ordering.
+     const mfa = await adapters.accessRevocation.removeSyntheticMfaFactors(target);
+     const revoke = await adapters.accessRevocation.revokeSyntheticUserSessions(target);
+     const ban = await adapters.accessRevocation.banSyntheticUser(target);
++    const futureSignIn = await adapters.accessRevocation.verifyFutureSignInDenied(target);
+     const deactivate = await adapters.accessRevocation.deactivateSyntheticProfile(target);
+     const receipt: AccessRevocationClosureReceipt = Object.freeze({
+       persona: target.persona,
+@@ -219,6 +225,7 @@ async function closeOnePersona(
+       mfaFactorsRemoved: mfa.factorsRemoved,
+       sessionsRevoked: revoke.revoked,
+       banned: ban.banned,
++      futureSignInDenied: futureSignIn.denied,
+       profileDeactivated: deactivate.deactivated,
+     });
+     assertAccessRevocationClosureReceipt(target, retained, receipt);
+diff --git a/scripts/phase3e2-harness/task69-live-entrypoint-wiring.test.ts b/scripts/phase3e2-harness/task69-live-entrypoint-wiring.test.ts
+index 33b3cac..3c8de04 100644
+--- a/scripts/phase3e2-harness/task69-live-entrypoint-wiring.test.ts
++++ b/scripts/phase3e2-harness/task69-live-entrypoint-wiring.test.ts
+@@ -246,6 +246,10 @@ function fakeAccessRevocation(order: string[]): { transport: R2AccessRevocationT
+       calls.push(`ban:${request.persona}`);
+       return { banned: true as const };
+     },
++    async verifyFutureSignInDenied(request) {
++      calls.push(`future-signin:${request.persona}`);
++      return { denied: true as const };
++    },
+     async deactivateSyntheticProfile(request) {
+       calls.push(`deactivate:${request.persona}`);
+       return { deactivated: true as const };
+@@ -415,7 +419,7 @@ async function main(): Promise<void> {
+       { runIdFactory: () => runId, createRuntime: factory },
+     );
+     expect(report.classification === "PASS", `Report did not pass with a retained-evidence persona present: ${report.message}`);
+-    expect(revocationCalls.filter((c) => c.endsWith(":admin")).length === 4, "Access-revocation did not run all four mechanisms for the retained persona through the real entrypoint.");
++    expect(revocationCalls.filter((c) => c.endsWith(":admin")).length === 5, "Access-revocation did not run all five mechanisms for the retained persona through the real entrypoint.");
+   }
+ 
+   // === Section 3: access-token registry fail-closed cases (6+) ==============
+diff --git a/scripts/phase3e2-harness/task71-real-entrypoint-integration.test.ts b/scripts/phase3e2-harness/task71-real-entrypoint-integration.test.ts
+index 6930a6c..1d6ee70 100644
+--- a/scripts/phase3e2-harness/task71-real-entrypoint-integration.test.ts
++++ b/scripts/phase3e2-harness/task71-real-entrypoint-integration.test.ts
+@@ -72,6 +72,7 @@ import type { R2PgClientLike, R2PgClientConstructor } from "./r2-live-pg";
+ import { deterministicUuid } from "./types";
+ import { R2_DATABASE_URL_ENV_KEY, R2_SECRET_KEY_ENV_KEY, R2_PUBLISHABLE_KEY_ENV_KEY } from "./r2-live-config";
+ import { runBoundAuthorization } from "./runtime-factory";
++import { deriveR2SyntheticPassword } from "./r2-live-auth-transport";
+ 
+ let checks = 0;
+ const expect = (ok: boolean, message: string): void => {
+@@ -135,6 +136,7 @@ async function main(): Promise<void> {
+   const deletedUserIds = new Set<string>();
+   const bannedUserIds = new Set<string>();
+   const deactivatedProfileIds = new Set<string>();
++  const futureSignInAttempts: { userId: string; email: string; password: string }[] = [];
+   const revokedTokens = new Set<string>();
+   const factorSecrets = new Map<string, string>();
+   const factorsByUser = new Map<string, string[]>();
+@@ -264,6 +266,16 @@ async function main(): Promise<void> {
+       const body = JSON.parse(init.body ?? "{}");
+       const userId = usersByEmail.get(body.email);
+       if (!userId) return jsonResponse(400, { message: "invalid credentials" });
++      if (bannedUserIds.has(userId)) {
++        // Task #76: models real GoTrue behavior for a banned user -- no
++        // session/access token/refresh token is ever issued. Deliberately a
++        // different error shape from the "unknown email" branch above, to
++        // prove the real transport denies by absence-of-token, not by
++        // matching this specific message string.
++        futureSignInAttempts.push({ userId, email: body.email, password: body.password });
++        log("closure", `future-signin-denied ${userId}`);
++        return jsonResponse(403, { error_code: "user_banned", weird_field: true });
++      }
+       const token = makeJwt({ sub: userId, aal: "aal1" });
+       return jsonResponse(200, { access_token: token, user: { id: userId, email: body.email } });
+     }
+@@ -654,6 +666,31 @@ async function main(): Promise<void> {
+     expect(!bannedUserIds.has(userId), "a hard-deleted persona must never also be access-revoked");
+   }
+ 
++  // === Task #76: post-ban future-sign-in denial proof, genuinely exercised
++  // through the real CLI seam =============================================
++  expect(
++    futureSignInAttempts.length === bannedUserIds.size,
++    `every banned (access-revoked) persona must have attempted exactly one post-ban sign-in (saw ${futureSignInAttempts.length} attempts for ${bannedUserIds.size} banned personas)`,
++  );
++  for (const userId of bannedUserIds) {
++    const attempt = futureSignInAttempts.find((entry) => entry.userId === userId);
++    expect(!!attempt, `banned persona ${userId} must have had a real post-ban sign-in attempt`);
++    const record = usersById.get(userId);
++    expect(!!record, `banned persona ${userId} must still exist in usersById (never hard-deleted)`);
++    if (record && attempt) {
++      const expectedPassword = deriveR2SyntheticPassword({
++        persona: record.persona as CommittedFPersona,
++        marker: record.marker,
++        email: record.email,
++      });
++      expect(attempt.email === record.email, `post-ban sign-in for ${userId} must use the identity's own real synthetic email, not a substitute`);
++      expect(
++        attempt.password === expectedPassword,
++        `post-ban sign-in for ${userId} must use the exact same current-run valid synthetic credential (Section 17), not a deliberately wrong password`,
++      );
++    }
++  }
++
+   // === Order proof: F entirely precedes G, G entirely precedes cleanup-F,
+   // cleanup-F entirely precedes closure ===================================
+   const lastF = Math.max(...combinedLog.filter((e) => e.stage === "F").map((e) => e.index));
+@@ -665,6 +702,19 @@ async function main(): Promise<void> {
+   const residueLikeAfterClosure = combinedLog.filter((e) => e.index > lastClosure && (e.stage === "cleanup-F" || e.stage === "F" || e.stage === "G")).length;
+   expect(residueLikeAfterClosure === 0, "no F/G/cleanup-F activity may occur after Auth/MFA closure begins (residue reconciliation is the only permitted final stage)");
+ 
++  // === Task #76 order proof: for each banned persona, the future-sign-in
++  // denial proof runs strictly between "ban" and "deactivate-profile" ======
++  for (const userId of bannedUserIds) {
++    const banIndex = closureEntries.find((e) => e.detail === `ban ${userId}`)?.index;
++    const futureSignInIndex = closureEntries.find((e) => e.detail === `future-signin-denied ${userId}`)?.index;
++    const deactivateIndex = closureEntries.find((e) => e.detail === `deactivate-profile ${userId}`)?.index;
++    expect(
++      banIndex !== undefined && futureSignInIndex !== undefined && deactivateIndex !== undefined
++      && banIndex < futureSignInIndex && futureSignInIndex < deactivateIndex,
++      `for persona ${userId}, the future-sign-in denial proof must run strictly between ban and profile deactivation (ban=${banIndex}, futureSignIn=${futureSignInIndex}, deactivate=${deactivateIndex})`,
++    );
++  }
++
+   // === Regression proof: the legacy whole-lifecycle path was never invoked
+   // ========================================================================
+   // r2-live-task57-entrypoint.ts wires `createCommittedFExecutionAdapter` to

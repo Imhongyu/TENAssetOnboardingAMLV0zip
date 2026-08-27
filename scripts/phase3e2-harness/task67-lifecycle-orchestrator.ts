@@ -25,7 +25,9 @@
  *      reconciliation     still reference this actualUserId, now that G1/G2
  *                         have run?
  *   5. Auth/MFA closure   access-revocation (Task #66's four frozen
- *                         mechanisms) for every persona with retained
+ *                         mechanisms, plus Task #76's future-sign-in denial
+ *                         proof inserted between "ban" and "deactivate
+ *                         profile") for every persona with retained
  *                         evidence; the existing, untouched hard-delete path
  *                         (`closeAuthUser`) for every other persona.
  *   6. Final residue      `readUnexpectedResidue`, exactly as before.
@@ -205,11 +207,15 @@ async function closeOnePersona(
       classification: "C" as const,
     });
     retainedIdentities.push(retained);
-    // Frozen order (phase3e2_task66_auth_mfa_closure_contract.txt Section 3):
-    // MFA factor removal -> global sign-out -> ban -> profile deactivation.
+    // Frozen order (phase3e2_task66_auth_mfa_closure_contract.txt Section 3,
+    // extended by Task #76): MFA factor removal -> global sign-out -> ban ->
+    // future-sign-in denial proof -> profile deactivation. The Task #76 step
+    // sits strictly after the ban call it verifies and strictly before
+    // profile deactivation, per the Task #76 spec's required ordering.
     const mfa = await adapters.accessRevocation.removeSyntheticMfaFactors(target);
     const revoke = await adapters.accessRevocation.revokeSyntheticUserSessions(target);
     const ban = await adapters.accessRevocation.banSyntheticUser(target);
+    const futureSignIn = await adapters.accessRevocation.verifyFutureSignInDenied(target);
     const deactivate = await adapters.accessRevocation.deactivateSyntheticProfile(target);
     const receipt: AccessRevocationClosureReceipt = Object.freeze({
       persona: target.persona,
@@ -219,6 +225,7 @@ async function closeOnePersona(
       mfaFactorsRemoved: mfa.factorsRemoved,
       sessionsRevoked: revoke.revoked,
       banned: ban.banned,
+      futureSignInDenied: futureSignIn.denied,
       profileDeactivated: deactivate.deactivated,
     });
     assertAccessRevocationClosureReceipt(target, retained, receipt);

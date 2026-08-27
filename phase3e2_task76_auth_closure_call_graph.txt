@@ -1,0 +1,70 @@
+PHASE 3E-2 — TASK #76: AUTH-CLOSURE CALL GRAPH
+=================================================
+
+Traced per spec section 14, from the real Task #57 live entrypoint through
+to the new future-sign-in denial proof, to demonstrate a genuine
+non-test production caller exists (not merely another isolated helper).
+
+live-acceptance.ts
+  -> runBoundAuthorization(...)                          (runtime-factory.ts)
+       -> ReviewedLane2Runtime construction requires `task57LifecycleWiring`
+          (r2-live-task57-entrypoint.ts supplies this on the real route)
+       -> executeTask57Lifecycle(plan, lifecycleAdapters, g2Request)
+          (task67-lifecycle-orchestrator.ts)
+            -> closeOnePersona(...)                       for each retained
+               (Class-C) persona
+                 1. adapters.accessRevocation.removeSyntheticMfaFactors(target)
+                 2. adapters.accessRevocation.revokeSyntheticUserSessions(target)
+                 3. adapters.accessRevocation.banSyntheticUser(target)
+                 4. adapters.accessRevocation.verifyFutureSignInDenied(target)   <-- NEW
+                 5. adapters.accessRevocation.deactivateSyntheticProfile(target)
+                 -> assertAccessRevocationClosureReceipt(...) requires
+                    futureSignInDenied === true before the receipt is
+                    accepted (task67-access-revocation-contract.ts)
+
+`lifecycleAdapters.accessRevocation` on the real route is built in
+r2-live-task57-composition.ts's `buildR2LiveTask57LifecycleAdapters`:
+
+  const rawAccessRevocation = createR2LiveAccessRevocationTransport(revocationConfiguration);
+  ...
+  const accessRevocation = Object.freeze({
+    ...rawAccessRevocation,
+    async revokeSyntheticUserSessions(request) { ... },   // composition-level wrap, unrelated to Task #76
+  });
+
+`verifyFutureSignInDenied` is NOT one of the methods this composition site
+wraps or overrides -- it passes straight through the `...rawAccessRevocation`
+spread, so the real production implementation in
+r2-live-access-revocation-transport.ts (`createR2LiveAccessRevocationTransport`)
+is exactly what the real Task #57 lifecycle calls. No new configuration
+wiring, flag, or opt-in was required in r2-live-task57-composition.ts.
+
+Inside `createR2LiveAccessRevocationTransport`'s `verifyFutureSignInDenied`:
+
+  verifyFutureSignInDenied(request)
+    -> assertOwnedUser(configuration, request)             (ownership re-check,
+                                                              shared helper)
+    -> deriveR2SyntheticPassword({ persona, marker, email }) (r2-live-auth-transport.ts,
+                                                              same function used
+                                                              at original sign-in)
+    -> requestPasswordGrant(configuration, { email, password })
+         -> fetchJson(fetchImpl, `${projectUrl}/auth/v1/token?grant_type=password`,
+                       "POST", { apikey, Content-Type }, { email, password })
+    -> semantic denial check (status/access_token/refresh_token)
+    -> returns { denied: true } or throws
+
+`requestPasswordGrant` is the exact same function
+`createR2LiveUserSessionTransport(...).signInWithPassword` calls for the
+ORIGINAL Task #57 login earlier in the same lifecycle run -- there is one
+production password-sign-in transport in this codebase, used at both ends
+of the identity's lifetime (initial login, post-ban denial proof).
+
+PRODUCTION REACHABILITY CONFIRMATION
+---------------------------------------
+This is the identical wiring path already exercised (with fakes at the
+Auth/network boundary only) by the genuine Task #71 real-entrypoint
+full-composition test, which enters through `runBoundAuthorization` --
+the same real production/live composition seam `live-acceptance.ts` uses
+-- and reaches the new `verifyFutureSignInDenied` call for every banned
+persona (see phase3e2_task76_full_composition_regression.txt). There is no
+test-only shortcut between the real entrypoint and this proof.

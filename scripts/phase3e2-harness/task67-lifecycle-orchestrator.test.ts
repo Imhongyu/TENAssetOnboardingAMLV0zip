@@ -205,6 +205,10 @@ function fakeAccessRevocation(): { transport: R2AccessRevocationTransport; calls
       calls.push(`ban:${request.persona}`);
       return { banned: true as const };
     },
+    async verifyFutureSignInDenied(request) {
+      calls.push(`future-signin:${request.persona}`);
+      return { denied: true as const };
+    },
     async deactivateSyntheticProfile(request) {
       calls.push(`deactivate:${request.persona}`);
       return { deactivated: true as const };
@@ -259,6 +263,7 @@ async function run(): Promise<void> {
         removeSyntheticMfaFactors: async (request) => { order.push(`closure:mfa:${request.persona}`); return accessRevocation.removeSyntheticMfaFactors(request); },
         revokeSyntheticUserSessions: (request) => accessRevocation.revokeSyntheticUserSessions(request),
         banSyntheticUser: (request) => accessRevocation.banSyntheticUser(request),
+        verifyFutureSignInDenied: (request) => accessRevocation.verifyFutureSignInDenied(request),
         deactivateSyntheticProfile: (request) => accessRevocation.deactivateSyntheticProfile(request),
       },
       retainedEvidence: evidenceReader(retainedPersonas),
@@ -280,8 +285,15 @@ async function run(): Promise<void> {
       "Retained-identity reconciliation did not flag the persona with retained evidence.",
     );
     expect(
-      revocationCalls.filter((call) => call.endsWith(":admin")).length === 4,
-      "Access-revocation did not invoke all four mechanisms for the retained persona.",
+      revocationCalls.filter((call) => call.endsWith(":admin")).length === 5,
+      "Access-revocation did not invoke all five mechanisms for the retained persona.",
+    );
+    const banIndex = revocationCalls.findIndex((call) => call === "ban:admin");
+    const futureSignInIndex = revocationCalls.findIndex((call) => call === "future-signin:admin");
+    const deactivateIndex = revocationCalls.findIndex((call) => call === "deactivate:admin");
+    expect(
+      banIndex >= 0 && banIndex < futureSignInIndex && futureSignInIndex < deactivateIndex,
+      "Future-sign-in denial proof did not run strictly between ban and profile deactivation.",
     );
     const adminReceipt = result.closureReceipts.find((receipt) => receipt.persona === "admin");
     expect(!!adminReceipt && adminReceipt.action === "access-revoked", "Retained persona was not access-revoked.");
@@ -328,7 +340,7 @@ async function run(): Promise<void> {
       () => executeTask57Lifecycle(plan, adapters, { marker: plan.marker } as unknown as G2Request),
       "Lifecycle did not throw when G1/G2 dispatch failed.",
     );
-    expect(calls.filter((call) => call.endsWith(":admin")).length === 4, "Closure safety net did not still run after a G failure.");
+    expect(calls.filter((call) => call.endsWith(":admin")).length === 5, "Closure safety net did not still run after a G failure.");
   }
 
   // --- 4. Fail-closed: F failure still runs closure using phase-one's own
@@ -385,6 +397,40 @@ async function run(): Promise<void> {
     }
     expect(threw, "Validator accepted a hard-delete receipt for a persona with retained evidence.");
     checks += 1;
+  }
+
+  // --- 6. Task #76 fail-closed: ban reports success but the future-sign-in
+  //         denial proof fails (i.e. the ban was not actually enforced) ----
+  //         must fail the whole lifecycle closed, not silently continue. ---
+  {
+    const { io: gIoAdapter } = fakeGIoAdapter("success");
+    const { transport: baseTransport, calls } = fakeAccessRevocation();
+    const banNotEnforcedTransport: R2AccessRevocationTransport = {
+      ...baseTransport,
+      async verifyFutureSignInDenied(request) {
+        calls.push(`future-signin:${request.persona}`);
+        throw new Error("synthetic: banned identity could still sign in");
+      },
+    };
+    const adapters: Task57LifecycleAdapters = {
+      execution: baseExecutionAdapter(plan, f7),
+      gIoAdapter,
+      bindGManifest: () => {},
+      accessRevocation: banNotEnforcedTransport,
+      retainedEvidence: evidenceReader(["admin"]),
+    };
+    await expectThrows(
+      () => executeTask57Lifecycle(plan, adapters, { marker: plan.marker } as unknown as G2Request),
+      "Lifecycle did not fail closed when the post-ban future-sign-in denial proof failed.",
+    );
+    expect(
+      calls.some((call) => call === "future-signin:admin"),
+      "The future-sign-in denial proof was never attempted for the retained persona.",
+    );
+    expect(
+      !calls.some((call) => call === "deactivate:admin"),
+      "Profile deactivation ran even though the future-sign-in denial proof (which must precede it) failed.",
+    );
   }
 
   console.log(`\nTask #67 lifecycle-orchestrator local check complete: ${checks} checks passed.\n`);

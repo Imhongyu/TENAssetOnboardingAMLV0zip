@@ -8,6 +8,7 @@ import {
   createR2LiveRetainedEvidenceReader,
   type R2LiveAccessRevocationConfiguration,
 } from "./r2-live-access-revocation-transport";
+import { deriveR2SyntheticPassword } from "./r2-live-auth-transport";
 import type { R2FetchLike, R2FetchResponse } from "./r2-live-http-transport";
 
 let checks = 0;
@@ -223,6 +224,105 @@ async function main(): Promise<void> {
     await throws(
       () => transport.deactivateSyntheticProfile({ ...TARGET, marker: "WRONG-MARKER" }),
       "deactivateSyntheticProfile must refuse a marker mismatch (wrong-identity rejection)",
+    );
+  }
+
+  // --- verifyFutureSignInDenied (Task #76) ---------------------------------
+  {
+    const TARGET_WITH_EMAIL = { ...TARGET, email: "admin-task67marker@phase3e2.example" };
+    const expectedPassword = deriveR2SyntheticPassword({
+      persona: TARGET_WITH_EMAIL.persona,
+      marker: TARGET_WITH_EMAIL.marker,
+      email: TARGET_WITH_EMAIL.email,
+    });
+
+    // Denial confirmed: GoTrue rejects the password sign-in, no tokens issued.
+    let capturedBody: Record<string, unknown> | undefined;
+    const deniedFetch: R2FetchLike = async (url, init) => {
+      const owned = ownedUserResponder(url, init.method, { email: TARGET_WITH_EMAIL.email });
+      if (owned) return owned;
+      if (url.includes("/auth/v1/token?grant_type=password") && init.method === "POST") {
+        capturedBody = JSON.parse((init as { readonly body?: string }).body ?? "{}");
+        return jsonResponse(400, { error_code: "user_banned" });
+      }
+      throw new Error(`unexpected fetch: ${init.method} ${url}`);
+    };
+    const configuration: R2LiveAccessRevocationConfiguration = {
+      fetchImpl: deniedFetch,
+      projectUrl: PROJECT_URL,
+      secretKey: SECRET_KEY,
+      resolveAccessToken: () => "token",
+    };
+    const transport = createR2LiveAccessRevocationTransport(configuration);
+    const result = await passes(
+      () => transport.verifyFutureSignInDenied(TARGET_WITH_EMAIL),
+      "verifyFutureSignInDenied must succeed when GoTrue denies the post-ban sign-in",
+    );
+    expect(result.denied === true, "verifyFutureSignInDenied must report denied: true");
+    expect(
+      capturedBody?.email === TARGET_WITH_EMAIL.email && capturedBody?.password === expectedPassword,
+      "verifyFutureSignInDenied must attempt sign-in with the exact same current-run synthetic email/password (Section 17), not a deliberately wrong credential",
+    );
+
+    // Section 8: denial must be recognized semantically (no 2xx, no tokens),
+    // never by matching a specific GoTrue error string/code. A denial body
+    // shaped completely differently from the one above must still pass.
+    const differentlyShapedDenialFetch: R2FetchLike = async (url, init) => {
+      const owned = ownedUserResponder(url, init.method, { email: TARGET_WITH_EMAIL.email });
+      if (owned) return owned;
+      if (url.includes("/auth/v1/token?grant_type=password") && init.method === "POST") {
+        return jsonResponse(403, { msg: "Forbidden", weird_field: 42 });
+      }
+      throw new Error(`unexpected fetch: ${init.method} ${url}`);
+    };
+    await passes(
+      () => createR2LiveAccessRevocationTransport({ ...configuration, fetchImpl: differentlyShapedDenialFetch }).verifyFutureSignInDenied(TARGET_WITH_EMAIL),
+      "verifyFutureSignInDenied must accept any non-2xx, token-free denial shape, not just one specific error format",
+    );
+
+    // Section 16 regression: ban was reported successful but a subsequent
+    // password sign-in with the same credential STILL succeeds (2xx +
+    // access_token) -- this is exactly the gap Task #75 found, and it must
+    // fail closed, never report a false "denied: true".
+    const stillSignsInFetch: R2FetchLike = async (url, init) => {
+      const owned = ownedUserResponder(url, init.method, { email: TARGET_WITH_EMAIL.email });
+      if (owned) return owned;
+      if (url.includes("/auth/v1/token?grant_type=password") && init.method === "POST") {
+        return jsonResponse(200, { access_token: "still-valid-token", user: { id: "user-abc" } });
+      }
+      throw new Error(`unexpected fetch: ${init.method} ${url}`);
+    };
+    await throws(
+      () => createR2LiveAccessRevocationTransport({ ...configuration, fetchImpl: stillSignsInFetch }).verifyFutureSignInDenied(TARGET_WITH_EMAIL),
+      "verifyFutureSignInDenied must fail closed when the banned identity can still sign in (a session/token was issued)",
+    );
+
+    // A non-2xx status that nonetheless smuggles a refresh_token must also
+    // be treated as "not denied" -- status alone is not sufficient proof.
+    const nonStandardTokenLeakFetch: R2FetchLike = async (url, init) => {
+      const owned = ownedUserResponder(url, init.method, { email: TARGET_WITH_EMAIL.email });
+      if (owned) return owned;
+      if (url.includes("/auth/v1/token?grant_type=password") && init.method === "POST") {
+        return jsonResponse(200, { refresh_token: "leaked-refresh-token" });
+      }
+      throw new Error(`unexpected fetch: ${init.method} ${url}`);
+    };
+    await throws(
+      () => createR2LiveAccessRevocationTransport({ ...configuration, fetchImpl: nonStandardTokenLeakFetch }).verifyFutureSignInDenied(TARGET_WITH_EMAIL),
+      "verifyFutureSignInDenied must fail closed if a refresh_token is present in the response body even without checking access_token",
+    );
+
+    // Missing email: cannot recompute the deterministic password without it.
+    await throws(
+      () => transport.verifyFutureSignInDenied(TARGET),
+      "verifyFutureSignInDenied must refuse to proceed without the synthetic identity's email",
+    );
+
+    // Wrong-identity rejection (Section 18): ownership re-check must still
+    // apply, exactly as it does for every other mechanism in this file.
+    await throws(
+      () => transport.verifyFutureSignInDenied({ ...TARGET_WITH_EMAIL, marker: "WRONG-MARKER" }),
+      "verifyFutureSignInDenied must refuse a marker mismatch (wrong-identity rejection)",
     );
   }
 

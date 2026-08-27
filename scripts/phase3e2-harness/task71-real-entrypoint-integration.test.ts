@@ -72,6 +72,7 @@ import type { R2PgClientLike, R2PgClientConstructor } from "./r2-live-pg";
 import { deterministicUuid } from "./types";
 import { R2_DATABASE_URL_ENV_KEY, R2_SECRET_KEY_ENV_KEY, R2_PUBLISHABLE_KEY_ENV_KEY } from "./r2-live-config";
 import { runBoundAuthorization } from "./runtime-factory";
+import { deriveR2SyntheticPassword } from "./r2-live-auth-transport";
 
 let checks = 0;
 const expect = (ok: boolean, message: string): void => {
@@ -135,6 +136,7 @@ async function main(): Promise<void> {
   const deletedUserIds = new Set<string>();
   const bannedUserIds = new Set<string>();
   const deactivatedProfileIds = new Set<string>();
+  const futureSignInAttempts: { userId: string; email: string; password: string }[] = [];
   const revokedTokens = new Set<string>();
   const factorSecrets = new Map<string, string>();
   const factorsByUser = new Map<string, string[]>();
@@ -264,6 +266,16 @@ async function main(): Promise<void> {
       const body = JSON.parse(init.body ?? "{}");
       const userId = usersByEmail.get(body.email);
       if (!userId) return jsonResponse(400, { message: "invalid credentials" });
+      if (bannedUserIds.has(userId)) {
+        // Task #76: models real GoTrue behavior for a banned user -- no
+        // session/access token/refresh token is ever issued. Deliberately a
+        // different error shape from the "unknown email" branch above, to
+        // prove the real transport denies by absence-of-token, not by
+        // matching this specific message string.
+        futureSignInAttempts.push({ userId, email: body.email, password: body.password });
+        log("closure", `future-signin-denied ${userId}`);
+        return jsonResponse(403, { error_code: "user_banned", weird_field: true });
+      }
       const token = makeJwt({ sub: userId, aal: "aal1" });
       return jsonResponse(200, { access_token: token, user: { id: userId, email: body.email } });
     }
@@ -654,6 +666,31 @@ async function main(): Promise<void> {
     expect(!bannedUserIds.has(userId), "a hard-deleted persona must never also be access-revoked");
   }
 
+  // === Task #76: post-ban future-sign-in denial proof, genuinely exercised
+  // through the real CLI seam =============================================
+  expect(
+    futureSignInAttempts.length === bannedUserIds.size,
+    `every banned (access-revoked) persona must have attempted exactly one post-ban sign-in (saw ${futureSignInAttempts.length} attempts for ${bannedUserIds.size} banned personas)`,
+  );
+  for (const userId of bannedUserIds) {
+    const attempt = futureSignInAttempts.find((entry) => entry.userId === userId);
+    expect(!!attempt, `banned persona ${userId} must have had a real post-ban sign-in attempt`);
+    const record = usersById.get(userId);
+    expect(!!record, `banned persona ${userId} must still exist in usersById (never hard-deleted)`);
+    if (record && attempt) {
+      const expectedPassword = deriveR2SyntheticPassword({
+        persona: record.persona as CommittedFPersona,
+        marker: record.marker,
+        email: record.email,
+      });
+      expect(attempt.email === record.email, `post-ban sign-in for ${userId} must use the identity's own real synthetic email, not a substitute`);
+      expect(
+        attempt.password === expectedPassword,
+        `post-ban sign-in for ${userId} must use the exact same current-run valid synthetic credential (Section 17), not a deliberately wrong password`,
+      );
+    }
+  }
+
   // === Order proof: F entirely precedes G, G entirely precedes cleanup-F,
   // cleanup-F entirely precedes closure ===================================
   const lastF = Math.max(...combinedLog.filter((e) => e.stage === "F").map((e) => e.index));
@@ -664,6 +701,19 @@ async function main(): Promise<void> {
   const lastClosure = Math.max(...closureEntries.map((e) => e.index));
   const residueLikeAfterClosure = combinedLog.filter((e) => e.index > lastClosure && (e.stage === "cleanup-F" || e.stage === "F" || e.stage === "G")).length;
   expect(residueLikeAfterClosure === 0, "no F/G/cleanup-F activity may occur after Auth/MFA closure begins (residue reconciliation is the only permitted final stage)");
+
+  // === Task #76 order proof: for each banned persona, the future-sign-in
+  // denial proof runs strictly between "ban" and "deactivate-profile" ======
+  for (const userId of bannedUserIds) {
+    const banIndex = closureEntries.find((e) => e.detail === `ban ${userId}`)?.index;
+    const futureSignInIndex = closureEntries.find((e) => e.detail === `future-signin-denied ${userId}`)?.index;
+    const deactivateIndex = closureEntries.find((e) => e.detail === `deactivate-profile ${userId}`)?.index;
+    expect(
+      banIndex !== undefined && futureSignInIndex !== undefined && deactivateIndex !== undefined
+      && banIndex < futureSignInIndex && futureSignInIndex < deactivateIndex,
+      `for persona ${userId}, the future-sign-in denial proof must run strictly between ban and profile deactivation (ban=${banIndex}, futureSignIn=${futureSignInIndex}, deactivate=${deactivateIndex})`,
+    );
+  }
 
   // === Regression proof: the legacy whole-lifecycle path was never invoked
   // ========================================================================

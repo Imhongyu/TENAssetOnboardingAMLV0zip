@@ -14,11 +14,18 @@
  *     existing, untouched `closeAuthUser`/`deleteOwnedSyntheticUser` path.
  *   - A synthetic persona WITH a retained audit_events/security_events
  *     reference is never hard-deleted. It is access-revoked instead, in the
- *     frozen order from phase3e2_task66_auth_mfa_closure_contract.txt:
+ *     frozen order from phase3e2_task66_auth_mfa_closure_contract.txt, as
+ *     extended by Task #76:
  *       1. remove its MFA (TOTP) factor(s)
- *       2. revoke its session(s) (global sign-out)
- *       3. ban future sign-in
- *       4. deactivate its `profiles` row (`is_active = false`)
+ *       2. revoke its session(s) (global sign-out), then re-probe the SAME
+ *          stale access token and require it to be denied
+ *       3. ban future sign-in (Auth-level ban/disable)
+ *       4. independently prove future sign-in is actually denied: attempt a
+ *          NEW password sign-in with the exact same current-run synthetic
+ *          identity/credential and require no session/access token/refresh
+ *          token to be issued (Task #76 -- closes the Task #75 finding that
+ *          a `banned_until` confirmation alone is not behavioral proof)
+ *       5. deactivate its `profiles` row (`is_active = false`)
  *     The Auth user and its profile row continue to exist, so the
  *     NO ACTION FK from audit_events/security_events never breaks -- this is
  *     the actual fix for the Task #57 FK-cascade blocker, not merely a
@@ -44,13 +51,15 @@ export interface AccessRevocationClosureReceipt {
   readonly mfaFactorsRemoved?: readonly string[];
   readonly sessionsRevoked?: true;
   readonly banned?: true;
+  readonly futureSignInDenied?: true;
   readonly profileDeactivated?: true;
   readonly hardDeleted?: true;
 }
 
 /**
- * Narrow, additive transport ports for the four frozen access-revocation
- * mechanisms. Deliberately separate from `R2AdminAuthTransport`
+ * Narrow, additive transport ports for the five frozen access-revocation
+ * mechanisms (four from Task #66/#67, plus the Task #76 future-sign-in
+ * denial proof). Deliberately separate from `R2AdminAuthTransport`
  * (r2-concrete-production-adapter.ts) rather than adding required methods to
  * it: `R2AdminAuthTransport` is implemented by nine existing production and
  * test files, none of which need to change for Task #67. Every method takes
@@ -69,6 +78,16 @@ export interface R2AccessRevocationTransport {
   removeSyntheticMfaFactors(request: AccessRevocationOwnershipTarget): Promise<{ readonly factorsRemoved: readonly string[] }>;
   revokeSyntheticUserSessions(request: AccessRevocationOwnershipTarget): Promise<{ readonly revoked: true }>;
   banSyntheticUser(request: AccessRevocationOwnershipTarget): Promise<{ readonly banned: true }>;
+  /**
+   * Task #76: independently proves the ban actually denies a NEW sign-in,
+   * rather than only trusting GoTrue's `banned_until` acceptance response.
+   * Implementations must attempt a real password sign-in with the exact
+   * same current-run synthetic identity/credential used to create the user
+   * and require that no session/access token/refresh token is issued.
+   * Requires `request.email` (the synthetic identity's own email); throws
+   * if it is missing.
+   */
+  verifyFutureSignInDenied(request: AccessRevocationOwnershipTarget): Promise<{ readonly denied: true }>;
   deactivateSyntheticProfile(request: AccessRevocationOwnershipTarget): Promise<{ readonly deactivated: true }>;
 }
 
@@ -119,6 +138,7 @@ export function assertAccessRevocationClosureReceipt(
       || !Array.isArray(receipt.mfaFactorsRemoved)
       || receipt.sessionsRevoked !== true
       || receipt.banned !== true
+      || receipt.futureSignInDenied !== true
       || receipt.profileDeactivated !== true
       || receipt.hardDeleted !== undefined
     ) {
@@ -131,6 +151,7 @@ export function assertAccessRevocationClosureReceipt(
       || receipt.mfaFactorsRemoved !== undefined
       || receipt.sessionsRevoked !== undefined
       || receipt.banned !== undefined
+      || receipt.futureSignInDenied !== undefined
       || receipt.profileDeactivated !== undefined
     ) {
       fail(`persona ${target.persona} has no retained evidence and must be hard-deleted, not access-revoked.`);

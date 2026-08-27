@@ -230,18 +230,37 @@ export function createR2LiveAdminAuthTransport(configuration: R2LiveAuthTranspor
  * own access token/identity state -- nothing is shared across sessions, and
  * nothing is cached at module scope.
  */
+/**
+ * The single, literal password-grant call used by every password sign-in
+ * attempt in this harness -- initial Task #57 login (`signInWithPassword`
+ * below) and the Task #76 post-ban future-sign-in denial proof
+ * (`verifyFutureSignInDenied` in r2-live-access-revocation-transport.ts)
+ * both go through this exact function. Deliberately returns the raw
+ * status/body rather than throwing, so callers can each apply their own
+ * pass/fail semantics (2xx-or-throw for a real login; non-2xx-and-no-token
+ * for a denial proof) without duplicating the request itself -- there is
+ * only ever one concrete R2 password-sign-in transport, never a second
+ * "alternate" one built for the denial proof.
+ */
+export async function requestPasswordGrant(
+  configuration: Pick<R2LiveAuthTransportConfiguration, "fetchImpl" | "projectUrl" | "secretKey">,
+  request: { readonly email: string; readonly password: string },
+): Promise<{ readonly status: number; readonly body: unknown }> {
+  return fetchJson(
+    configuration.fetchImpl,
+    `${configuration.projectUrl}/auth/v1/token?grant_type=password`,
+    "POST",
+    { apikey: configuration.secretKey, "Content-Type": "application/json" },
+    { email: request.email, password: request.password },
+  );
+}
+
 export function createR2LiveUserSessionTransport(configuration: R2LiveAuthTransportConfiguration): R2UserAuthTransport {
   let accessToken: string | undefined;
   let identity: { readonly userId: string; readonly email: string } | undefined;
   const transport: R2UserAuthTransport = {
     async signInWithPassword(request: { readonly email: string; readonly password: string }) {
-      const { status, body } = await fetchJson(
-        configuration.fetchImpl,
-        `${configuration.projectUrl}/auth/v1/token?grant_type=password`,
-        "POST",
-        { apikey: configuration.secretKey, "Content-Type": "application/json" },
-        { email: request.email, password: request.password },
-      );
+      const { status, body } = await requestPasswordGrant(configuration, request);
       if (status < 200 || status >= 300) throw new Error(`R2 Auth signInWithPassword failed (status ${status}).`);
       const record = asRecord(body);
       accessToken = requireString(record, "access_token", "signInWithPassword");

@@ -6,7 +6,8 @@
  * r2-live-auth-transport.ts (Task #58): every call goes through an injected
  * `R2FetchLike`, no environment reads, no fallback, one attempt per call.
  * Implements the four mechanisms frozen in
- * phase3e2_task66_auth_mfa_closure_contract.txt Section 3:
+ * phase3e2_task66_auth_mfa_closure_contract.txt Section 3, plus the Task #76
+ * future-sign-in denial proof:
  *
  *   1. MFA factor removal   DELETE /auth/v1/admin/users/{id}/factors/{fid}
  *   2. Global sign-out      POST   /auth/v1/logout?scope=global
@@ -16,7 +17,21 @@
  *                           frozen contract requires the persona's captured
  *                           token here, not the secret key)
  *   3. Ban future sign-in   PUT    /auth/v1/admin/users/{id}  {ban_duration}
- *   4. Profile deactivation PATCH  /rest/v1/profiles?id=eq.{id} {is_active:false}
+ *   4. Future sign-in proof POST   /auth/v1/token?grant_type=password
+ *                           (Task #76 -- goes through the exact
+ *                           same `requestPasswordGrant` call
+ *                           r2-live-auth-transport.ts's own
+ *                           `signInWithPassword` uses for the initial
+ *                           Task #57 login; there is only ever one concrete
+ *                           R2 password-sign-in transport, never a second
+ *                           one built for this proof. The credential is
+ *                           recomputed via `deriveR2SyntheticPassword`
+ *                           (same deterministic function used to create it);
+ *                           nothing is stored or looked up. Denial is
+ *                           verified semantically -- non-2xx AND no
+ *                           access_token/refresh_token in the body -- never
+ *                           by matching a specific error string.)
+ *   5. Profile deactivation PATCH  /rest/v1/profiles?id=eq.{id} {is_active:false}
  *
  * `resolveAccessToken` is a required composition-time input: the executor
  * layer's `CommittedFSession` is deliberately token-free (see
@@ -29,7 +44,7 @@
  * migration 001).
  */
 import type { R2FetchLike } from "./r2-live-http-transport";
-import { asRecord, authHeaders, fetchJson, requireString } from "./r2-live-auth-transport";
+import { asRecord, authHeaders, deriveR2SyntheticPassword, fetchJson, requestPasswordGrant, requireString } from "./r2-live-auth-transport";
 import type {
   AccessRevocationOwnershipTarget,
   R2AccessRevocationTransport,
@@ -160,6 +175,34 @@ export function createR2LiveAccessRevocationTransport(
         throw new Error("R2 access-revocation banSyntheticUser: GoTrue did not confirm a banned_until timestamp.");
       }
       return { banned: true as const };
+    },
+    async verifyFutureSignInDenied(request: AccessRevocationOwnershipTarget) {
+      await assertOwnedUser(configuration, request);
+      const email = request.email;
+      if (!email) {
+        throw new Error("R2 access-revocation verifyFutureSignInDenied requires the synthetic identity's email.");
+      }
+      // Recomputed, never stored: the exact same deterministic function used
+      // to create this persona's synthetic credential in the first place
+      // (r2-live-auth-transport.ts). Passing marker/persona/email straight
+      // through means there is no new credential registry to keep in sync
+      // and nothing new to accidentally leak or persist.
+      const password = deriveR2SyntheticPassword({ persona: request.persona, marker: request.marker, email });
+      const { status, body } = await requestPasswordGrant(configuration, { email, password });
+      // Semantic postcondition (Section 7/8 of the Task #76 spec): denial
+      // means no session was created. Checked as "no 2xx status AND no
+      // access_token/refresh_token field in the body", never by matching a
+      // specific GoTrue error string/code -- those are an implementation
+      // detail this proof must not depend on.
+      const record = body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>) : undefined;
+      const accessTokenIssued = typeof record?.access_token === "string" && record.access_token.length > 0;
+      const refreshTokenIssued = typeof record?.refresh_token === "string" && record.refresh_token.length > 0;
+      if ((status >= 200 && status < 300) || accessTokenIssued || refreshTokenIssued) {
+        throw new Error(
+          "R2 access-revocation verifyFutureSignInDenied postcondition failed: a banned synthetic identity was still able to sign in (a session/token was issued).",
+        );
+      }
+      return { denied: true as const };
     },
     async deactivateSyntheticProfile(request: AccessRevocationOwnershipTarget) {
       await assertOwnedUser(configuration, request);

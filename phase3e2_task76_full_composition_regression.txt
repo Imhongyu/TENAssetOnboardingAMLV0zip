@@ -1,0 +1,58 @@
+PHASE 3E-2 — TASK #76: FULL-COMPOSITION REGRESSION
+=====================================================
+
+Per spec section 15, the genuine Task #71 real-entrypoint full-composition
+test (task71-real-entrypoint-integration.test.ts) was extended, entering
+through the same real production/live composition seam
+(`runBoundAuthorization`), using fake LOW-LEVEL Auth/network I/O only.
+
+WHAT THE FAKE GoTrue LAYER NOW SIMULATES
+-------------------------------------------
+The existing `/auth/v1/token?grant_type=password` fake fetch handler
+already modeled the ORIGINAL successful sign-in for every synthetic
+persona. It has been extended to also model post-ban denial:
+
+  if (bannedUserIds.has(userId)) {
+    // real GoTrue behavior: no session/access token/refresh token is
+    // ever issued to a banned user
+    futureSignInAttempts.push({ userId, email, password });
+    return 403 { error_code: "user_banned", weird_field: true };  // deliberately
+  }                                                                // NOT the same
+                                                                    // shape as any
+                                                                    // string-matched
+                                                                    // error elsewhere
+  // else: original success path, unchanged.
+
+`bannedUserIds` is populated by the same PUT
+`/auth/v1/admin/users/{id}` fake ban handler that already existed in this
+file -- so the fake genuinely tracks "was this user actually banned by an
+earlier real call in this same run" rather than being told the answer.
+
+ASSERTIONS ADDED
+------------------
+1. Coverage: exactly one future-sign-in attempt per banned (access-revoked)
+   persona -- `futureSignInAttempts.length === bannedUserIds.size`.
+2. Section 17 (no wrong-password proof): for every banned persona, the
+   captured attempt's email/password match `record.email` and
+   `deriveR2SyntheticPassword({ persona, marker, email })` for that exact
+   persona -- i.e. the real orchestrator genuinely submitted the SAME
+   credential that worked before the ban, not a substitute.
+3. Ordering (spec section 2 required flow): for each banned persona, the
+   `future-signin-denied {userId}` closure-stage log entry occurs strictly
+   after that persona's `ban {userId}` entry and strictly before its
+   `deactivate-profile {userId}` entry, mirroring the file's existing
+   stage-ordering assertion pattern (index comparison over `combinedLog`
+   filtered by stage).
+4. All pre-existing Task #71 assertions (F1-F12 dispatch order, G1/G2
+   dispatch, Class-A cleanup, hard-delete vs access-revocation coverage,
+   F-before-G-before-cleanup-before-closure ordering, no post-closure
+   residue, legacy whole-lifecycle guard never invoked) are unchanged and
+   still pass.
+
+RESULT
+-------
+task71-real-entrypoint-integration.test.ts: 55 checks passed (up from 47
+before this task's changes), report.classification === "PASS",
+cleanupStatus reconciled, through the real CLI seam, with zero real
+network/DB/Auth/MFA I/O (all I/O is the file's existing injected
+fetch/pg fakes).

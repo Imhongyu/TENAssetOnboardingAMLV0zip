@@ -50,6 +50,7 @@ const VALID_REVOKED: AccessRevocationClosureReceipt = {
   mfaFactorsRemoved: ["factor-1"],
   sessionsRevoked: true,
   banned: true,
+  futureSignInDenied: true,
   profileDeactivated: true,
 };
 const VALID_DELETED: AccessRevocationClosureReceipt = {
@@ -93,6 +94,14 @@ function main(): void {
   throwsSync(
     () => assertAccessRevocationClosureReceipt(TARGET, RETAINED, { ...VALID_REVOKED, mfaFactorsRemoved: undefined }),
     "an access-revocation receipt missing MFA factor removal must be rejected",
+  );
+  throwsSync(
+    () => assertAccessRevocationClosureReceipt(TARGET, RETAINED, { ...VALID_REVOKED, futureSignInDenied: undefined }),
+    "an access-revocation receipt missing the Task #76 future-sign-in denial proof must be rejected",
+  );
+  throwsSync(
+    () => assertAccessRevocationClosureReceipt(TARGET, undefined, { ...VALID_DELETED, futureSignInDenied: true }),
+    "a hard-delete receipt must not carry a future-sign-in denial proof",
   );
   throwsSync(
     () => assertAccessRevocationClosureReceipt(TARGET, RETAINED, { ...VALID_REVOKED, hardDeleted: true }),

@@ -1,0 +1,74 @@
+PHASE 3E-2 — TASK #76: FUTURE SIGN-IN ENFORCEMENT PROOF
+=========================================================
+
+1. THE GAP (Task #75 finding)
+------------------------------
+Task #75's final independent pre-live review found 24/25 required closure
+items CLOSED, with exactly one item open: the production Auth/MFA closure
+path verified that GoTrue *accepted* the ban request (2xx + a returned
+`banned_until` timestamp), but never made an independent, real password
+sign-in attempt afterward to prove the ban actually *denies* a future
+login. Acceptance of the request is not proof of enforcement.
+
+2. THE REPAIR
+--------------
+A fifth access-revocation mechanism, `verifyFutureSignInDenied`, was added
+to the same production transport that implements the other four frozen
+Task #66 mechanisms (`r2-live-access-revocation-transport.ts`), and wired
+into the lifecycle orchestrator (`task67-lifecycle-orchestrator.ts`)
+strictly between `banSyntheticUser` and `deactivateSyntheticProfile`:
+
+  1. remove synthetic MFA factor(s)
+  2. global sign-out (session revocation)
+  3. ban future sign-in (admin PUT .../admin/users/{id} {ban_duration})
+  4. verify future sign-in denied (NEW, Task #76)          <-- this proof
+  5. deactivate profiles.is_active
+
+Step 4 does the following, for real, through the production transport:
+
+  a. Re-confirms ownership of the exact current-run synthetic identity
+     (actualUserId + persona + marker), via the same `assertOwnedUser`
+     check every other mechanism in this file uses.
+  b. Recomputes -- never looks up or stores -- the identity's own
+     password via the same deterministic `deriveR2SyntheticPassword`
+     function used to create it (see phase3e2_task76_password_continuity.txt).
+  c. Issues a REAL password-grant POST to
+     `/auth/v1/token?grant_type=password`, through `requestPasswordGrant`,
+     the exact same low-level function `signInWithPassword` uses for the
+     ORIGINAL Task #57 login. There is only ever one concrete R2
+     password-sign-in transport in this codebase.
+  d. Applies a semantic pass/fail check, not a string match: the proof
+     fails closed (throws) if the response status is 2xx, OR the body
+     contains a non-empty `access_token`, OR the body contains a
+     non-empty `refresh_token`. Any one of these means a session was
+     issued to a banned identity, which must never happen.
+  e. Returns `{ denied: true }` only when none of the above are present.
+
+3. WHY THIS IS A GENUINE BEHAVIORAL PROOF, NOT ANOTHER ACCEPTANCE CHECK
+------------------------------------------------------------------------
+- It is a *new* authentication attempt (a password grant), not a re-read
+  of the ban's own accept response (`banned_until`).
+- It uses the production password-sign-in endpoint and low-level function,
+  not a fake, an admin-credential shortcut, or a bespoke mechanism.
+- It targets the exact identity that was banned (ownership re-checked),
+  using the exact credential that worked before the ban (recomputed
+  deterministically, never a different/placeholder password) -- so a
+  denial is only meaningful because it is a denial of a previously-valid
+  credential for the specific banned identity.
+- The existing ban-state check (`banSyntheticUser`'s own `banned_until`
+  assertion) and the existing stale-session check
+  (`revokeSyntheticUserSessions`'s re-probe of the same old access token)
+  are both untouched and still independently required by the closure
+  receipt contract. Step 4 supplements them; it replaces neither.
+
+4. ORDERING GUARANTEE
+-----------------------
+`assertAccessRevocationClosureReceipt` (task67-access-revocation-contract.ts)
+now requires `futureSignInDenied === true` on every access-revoked receipt
+and forbids it entirely on hard-deleted receipts. `closeOnePersona` builds
+the receipt only after all five calls resolve in the frozen order above,
+so a receipt cannot exist, and the lifecycle cannot report success, unless
+step 4 genuinely ran and returned a real denial after the ban.
+
+Full call-graph trace from the real Task #57 entrypoint is in
+phase3e2_task76_auth_closure_call_graph.txt.

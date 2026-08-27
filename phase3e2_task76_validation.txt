@@ -1,0 +1,92 @@
+PHASE 3E-2 — TASK #76: VALIDATION
+====================================
+
+All checks below were run fresh, locally, with zero live Supabase/HTTP/DB
+access (spec section 22): REAL HTTP = 0, REAL DB = 0, LIVE AUTH = 0,
+LIVE MFA = 0, LIVE F = 0, LIVE G1 = 0, LIVE G2 = 0, MAIN POC CONTACT = 0,
+OLD DISPOSABLE CONTACT = 0, TASK #57 NOT RUN.
+
+1. FULL HARNESS TEST SUITE (33/33 files, all fresh runs)
+-----------------------------------------------------------
+committed-f-local.test.ts                          57 / 57  PASS
+lane2-runtime-bridge.test.ts                        5 / 5   PASS
+live-acceptance-runner.test.ts                     38 / 38  PASS
+r2-auxiliary-fixture-manifest.test.ts          80/80 + 105  PASS
+r2-concrete-production-adapter.test.ts             15 / 15  PASS
+r2-concrete-production-normal-path.test.ts          5 / 5   PASS
+r2-evidence-label.test.ts                          67 checks PASS
+r2-fixture-family.test.ts                         245 checks PASS
+r2-g1-g2-exact.test.ts                              4 / 4   PASS
+r2-g-ancestry-support.test.ts                       6 / 6   PASS
+r2-g-production-wiring.test.ts                     45 / 45  PASS
+r2-live-access-revocation-transport.test.ts        33 checks PASS  (+12 new,
+                                                                     Task #76)
+r2-live-auth-transport.test.ts                     32 checks PASS
+r2-live-composition.test.ts                        18 checks PASS
+r2-live-config.test.ts                             20 checks PASS
+r2-live-fixture-transport.test.ts                  91 checks PASS
+r2-live-full-composition.test.ts                   23 checks PASS
+r2-live-g-transport.test.ts                        20 checks PASS
+r2-live-http-transport.test.ts                     26 checks PASS
+r2-live-pg.test.ts                                 22 checks PASS
+r2-live-totp.test.ts                               15 checks PASS
+r2-manifest-continuity-repair.test.ts              45 checks PASS
+r2-production-adapter-bundle.test.ts                6 / 6   PASS
+r2-production-composition.test.ts                  17 / 17  PASS
+r2-role-model.test.ts                              14 checks PASS
+r2-schema-defect-regression.test.ts                36 checks PASS
+task32-local.test.ts                               33 / 33  PASS
+task67-access-revocation-contract.test.ts          18 checks PASS  (+2 new,
+                                                                     Task #76)
+task67-lifecycle-orchestrator.test.ts              25 checks PASS  (+1 new
+                                                          regression block,
+                                                                     Task #76)
+task69-live-entrypoint-wiring.test.ts              37 / 37  PASS  (updated,
+                                                                     Task #76)
+task71-real-entrypoint-integration.test.ts         55 checks PASS  (+8 new,
+                                                                     Task #76)
+task72-g2-successor-reservation.test.ts            10 checks PASS
+task74-g2-duplicate-cleanup-repair.test.ts         10 / 10  PASS
+
+Total: 33 / 33 files PASS, 0 failures. Confirms Task #61 (committed-f-local),
+Task #63/G1/G2 (r2-g1-g2-exact, r2-g-production-wiring, r2-manifest-
+continuity-repair), Task #67 (task67-*), Task #69 (task69-*), Task #71
+(task71-*), Task #72 (task72-*), Task #74 (task74-*), and wrong-project
+safety (r2-live-config.test.ts) all still PASS, unmodified in behavior.
+
+2. STATIC TYPE CHECK
+-----------------------
+`npx tsc --noEmit -p .` -> 0 errors.
+
+3. BUILD
+-----------
+`npm run build` -> completed successfully, all routes compiled.
+
+4. GIT DIFF WHITESPACE CHECK
+-------------------------------
+`git diff --check` -> clean, 0 issues.
+
+5. SECRET SCAN
+----------------
+New/changed diff (scripts/phase3e2-harness/*) inspected for literal
+password/token values: none found. All new test assertions compare
+against `deriveR2SyntheticPassword(...)` computed at test-run time, never
+a hardcoded credential string. No `console.log`/debug path added or
+modified prints a password, access token, or refresh token.
+
+6. STATIC-CHECK-022 (Migration 022 architecture checks)
+-----------------------------------------------------------
+`npx tsx scripts/static-check-022.ts` -> 115 / 115 passed, 0 failed.
+
+7. STATIC-CHECK-023 (Migration 023 / R12 checks)
+----------------------------------------------------
+`npx tsx scripts/static-check-023.ts` -> 455 / 455 passed, 0 failed.
+
+8. MIGRATION STATE
+---------------------
+Migration 023 (023_phase3e2_case_mutation_hardening.sql) SHA-256:
+  810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+  -- unchanged from the frozen baseline.
+Migration 024: ABSENT (confirmed via directory listing).
+
+ALL REQUIRED CHECKS PASS.

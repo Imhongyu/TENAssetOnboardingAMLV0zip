@@ -1,0 +1,568 @@
+PHASE 3E-2 — TASK #76
+POST-BAN FUTURE SIGN-IN ENFORCEMENT PROOF
+
+LOCAL IMPLEMENTATION + LOCAL VALIDATION ONLY
+
+NO LIVE SUPABASE
+NO REAL HTTP
+NO REAL DATABASE CONNECTION
+NO AUTH/MFA LIVE ACTION
+NO LIVE F1–F12
+NO LIVE G1
+NO LIVE G2
+NO MIGRATIONS
+NO DEPLOYMENT
+DO NOT RUN TASK #57
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #75 final independent pre-live review returned:
+
+TASK #75 FINAL PRE-LIVE REVIEW FAIL —
+TASK #57 REMAINS BLOCKED
+
+24 / 25 required closure items were CLOSED.
+
+The ONE open item is:
+
+After Auth ban/disable, the production Auth/MFA closure path verifies that
+GoTrue accepted the ban request / returned banned_until, but it does NOT make
+an independent password sign-in attempt afterward to prove future login is
+actually denied.
+
+Task #76 must close ONLY this gap.
+
+============================================================
+1. GOVERNING SEMANTICS
+============================================================
+
+Preserve Task #66's closure contract.
+
+For retained Class-C evidentiary identities, final closure requires BOTH:
+
+A. OLD SESSION UNUSABLE
+
+and independently:
+
+B. FUTURE PASSWORD SIGN-IN DENIED.
+
+These are distinct assertions.
+
+Do not treat:
+
+banned_until present
+
+admin update success
+
+HTTP 2xx
+
+or Auth metadata
+
+as sufficient proof of B.
+
+============================================================
+2. REQUIRED PRODUCTION FLOW
+============================================================
+
+The real Task #57 Auth-closure production path must execute:
+
+1. remove/un-enroll exact synthetic MFA factor
+2. global sign-out/session revocation
+3. re-probe SAME previously valid access token
+4. prove old session denied
+5. ban/disable exact synthetic Auth identity
+6. attempt NEW password sign-in using that exact synthetic identity
+7. prove sign-in denied / no session issued
+8. deactivate profiles.is_active
+9. reconcile retained Class-C identity/evidence
+10. continue final residue reconciliation.
+
+Do not alter F/G lifecycle ordering.
+
+============================================================
+3. REAL PASSWORD SIGN-IN TRANSPORT
+============================================================
+
+Use the SAME concrete R2 password-sign-in transport already accepted for the
+initial Task #57 login.
+
+Do not:
+
+- inspect banned_until only;
+- call a fake high-level sign-in function;
+- use admin/service credentials as behavioral credentials;
+- create an alternate authentication mechanism.
+
+The post-ban proof must use the production password-authentication path.
+
+============================================================
+4. SAME SYNTHETIC IDENTITY
+============================================================
+
+The future-login denial attempt must target the exact retained current-run
+synthetic identity.
+
+Bind to:
+
+Auth user ID
+persona
+synthetic email
+run marker
+
+and any additional Task #66/#67 ownership fields required by the current
+runtime.
+
+Do not search for an arbitrary user by email and then authenticate it.
+
+============================================================
+5. PASSWORD CONTINUITY
+============================================================
+
+If a password is required for the post-ban verification:
+
+carry the current-run synthetic password only ephemerally in memory from the
+original provisioning/sign-in lifecycle.
+
+Do NOT persist it to:
+
+database
+manifest
+artifact
+log
+environment
+Git
+test snapshot.
+
+If no safe current-run password continuity exists:
+
+STOP / FAIL CLOSED.
+
+Do not generate a different password and call that a ban-enforcement proof.
+
+============================================================
+6. PASSWORD SECRET REGISTRY
+============================================================
+
+Use the narrowest existing runtime binding.
+
+If a new small runtime-only credential registry is genuinely required:
+
+it must:
+
+- be in-memory only;
+- bind password to exact current-run identity;
+- reject wrong user/persona/email/run marker;
+- reject missing credential;
+- reject ambiguity;
+- expose no serialization/debug method revealing the password;
+- clear/minimize the credential after final verification.
+
+Do not add general credential storage.
+
+============================================================
+7. REQUIRED DENIAL RESULT
+============================================================
+
+After ban, a new password-sign-in attempt must produce an authentication denial
+consistent with GoTrue's banned/disabled-user behavior.
+
+Required postcondition:
+
+SESSION CREATED = FALSE
+
+ACCESS TOKEN ISSUED = FALSE
+
+REFRESH TOKEN ISSUED = FALSE.
+
+If any valid session/token is returned:
+
+FAIL CLOSED.
+
+============================================================
+8. DO NOT OVER-SPECIFY ERROR TEXT
+============================================================
+
+Do not depend on one fragile human-readable error string unless the existing
+transport contract already freezes it.
+
+Prefer semantic verification:
+
+authentication rejected
+
+no usable session
+
+no access token
+
+no refresh token.
+
+Record sanitized status/error class only.
+
+============================================================
+9. BAN STATE REMAINS REQUIRED
+============================================================
+
+Do not replace the existing ban-state/postcondition check.
+
+Task #76 adds an INDEPENDENT behavioral proof.
+
+Final closure must require BOTH:
+
+ban/disable state verified
+
+AND
+
+new sign-in denied.
+
+============================================================
+10. OLD SESSION PROOF REMAINS REQUIRED
+============================================================
+
+Preserve Task #69/#67 stale-token verification.
+
+Task #76 must not substitute future-login denial for stale-token denial.
+
+Both remain independently required:
+
+old session denied
+
+new authentication denied.
+
+============================================================
+11. PROFILE DEACTIVATION
+============================================================
+
+Preserve profiles.is_active = false and its read-back verification.
+
+Do not move profile deactivation earlier merely to make the password sign-in
+fail due to application state.
+
+The future-login proof must test the Auth ban itself through GoTrue/password
+sign-in.
+
+============================================================
+12. CLASS-C IDENTITY RETENTION
+============================================================
+
+Preserve:
+
+Auth user retained
+
+profile retained
+
+immutable evidence attribution retained
+
+profile inactive
+
+MFA unusable
+
+old session unusable
+
+future login denied.
+
+No hard delete for evidence-linked Class-C identities.
+
+============================================================
+13. NON-EVIDENTIARY USERS
+============================================================
+
+Do not change the existing evidence-driven hard-delete path for identities with
+no immutable retained-evidence dependency.
+
+Task #76 is specifically about Class-C retained identities requiring
+access-revocation closure.
+
+============================================================
+14. PRODUCTION REACHABILITY
+============================================================
+
+CRITICAL:
+
+Do not merely implement another helper.
+
+Trace from the REAL Task #57 live path:
+
+live-acceptance.ts
+→ runtime-factory.ts
+→ Task57 lifecycle
+→ Auth closure
+→ ban
+→ production password sign-in transport
+→ future-login denial reconciliation.
+
+The new behavioral proof must have a genuine non-test production caller.
+
+============================================================
+15. FULL-COMPOSITION TEST
+============================================================
+
+Extend the genuine Task #71 real-entrypoint full-composition test.
+
+Enter through the same real production/live composition seam.
+
+Using fake LOW-LEVEL Auth/network I/O only, simulate:
+
+initial password sign-in = SUCCESS
+initial session/token captured
+
+later:
+sign-out = SUCCESS
+old token probe = DENIED
+ban = SUCCESS
+banned_until/state = VERIFIED
+NEW password sign-in with SAME identity/password = DENIED
+session = NONE
+access token = NONE
+refresh token = NONE
+
+profile deactivation = SUCCESS
+
+final residue = PASS.
+
+High-level production Auth closure must remain real.
+
+============================================================
+16. NEGATIVE REGRESSION — BAN NOT ENFORCED
+============================================================
+
+Add a critical regression where:
+
+admin ban request reports success
+
+banned_until is present
+
+BUT
+
+a subsequent password sign-in still succeeds.
+
+Required result:
+
+TASK #57 LIFECYCLE FAILS CLOSED.
+
+This test proves Task #76 closes exactly the Task #75 gap.
+
+============================================================
+17. NEGATIVE REGRESSION — WRONG PASSWORD
+============================================================
+
+Do NOT prove ban enforcement by deliberately using the wrong password.
+
+Add/assert that the post-ban attempt uses the exact same current-run valid
+synthetic credential that successfully authenticated before ban.
+
+Otherwise the denial is not evidence that the ban is enforced.
+
+============================================================
+18. NEGATIVE REGRESSION — WRONG IDENTITY
+============================================================
+
+Reject:
+
+wrong user
+wrong persona
+wrong email
+wrong run marker
+ambiguous credential binding.
+
+The post-ban sign-in must test the exact banned current-run identity.
+
+============================================================
+19. SECRET SAFETY
+============================================================
+
+Inspect all new code and tests.
+
+No password/access token/refresh token may appear in:
+
+console output
+error message
+JSON dump
+artifact
+test failure snapshot
+unified diff fixture value
+Git
+database
+environment.
+
+Use placeholders/redacted structural test values where necessary.
+
+Run secret scan.
+
+============================================================
+20. TASK #74 / G2 REGRESSION
+============================================================
+
+Do not modify the accepted G2 repair.
+
+Require:
+
+G2 successor reserved-not-prematerialized
+
+T0 absence
+
+writeSupersession INSERT
+
+G2-T7 sole delete
+
+outer read-only absence verification
+
+G2 T0–T10 PASS.
+
+============================================================
+21. TASK #71 REAL ENTRYPOINT REGRESSION
+============================================================
+
+Require the genuine real-entrypoint full-composition test still reaches:
+
+F1–F12
+G1
+G2
+cleanup
+retention
+Auth/MFA closure
+final residue.
+
+No old premature Auth-closure path.
+
+============================================================
+22. NO LIVE I/O
+============================================================
+
+Task #76 is local only.
+
+Require:
+
+REAL HTTP = 0
+REAL DB = 0
+LIVE AUTH = 0
+LIVE MFA = 0
+LIVE F = 0
+LIVE G1 = 0
+LIVE G2 = 0
+MAIN POC CONTACT = 0
+OLD DISPOSABLE CONTACT = 0.
+
+============================================================
+23. REGRESSION
+============================================================
+
+Run all harness suites fresh.
+
+Require:
+
+all existing harness tests PASS
+
+new Task #76 tests PASS
+
+Task #61 PASS
+Task #63 PASS
+Task #67 PASS
+Task #69 PASS
+Task #71 PASS
+Task #72 PASS
+Task #74 PASS
+G1 PASS
+G2 PASS
+wrong-project safety PASS.
+
+Also require:
+
+TypeScript PASS
+
+npm run build PASS
+
+git diff --check PASS
+
+secret scan PASS
+
+static-check-022:
+115 / 115
+
+static-check-023:
+455 / 455.
+
+Migration 023 SHA remains:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024:
+
+ABSENT.
+
+============================================================
+24. REQUIRED ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task76_future_signin_proof.txt
+
+phase3e2_task76_password_continuity.txt
+
+phase3e2_task76_auth_closure_call_graph.txt
+
+phase3e2_task76_full_composition_regression.txt
+
+phase3e2_task76_validation.txt
+
+phase3e2_task76_result.txt
+
+plus genuine unified diff.
+
+No credentials.
+
+============================================================
+25. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #76 FUTURE SIGN-IN ENFORCEMENT REPAIR PASS —
+POST-BAN REAL PASSWORD SIGN-IN PROOF WIRED —
+SAME CURRENT-RUN CREDENTIAL VERIFIED —
+OLD SESSION DENIAL PRESERVED —
+FUTURE LOGIN DENIAL INDEPENDENTLY PROVEN —
+REAL TASK57 ENTRYPOINT FULL-COMPOSITION PASS —
+ZERO LIVE I/O —
+READY FOR FOCUSED INDEPENDENT TASK76 REVIEW
+
+B.
+
+TASK #76 REPAIR PARTIAL —
+TASK #57 REMAINS BLOCKED
+
+C.
+
+TASK #76 REPAIR FAIL —
+TASK #57 REMAINS BLOCKED
+
+D.
+
+TASK #76 NEW AUTH CONTRACT CONFLICT FOUND —
+STOP FOR GOVERNANCE REVIEW
+
+============================================================
+26. STOP
+============================================================
+
+If PASS:
+
+STOP.
+
+DO NOT CONTACT R2.
+
+DO NOT RUN TASK #57.
+
+Next gate:
+
+ONE FOCUSED INDEPENDENT REVIEW OF THE TASK #76 DELTA AND THE PREVIOUSLY OPEN
+TASK #75 ITEM ONLY.
+
+If that review passes:
+
+PROCEED DIRECTLY TO CONTROLLED LIVE TASK #57.
+
+STOP.

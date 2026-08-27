@@ -1,0 +1,65 @@
+PHASE 3E-2 — TASK #76: RESULT
+================================
+
+CLASSIFICATION: A
+
+TASK #76 FUTURE SIGN-IN ENFORCEMENT REPAIR PASS —
+POST-BAN REAL PASSWORD SIGN-IN PROOF WIRED —
+SAME CURRENT-RUN CREDENTIAL VERIFIED —
+OLD SESSION DENIAL PRESERVED —
+FUTURE LOGIN DENIAL INDEPENDENTLY PROVEN —
+REAL TASK57 ENTRYPOINT FULL-COMPOSITION PASS —
+ZERO LIVE I/O —
+READY FOR FOCUSED INDEPENDENT TASK76 REVIEW
+
+RATIONALE
+-----------
+The single open item from Task #75's final pre-live review -- that the
+production Auth-closure path never independently proved future login is
+denied after a ban, only that GoTrue accepted the ban request -- has been
+closed exactly as scoped:
+
+- A fifth access-revocation mechanism, `verifyFutureSignInDenied`, was
+  added to the real production transport (`r2-live-access-revocation-
+  transport.ts`) and wired into the lifecycle orchestrator strictly
+  between the existing ban call and profile deactivation.
+- It performs a REAL password-grant attempt (through the exact same
+  low-level `requestPasswordGrant` function the original Task #57 login
+  uses -- one concrete transport, not an alternate mechanism) against the
+  exact banned identity, using its exact original password, recomputed
+  deterministically and never persisted anywhere.
+- Denial is verified semantically (no 2xx, no access_token, no
+  refresh_token), never by matching a specific error string.
+- The existing ban-state check and the existing stale-session/old-token
+  denial check are both untouched and remain independently required by
+  `assertAccessRevocationClosureReceipt`; the new proof supplements them.
+- Negative regressions confirm this closes exactly the right gap: (a) a
+  banned identity that can still sign in (Task #75's scenario, replayed)
+  makes the whole Task #57 lifecycle fail closed, both at the transport
+  level and the orchestrator level; (b) the proof is rejected if it uses
+  a wrong password, refuses to run without the identity's email, and is
+  rejected on wrong-marker (wrong-identity) binding; (c) a denial body
+  that leaks only a `refresh_token` (no `access_token`) is still treated
+  as "not denied" -- status/token presence, not one field, is checked.
+- The genuine Task #71 real-entrypoint full-composition test -- entering
+  through the same real production/live composition seam
+  (`runBoundAuthorization`) -- was extended to simulate GoTrue's real
+  post-ban denial behavior and now asserts, for every banned persona in
+  that run, that the correct email/password were submitted and that the
+  denial proof ran strictly between ban and profile deactivation. It
+  still reaches full PASS (55 checks, up from 47).
+- Fresh full regression: all 33 harness test files PASS (0 failures),
+  TypeScript PASS, `npm run build` PASS, `git diff --check` PASS, secret
+  scan found no leaked credentials, static-check-022 115/115, static-
+  check-023 455/455, migration 023 SHA unchanged, migration 024 absent.
+  Full detail in phase3e2_task76_validation.txt.
+- No G2 repair (Task #74), Task #66/#67 closure contract semantics, or
+  F/G lifecycle ordering were altered -- only additive.
+
+NEXT GATE
+-----------
+Per Task #76's own instructions for a PASS/classification-A outcome:
+STOP here. Do not contact the R2 project. Do not run Task #57. The next
+step is one focused independent review of the Task #76 delta and the
+previously-open Task #75 item only. If that review also passes, proceed
+directly to the controlled live Task #57 run.
