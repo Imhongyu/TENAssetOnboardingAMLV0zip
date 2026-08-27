@@ -171,10 +171,20 @@ function goodCleanupTransport(calls: string[]): R2GAuxiliaryCleanupTransport {
       calls.push(...targets.map((target) => `cleanup:${target.key}`));
       return { receipts: targets.map((target) => ({ key: target.key, deleted: true as const })) };
     },
+    // Task #74 -- read-only counterpart: the G2 successor's one authorized
+    // physical delete already happened at G2-T7, so this fake reports
+    // absence without ever deleting anything itself.
+    verifyAuxiliaryAbsent: async ({ targets }) => {
+      calls.push(...targets.map((target) => `verify-absent:${target.key}`));
+      return { receipts: targets.map((target) => ({ key: target.key, absent: true as const })) };
+    },
   };
 }
 function failingCleanupTransport(): R2GAuxiliaryCleanupTransport {
-  return { cleanupAuxiliaryClassA: async () => { throw new Error("cleanup transport denied."); } };
+  return {
+    cleanupAuxiliaryClassA: async () => { throw new Error("cleanup transport denied."); },
+    verifyAuxiliaryAbsent: async () => { throw new Error("absence verification transport denied."); },
+  };
 }
 
 function requiredRetainedReferents(auxiliary: R2AuxiliaryFixtureManifest) {
@@ -655,6 +665,14 @@ async function run(): Promise<void> {
     expect(report.scenarioCounts.scheduled === REQUIRED_LANE2_SCENARIO_IDS.length + 12, "F1-F12 were not all scheduled alongside the reviewed Lane 2 scenario set.");
     expect(gCalls.some((c) => c.endsWith(".lock")) && gCalls.some((c) => c.endsWith(".write")), "Full normal path did not reach the concrete G1/G2 exact runners.");
     expect(gCalls.some((c) => c.startsWith("cleanup:")), "Full normal path did not reach the auxiliary cleanup/retention call site.");
+    // Task #74: the G1 chain is still physically deleted by the outer
+    // cleanup call, but the G2 successor must NOT be -- its one authorized
+    // physical delete already happened at G2-T7 (the ".cleanup" trace entry
+    // from the fake G2 connection above). The outer phase must only verify
+    // its absence.
+    expect(!gCalls.includes("cleanup:G2_SUCCESSOR_ASSESSMENT"), "Full normal path issued a duplicate outer physical delete for the G2 successor.");
+    expect(gCalls.includes("verify-absent:G2_SUCCESSOR_ASSESSMENT"), "Full normal path did not run the outer read-only absence verification for the G2 successor.");
+    expect(gCalls.some((c) => c.endsWith(".cleanup")), "Full normal path did not reach G2-T7's own internal successor cleanup.");
   }
 
   console.log(`Task 54 production G1/G2 wiring tests: ${checks} / ${checks} PASS`);

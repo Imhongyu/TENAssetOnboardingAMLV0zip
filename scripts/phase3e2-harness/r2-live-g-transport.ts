@@ -48,6 +48,7 @@ import type {
 import type {
   R2G1ProductionTransport,
   R2G2ProductionTransport,
+  R2GAuxiliaryAbsenceReceipt,
   R2GAuxiliaryCleanupTarget,
   R2GAuxiliaryCleanupTransport,
   R2GAuxiliaryResidueTransport,
@@ -380,6 +381,37 @@ export function createR2LiveGAuxiliaryCleanupTransport(configuration: R2LiveGAux
       } catch (error) {
         await conn.rollback();
         throw error;
+      } finally {
+        await conn.close();
+      }
+      return { receipts };
+    },
+    /**
+     * Task #74 — read-only counterpart to cleanupAuxiliaryClassA above. No
+     * transaction, no DELETE: just confirms a row (already deleted by its
+     * one authorized owner elsewhere -- currently G2-T7 for
+     * G2_SUCCESSOR_ASSESSMENT) is genuinely absent. Throws if it is
+     * unexpectedly still present, so this remains a real check, not a
+     * rubber stamp.
+     */
+    async verifyAuxiliaryAbsent(request: {
+      readonly manifest: CommittedFManifest;
+      readonly targets: readonly R2GAuxiliaryCleanupTarget[];
+    }) {
+      const conn = configuration.openConnection();
+      const receipts: R2GAuxiliaryAbsenceReceipt[] = [];
+      try {
+        for (const target of request.targets) {
+          assertAllowlistedTable(target.table);
+          if (target.marker !== request.manifest.marker) {
+            throw new Error(`R2 G auxiliary absence verification refused a target whose marker does not match the current run: ${target.key}`);
+          }
+          const result = await conn.query<{ id: string }>(`SELECT id FROM ${target.table} WHERE id = $1`, [target.id]);
+          if (result.rows.length !== 0) {
+            throw new Error(`R2 G auxiliary absence verification expected ${target.key} to be absent from ${target.table}, but found a row.`);
+          }
+          receipts.push({ key: target.key, absent: true as const });
+        }
       } finally {
         await conn.close();
       }

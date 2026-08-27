@@ -94,11 +94,38 @@ export interface R2GAuxiliaryCleanupReceipt {
   readonly deleted: true;
 }
 
+/**
+ * Task #74 — a positive, read-only confirmation that a target row is
+ * already absent. Distinct from R2GAuxiliaryCleanupReceipt: `deleted: true`
+ * asserts "I just physically removed this row"; `absent: true` asserts
+ * "I observed this row does not exist" without issuing any DELETE. The G2
+ * successor chain uses this receipt shape exactly because its one
+ * authorized physical delete already happened at G2-T7 (inside the frozen
+ * executeR2G2T0T10); nothing downstream may delete it again (Task #73
+ * Decision A).
+ */
+export interface R2GAuxiliaryAbsenceReceipt {
+  readonly key: R2AuxiliaryFixtureKey;
+  readonly absent: true;
+}
+
 export interface R2GAuxiliaryCleanupTransport {
   cleanupAuxiliaryClassA(request: {
     readonly manifest: CommittedFManifest;
     readonly targets: readonly R2GAuxiliaryCleanupTarget[];
   }): Promise<{ readonly receipts: readonly R2GAuxiliaryCleanupReceipt[] }>;
+  /**
+   * Task #74 — read-only existence check, never a DELETE. Used exclusively
+   * for auxiliary rows whose one authorized physical deletion already
+   * happened elsewhere (currently: G2_SUCCESSOR_ASSESSMENT at G2-T7). Must
+   * throw if the row is unexpectedly still present -- this is what keeps
+   * the outer phase a genuine verification, not a no-op (spec Section 7:
+   * "later reconciliation proves its result").
+   */
+  verifyAuxiliaryAbsent(request: {
+    readonly manifest: CommittedFManifest;
+    readonly targets: readonly R2GAuxiliaryCleanupTarget[];
+  }): Promise<{ readonly receipts: readonly R2GAuxiliaryAbsenceReceipt[] }>;
 }
 
 export interface R2GAuxiliaryResidueObservation {
@@ -220,6 +247,37 @@ async function performGuardedCleanup(
   assertCleanupReceiptsExact(targets, result.receipts);
 }
 
+function assertAbsenceReceiptsExact(
+  targets: readonly R2GAuxiliaryCleanupTarget[],
+  receipts: readonly R2GAuxiliaryAbsenceReceipt[],
+): void {
+  if (receipts.length !== targets.length) {
+    throw new Error("R2 G auxiliary absence-verification receipt count does not match the exact target list.");
+  }
+  for (let index = 0; index < targets.length; index += 1) {
+    if (receipts[index].key !== targets[index].key || receipts[index].absent !== true) {
+      throw new Error("R2 G auxiliary absence-verification receipt is not an exact, ordered, positive confirmation.");
+    }
+  }
+}
+
+/**
+ * Task #74 — the G2 successor chain's outer-phase counterpart to
+ * performGuardedCleanup: proves (read-only) that G2-T7's own physical
+ * deletion already happened, instead of attempting a second, unauthorized
+ * physical delete of the same row (Task #73 Decision A).
+ */
+async function performGuardedAbsenceVerification(
+  manifest: CommittedFManifest,
+  auxiliary: R2AuxiliaryFixtureManifest,
+  keys: readonly R2AuxiliaryFixtureKey[],
+  transport: R2GAuxiliaryCleanupTransport,
+): Promise<void> {
+  const targets = cleanupTargetsFor(auxiliary, keys);
+  const result = await transport.verifyAuxiliaryAbsent({ manifest, targets });
+  assertAbsenceReceiptsExact(targets, result.receipts);
+}
+
 /**
  * Final residue reconciliation: zero unexpected mutable residue; every
  * required (Class B/C) retained referent present exactly once; no
@@ -312,8 +370,16 @@ export function createR2ProductionGIoAdapter(
           throw withErrorClass("R2 G2 exact committed-timeline proof failed.", "G2_EXECUTION_FAILURE", error);
         }
         try {
+          // Task #74: G2-T7 (inside the just-completed, frozen
+          // executeR2G2T0T10 above) already performed G2_SUCCESSOR_
+          // ASSESSMENT's one authorized physical deletion. This step no
+          // longer attempts a second physical delete of the same row --
+          // Task #49/#52's own frozen text assigns that deletion solely to
+          // G2-T7 and explicitly states "no further deletion in this
+          // chain" (Task #73 Decision A). It instead independently proves,
+          // read-only, that G2-T7's deletion actually happened.
           assertG2RetentionPlanSafe(manifest, auxiliary, R2_G2_CLEANUP_ORDER);
-          await performGuardedCleanup(manifest, auxiliary, R2_G2_CLEANUP_ORDER, configuration.cleanup);
+          await performGuardedAbsenceVerification(manifest, auxiliary, R2_G2_CLEANUP_ORDER, configuration.cleanup);
         } catch (error) {
           throw withErrorClass("R2 G2 auxiliary retention guard failed.", "G2_RETENTION_GUARD_FAILURE", error);
         }

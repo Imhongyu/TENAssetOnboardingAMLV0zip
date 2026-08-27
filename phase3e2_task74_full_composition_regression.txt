@@ -1,0 +1,66 @@
+PHASE 3E-2 — TASK #74: FULL COMPOSITION REGRESSION EVIDENCE
+================================================================
+
+KEY RESULT: task71-real-entrypoint-integration.test.ts (the genuine,
+unmodified real-CLI-seam composition path) now reaches FULL COMPOSITION
+PASS for the first time.
+
+BEFORE THIS TASK'S REPAIR (baseline, captured before any code change)
+--------------------------------------------------------------------------
+  $ npx tsx scripts/phase3e2-harness/task71-real-entrypoint-integration.test.ts
+  Error: FAILED: expected PASS through the real CLI seam, got FAIL:
+    A reviewed acceptance stage failed; later scenarios were not scheduled.
+      at expect (.../task71-real-entrypoint-integration.test.ts:79:18)
+      at main (.../task71-real-entrypoint-integration.test.ts:614:3)
+
+This is exactly the failure mode Task #73 predicted: the outer G2 retention
+cleanup's duplicate physical delete on the already-deleted successor row.
+
+AFTER THE G2 REPAIR ALONE (interim, before the two test-instrumentation
+fixes described below)
+--------------------------------------------------------------------------
+The classification check at line 614 passed, but execution proceeded far
+enough to expose two independent, pre-existing bugs in the test file's own
+instrumentation (never reachable before, since the run always aborted
+earlier):
+  1. `cleanupFDeleteCount > 0` failed (0 observed) -- caused by
+     `expectedCleanupFTargets` being assigned only after
+     `runLane2Acceptance` had already returned, so it was `undefined`
+     during the entire run and no DELETE was ever attributed to
+     committed-F cleanup.
+  2. `every F1-F12 request must dispatch strictly before the first G1/G2
+     call (lastF=42, firstG=30)` failed -- caused by the stage-log
+     classifier unconditionally labeling every `SELECT ... FROM
+     cpi_assessments WHERE id = $1` read as a "G" stage call, when F8-F11's
+     own authorization logic legitimately issues the identical SQL shape
+     while F1-F12 is still dispatching (observed at log index 30, nested
+     between F8 and F9's real dispatch entries).
+
+Both are test-instrumentation defects only (see
+phase3e2_task74_duplicate_cleanup_repair.txt for the exact fix); neither
+touches production code, a contract, or a migration.
+
+AFTER THE G2 REPAIR + BOTH TEST-INSTRUMENTATION FIXES (final)
+--------------------------------------------------------------------------
+  $ npx tsx scripts/phase3e2-harness/task71-real-entrypoint-integration.test.ts
+  task71-real-entrypoint-integration.test.ts: 34 checks passed
+
+All 34 checks pass, including:
+  - report.classification === "PASS"
+  - report.cleanupStatus is "cleaned" or "not-required"
+  - bootstrap issues >= 1 INSERT per fixture key (>= 57), creates exactly 6
+    synthetic committed-F Auth users, one per persona
+  - all 36 frozen F1-F12 requests dispatch exactly once, in frozen order
+  - G1/G2 dispatch occurs (at least one distinctive SQL call observed)
+  - committed-F Class-A cleanup deletes at least one owned fixture row
+    (cleanupFDeleteCount > 0, now correctly attributed)
+  - all 6 personas closed via exactly one of hard-delete or
+    access-revocation; access-revoked personas also have profiles
+    deactivated; no persona is both hard-deleted and access-revoked
+  - strict ordering: F entirely precedes G, G entirely precedes
+    committed-F Class-A cleanup, cleanup entirely precedes Auth/MFA
+    closure, and no F/G/cleanup-F activity occurs after closure begins
+  - the legacy whole-lifecycle execution adapter guard never fired
+
+This is the concrete proof that the Task #73-identified blocker is
+resolved end-to-end through the real CLI seam, not just in isolation.

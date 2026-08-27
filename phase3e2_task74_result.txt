@@ -1,0 +1,39 @@
+PHASE 3E-2 — TASK #74: RESULT
+================================
+
+CLASSIFICATION: A
+
+RATIONALE
+---------
+The G2 outer-phase duplicate physical-delete defect Task #73 identified
+(Decision A: G2-T7 is the sole authorized deleter of
+G2_SUCCESSOR_ASSESSMENT) has been repaired exactly as scoped:
+`executeG2` no longer attempts a second physical delete of the G2
+successor row; it now performs a genuine, read-only, fail-closed
+verification of the row's absence, while every other ownership/validation/
+reconciliation step, the G1 chain, and Task #72's reserved-id repair are
+all preserved unchanged.
+
+A dedicated regression (task74-g2-duplicate-cleanup-repair.test.ts)
+explicitly counts physical delete attempts and proves exactly one occurs.
+The full regression suite (all 33 harness test files, TypeScript, build,
+git diff --check, secret scan, static-check-022 115/115, static-check-023
+455/455, migration SHA/absence checks) is green. Most importantly, the
+Task #71 real-entrypoint full-composition test -- the genuine, unmodified
+path through the real CLI seam -- now reaches FULL COMPOSITION PASS for
+the first time, which is the concrete, end-to-end proof this repair
+resolves the blocker.
+
+Two incidental, pre-existing test-instrumentation bugs in that same Task
+#71 test file (unrelated to G2 ownership, confined to SQL-log/stage
+classification, touching no production code or contract) were discovered
+and fixed as a necessary side effect of reaching further into that test
+than any prior run had. These are disclosed in full in
+phase3e2_task74_duplicate_cleanup_repair.txt.
+
+NEXT GATE
+---------
+Per Task #74's own instructions for a PASS/classification-A outcome: STOP
+here. Do not contact the R2 project. Do not run Task #57. The next step is
+one final independent pre-live review of this repair; only if that review
+also passes should the controlled live Task #57 run proceed.

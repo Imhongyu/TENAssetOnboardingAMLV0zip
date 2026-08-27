@@ -1,0 +1,96 @@
+PHASE 3E-2 — TASK #74: G2 DUPLICATE SUCCESSOR CLEANUP REPAIR
+================================================================
+
+SCOPE
+-----
+Fully offline, code-only repair task. Zero live I/O performed: no
+Supabase/HTTP/DB contact, no Auth/MFA live action, no F1-F12/G1/G2 live
+runs, no migrations authored or applied, no deployment, Task #57 not run.
+
+DEFECT BEING REPAIRED (Task #73 finding)
+-----------------------------------------
+Task #73 (review-only) traced G2_SUCCESSOR_ASSESSMENT's full lifecycle and
+found Decision A: G2-T7 -- inside the frozen `executeR2G2T0T10` -- is the
+SOLE authorized physical deleter of the G2 successor row, per Task #49's
+G2-T7 text and Task #52's "no further deletion in this chain" text. The
+outer `executeG2` wrapper in r2-g-production-adapter.ts additionally ran a
+second physical DELETE for the same row (`R2_G2_CLEANUP_ORDER =
+["G2_SUCCESSOR_ASSESSMENT"]` via `performGuardedCleanup` /
+`cleanupAuxiliaryClassA`). Against a real database this second delete
+always affects zero rows (the row is already gone) and the live transport
+throws on any DELETE that doesn't affect exactly one row -- so the outer
+call was guaranteed to fail every real run, permanently blocking Task #57.
+
+REPAIR IMPLEMENTED
+-------------------
+File: scripts/phase3e2-harness/r2-g-production-adapter.ts
+  - Added a new receipt/port shape, R2GAuxiliaryAbsenceReceipt /
+    `verifyAuxiliaryAbsent(...)` on R2GAuxiliaryCleanupTransport: a
+    read-only "confirmed absent" check, distinct from the existing
+    "confirmed deleted" receipt used by cleanupAuxiliaryClassA.
+  - Added `performGuardedAbsenceVerification(...)`, the outer-phase G2
+    counterpart to `performGuardedCleanup(...)`: it derives the exact
+    G2_SUCCESSOR_ASSESSMENT target (via the unchanged
+    `assertG2RetentionPlanSafe` ownership/ordering guard) and calls
+    `verifyAuxiliaryAbsent` instead of `cleanupAuxiliaryClassA`.
+  - In `executeG2`, replaced the outer G2 retention block's
+    `performGuardedCleanup(...)` call (a second physical DELETE) with
+    `performGuardedAbsenceVerification(...)` (a read-only existence check).
+    The surrounding try/catch and its `G2_RETENTION_GUARD_FAILURE` error
+    class are unchanged, so a genuine failure (row unexpectedly still
+    present) still fails the run exactly as before.
+
+File: scripts/phase3e2-harness/r2-live-g-transport.ts
+  - `createR2LiveGAuxiliaryCleanupTransport` gained a second method,
+    `verifyAuxiliaryAbsent`, implemented as a plain `SELECT id FROM
+    <table> WHERE id = $1` read (same allowlist/marker checks as
+    `cleanupAuxiliaryClassA`, no transaction, no DELETE). It throws if the
+    row is unexpectedly still present, so it remains a genuine check.
+
+NOT CHANGED (by design, per Task #74's explicit constraints)
+--------------------------------------------------------------
+  - G2-T7's own internal deletion (inside executeR2G2T0T10, in
+    r2-live-g-transport.ts's `cleanupRemovableSuccessorEffects`) --
+    untouched; it remains the one authorized physical deleter.
+  - The outer G1 cleanup call (`R2_G1_CLEANUP_ORDER`, 6 keys) -- untouched;
+    G1's outer phase still performs real physical deletes via
+    `cleanupAuxiliaryClassA` exactly as before.
+  - Residue reconciliation (`readAuxiliaryResidue` /
+    `assertGAuxiliaryResidueReconciled`) -- untouched.
+  - `assertG2RetentionPlanSafe` (ownership/ordering validation) -- still
+    invoked, unchanged; its output now feeds the read-only verification
+    call instead of a physical-delete call.
+  - Task #72's reserved-id-vs-materialized-row repair -- untouched and
+    re-verified still passing (task72-g2-successor-reservation.test.ts).
+  - No changes to F1-F12 contracts, G1 contracts, or any migration file.
+
+A SECOND, PRE-EXISTING DEFECT SURFACED AND FIXED (test instrumentation only)
+------------------------------------------------------------------------------
+Once the G2 double-delete blocker above was removed, the previously-blocked
+Task #71 real-entrypoint full-composition test ran further than it ever had
+before and exposed two independent, pre-existing bugs in its OWN test
+instrumentation (task71-real-entrypoint-integration.test.ts) -- not in any
+reviewed production code, contract, or migration:
+  1. `expectedCleanupFTargets` (the set of committed-F Class-A cleanup
+     targets used to classify DELETE calls in the fake SQL log) was
+     assigned only AFTER `runLane2Acceptance(...)` had already fully
+     executed, so it was `undefined` throughout the entire run and no
+     DELETE was ever attributed to committed-F cleanup. Fixed by computing
+     the expected target set fresh, from the live (already-evolved)
+     manifest, at the moment each DELETE is evaluated.
+  2. The stage-log classifier unconditionally labeled every `SELECT
+     <cols> FROM cpi_assessments WHERE id = $1` read as a "G" (G1/G2)
+     stage call, but F8-F11's own authorization logic legitimately issues
+     the identical SQL shape while F1-F12 is still dispatching. Fixed by
+     disambiguating using whether F1-F12 dispatch has already fully
+     finished (`behavioralIndex < COMMITTED_F_REQUEST_ORDER.length`).
+These two fixes touch only the test file's own SQL-log/stage-classification
+instrumentation -- no production code, no contract, no migration -- and
+were necessary for the Task #71 test to reach a genuine PASS instead of
+silently mis-scoring stages that had nothing to do with the G2 fix.
+
+RESULT
+------
+See phase3e2_task74_full_composition_regression.txt and
+phase3e2_task74_validation.txt for the full regression evidence. Final
+classification: see phase3e2_task74_result.txt.

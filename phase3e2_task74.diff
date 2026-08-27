@@ -1,0 +1,518 @@
+diff --git a/scripts/phase3e2-harness/r2-g-production-adapter.ts b/scripts/phase3e2-harness/r2-g-production-adapter.ts
+index a945b65..9863d73 100644
+--- a/scripts/phase3e2-harness/r2-g-production-adapter.ts
++++ b/scripts/phase3e2-harness/r2-g-production-adapter.ts
+@@ -94,11 +94,38 @@ export interface R2GAuxiliaryCleanupReceipt {
+   readonly deleted: true;
+ }
+ 
++/**
++ * Task #74 — a positive, read-only confirmation that a target row is
++ * already absent. Distinct from R2GAuxiliaryCleanupReceipt: `deleted: true`
++ * asserts "I just physically removed this row"; `absent: true` asserts
++ * "I observed this row does not exist" without issuing any DELETE. The G2
++ * successor chain uses this receipt shape exactly because its one
++ * authorized physical delete already happened at G2-T7 (inside the frozen
++ * executeR2G2T0T10); nothing downstream may delete it again (Task #73
++ * Decision A).
++ */
++export interface R2GAuxiliaryAbsenceReceipt {
++  readonly key: R2AuxiliaryFixtureKey;
++  readonly absent: true;
++}
++
+ export interface R2GAuxiliaryCleanupTransport {
+   cleanupAuxiliaryClassA(request: {
+     readonly manifest: CommittedFManifest;
+     readonly targets: readonly R2GAuxiliaryCleanupTarget[];
+   }): Promise<{ readonly receipts: readonly R2GAuxiliaryCleanupReceipt[] }>;
++  /**
++   * Task #74 — read-only existence check, never a DELETE. Used exclusively
++   * for auxiliary rows whose one authorized physical deletion already
++   * happened elsewhere (currently: G2_SUCCESSOR_ASSESSMENT at G2-T7). Must
++   * throw if the row is unexpectedly still present -- this is what keeps
++   * the outer phase a genuine verification, not a no-op (spec Section 7:
++   * "later reconciliation proves its result").
++   */
++  verifyAuxiliaryAbsent(request: {
++    readonly manifest: CommittedFManifest;
++    readonly targets: readonly R2GAuxiliaryCleanupTarget[];
++  }): Promise<{ readonly receipts: readonly R2GAuxiliaryAbsenceReceipt[] }>;
+ }
+ 
+ export interface R2GAuxiliaryResidueObservation {
+@@ -220,6 +247,37 @@ async function performGuardedCleanup(
+   assertCleanupReceiptsExact(targets, result.receipts);
+ }
+ 
++function assertAbsenceReceiptsExact(
++  targets: readonly R2GAuxiliaryCleanupTarget[],
++  receipts: readonly R2GAuxiliaryAbsenceReceipt[],
++): void {
++  if (receipts.length !== targets.length) {
++    throw new Error("R2 G auxiliary absence-verification receipt count does not match the exact target list.");
++  }
++  for (let index = 0; index < targets.length; index += 1) {
++    if (receipts[index].key !== targets[index].key || receipts[index].absent !== true) {
++      throw new Error("R2 G auxiliary absence-verification receipt is not an exact, ordered, positive confirmation.");
++    }
++  }
++}
++
++/**
++ * Task #74 — the G2 successor chain's outer-phase counterpart to
++ * performGuardedCleanup: proves (read-only) that G2-T7's own physical
++ * deletion already happened, instead of attempting a second, unauthorized
++ * physical delete of the same row (Task #73 Decision A).
++ */
++async function performGuardedAbsenceVerification(
++  manifest: CommittedFManifest,
++  auxiliary: R2AuxiliaryFixtureManifest,
++  keys: readonly R2AuxiliaryFixtureKey[],
++  transport: R2GAuxiliaryCleanupTransport,
++): Promise<void> {
++  const targets = cleanupTargetsFor(auxiliary, keys);
++  const result = await transport.verifyAuxiliaryAbsent({ manifest, targets });
++  assertAbsenceReceiptsExact(targets, result.receipts);
++}
++
+ /**
+  * Final residue reconciliation: zero unexpected mutable residue; every
+  * required (Class B/C) retained referent present exactly once; no
+@@ -312,8 +370,16 @@ export function createR2ProductionGIoAdapter(
+           throw withErrorClass("R2 G2 exact committed-timeline proof failed.", "G2_EXECUTION_FAILURE", error);
+         }
+         try {
++          // Task #74: G2-T7 (inside the just-completed, frozen
++          // executeR2G2T0T10 above) already performed G2_SUCCESSOR_
++          // ASSESSMENT's one authorized physical deletion. This step no
++          // longer attempts a second physical delete of the same row --
++          // Task #49/#52's own frozen text assigns that deletion solely to
++          // G2-T7 and explicitly states "no further deletion in this
++          // chain" (Task #73 Decision A). It instead independently proves,
++          // read-only, that G2-T7's deletion actually happened.
+           assertG2RetentionPlanSafe(manifest, auxiliary, R2_G2_CLEANUP_ORDER);
+-          await performGuardedCleanup(manifest, auxiliary, R2_G2_CLEANUP_ORDER, configuration.cleanup);
++          await performGuardedAbsenceVerification(manifest, auxiliary, R2_G2_CLEANUP_ORDER, configuration.cleanup);
+         } catch (error) {
+           throw withErrorClass("R2 G2 auxiliary retention guard failed.", "G2_RETENTION_GUARD_FAILURE", error);
+         }
+diff --git a/scripts/phase3e2-harness/r2-g-production-wiring.test.ts b/scripts/phase3e2-harness/r2-g-production-wiring.test.ts
+index 89905a3..738362a 100644
+--- a/scripts/phase3e2-harness/r2-g-production-wiring.test.ts
++++ b/scripts/phase3e2-harness/r2-g-production-wiring.test.ts
+@@ -171,10 +171,20 @@ function goodCleanupTransport(calls: string[]): R2GAuxiliaryCleanupTransport {
+       calls.push(...targets.map((target) => `cleanup:${target.key}`));
+       return { receipts: targets.map((target) => ({ key: target.key, deleted: true as const })) };
+     },
++    // Task #74 -- read-only counterpart: the G2 successor's one authorized
++    // physical delete already happened at G2-T7, so this fake reports
++    // absence without ever deleting anything itself.
++    verifyAuxiliaryAbsent: async ({ targets }) => {
++      calls.push(...targets.map((target) => `verify-absent:${target.key}`));
++      return { receipts: targets.map((target) => ({ key: target.key, absent: true as const })) };
++    },
+   };
+ }
+ function failingCleanupTransport(): R2GAuxiliaryCleanupTransport {
+-  return { cleanupAuxiliaryClassA: async () => { throw new Error("cleanup transport denied."); } };
++  return {
++    cleanupAuxiliaryClassA: async () => { throw new Error("cleanup transport denied."); },
++    verifyAuxiliaryAbsent: async () => { throw new Error("absence verification transport denied."); },
++  };
+ }
+ 
+ function requiredRetainedReferents(auxiliary: R2AuxiliaryFixtureManifest) {
+@@ -655,6 +665,14 @@ async function run(): Promise<void> {
+     expect(report.scenarioCounts.scheduled === REQUIRED_LANE2_SCENARIO_IDS.length + 12, "F1-F12 were not all scheduled alongside the reviewed Lane 2 scenario set.");
+     expect(gCalls.some((c) => c.endsWith(".lock")) && gCalls.some((c) => c.endsWith(".write")), "Full normal path did not reach the concrete G1/G2 exact runners.");
+     expect(gCalls.some((c) => c.startsWith("cleanup:")), "Full normal path did not reach the auxiliary cleanup/retention call site.");
++    // Task #74: the G1 chain is still physically deleted by the outer
++    // cleanup call, but the G2 successor must NOT be -- its one authorized
++    // physical delete already happened at G2-T7 (the ".cleanup" trace entry
++    // from the fake G2 connection above). The outer phase must only verify
++    // its absence.
++    expect(!gCalls.includes("cleanup:G2_SUCCESSOR_ASSESSMENT"), "Full normal path issued a duplicate outer physical delete for the G2 successor.");
++    expect(gCalls.includes("verify-absent:G2_SUCCESSOR_ASSESSMENT"), "Full normal path did not run the outer read-only absence verification for the G2 successor.");
++    expect(gCalls.some((c) => c.endsWith(".cleanup")), "Full normal path did not reach G2-T7's own internal successor cleanup.");
+   }
+ 
+   console.log(`Task 54 production G1/G2 wiring tests: ${checks} / ${checks} PASS`);
+diff --git a/scripts/phase3e2-harness/r2-live-g-transport.ts b/scripts/phase3e2-harness/r2-live-g-transport.ts
+index ac87c0b..024f379 100644
+--- a/scripts/phase3e2-harness/r2-live-g-transport.ts
++++ b/scripts/phase3e2-harness/r2-live-g-transport.ts
+@@ -48,6 +48,7 @@ import type {
+ import type {
+   R2G1ProductionTransport,
+   R2G2ProductionTransport,
++  R2GAuxiliaryAbsenceReceipt,
+   R2GAuxiliaryCleanupTarget,
+   R2GAuxiliaryCleanupTransport,
+   R2GAuxiliaryResidueTransport,
+@@ -385,6 +386,37 @@ export function createR2LiveGAuxiliaryCleanupTransport(configuration: R2LiveGAux
+       }
+       return { receipts };
+     },
++    /**
++     * Task #74 — read-only counterpart to cleanupAuxiliaryClassA above. No
++     * transaction, no DELETE: just confirms a row (already deleted by its
++     * one authorized owner elsewhere -- currently G2-T7 for
++     * G2_SUCCESSOR_ASSESSMENT) is genuinely absent. Throws if it is
++     * unexpectedly still present, so this remains a real check, not a
++     * rubber stamp.
++     */
++    async verifyAuxiliaryAbsent(request: {
++      readonly manifest: CommittedFManifest;
++      readonly targets: readonly R2GAuxiliaryCleanupTarget[];
++    }) {
++      const conn = configuration.openConnection();
++      const receipts: R2GAuxiliaryAbsenceReceipt[] = [];
++      try {
++        for (const target of request.targets) {
++          assertAllowlistedTable(target.table);
++          if (target.marker !== request.manifest.marker) {
++            throw new Error(`R2 G auxiliary absence verification refused a target whose marker does not match the current run: ${target.key}`);
++          }
++          const result = await conn.query<{ id: string }>(`SELECT id FROM ${target.table} WHERE id = $1`, [target.id]);
++          if (result.rows.length !== 0) {
++            throw new Error(`R2 G auxiliary absence verification expected ${target.key} to be absent from ${target.table}, but found a row.`);
++          }
++          receipts.push({ key: target.key, absent: true as const });
++        }
++      } finally {
++        await conn.close();
++      }
++      return { receipts };
++    },
+   };
+   return Object.freeze(transport);
+ }
+diff --git a/scripts/phase3e2-harness/task71-real-entrypoint-integration.test.ts b/scripts/phase3e2-harness/task71-real-entrypoint-integration.test.ts
+index 48fad07..6930a6c 100644
+--- a/scripts/phase3e2-harness/task71-real-entrypoint-integration.test.ts
++++ b/scripts/phase3e2-harness/task71-real-entrypoint-integration.test.ts
+@@ -359,13 +359,19 @@ async function main(): Promise<void> {
+     }
+   }
+ 
+-  // Precomputed once F dispatch has finished (see below): the exact
+-  // (table, id) pairs committed-F's own Class-A cleanup plan will target,
+-  // derived from the SAME evolved manifest the real orchestrator uses. This
+-  // lets the DELETE handler unambiguously tell an F-owned cleanup delete
+-  // apart from a G-internal delete on the same table (e.g. cpi_assessments)
+-  // without guessing from SQL text alone.
+-  let expectedCleanupFTargets: Set<string> | undefined;
++  // Derived fresh from `liveManifest` at every DELETE (not precomputed once
++  // before the run): committed-F's dynamic fixture ids (e.g. F3/F4's
++  // created cases) are only captured into `liveManifest` DURING F1-F12
++  // dispatch (see captureCommittedFGeneratedFixtureId above), so the exact
++  // (table, id) pairs committed-F's own Class-A cleanup plan will target
++  // are only known once F dispatch has finished -- which is provably true
++  // by the time cleanup deletes run, per the F-before-G-before-cleanup
++  // ordering this file already asserts below. Recomputing per-call (cheap,
++  // fixed-size plan) avoids relying on any separate out-of-band assignment
++  // ever running before the SQL handler needs it.
++  const expectedCleanupFTargetsNow = (): Set<string> => new Set(
++    createCommittedFPlanFromManifest(liveManifest).scenarios.flatMap((s) => s.cleanupInstructions).map((i) => `${i.table}:${i.id}`),
++  );
+   let firstCleanupFDeleteIndex: number | undefined;
+   let lastGIndex: number | undefined;
+   let firstClosureIndex: number | undefined;
+@@ -511,7 +517,15 @@ async function main(): Promise<void> {
+         const columns = selectColumnsMatch[1].split(",").map((c) => c.trim());
+         const table = selectColumnsMatch[2];
+         const row = rowsByTableId.get(`${table}:${String(params[0])}`);
+-        if (selectColumnsMatch[0].includes("cpi_assessments")) log("G", `select-columns ${table}`);
++        // F8-F11's own authorization logic legitimately reads cpi_assessments
++        // (checking current/stale/config status) before any real G1/G2 call
++        // is ever made, so this SQL shape alone cannot tell an F read apart
++        // from a genuine G1/G2 read on the same table. Disambiguate using
++        // whether F1-F12 dispatch has already fully finished, matching the
++        // ordering this file itself proves elsewhere (F entirely precedes G).
++        if (selectColumnsMatch[0].includes("cpi_assessments")) {
++          log(behavioralIndex < COMMITTED_F_REQUEST_ORDER.length ? "F" : "G", `select-columns ${table}`);
++        }
+         if (!row) return { rows: [], rowCount: 0 };
+         const projected: Record<string, unknown> = {};
+         for (const c of columns) projected[c] = row[c] ?? null;
+@@ -523,7 +537,7 @@ async function main(): Promise<void> {
+         const id = String(params[0]);
+         const key = `${table}:${id}`;
+         const existed = liveRows.delete(key);
+-        if (expectedCleanupFTargets && expectedCleanupFTargets.has(key)) {
++        if (expectedCleanupFTargetsNow().has(key)) {
+           cleanupFDeleteCount += 1;
+           const idx = log("cleanup-F", key);
+           if (firstCleanupFDeleteIndex === undefined) firstCleanupFDeleteIndex = idx;
+@@ -603,13 +617,6 @@ async function main(): Promise<void> {
+     console.log("insertCount", insertCount, "behavioralIndex", behavioralIndex, "usersById.size", usersById.size);
+   }
+ 
+-  // Precompute expected cleanup targets from the final evolved manifest, for
+-  // the assertions below (this mirrors exactly what the real orchestrator
+-  // used, computed independently here from the same public API).
+-  expectedCleanupFTargets = new Set(
+-    createCommittedFPlanFromManifest(liveManifest).scenarios.flatMap((s) => s.cleanupInstructions).map((i) => `${i.table}:${i.id}`),
+-  );
+-
+   // === Section 8/9: the real composition reached full PASS ==============
+   expect(report.classification === "PASS", `expected PASS through the real CLI seam, got ${report.classification}: ${report.message}`);
+   expect(report.cleanupStatus === "cleaned" || report.cleanupStatus === "not-required", `expected reconciled cleanup status, got ${report.cleanupStatus}`);
+diff --git a/scripts/phase3e2-harness/task74-g2-duplicate-cleanup-repair.test.ts b/scripts/phase3e2-harness/task74-g2-duplicate-cleanup-repair.test.ts
+new file mode 100644
+index 0000000..f3d658b
+--- /dev/null
++++ b/scripts/phase3e2-harness/task74-g2-duplicate-cleanup-repair.test.ts
+@@ -0,0 +1,251 @@
++/**
++ * Task #74 — G2 duplicate successor cleanup repair regression.
++ *
++ * Proves, with an explicit physical-delete counter (not inference from a
++ * pass/fail message alone):
++ *
++ *   1. Reproduction: under the OLD (pre-Task-#74) design -- G2-T7's own
++ *      internal deletion followed by a second, outer physical-delete
++ *      attempt on the same row -- the second attempt reports zero rows
++ *      deleted, which is exactly the condition that used to throw
++ *      G2_RETENTION_GUARD_FAILURE and block Task #57.
++ *   2. Repaired behavior: driving the ACTUAL current
++ *      `createR2ProductionGIoAdapter` (r2-g-production-adapter.ts) shows the
++ *      G2 successor is physically deleted exactly once (at G2-T7, inside
++ *      the frozen executeR2G2T0T10), and the outer phase performs only a
++ *      read-only absence verification -- never a second DELETE -- then
++ *      succeeds.
++ *   3. The outer absence verification is not a no-op: if the row were
++ *      (hypothetically) still present when the outer phase checks, the run
++ *      fails closed with the same G2_RETENTION_GUARD_FAILURE error class.
++ *
++ * No live network, database, Auth, MFA, or Supabase project is touched
++ * anywhere in this file -- every transport is a local, in-process fake.
++ */
++import {
++  bindCommittedFAuthUser,
++  COMMITTED_F_PERSONAS,
++  createCommittedFManifest,
++  type CommittedFManifest,
++} from "./committed-f-contract";
++import { deterministicUuid } from "./types";
++import { createR2AuxiliaryFixtureManifest, type R2AuxiliaryFixtureManifest } from "./r2-auxiliary-fixture-manifest";
++import {
++  createR2ProductionGIoAdapter,
++  type R2G1ProductionTransport,
++  type R2G2ProductionTransport,
++  type R2GAuxiliaryCleanupTransport,
++  type R2GAuxiliaryResidueTransport,
++} from "./r2-g-production-adapter";
++import type {
++  R2G1ExactConnection,
++  R2G1ExactReaders,
++  R2G2ExactConnection,
++  R2G2ExactReaders,
++} from "./r2-concrete-production-adapter";
++import type { G2Request } from "./scenario-executor";
++
++let checks = 0;
++const expect = (ok: boolean, message: string): void => {
++  checks += 1;
++  if (!ok) throw new Error(message);
++};
++
++function buildManifest(runId: string): CommittedFManifest {
++  let manifest = createCommittedFManifest(runId);
++  for (const persona of COMMITTED_F_PERSONAS) {
++    manifest = bindCommittedFAuthUser(manifest, persona, deterministicUuid(runId, `task74-test:${persona}`));
++  }
++  return manifest;
++}
++
++const g2Request = (marker: string): G2Request => ({ marker } as unknown as G2Request);
++
++/**
++ * Models exactly the real transport's DELETE-by-id semantics
++ * (r2-live-g-transport.ts): the first attempt against a present row
++ * succeeds (rowCount 1) and flips it absent; every attempt after that
++ * reports rowCount 0, matching real Postgres behavior for a row that no
++ * longer exists.
++ */
++function makeSuccessorStore() {
++  let present = true;
++  let attempts = 0;
++  let successes = 0;
++  return {
++    attemptPhysicalDelete(): { readonly rowCount: number } {
++      attempts += 1;
++      if (!present) return { rowCount: 0 };
++      present = false;
++      successes += 1;
++      return { rowCount: 1 };
++    },
++    isPresent: () => present,
++    attemptCount: () => attempts,
++    successCount: () => successes,
++  };
++}
++
++function goodG1Transport(): R2G1ProductionTransport {
++  const connection = (id: string): R2G1ExactConnection => ({
++    connectionId: id,
++    begin: async () => {},
++    lockLockedAssessment: async () => {},
++    attemptConflictingUpdate: async () => "blocked-timeout" as const,
++    assertNoWrite: async () => {},
++    assertLockedRowUnchanged: async () => {},
++    rollback: async () => {},
++  });
++  let opened = 0;
++  return {
++    openConnection: () => connection(`g1-conn-${(opened += 1)}`),
++    readers: {
++      readT0: async () => ({ unchanged: true, auditCount: 0, securityCount: 0, residueCount: 0 }),
++      readT8: async () => ({ unchanged: true, auditCount: 0, securityCount: 0, referentCount: 0, residueCount: 0 }),
++    } satisfies R2G1ExactReaders,
++  };
++}
++
++/**
++ * The one place this test differs from a generic "good" G2 fake: its
++ * connection's `cleanupRemovableSuccessorEffects` is wired to the shared
++ * `store`, so the G2-T7 step (inside the frozen, unmodified
++ * executeR2G2T0T10) performs a genuine, countable physical delete -- the
++ * same one the real live transport performs against Postgres.
++ */
++function g2TransportWithStore(
++  store: ReturnType<typeof makeSuccessorStore>,
++  options: { readonly skipInternalCleanup?: boolean } = {},
++): R2G2ProductionTransport {
++  const connection = (id: string): R2G2ExactConnection => ({
++    connectionId: id,
++    begin: async () => {},
++    writeSupersession: async () => {},
++    commit: async () => {},
++    observeCommittedSupersession: async () => {},
++    rejectStaleAction: async () => {},
++    cleanupRemovableSuccessorEffects: async () => {
++      if (options.skipInternalCleanup) return;
++      const result = store.attemptPhysicalDelete();
++      if (result.rowCount !== 1) {
++        throw new Error("R2 G2 cleanupRemovableSuccessorEffects expected exactly one deleted row, got " + result.rowCount + ".");
++      }
++    },
++    rollback: async () => {},
++  });
++  let opened = 0;
++  return {
++    openConnection: () => connection(`g2-conn-${(opened += 1)}`),
++    readers: {
++      readT0: async () => ({ priorUnsuperseded: true, successorAbsent: true }),
++      readT8: async () => ({ priorRetained: true, successorEffectsAbsent: true }),
++      readT9: async () => ({ auditCount: 1, securityCount: 0, privacySafe: true }),
++      readT10: async () => ({ exactReferents: true, residueCount: 0 }),
++    } satisfies R2G2ExactReaders,
++  };
++}
++
++function requiredRetainedReferents(auxiliary: R2AuxiliaryFixtureManifest) {
++  return Object.values(auxiliary.records)
++    .filter((record) => record.cleanupClass !== "A")
++    .map((record) => ({ table: record.table, id: record.id, marker: record.marker }));
++}
++
++function goodResidueTransport(auxiliary: R2AuxiliaryFixtureManifest): R2GAuxiliaryResidueTransport {
++  return {
++    readAuxiliaryResidue: async () => ({
++      unexpectedMutableResidue: [],
++      retainedReferents: requiredRetainedReferents(auxiliary),
++    }),
++  };
++}
++
++async function run(): Promise<void> {
++  // === 1. Reproduction: OLD double-physical-delete design fails on the second attempt ===
++  {
++    const store = makeSuccessorStore();
++    const first = store.attemptPhysicalDelete(); // models G2-T7's own, always-authorized deletion
++    expect(first.rowCount === 1, "Reproduction: the first (G2-T7) physical delete must report exactly one deleted row.");
++    const second = store.attemptPhysicalDelete(); // models the OLD outer "G2 retention cleanup" duplicate attempt
++    expect(second.rowCount === 0, "Reproduction: a second physical delete attempt on the same already-deleted row must report zero rows -- this is exactly the condition that used to throw G2_RETENTION_GUARD_FAILURE.");
++    expect(store.attemptCount() === 2, "Reproduction must show exactly two physical delete attempts under the OLD double-cleanup design.");
++    expect(store.successCount() === 1, "Reproduction must show only the first delete attempt actually removed a row.");
++  }
++
++  // === 2. Repaired behavior: the ACTUAL current adapter code, exactly-one physical delete ===
++  {
++    const manifest = buildManifest("TASK74REPAIR");
++    const auxiliary = createR2AuxiliaryFixtureManifest(manifest);
++    const store = makeSuccessorStore();
++    const calls: string[] = [];
++
++    const cleanup: R2GAuxiliaryCleanupTransport = {
++      cleanupAuxiliaryClassA: async ({ targets }) => {
++        // Still legitimately used for the unrelated G1 chain; must never be
++        // asked to touch the G2 successor after the repair.
++        calls.push(...targets.map((target) => `cleanup:${target.key}`));
++        return { receipts: targets.map((target) => ({ key: target.key, deleted: true as const })) };
++      },
++      verifyAuxiliaryAbsent: async ({ targets }) => {
++        calls.push(...targets.map((target) => `verify-absent:${target.key}`));
++        for (const target of targets) {
++          if (target.key === "G2_SUCCESSOR_ASSESSMENT" && store.isPresent()) {
++            throw new Error("G2 successor unexpectedly still present at outer absence-verification time.");
++          }
++        }
++        return { receipts: targets.map((target) => ({ key: target.key, absent: true as const })) };
++      },
++    };
++
++    const adapter = createR2ProductionGIoAdapter({
++      resolveCommittedFManifest: () => manifest,
++      g1: goodG1Transport(),
++      g2: g2TransportWithStore(store),
++      cleanup,
++      residue: goodResidueTransport(auxiliary),
++    });
++    const response = await adapter.executeG2(g2Request(manifest.marker));
++    expect(response.outcome === "success", `Repaired G2 path did not succeed: ${JSON.stringify(response)}`);
++    expect(store.attemptCount() === 1, "Repaired behavior must attempt exactly one physical delete for the G2 successor.");
++    expect(store.successCount() === 1, "Repaired behavior's one physical delete must have succeeded.");
++    expect(!calls.includes("cleanup:G2_SUCCESSOR_ASSESSMENT"), "Repaired behavior must not issue a second physical delete (cleanupAuxiliaryClassA) for the G2 successor.");
++    expect(calls.includes("verify-absent:G2_SUCCESSOR_ASSESSMENT"), "Repaired behavior must run the read-only outer absence verification for the G2 successor.");
++  }
++
++  // === 3. Outer verification must fail closed, not become a no-op ===
++  {
++    const manifest = buildManifest("TASK74FAILCLOSED");
++    const auxiliary = createR2AuxiliaryFixtureManifest(manifest);
++    const store = makeSuccessorStore();
++
++    const cleanup: R2GAuxiliaryCleanupTransport = {
++      cleanupAuxiliaryClassA: async ({ targets }) => ({ receipts: targets.map((target) => ({ key: target.key, deleted: true as const })) }),
++      verifyAuxiliaryAbsent: async () => {
++        throw new Error("R2 G auxiliary absence verification expected G2_SUCCESSOR_ASSESSMENT to be absent, but found a row.");
++      },
++    };
++
++    // G2-T7's own internal cleanup is deliberately skipped here to model a
++    // hypothetical genuine failure -- proving the outer check still catches
++    // it instead of unconditionally passing.
++    const adapter = createR2ProductionGIoAdapter({
++      resolveCommittedFManifest: () => manifest,
++      g1: goodG1Transport(),
++      g2: g2TransportWithStore(store, { skipInternalCleanup: true }),
++      cleanup,
++      residue: goodResidueTransport(auxiliary),
++    });
++    const response = await adapter.executeG2(g2Request(manifest.marker));
++    expect(
++      response.outcome === "error" && (response as { errorClass?: string }).errorClass === "G2_RETENTION_GUARD_FAILURE",
++      "Outer absence verification did not fail closed when the G2 successor was unexpectedly still present.",
++    );
++  }
++
++  console.log(`Task 74 G2 duplicate cleanup repair tests: ${checks} / ${checks} PASS`);
++}
++
++run().catch((error) => {
++  console.error(error instanceof Error ? error.message : error);
++  process.exit(1);
++});

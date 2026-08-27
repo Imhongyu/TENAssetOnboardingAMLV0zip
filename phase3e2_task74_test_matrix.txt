@@ -1,0 +1,104 @@
+PHASE 3E-2 — TASK #74: TEST MATRIX
+=====================================
+
+All 33 files under scripts/phase3e2-harness/*.test.ts run via `npx tsx
+<file>`, in the repo root (required for path-relative import probes; see
+memory: phase3e2-harness-test-cwd). Zero live network/DB/Auth/MFA contact
+in any file below (all confirmed fake/in-process transports).
+
+NEW FOR TASK #74
+-----------------
+  task74-g2-duplicate-cleanup-repair.test.ts .......... 10 / 10 PASS
+    - reproduces the OLD double-physical-delete failure directly
+    - proves the repaired adapter code deletes the G2 successor exactly
+      once and performs no second physical delete
+    - proves the outer absence verification still fails closed on a
+      genuine (simulated) defect
+
+DIRECTLY TOUCHED BY THE REPAIR
+--------------------------------
+  r2-g-production-wiring.test.ts ...................... 45 / 45 PASS
+    (Task #54 wiring suite; fakes updated for the new
+    verifyAuxiliaryAbsent method; new assertions added confirming no
+    duplicate outer delete for G2_SUCCESSOR_ASSESSMENT and that the outer
+    read-only verification runs)
+  r2-live-g-transport.test.ts ......................... 20 checks passed
+    (live transport suite; new verifyAuxiliaryAbsent implementation
+    exercised via its existing generic SELECT-by-id fake pattern)
+  task71-real-entrypoint-integration.test.ts .......... 34 checks passed
+    (genuine real-CLI-seam composition; now reaches FULL COMPOSITION
+    PASS -- see phase3e2_task74_full_composition_regression.txt)
+
+REQUIRED REGRESSION SUITES (spec Section 16), ALL PASS
+----------------------------------------------------------
+  task72-g2-successor-reservation.test.ts ............. 10 checks passed
+  task69-live-entrypoint-wiring.test.ts ............... 37 / 37 PASS
+  task67-lifecycle-orchestrator.test.ts ............... 21 checks passed
+  task67-access-revocation-contract.test.ts ........... 16 checks passed
+  r2-manifest-continuity-repair.test.ts ............... 45 checks passed
+    (Task #61/#63 manifest continuity / mutation observation / Class-A
+    cleanup / Class-B-C retention / zero unapproved residue)
+  r2-live-full-composition.test.ts .................... 23 checks passed
+  r2-live-composition.test.ts ......................... 18 checks passed
+  r2-g1-g2-exact.test.ts ............................... 4 / 4 PASS
+  r2-g-ancestry-support.test.ts ........................ 6 / 6 PASS
+  r2-concrete-production-adapter.test.ts .............. 15 / 15 PASS
+  r2-concrete-production-normal-path.test.ts ........... 5 / 5 PASS
+  r2-auxiliary-fixture-manifest.test.ts ............... 80 / 80 PASS,
+                                                          105 checks passed
+  r2-production-adapter-bundle.test.ts ................. 6 / 6 PASS
+  r2-production-composition.test.ts ................... 17 / 17 PASS
+  r2-schema-defect-regression.test.ts .................. 36 checks passed
+  r2-role-model.test.ts ................................ 14 checks passed
+  r2-fixture-family.test.ts ........................... 245 checks passed
+  r2-evidence-label.test.ts ............................ 67 checks passed
+
+ALL OTHER HARNESS SUITES (unmodified files, confirmed unaffected)
+----------------------------------------------------------------------
+  committed-f-local.test.ts ............................ 57 / 57 PASS
+  lane2-runtime-bridge.test.ts .......................... 5 / 5 PASS
+  live-acceptance-runner.test.ts ...................... 38 / 38 PASS
+  r2-live-access-revocation-transport.test.ts ......... 25 checks passed
+  r2-live-auth-transport.test.ts ....................... 32 checks passed
+  r2-live-config.test.ts ............................... 20 checks passed
+  r2-live-fixture-transport.test.ts .................... 91 checks passed
+  r2-live-http-transport.test.ts ....................... 26 checks passed
+  r2-live-pg.test.ts ................................... 22 checks passed
+  r2-live-totp.test.ts ................................. 15 checks passed
+  task32-local.test.ts ................................ 33 / 33 PASS
+
+TOTAL: 33 / 33 test files pass, 0 failures.
+
+F1-F12 CONTRACT INTEGRITY
+---------------------------
+No F1-F12 scenario definition, request order, or expected-mutation/
+audit-event contract was touched. committed-f-local.test.ts (57/57) and
+task71's own frozen COMMITTED_F_REQUEST_ORDER dispatch-order assertion both
+confirm this directly.
+
+G1 CONTRACT INTEGRITY
+------------------------
+No G1 code path, cleanup order, or transport was touched.
+r2-g1-g2-exact.test.ts, r2-g-ancestry-support.test.ts, and the G1-specific
+sections of r2-g-production-wiring.test.ts and r2-live-full-composition.test.ts
+all pass unmodified (other than the two shared-fake additions needed to
+satisfy the R2GAuxiliaryCleanupTransport interface's new method, which G1's
+own call sites do not use).
+
+ADDITIONAL STATIC/BUILD CHECKS
+----------------------------------
+  npx tsc --noEmit ............................. clean, no output
+  npm run build ................................. succeeds (all routes
+                                                    compiled)
+  git diff --check .............................. clean, no whitespace
+                                                    errors
+  static-check-022.ts ........................... 115 / 115 PASS
+  static-check-023.ts ............................ 455 / 455 PASS
+  Migration 023 SHA-256 ......................... matches
+    810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+    exactly (verified via sha256sum against the constant in types.ts)
+  Migration 024 ................................. absent (highest
+    migration file remains 023_phase3e2_case_mutation_hardening.sql)
+  Secret scan on the diff ....................... no credentials, keys,
+    or tokens found (only the pre-existing synthetic/test placeholders
+    already present in unmodified test code)

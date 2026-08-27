@@ -1,0 +1,97 @@
+PHASE 3E-2 — TASK #74: VALIDATION SUMMARY
+=============================================
+
+ZERO LIVE I/O CONFIRMATION
+------------------------------
+  - Real HTTP: 0 (grep confirms no code path in the diff calls fetch/http
+    against a non-localhost/non-fake target; all new/changed transport
+    code runs against the existing in-process fake `R2PgConnection` /
+    fake pg client abstractions already used by every other harness test)
+  - Real DB: 0 (no `PHASE3E2_ACCEPTANCE_*` or `PHASE3E2_DATABASE_URL`
+    secret was read, referenced, or required by any changed file)
+  - Live Auth: 0, Live MFA: 0 (untouched by this task's changes)
+  - Live F: 0, Live G1: 0, Live G2: 0 (all runs in this task's regression
+    used fake transports; Task #57 was NOT run)
+  - No contact with either the primary or R2 (mponcjvkshoohlilgjcz)
+    Supabase project
+  - No migration authored or applied (023 unchanged, 024 absent -- see
+    below)
+  - No deployment action taken
+
+CHANGED FILES (from `git status`, matches the diff exactly)
+-----------------------------------------------------------------
+  M scripts/phase3e2-harness/r2-g-production-adapter.ts
+  M scripts/phase3e2-harness/r2-g-production-wiring.test.ts
+  M scripts/phase3e2-harness/r2-live-g-transport.ts
+  M scripts/phase3e2-harness/task71-real-entrypoint-integration.test.ts
+  A scripts/phase3e2-harness/task74-g2-duplicate-cleanup-repair.test.ts
+No other file under version control was modified. (attached_assets/... is
+the user-provided Task #74 spec attachment, not a change made by this
+task.)
+
+DIFF EVIDENCE
+----------------
+  File: phase3e2_task74.diff
+  Lines: 518
+  Bytes: 25946
+  SHA-256: 3ea530d99602dfa685d615247905a189a3e1ac314e4731a51154fdba78bf9250
+  Generated via: git diff (tracked files) + git add -N (new file, for
+  diff visibility only, unstaged again immediately after) against the
+  working tree; contains no credentials (see secret-scan result below).
+
+FULL REGRESSION RESULTS
+---------------------------
+  - All 33 scripts/phase3e2-harness/*.test.ts files: PASS, 0 failures
+    (see phase3e2_task74_test_matrix.txt for the itemized list)
+  - task71-real-entrypoint-integration.test.ts: reaches genuine FULL
+    COMPOSITION PASS for the first time (see
+    phase3e2_task74_full_composition_regression.txt)
+  - task72-g2-successor-reservation.test.ts: still passes unmodified --
+    Task #72's reserved-id-vs-materialized-row repair is untouched and
+    intact
+  - `npx tsc --noEmit`: clean, no errors
+  - `npm run build`: succeeds, all routes compile
+  - `git diff --check`: clean, no whitespace/line-ending errors
+  - Secret scan over the diff: no API keys, tokens, passwords, or
+    connection strings with credentials found
+  - static-check-022.ts: 115 / 115 PASS
+  - static-check-023.ts: 455 / 455 PASS
+  - Migration 023 SHA-256: confirmed
+    810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+    (matches the authoritative value in this task's spec exactly)
+  - Migration 024: confirmed absent
+
+CONTRACT-PRESERVATION CHECKS
+--------------------------------
+  - Task #73 Decision A preserved: G2-T7 remains the sole authorized
+    physical deleter of G2_SUCCESSOR_ASSESSMENT; no other code path
+    deletes it.
+  - Task #72's repair preserved exactly: reserved id at bootstrap, absent
+    at T0, parents present, writeSupersession creates the row, G2 T0-T10
+    semantics unchanged (task72-g2-successor-reservation.test.ts,
+    unmodified, still passes).
+  - G1's outer cleanup chain (`R2_G1_CLEANUP_ORDER`, 6 keys) unchanged and
+    still performs real physical deletes.
+  - Residue reconciliation, ownership validation
+    (`assertG2RetentionPlanSafe`), and final-state validation all remain
+    in place and are still invoked.
+  - No idempotent/best-effort delete, no tolerance of rowcount=0 on a real
+    delete, no swallowed cleanup errors, no ignored missing row: the new
+    `verifyAuxiliaryAbsent` throws on ANY unexpected presence, and
+    `G2_RETENTION_GUARD_FAILURE` still surfaces on any verification
+    failure exactly as it did on the old cleanup-call failure.
+  - F1-F12 contracts untouched (committed-f-local.test.ts 57/57, frozen
+    request order re-verified in task71's own test).
+  - G1 contracts untouched (r2-g1-g2-exact.test.ts, r2-g-ancestry-
+    support.test.ts both pass unmodified).
+
+INCIDENTAL FIX DISCLOSURE
+-----------------------------
+Two pre-existing, dormant test-instrumentation bugs in
+task71-real-entrypoint-integration.test.ts (unrelated to G2 successor
+ownership) were exposed and fixed once the G2 blocker was removed and
+execution reached further than any prior run. Both fixes are confined to
+that single test file's own SQL-log/stage-classification logic; neither
+touches production code, a reviewed contract, or a migration. Full detail
+in phase3e2_task74_duplicate_cleanup_repair.txt and
+phase3e2_task74_full_composition_regression.txt.

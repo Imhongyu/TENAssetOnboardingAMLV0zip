@@ -35,3 +35,4 @@
 - [Reserved fixture id vs materialized fixture row](phase3e2-task71-g2-successor-defect.md) — bootstrap must not insert a row for a key whose row-creation is owned by a later single-writer step; reserve the id, defer the INSERT.
 - [Frozen cleanup ownership conflict](frozen-cleanup-ownership-conflict.md) — two accepted subsystems each delete the same row assuming sole ownership; composing them for the first time makes the second always see "0 rows deleted."
 - [Phase 3E-2 live harness debugging patterns](phase3e2-live-harness-debugging-patterns.md) — outer catches swallow real errors (add temp instrumentation); unauthenticated dispatch needs a real-shaped publishable key even in fakes.
+- [Phase 3E-2 Task 74 — G2 duplicate delete repair](phase3e2-task74-duplicate-delete-repair.md) — resolved ownership conflict by swapping the 2nd deleter for a read-only absence check; reaching further exposed unrelated dormant test-instrumentation bugs.

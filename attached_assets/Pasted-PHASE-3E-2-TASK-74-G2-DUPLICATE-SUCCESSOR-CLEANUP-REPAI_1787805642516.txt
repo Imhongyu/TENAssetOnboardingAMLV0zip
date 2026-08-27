@@ -1,0 +1,440 @@
+PHASE 3E-2 — TASK #74
+G2 DUPLICATE SUCCESSOR CLEANUP REPAIR
+
+LOCAL IMPLEMENTATION + LOCAL VALIDATION ONLY
+
+NO LIVE SUPABASE
+NO REAL HTTP
+NO REAL DATABASE CONNECTION
+NO AUTH/MFA LIVE ACTION
+NO LIVE F1–F12
+NO LIVE G1/G2
+NO MIGRATIONS
+NO DEPLOYMENT
+DO NOT RUN TASK #57
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #73 returned:
+
+TASK #73 G2 CLEANUP OWNERSHIP CONTRACT PASS —
+SINGLE AUTHORITATIVE CLEANUP OWNER IDENTIFIED —
+TASK #72 SUCCESSOR MATERIALIZATION REPAIR ACCEPTED —
+MINIMUM LOCAL REPAIR DEFINED —
+TASK #57 REMAINS BLOCKED PENDING THAT REPAIR
+
+Task #73 established from the frozen Task #49 and Task #52 contracts that:
+
+- G2_SUCCESSOR_ASSESSMENT has exactly ONE authorized physical deletion;
+- that deletion occurs at G2-T7 inside executeR2G2T0T10;
+- the frozen cleanup contract explicitly requires no further deletion in this
+  chain;
+- a later Task #54 outer "G2 retention cleanup" performs an unauthorized second
+  physical delete;
+- the second delete is the current full-composition blocker.
+
+Task #74 must remove ONLY that duplicate physical-delete responsibility.
+
+============================================================
+1. AUTHORITATIVE CONTRACT
+============================================================
+
+Preserve Task #73 Decision A:
+
+G2 owns successor deletion.
+
+Authoritative physical-delete owner:
+
+G2-T7
+inside executeR2G2T0T10.
+
+After G2-T7:
+
+the outer G2 wrapper must NOT physically delete
+G2_SUCCESSOR_ASSESSMENT again.
+
+============================================================
+2. TASK #72 REPAIR MUST REMAIN
+============================================================
+
+Preserve Task #72 exactly:
+
+- frozen successor ID reserved at bootstrap;
+- successor row absent at T0;
+- required parents present;
+- writeSupersession INSERT creates successor;
+- G2 T0–T10 semantics unchanged.
+
+Do not re-materialize the successor at bootstrap.
+
+Do not introduce UPSERT.
+
+Do not relax T0.
+
+============================================================
+3. TARGETED CODE CHANGE
+============================================================
+
+Inspect:
+
+scripts/phase3e2-harness/r2-g-production-adapter.ts
+
+and specifically:
+
+executeG2
+
+or the current exact equivalent identified by Task #73.
+
+Remove the OUTER duplicate physical-delete pass for the G2 successor chain.
+
+Do not remove:
+
+G2-T7 internal deletion
+
+retained-evidence verification
+
+residue reconciliation
+
+ownership validation
+
+final-state validation.
+
+============================================================
+4. DO NOT MAKE DELETE IDEMPOTENT
+============================================================
+
+Do NOT solve this by:
+
+- allowing second DELETE rowcount = 0;
+- ignoring missing row;
+- converting deletion into best-effort;
+- swallowing cleanup errors.
+
+The correct fix is:
+
+SECOND PHYSICAL DELETE DOES NOT OCCUR.
+
+============================================================
+5. RETENTION / RESIDUE
+============================================================
+
+The later lifecycle must still independently verify the expected state.
+
+After G2-T7, require:
+
+successor row absent = true
+
+authorized G2 cleanup completed = true
+
+unexpected residue = 0
+
+approved retained evidence intact = true.
+
+The outer phase therefore becomes verification/reconciliation only for this
+specific G2 successor row.
+
+============================================================
+6. OTHER CLEANUP ROWS
+============================================================
+
+Do not broadly disable the outer retention-cleanup mechanism.
+
+If that mechanism legitimately owns cleanup of other rows:
+
+preserve those responsibilities.
+
+The repair must be scoped specifically to the row(s) Task #73 proves are owned
+by G2-T7.
+
+============================================================
+7. OWNERSHIP SEMANTICS
+============================================================
+
+Preserve all existing runtime ownership checks.
+
+The change is NOT:
+
+"we no longer care whether the row was cleaned."
+
+The change is:
+
+"G2-T7 is the sole authorized cleaner, and later reconciliation proves its
+result."
+
+============================================================
+8. TEST — DUPLICATE DELETE REGRESSION
+============================================================
+
+Add a focused regression proving old behavior:
+
+G2-T7 deletes successor
+→ outer cleanup attempts second delete
+→ failure.
+
+Then prove repaired behavior:
+
+G2-T7 deletes successor exactly once
+→ outer phase performs no second physical delete
+→ residue reconciliation confirms successor absent
+→ PASS.
+
+Count the physical deletion attempts explicitly.
+
+Required:
+
+G2_SUCCESSOR_ASSESSMENT physical DELETE count = exactly 1.
+
+============================================================
+9. G2 T0–T10
+============================================================
+
+Re-run the complete existing G2 T0–T10 test.
+
+Require:
+
+T0 successor absent
+
+successor INSERT succeeds
+
+all G2 state/evidence checks pass
+
+G2-T7 physical deletion succeeds once
+
+no second physical deletion
+
+final G2 reconciliation passes.
+
+============================================================
+10. TASK #71 FULL-COMPOSITION TEST
+============================================================
+
+Re-run the genuine Task #71 real-entrypoint full-composition test WITHOUT
+bypassing or altering its production path.
+
+It must now traverse:
+
+real Task57 entrypoint
+→ target precheck
+→ Auth bootstrap
+→ sign-in/token continuity
+→ MFA/AAL2
+→ fixtures
+→ F1–F12
+→ G1
+→ G2
+→ G2-T7 cleanup
+→ retained-evidence reconciliation
+→ Auth/MFA closure
+→ final residue.
+
+Expected:
+
+FULL COMPOSITION PASS.
+
+============================================================
+11. TASK #69 / #67 REGRESSION
+============================================================
+
+Preserve:
+
+real Task57 entrypoint routing
+
+correct lifecycle ordering
+
+token registry continuity
+
+stale-session proof
+
+future sign-in denial
+
+MFA factor removal
+
+Auth ban
+
+profile deactivation
+
+Class-C evidentiary retention.
+
+============================================================
+12. TASK #61 / #63 REGRESSION
+============================================================
+
+Preserve:
+
+runtime manifest continuity
+
+canonical mutation observation
+
+Class-A cleanup semantics
+
+Class-B/C retention
+
+unapproved residue = 0.
+
+============================================================
+13. F1–F12
+============================================================
+
+Do not modify F contracts or implementation.
+
+Require all F1–F12 and F7 subchecks continue PASS.
+
+============================================================
+14. G1
+============================================================
+
+Do not modify G1.
+
+Require existing G1 tests PASS unchanged.
+
+============================================================
+15. NO LIVE I/O
+============================================================
+
+Task #74 is strictly local.
+
+Require:
+
+REAL HTTP = 0
+REAL DB = 0
+LIVE AUTH = 0
+LIVE MFA = 0
+LIVE F = 0
+LIVE G1 = 0
+LIVE G2 = 0
+MAIN POC CONTACT = 0
+OLD DISPOSABLE CONTACT = 0
+MIGRATIONS = 0
+DEPLOYMENTS = 0.
+
+============================================================
+16. REGRESSION
+============================================================
+
+Run fresh:
+
+all harness tests
+
+Task #61
+Task #63
+Task #67
+Task #69
+Task #71
+Task #72
+G1
+G2
+wrong-project safety.
+
+Also require:
+
+TypeScript PASS
+
+npm run build PASS
+
+git diff --check PASS
+
+secret scan PASS
+
+static-check-022:
+115 / 115
+
+static-check-023:
+455 / 455.
+
+Migration 023 SHA remains:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024:
+
+ABSENT.
+
+============================================================
+17. UNIFIED DIFF
+============================================================
+
+Generate a genuine Task #74 unified diff.
+
+Record:
+
+lines
+bytes
+SHA-256.
+
+No credentials.
+
+============================================================
+18. REQUIRED ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task74_duplicate_cleanup_repair.txt
+
+phase3e2_task74_g2_delete_ownership_evidence.txt
+
+phase3e2_task74_full_composition_regression.txt
+
+phase3e2_task74_test_matrix.txt
+
+phase3e2_task74_validation.txt
+
+phase3e2_task74_result.txt
+
+plus genuine unified diff.
+
+============================================================
+19. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #74 G2 DUPLICATE CLEANUP REPAIR PASS —
+G2-T7 CONFIRMED AS SOLE SUCCESSOR DELETE OWNER —
+OUTER DUPLICATE PHYSICAL DELETE REMOVED —
+G2 T0–T10 PASS —
+GENUINE TASK57 FULL-COMPOSITION PASS —
+FINAL RESIDUE RECONCILIATION PASS —
+ZERO LIVE I/O —
+READY FOR FINAL INDEPENDENT PRE-LIVE REVIEW
+
+B.
+
+TASK #74 REPAIR PARTIAL —
+TASK #57 REMAINS BLOCKED
+
+C.
+
+TASK #74 REPAIR FAIL —
+TASK #57 REMAINS BLOCKED
+
+D.
+
+TASK #74 NEW CONTRACT CONFLICT FOUND —
+STOP FOR GOVERNANCE REVIEW
+
+============================================================
+20. STOP
+============================================================
+
+If PASS:
+
+STOP.
+
+DO NOT CONTACT R2.
+
+DO NOT RUN TASK #57.
+
+Next gate:
+
+ONE FINAL INDEPENDENT ACTUAL-FILE PRE-LIVE REVIEW.
+
+If that review passes:
+
+PROCEED DIRECTLY TO CONTROLLED LIVE TASK #57.
+
+STOP.

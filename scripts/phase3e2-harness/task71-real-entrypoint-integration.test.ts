@@ -359,13 +359,19 @@ async function main(): Promise<void> {
     }
   }
 
-  // Precomputed once F dispatch has finished (see below): the exact
-  // (table, id) pairs committed-F's own Class-A cleanup plan will target,
-  // derived from the SAME evolved manifest the real orchestrator uses. This
-  // lets the DELETE handler unambiguously tell an F-owned cleanup delete
-  // apart from a G-internal delete on the same table (e.g. cpi_assessments)
-  // without guessing from SQL text alone.
-  let expectedCleanupFTargets: Set<string> | undefined;
+  // Derived fresh from `liveManifest` at every DELETE (not precomputed once
+  // before the run): committed-F's dynamic fixture ids (e.g. F3/F4's
+  // created cases) are only captured into `liveManifest` DURING F1-F12
+  // dispatch (see captureCommittedFGeneratedFixtureId above), so the exact
+  // (table, id) pairs committed-F's own Class-A cleanup plan will target
+  // are only known once F dispatch has finished -- which is provably true
+  // by the time cleanup deletes run, per the F-before-G-before-cleanup
+  // ordering this file already asserts below. Recomputing per-call (cheap,
+  // fixed-size plan) avoids relying on any separate out-of-band assignment
+  // ever running before the SQL handler needs it.
+  const expectedCleanupFTargetsNow = (): Set<string> => new Set(
+    createCommittedFPlanFromManifest(liveManifest).scenarios.flatMap((s) => s.cleanupInstructions).map((i) => `${i.table}:${i.id}`),
+  );
   let firstCleanupFDeleteIndex: number | undefined;
   let lastGIndex: number | undefined;
   let firstClosureIndex: number | undefined;
@@ -511,7 +517,15 @@ async function main(): Promise<void> {
         const columns = selectColumnsMatch[1].split(",").map((c) => c.trim());
         const table = selectColumnsMatch[2];
         const row = rowsByTableId.get(`${table}:${String(params[0])}`);
-        if (selectColumnsMatch[0].includes("cpi_assessments")) log("G", `select-columns ${table}`);
+        // F8-F11's own authorization logic legitimately reads cpi_assessments
+        // (checking current/stale/config status) before any real G1/G2 call
+        // is ever made, so this SQL shape alone cannot tell an F read apart
+        // from a genuine G1/G2 read on the same table. Disambiguate using
+        // whether F1-F12 dispatch has already fully finished, matching the
+        // ordering this file itself proves elsewhere (F entirely precedes G).
+        if (selectColumnsMatch[0].includes("cpi_assessments")) {
+          log(behavioralIndex < COMMITTED_F_REQUEST_ORDER.length ? "F" : "G", `select-columns ${table}`);
+        }
         if (!row) return { rows: [], rowCount: 0 };
         const projected: Record<string, unknown> = {};
         for (const c of columns) projected[c] = row[c] ?? null;
@@ -523,7 +537,7 @@ async function main(): Promise<void> {
         const id = String(params[0]);
         const key = `${table}:${id}`;
         const existed = liveRows.delete(key);
-        if (expectedCleanupFTargets && expectedCleanupFTargets.has(key)) {
+        if (expectedCleanupFTargetsNow().has(key)) {
           cleanupFDeleteCount += 1;
           const idx = log("cleanup-F", key);
           if (firstCleanupFDeleteIndex === undefined) firstCleanupFDeleteIndex = idx;
@@ -602,13 +616,6 @@ async function main(): Promise<void> {
     console.log("stage log:", combinedLog.map((e) => `${e.index}:${e.stage}:${e.detail}`).join("\n"));
     console.log("insertCount", insertCount, "behavioralIndex", behavioralIndex, "usersById.size", usersById.size);
   }
-
-  // Precompute expected cleanup targets from the final evolved manifest, for
-  // the assertions below (this mirrors exactly what the real orchestrator
-  // used, computed independently here from the same public API).
-  expectedCleanupFTargets = new Set(
-    createCommittedFPlanFromManifest(liveManifest).scenarios.flatMap((s) => s.cleanupInstructions).map((i) => `${i.table}:${i.id}`),
-  );
 
   // === Section 8/9: the real composition reached full PASS ==============
   expect(report.classification === "PASS", `expected PASS through the real CLI seam, got ${report.classification}: ${report.message}`);

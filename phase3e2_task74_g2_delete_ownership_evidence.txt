@@ -1,0 +1,67 @@
+PHASE 3E-2 — TASK #74: G2 DELETE OWNERSHIP EVIDENCE
+======================================================
+
+Restates and extends Task #73's ownership finding with the concrete,
+countable proof produced by this task's implementation and its dedicated
+regression test (task74-g2-duplicate-cleanup-repair.test.ts).
+
+OWNERSHIP CLAIM (unchanged from Task #73 Decision A)
+-------------------------------------------------------
+G2-T7, inside the frozen `executeR2G2T0T10` (r2-live-g-transport.ts's
+`cleanupRemovableSuccessorEffects`, invoked from within the unmodified G2
+T0-T10 sequence), is the SOLE authorized physical deleter of the
+G2_SUCCESSOR_ASSESSMENT row:
+  - Clears the prior assessment's `superseded_by` FK
+    (`UPDATE cpi_assessments SET superseded_by = NULL WHERE id = $1 AND
+    superseded_by = $2`).
+  - Issues exactly one `DELETE FROM cpi_assessments WHERE id = $1` for the
+    successor id, on its own connection, with its own commit.
+  - G2's own frozen readers (`readT8`, `readT10`) already independently
+    verify the successor's absence via count queries, BEFORE the outer
+    wrapper runs at all.
+
+COUNTABLE PROOF (this task)
+------------------------------
+task74-g2-duplicate-cleanup-repair.test.ts section 1 (reproduction) drives
+the exact OLD failure condition directly: a first physical-delete attempt
+succeeds (rowCount 1, models G2-T7), a second attempt on the same row
+reports rowCount 0 -- the precise condition that used to throw
+G2_RETENTION_GUARD_FAILURE and permanently block Task #57.
+
+Section 2 (repaired behavior) drives the ACTUAL current
+`createR2ProductionGIoAdapter` end to end and asserts, via an explicit
+physical-delete counter on a shared fake row store:
+  - attemptCount() === 1  (exactly one physical DELETE attempt total)
+  - successCount() === 1  (that one attempt succeeded)
+  - the outer cleanup transport's `cleanupAuxiliaryClassA` (a real
+    physical delete) is never invoked for G2_SUCCESSOR_ASSESSMENT
+  - the outer cleanup transport's `verifyAuxiliaryAbsent` (read-only) IS
+    invoked for G2_SUCCESSOR_ASSESSMENT
+  - the adapter's overall outcome is "success"
+
+Section 3 (fail-closed proof) confirms the outer verification step is a
+genuine check, not a rubber stamp: when G2-T7's own internal cleanup is
+skipped (modeling a hypothetical genuine failure) the outer
+`verifyAuxiliaryAbsent` detects the row is still present, throws, and the
+adapter surfaces `outcome: "error"` with `errorClass:
+"G2_RETENTION_GUARD_FAILURE"` -- the exact same error class the old
+(removed) double-delete path used, so failure semantics for a real defect
+are unchanged.
+
+SCOPE BOUNDARY PRESERVED
+---------------------------
+The fix is confined to G2_SUCCESSOR_ASSESSMENT. The G1 chain
+(`R2_G1_CLEANUP_ORDER`, 6 keys) is untouched and still receives a real
+physical delete via `cleanupAuxiliaryClassA` in the outer phase, proven by
+the updated full-path assertion in r2-g-production-wiring.test.ts:
+`gCalls` still contains `cleanup:` entries for the G1 chain, but never
+`cleanup:G2_SUCCESSOR_ASSESSMENT`, and does contain
+`verify-absent:G2_SUCCESSOR_ASSESSMENT`.
+
+CONCLUSION
+----------
+The outer G2 retention phase is now genuinely "verification/reconciliation
+only" for the successor row, as Task #74 Section 5 required: it
+independently proves (read-only) that the row is absent, that G2-T7's
+cleanup completed, and it still fails closed on a genuine defect -- without
+ever attempting a second physical delete.
