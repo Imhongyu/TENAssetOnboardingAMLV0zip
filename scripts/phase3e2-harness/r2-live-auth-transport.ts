@@ -11,6 +11,7 @@
  * project-routing key alongside the caller's own bearer token once one
  * exists.
  */
+import { createHash } from "node:crypto";
 import type { R2FetchLike, R2FetchResponse } from "./r2-live-http-transport";
 import { totp } from "./r2-live-totp";
 import type {
@@ -367,9 +368,37 @@ export function createR2LiveUserSessionTransport(configuration: R2LiveAuthTransp
   return Object.freeze(transport);
 }
 
-/** Deterministic per-fixture password. Never logged; only ever passed straight into GoTrue admin/token calls. */
+/**
+ * Task #84 repair. Deterministic per-fixture password: same
+ * `{marker, persona}` always recomputes to the exact same string, nothing is
+ * ever persisted (DB, manifest, artifact, env var, or log) and it is never
+ * derived any other way -- this is the sole source for both the initial
+ * sign-in password and the Task #76 post-ban future-sign-in denial proof.
+ *
+ * The prior derivation (`Task58-${marker}-${persona}-Aa1!`) raw-concatenated
+ * two variable-length identifiers, so its UTF-8 byte length grew with
+ * `marker`/`persona` length with no upper bound. Real GoTrue (bcrypt-backed)
+ * silently returns HTTP 500 past 72 UTF-8 bytes -- confirmed by direct
+ * reproduction against R2 (Task #57's first live run; see
+ * .agents/memory/phase3e2-task57-first-live-run-blocker.md). Longer persona
+ * identifiers (e.g. "complianceOfficer", "relationshipManager") pushed real
+ * marker lengths over that boundary.
+ *
+ * This derivation is bounded BY CONSTRUCTION rather than by accident of
+ * input length: `marker` and `persona` are folded into a fixed-size SHA-256
+ * digest (32 bytes -> 43 base64url characters, no padding) before any
+ * fixed-width acceptance-only prefix/suffix is added, so the total length
+ * never depends on how long a caller's marker or persona string is.
+ * Total length is a compile-time-constant 57 ASCII characters (57 bytes),
+ * far under the 72-byte boundary regardless of input length. The literal
+ * "R2Accept-"/"-Aa1!" wrapper exists only to satisfy typical Auth password
+ * complexity rules (upper/lower/digit/symbol) independent of hash content.
+ */
 export function deriveR2SyntheticPassword(request: AuthUserCreation): string {
-  return `Task58-${request.marker}-${request.persona}-Aa1!`;
+  const digest = createHash("sha256")
+    .update(`phase3e2-r2-synthetic-acceptance-password:${request.marker}:${request.persona}`, "utf8")
+    .digest("base64url");
+  return `R2Accept-${digest}-Aa1!`;
 }
 
 export function createR2LiveAuthTransportPorts(configuration: R2LiveAuthTransportConfiguration): R2AuthTransportPorts {

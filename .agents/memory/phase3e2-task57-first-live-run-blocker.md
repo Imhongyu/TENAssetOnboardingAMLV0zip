@@ -1,6 +1,6 @@
 ---
 name: Phase 3E-2 Task 57 — first live run blocker
-description: Real GoTrue/bcrypt password-length limit and a double-closure reporting gap found on the very first genuine live R2 acceptance run.
+description: Real GoTrue/bcrypt password-length limit, and a residue-reconciliation precondition-guard defect (not a double-closure) found on the first genuine live R2 acceptance run.
 ---
 
 ## Password length vs GoTrue/bcrypt
@@ -11,10 +11,12 @@ Any synthetic-user password derivation that concatenates a run marker + persona 
 
 **How to apply:** before trusting a "creation succeeded" fake-backed test as proof a live create will work, check whether any derived string (password, token, slug) has an unbounded length that depends on run-scoped or user-scoped identifier length.
 
-## Double-closure reporting gap (self-inflicted false failure)
+## "Also failed" reporting gap — corrected root cause (was mis-attributed to double-closure)
 
-When Auth bootstrap fails partway through persona creation, one accepted subsystem (phaseOne's own Task 80/82 compensation) already deletes the exact created identity — confirmed independently via direct Auth admin query (0 residual users). A second, later subsystem in the same lifecycle orchestrator then *also* iterates auth-closure targets and tries to close/read-retained-evidence on that same now-deleted identity, which fails (404/not found) and gets recorded as a generic lifecycle failure — producing a misleading "cleanup/closure/residue also failed" message even though the true database state is already clean.
+An earlier pass at this project recorded the "cleanup/closure/residue also failed" symptom as a double-closure defect (a second subsystem re-attempting to close an identity the first one already deleted). A later, full code trace plus a local reproduction using real high-level production code and fake low-level I/O **disproved that specific mechanism**: the closure sweep is never even invoked in this scenario, because the all-or-nothing bootstrap-then-compensate design means an already-compensated identity is structurally never exposed to it (its target list resolves empty whenever compensation happens at all). No double-delete of an Auth identity was reproducible through any traced path.
 
-**Why this matters:** this is the same shape as the general "two accepted subsystems each assume sole ownership of the same cleanup" trap (see manifest-continuity-vs-reference-equality.md and frozen-cleanup-ownership-conflict.md), but specific instance not previously caught because it only manifests when a real failure actually occurs mid-bootstrap against a real backend — fake-backed tests rarely inject a real failure at that exact point with real backend behavior.
+The real, reproduced cause was different and narrower: an unconditional post-failure reconciliation step (residue check) called into a low-level adapter whose own internal "have I bootstrapped yet" precondition flag was never set (because the real failure happened *before* that adapter's bootstrap call was ever attempted) — so it threw a generic precondition error that got folded into the lifecycle's accumulated failure list, even though there was categorically nothing to reconcile.
 
-**How to apply:** when a lifecycle failure report says cleanup/closure "also failed," always independently re-verify actual residue (don't trust the self-report) before concluding cleanup is unsafe — the report can be a false negative caused by a second subsystem tripping over a resource the first one already correctly removed.
+**Why this matters:** a plausible-sounding "two subsystems fight over the same cleanup" story (matching a known general trap — see manifest-continuity-vs-reference-equality.md and frozen-cleanup-ownership-conflict.md) is not automatically the right diagnosis just because the symptom fits the shape. Treat an inferred root cause as a hypothesis until it survives an actual code trace + reproduction with real high-level logic, not as settled fact — even once written down.
+
+**How to apply:** when a lifecycle failure report says cleanup/closure/residue "also failed," don't assume which of {closure sweep, residue reconciliation, a post-op read-back, some other exception path} is responsible. Reproduce locally with real high-level code and fake low-level I/O, log which sub-step actually threw, and check whether the failed sub-step's own precondition/gating logic assumed an earlier step had run that in fact never started.

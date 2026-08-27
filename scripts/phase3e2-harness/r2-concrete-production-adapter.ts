@@ -350,8 +350,20 @@ export function createR2ManifestBoundExecutionSupport(
 ): R2ProductionExecutionSupport {
   const ruleByKey = new Map(rules.map((rule) => [rule.key, rule]));
   let manifest: CommittedFManifest | undefined;
+  // Task #84 — distinct from `manifest` above: `manifest` is only set once
+  // `bootstrapFixtureGraph` fully validates and returns successfully, but
+  // `readUnexpectedResidue` (below) must be able to tell the difference
+  // between "the low-level SQL bootstrap call was never even attempted"
+  // (categorically zero possible fixture residue, since nothing was ever
+  // materialized) and "it was attempted but never confirmed" (unknown DB
+  // state -- must stay fail-closed and still run the real check). Set as the
+  // very first statement of `bootstrapFixtureGraph`, before any I/O or
+  // validation, so it is true whenever `ports.bootstrapFixtureGraph` was
+  // called at all, regardless of how that call or later validation turned out.
+  let bootstrapAttempted = false;
   return Object.freeze({
     async bootstrapFixtureGraph(request: { readonly manifest: CommittedFManifest }) {
+      bootstrapAttempted = true;
       const result = await ports.bootstrapFixtureGraph(request);
       if (result.fixtureGraphProvisioned !== true || result.manifest.projectRef !== request.manifest.projectRef
         || result.manifest.marker !== request.manifest.marker || result.manifest.runId !== request.manifest.runId) {
@@ -426,6 +438,17 @@ export function createR2ManifestBoundExecutionSupport(
       return owned && await ports.revalidateFixtureOwnership(request);
     },
     async readUnexpectedResidue(request: { readonly manifest: CommittedFManifest }) {
+      // Task #84 — narrowly scoped to the demonstrated defect only: when the
+      // low-level SQL fixture bootstrap was NEVER attempted (persona Auth
+      // creation itself failed first), there is categorically nothing this
+      // check could find, because `ports.bootstrapFixtureGraph` never ran
+      // and no fixture row was ever materialized. Returning empty residue
+      // here is not a weakening of the safety net -- it reports a state that
+      // is structurally guaranteed, not inferred. Any other unconfirmed
+      // state (bootstrap WAS attempted but never validated successfully)
+      // keeps the original fail-closed throw below, since real rows may
+      // have been written before validation failed.
+      if (!bootstrapAttempted) return [];
       if (!manifest) throw new Error("R2 residue read occurred before fixture bootstrap.");
       assertCommittedFManifestContinuity(manifest, request.manifest);
       const residue = await ports.readUnexpectedResidue({ manifest: request.manifest });
