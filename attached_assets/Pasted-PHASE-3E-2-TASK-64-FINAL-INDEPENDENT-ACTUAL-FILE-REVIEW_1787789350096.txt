@@ -1,0 +1,584 @@
+PHASE 3E-2 — TASK #64
+FINAL INDEPENDENT ACTUAL-FILE REVIEW
+OF COMPLETE LIVE TRANSPORT + MUTATION OBSERVATION LAYER
+
+REVIEW ONLY
+
+NO SOURCE CHANGES
+NO FIXES
+NO NEW IMPLEMENTATION PLAN
+NO LIVE R2
+NO HTTP
+NO DATABASE CONNECTION
+NO AUTH/MFA
+NO LIVE F1–F12
+NO LIVE G1/G2
+NO MIGRATIONS
+NO DEPLOYMENT
+DO NOT RUN TASK #57
+
+============================================================
+0. PURPOSE
+============================================================
+
+Task #63 returned:
+
+TASK #63 CANONICAL MUTATION OBSERVATION REPAIR PASS —
+F3–F12 BUSINESS-DELTAS OBSERVED FROM CANONICAL STATE —
+ALL F1–F12 RECONCILIATION PASS —
+FULL CONCRETE COMPOSITION PASS THROUGH CLEANUP/RESIDUE —
+TASK #61 REGRESSION PASS —
+ZERO LIVE I/O —
+READY FOR FINAL INDEPENDENT LIVE-TRANSPORT REVIEW
+
+Task #64 must independently verify the COMPLETE actual-file state from:
+
+- current source;
+- current tests;
+- current call graph;
+- current unified diff;
+- canonical migrations/contracts.
+
+Do not rely on Task #63 summaries.
+
+============================================================
+1. LIVE TRANSPORT COMPLETENESS
+============================================================
+
+Verify concrete implementations exist and are wired for:
+
+- R2-only configuration
+- Auth admin
+- password sign-in
+- MFA/TOTP
+- authenticated HTTP/PostgREST
+- typed RPC
+- PostgreSQL connection factory
+- 57/57 committed-F fixture transport
+- 27/27 auxiliary fixture transport
+- evidence/catalog reads
+- cleanup
+- G1
+- G2
+- live-R2 composition entrypoint.
+
+Interfaces alone are insufficient.
+
+============================================================
+2. WRONG-PROJECT SAFETY
+============================================================
+
+Trace configuration reads.
+
+Verify Phase 3E-2 live transport code cannot use:
+
+SUPABASE_URL
+
+SUPABASE_SERVICE_ROLE_KEY
+
+generic application Supabase clients
+
+generic DB fallbacks.
+
+Only explicit R2 configuration may be consumed.
+
+Authorized project:
+
+mponcjvkshoohlilgjcz
+
+Hard deny:
+
+vwfrvxjiaoqhjaerbwau
+
+tllpcjwhqmvfkietzghq
+
+localhost
+
+unknown host/ref mismatch.
+
+============================================================
+3. CANONICAL SCHEMA
+============================================================
+
+Verify production transport contains no active use of nonexistent:
+
+case_audit_log
+
+security_events.payload
+
+cpi_assessments.status
+
+profiles.primary_role
+
+profiles.additional_roles.
+
+Expected canonical mappings include:
+
+audit_events
+
+security_events.metadata
+
+audit_events.user_id
+
+audit_events.old_value/new_value
+
+cpi_assessments.superseded_at
+
+cpi_assessments.superseded_by
+
+G1 lock probe:
+cpi_assessments.review_date
+
+and the canonical role/grant model frozen by Task #60.
+
+============================================================
+4. FIXTURE COVERAGE
+============================================================
+
+Verify exhaustively:
+
+Committed-F:
+57 / 57 supported
+
+Auxiliary:
+27 / 27 supported
+
+Unsupported frozen key:
+0
+
+Duplicate family assignment:
+0
+
+Key/ID collision:
+0
+
+Unknown key:
+FAIL CLOSED.
+
+Inspect actual exhaustive tests rather than accepting reported counts.
+
+============================================================
+5. AUXILIARY MATERIALIZATION
+============================================================
+
+Verify:
+
+materializeAuxiliaryGraph
+
+or current equivalent has a genuine concrete implementation.
+
+Prove the real live composition bootstrap can materialize all 27 auxiliary
+fixtures through the production transport.
+
+Check exact:
+
+table
+columns
+required values
+FK parents
+ownership
+materialization order
+postconditions.
+
+============================================================
+6. MUTATION OBSERVATION — CRITICAL
+============================================================
+
+Inspect the repaired:
+
+readObservationForEntities
+
+or its exact current equivalent.
+
+Verify it does NOT:
+
+- hardcode actualMutations = [];
+- simply echo expected mutation without independent proof;
+- infer success from HTTP/RPC response alone;
+- infer success from audit event alone.
+
+For every mutating scenario it must first execute bounded canonical-state reads
+and prove the required mutation.
+
+Only after exact proof may it return the frozen observation model.
+
+============================================================
+7. FAIL-CLOSED OBSERVATION
+============================================================
+
+Verify mutation reconciliation fails on:
+
+missing row
+
+wrong row ID
+
+wrong firm
+
+wrong owner/profile
+
+wrong run marker
+
+wrong canonical field
+
+unexpected extra state
+
+wrong soft-delete state
+
+wrong evidence link state
+
+unknown scenario/mutation shape.
+
+No unrecognized mutation may be treated as PASS.
+
+============================================================
+8. F1–F12 READINESS
+============================================================
+
+Trace all:
+
+F1
+F2
+F3
+F4
+F5
+F6
+
+F7-1
+F7-2
+F7-3
+F7-4
+F7-5
+
+F8
+F9
+F10
+F11
+F12
+
+through:
+
+request dispatch
+→ canonical state observation
+→ audit reconciliation
+→ security reconciliation
+→ expected business delta equality.
+
+Return CLOSED / OPEN for every item.
+
+============================================================
+9. AUDIT PAYLOAD FIX
+============================================================
+
+Task #63 reports a second latent bug was repaired:
+
+audit-event payload previously omitted identity fields directly consumed by the
+validator.
+
+Inspect the actual repair.
+
+Verify the production evidence path carries the exact canonical identity fields
+required by reconciliation and does not fabricate them from expected values.
+
+============================================================
+10. TASK #61 MANIFEST CONTINUITY
+============================================================
+
+Re-verify:
+
+assertCommittedFManifestContinuity
+
+or current equivalent.
+
+Confirm cleanup uses the latest semantically valid runtime manifest after
+generated fixture-ID captures.
+
+No object-reference ownership check.
+
+No stale bootstrap manifest.
+
+No silent legitimate cleanup no-op.
+
+============================================================
+11. CLEANUP / RESIDUE
+============================================================
+
+Verify the full production path reaches actual:
+
+Class-A cleanup
+
+Class-B/C protection
+
+retained-referent reconciliation
+
+unexpected-residue reconciliation.
+
+PASS requires:
+
+UNAPPROVED RESIDUE = 0
+
+and approved retained evidence remains.
+
+============================================================
+12. G1
+============================================================
+
+Verify G1 production path remains:
+
+exact T0–T8
+
+canonical review_date lock probe
+
+BEGIN / locking assertions / ROLLBACK
+
+post-rollback verification
+
+no commit on PASS
+
+no PostgREST tx=rollback dependency.
+
+============================================================
+13. G2
+============================================================
+
+Verify G2 remains:
+
+exact T0–T10
+
+two independent connections
+
+committed semantics
+
+superseded_at / superseded_by
+
+dedicated Task #52 questionnaire version
+
+exact final-state equality
+
+audit evidence
+
+retained referents
+
+zero unapproved residue.
+
+============================================================
+14. FULL CONCRETE COMPOSITION
+============================================================
+
+Inspect:
+
+r2-live-full-composition.test.ts
+
+or current equivalent.
+
+Require a genuine test path through:
+
+live-R2 composition entrypoint
+→ concrete Auth/HTTP/PG transports
+→ fake low-level fetch/pg only
+→ bootstrap
+→ F1–F12
+→ mutation observation
+→ audit/security reconciliation
+→ G1
+→ G2
+→ cleanup
+→ retention
+→ final residue.
+
+High-level production transports must NOT be replaced with mocks.
+
+============================================================
+15. TEST SUBSTANCE
+============================================================
+
+Task #63 reports:
+
+26 / 26 harness test files
+1087 checks
+
+Re-run fresh.
+
+Inspect substance of:
+
+fixture transport
+mutation observation
+full composition
+manifest continuity
+cleanup
+G1/G2
+wrong-project safety
+
+rather than relying solely on counts.
+
+============================================================
+16. ORPHANED LEGACY SAFETY
+============================================================
+
+Task #62 noted an orphaned legacy function without a forbidden-ref guard.
+
+Verify it remains unreachable from all current production/live composition
+entrypoints.
+
+If reachable:
+
+BLOCKING.
+
+If unreachable:
+
+record as technical debt only.
+
+============================================================
+17. LIVE COMPOSITION INERTNESS
+============================================================
+
+Verify:
+
+import = zero I/O
+
+construction = zero I/O
+
+secret presence alone = zero activation
+
+default CLI = no live connection.
+
+A separate explicit live transport smoke/acceptance invocation must still be
+required.
+
+============================================================
+18. STATIC / MIGRATION GOVERNANCE
+============================================================
+
+Require fresh:
+
+TypeScript PASS
+
+production build PASS
+
+git diff --check PASS
+
+secret scan PASS
+
+static-check-023:
+455 / 455
+
+Migration 023 SHA:
+
+810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+
+Migration 024:
+
+ABSENT.
+
+============================================================
+19. REQUIRED CLOSURE TABLE
+============================================================
+
+Return CLOSED / OPEN for:
+
+1. R2-only configuration
+2. Auth/MFA transport
+3. HTTP/RPC transport
+4. PostgreSQL transport
+5. 57/57 fixture coverage
+6. 27/27 auxiliary coverage
+7. canonical schema
+8. evidence semantics
+9. F1–F12 mutation observation
+10. runtime manifest continuity
+11. cleanup ownership
+12. residue reconciliation
+13. G1
+14. G2
+15. full production composition
+16. live activation boundary.
+
+For any OPEN finding report:
+
+FILE
+SYMBOL
+CURRENT BEHAVIOR
+REQUIRED BEHAVIOR
+WHY BLOCKING
+MINIMUM REPAIR
+
+DO NOT REPAIR.
+
+============================================================
+20. LIVE ACTION ACCOUNTING
+============================================================
+
+Must remain:
+
+REAL HTTP: 0
+REAL DB: 0
+AUTH: 0
+MFA: 0
+LIVE F: 0
+LIVE G1: 0
+LIVE G2: 0
+MAIN POC CONTACT: 0
+OLD DISPOSABLE CONTACT: 0
+MIGRATIONS: 0
+DEPLOYMENTS: 0.
+
+============================================================
+21. REQUIRED ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task64_final_transport_review.txt
+
+phase3e2_task64_f_suite_review.txt
+
+phase3e2_task64_cleanup_g_review.txt
+
+phase3e2_task64_composition_safety_review.txt
+
+phase3e2_task64_blocker_summary.txt
+
+phase3e2_task64_result.txt
+
+Review only.
+
+============================================================
+22. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #64 FINAL LIVE-TRANSPORT REVIEW PASS —
+COMPLETE R2 TRANSPORT LAYER ACCEPTED —
+F1–F12 MUTATION RECONCILIATION ACCEPTED —
+CLEANUP/RESIDUE ACCEPTED —
+G1/G2 ACCEPTED —
+LIVE COMPOSITION ACCEPTED AND INERT —
+READY FOR MINIMAL REAL R2 TRANSPORT SMOKE TEST
+
+B.
+
+TASK #64 FINAL LIVE-TRANSPORT REVIEW FAIL —
+LIVE ACCEPTANCE REMAINS BLOCKED
+
+C.
+
+TASK #64 REVIEW NOT PROVABLE —
+LIVE ACCEPTANCE REMAINS BLOCKED
+
+============================================================
+23. STOP
+============================================================
+
+IF PASS:
+
+STOP.
+
+DO NOT RUN TASK #57.
+
+DO NOT MUTATE R2.
+
+The next gate is a MINIMAL REAL R2 TRANSPORT SMOKE TEST only.
+
+STOP.

@@ -1,0 +1,146 @@
+PHASE 3E-2 — TASK #64
+FINAL INDEPENDENT ACTUAL-FILE REVIEW
+PART 2 — MUTATION OBSERVATION, FAIL-CLOSED BEHAVIOR, F1–F12 READINESS,
+AUDIT PAYLOAD FIX
+=====================================================================
+REVIEW ONLY. Evidence below was read fresh from the current file
+contents of scripts/phase3e2-harness/r2-live-fixture-transport.ts,
+committed-f-executor.ts, and committed-f-validator.ts on 2026-08-27 --
+not taken from Task #63's own summary.
+
+6. MUTATION OBSERVATION — CLOSED
+---------------------------------------------------------------------
+Inspected `readObservationForEntities` (r2-live-fixture-transport.ts:1241-1300)
+and its helpers `r2DeriveActualMutations` (:1221-1230) and
+`r2VerifyExpectedMutation` (:1141-1210), fresh, line-by-line:
+- Does NOT hardcode `actualMutations = []`: `actualMutations` is computed
+  by `await r2DeriveActualMutations(conn, scenario)` (:1291), which loops
+  `scenario.expectedMutations` and independently re-verifies each one
+  against the database (:1226-1228); a scenario with zero expected
+  mutations naturally yields an empty array, but that is a real, per-
+  scenario, data-driven empty array, not an unconditional constant.
+- Does NOT simply echo the expected mutation without independent proof:
+  `r2VerifyExpectedMutation` (:1141-1210) issues a real, bounded,
+  exact-rowId `SELECT` against the specific table/columns the mutation
+  claims changed, and only after comparing the read values to the
+  expected post-state does it return true/false; the caller
+  (`r2DeriveActualMutations`, :1227) only pushes the mutation into
+  `actual` when that real predicate returned true.
+- Does NOT infer success from the HTTP/RPC response alone: the executor
+  (committed-f-executor.ts:177-196) processes the request receipt
+  (`assertRequestReceipt`) entirely separately from, and before, calling
+  `adapter.readScenarioObservation(resolvedScenario)` -- a successful
+  receipt does not by itself feed into `actualMutations` at all; only the
+  independent SQL read does.
+- Does NOT infer success from the audit event alone: mutation
+  verification (`r2VerifyExpectedMutation`) reads business tables (cases,
+  cpi_evidence_links, cpi_assessments) directly; it never derives a
+  mutation's truth from `audit_events` rows. Audit-event verification is
+  a fully separate code path (:1248-1290) that independently reads
+  `audit_events` and is reconciled separately by
+  `reconcileCommittedFScenario` (see item 8 below).
+- For every mutating scenario, the bounded canonical-state read happens
+  BEFORE any frozen object is returned: `r2DeriveActualMutations` always
+  executes its per-mutation `SELECT` and awaits the result before
+  deciding whether to push the object (:1227); there is no path that
+  returns the frozen object first and checks later.
+
+7. FAIL-CLOSED OBSERVATION — CLOSED
+---------------------------------------------------------------------
+Verified directly in `r2VerifyExpectedMutation` (r2-live-fixture-transport.ts:1141-1210)
+and the negative-test suite in r2-live-fixture-transport.test.ts (fresh
+re-run: 91 checks passed):
+- Missing row: `!!row && ...` short-circuits false when `result.rows[0]`
+  is undefined for every predicate branch (:1161, :1171, :1180, :1197,
+  :1206) -- proven by the "missing row entirely" negative test.
+- Wrong row ID (cross-run row): the `WHERE id = $1` predicate is always
+  bound to the exact `mutation.rowId`; a row existing under a different
+  ID is never read -- proven by the explicit "cross-run row" negative
+  test.
+- Wrong firm / wrong owner: for `cases`/`row` mutations, `row.firm_id`
+  and `row.created_by` must exactly equal the real actor/firm UUIDs
+  resolved from the scenario's own `expectedAuditEvents` (:1154-1161) --
+  proven by dedicated "wrong firm" and "wrong owner" negative tests.
+- Wrong canonical field: literal-column mutations (`client_name`,
+  `status` on `cases`) require exact string equality against
+  `mutation.post` (:1200-1206) -- proven by the "wrong field value"
+  negative test.
+- Wrong soft-delete state / wrong evidence link state: the
+  `removed_at`/`removed_by` predicate requires `removed_at !== null AND
+  removed_by === actorUserId` (:1197); the "active link" predicate
+  requires `removed_at === null` (:1171) -- proven by "wrong soft-delete
+  state," "wrong soft-delete owner," and "wrong link state" (already-
+  removed link) negative tests.
+- Unexpected extra state: `reconcileCommittedFScenario`
+  (committed-f-validator.ts) independently counts any observed mutation
+  not matched to an expected one as `unexpectedBusinessDeltaCount` --
+  proven directly by the "unexpected extra mutation" test in
+  r2-live-fixture-transport.test.ts, which calls
+  `reconcileCommittedFScenario` (untouched validator code) directly with
+  a fabricated extra mutation and asserts `passed === false` and
+  `unexpectedBusinessDeltaCount === 1`.
+- Unknown scenario/mutation shape: any `{table, column}` combination not
+  explicitly handled by the dispatch falls through to `return false`
+  (:1182, :1209) -- fails closed, never throws, never guesses.
+No code path in `r2VerifyExpectedMutation` or `r2DeriveActualMutations`
+can return `true` for an unrecognized mutation shape or a database state
+that does not literally satisfy the read predicate.
+
+8. F1–F12 READINESS — trace: request dispatch -> canonical state
+   observation -> audit reconciliation -> security reconciliation ->
+   expected business delta equality
+---------------------------------------------------------------------
+Full pipeline traced fresh in committed-f-executor.ts:150-220 and
+committed-f-validator.ts (reconcileCommittedFScenario, ~lines 260-408):
+per scenario, `executeRequest` dispatches each request and validates the
+receipt (:154-180); after all requests, `adapter.readScenarioObservation`
+performs the canonical-state read (:196); `reconcileCommittedFScenario`
+then computes, in one pass: `unexpectedBusinessDeltaCount` /
+`missingMutationCount` (business delta equality against
+`expectedMutations`), `unexpectedAuditEventCount` / `missingAuditEventCount`
+/ `missingAuditPayloadPathCount` (audit reconciliation, including the
+per-payload-path equality check at committed-f-validator.ts:364-375), and
+`unexpectedSecurityEventCount` (security reconciliation,
+committed-f-validator.ts:387-388) -- `passed` requires all seven counters
+to be exactly zero (:389-395). F7 additionally runs 5 independent
+subcheck reconciliations via the same function against
+per-subcheck-scoped scenario/observation slices
+(committed-f-executor.ts:198-220).
+
+Item      | CLOSED/OPEN | Basis
+--------- | ----------- | -----------------------------------------------
+F1        | CLOSED      | Denial-only, zero expectedMutations/AuditEvents; reconciliation trivially exact; unaffected by Task #63.
+F2        | CLOSED      | Same as F1.
+F3        | CLOSED      | Row-creation mutation independently verified (firm/status/owner); real regression test confirms echo-not-reconstruct (reference equality) and 4 distinct negative predicates.
+F4        | CLOSED      | Literal client_name mutation independently verified; positive + negative ("wrong field value") tests pass.
+F5        | CLOSED      | Two mutations (status literal + evidence-link row) both independently verified; privacy-sentinel scan (forbidden-token check on payload) confirmed wired at committed-f-validator.ts:376-381.
+F6        | CLOSED      | Literal status-transition mutation independently verified; positive test passes.
+F7-1      | CLOSED      | (effective-role link) real row-exists+removed_at-IS-NULL predicate verified via readF7SubcheckObservation; positive test passes.
+F7-2      | CLOSED      | Denial-only subcheck, empty expectedMutations/AuditEvents; unaffected.
+F7-3      | CLOSED      | Denial-only subcheck; unaffected.
+F7-4      | CLOSED      | Denial-only subcheck; unaffected.
+F7-5      | CLOSED      | (admin remove) removed_at/removed_by predicate independently verified including actor-identity check; positive + 2 dedicated negative tests (state, owner) pass.
+F8        | CLOSED      | New-assessment row-exists+superseded_at-IS-NULL predicate independently verified; positive + "missing created row" negative test pass.
+F9        | CLOSED      | Current-link row predicate independently verified; positive + "wrong link state" (already-removed) negative test pass.
+F10       | CLOSED      | Current-assessment row predicate independently verified; positive test passes.
+F11       | CLOSED      | Row predicate independently verified via the same dispatch; positive test passes.
+F12       | CLOSED      | Two mutations (remove + relink) both independently verified via the two respective predicate branches; positive test passes.
+
+9. AUDIT PAYLOAD FIX — CLOSED
+---------------------------------------------------------------------
+Inspected the actual repair fresh at r2-live-fixture-transport.ts:1264-1289.
+The `payload` object built for every `ObservedAuditEvent` is:
+`{ actor_user_id: row.user_id ?? "", firm_id: row.firm_id, entity_id:
+row.entity_id ?? "", old_value: row.old_value, new_value: row.new_value }`
+-- every field is sourced directly from the real `audit_events` row just
+read from the database (`row.user_id`, `row.firm_id`, `row.entity_id`,
+`row.old_value`, `row.new_value`), NOT from the scenario's expected
+values. This is confirmed to carry the exact canonical identity fields
+`assertCommittedFResult`'s required-payload-path check reads
+(committed-f-validator.ts:364-375 reads `payload.actor_user_id`,
+`payload.firm_id`, `payload.entity_id` via `payloadValueAtPath`) and
+F5's privacy-sentinel scan (:376-381, `containsForbiddenValue(record.payload, ...)`,
+which still sees `old_value`/`new_value` and so can still catch a real
+leak). No fabrication from expected values occurs anywhere in this
+function -- every payload field traces back to a column read off the
+real database row for that specific `entity_id`.

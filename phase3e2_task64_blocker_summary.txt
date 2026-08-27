@@ -1,0 +1,51 @@
+PHASE 3E-2 — TASK #64
+FINAL INDEPENDENT ACTUAL-FILE REVIEW
+BLOCKER SUMMARY / REQUIRED CLOSURE TABLE
+=====================================================================
+
+REQUIRED CLOSURE TABLE (16 items)
+
+ # | Item                                    | Status | Notes
+---|------------------------------------------|--------|---------------------------------------------
+ 1 | Live transport completeness               | CLOSED | See final_transport_review.txt §1.
+ 2 | Wrong-project safety                      | CLOSED | See final_transport_review.txt §2.
+ 3 | Canonical schema usage                    | CLOSED | See final_transport_review.txt §3. One advisory note (security_events.metadata unused by design, not a defect).
+ 4 | Fixture coverage (57/57 + 27/27)           | CLOSED | See final_transport_review.txt §4.
+ 5 | Auxiliary materialization concreteness     | CLOSED | See final_transport_review.txt §5.
+ 6 | Mutation observation correctness           | CLOSED | See f_suite_review.txt §6.
+ 7 | Fail-closed observation behavior           | CLOSED | See f_suite_review.txt §7.
+ 8 | F1-F12 readiness trace (incl. F7 x5)       | CLOSED | See f_suite_review.txt §8, per-item table.
+ 9 | Audit payload fix                          | CLOSED | See f_suite_review.txt §9.
+10 | Manifest continuity                        | CLOSED | See cleanup_g_review.txt §10.
+11 | Cleanup / residue                          | CLOSED | See cleanup_g_review.txt §11.
+12 | G1 review                                  | CLOSED | See cleanup_g_review.txt §12.
+13 | G2 review                                  | CLOSED | See cleanup_g_review.txt §13.
+14 | Full concrete composition                  | CLOSED | See composition_safety_review.txt §14.
+15 | Test substance (fresh re-run)               | CLOSED | See composition_safety_review.txt §15. 26/26 files, re-run this turn.
+16 | Orphaned legacy safety                      | CLOSED | See final_transport_review.txt §16 (unreachable dead code, pre-existing debt).
+   | Live composition inertness (§17)            | CLOSED | See final_transport_review.txt §17.
+   | Static/migration governance (§18)           | CLOSED | See final_transport_review.txt §18. Fresh tsc/static-check/SHA/diff-check this turn.
+
+NO ITEM IS OPEN. No FILE/SYMBOL/CURRENT/REQUIRED/MINIMUM-REPAIR rows are
+required by this review.
+
+ADVISORY (non-blocking, does not change classification):
+- `security_events.metadata` is never read or written by the production
+  transport; every access is a bare COUNT(*). This is consistent with the
+  harness's actual reconciliation contract (`ExpectedSecurityEvent.count`
+  is always frozen at 0; reconciliation never inspects event content) and
+  is not a defect. No code references the nonexistent
+  `security_events.payload`.
+- `createLiveAuthLifecycleAdapters` (provisioning-design.ts) remains
+  unreachable dead code from any production/live entrypoint (confirmed
+  again this turn). It is pre-existing technical debt, not a live-safety
+  risk, since it is never imported by anything wired to a package.json
+  script or the real composition/executor chain.
+
+OBSTACLES ENCOUNTERED DURING THIS REVIEW: none. All 16 closure items were
+independently verifiable from current file contents and fresh command
+output; no ambiguity required treating any item as "not provable" (C).
+
+LIVE-ACTION ACCOUNTING: all zero (see composition_safety_review.txt §20).
+No R2 contact, no Supabase Auth/HTTP/PG I/O, no migration changes, no
+source-file changes were made or attempted during this review.

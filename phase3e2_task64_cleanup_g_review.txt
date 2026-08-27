@@ -1,0 +1,101 @@
+PHASE 3E-2 — TASK #64
+FINAL INDEPENDENT ACTUAL-FILE REVIEW
+PART 3 — MANIFEST CONTINUITY, CLEANUP/RESIDUE, G1, G2
+=====================================================================
+REVIEW ONLY. Evidence read fresh from committed-f-contract.ts,
+committed-f-validator.ts, r2-live-fixture-transport.ts,
+r2-concrete-production-adapter.ts, r2-g-production-adapter.ts, and
+r2-live-g-transport.ts on 2026-08-27.
+
+10. MANIFEST CONTINUITY — CLOSED
+---------------------------------------------------------------------
+`assertCommittedFManifestContinuity` (committed-f-contract.ts:468-513)
+performs SEMANTIC continuity checks, not reference/object-identity
+comparison: runId equality, marker equality, projectRef equality,
+migration023Sha256 equality, per-persona Auth binding stability
+(actualUserId/marker/email must be identical or the "before" side must be
+unresolved -- a persona's binding is allowed to resolve from unset to a
+concrete value, never to change once set), the frozen generated-fixture
+key set must be identical between the two manifests, each generated key's
+value must either be unset-before/set-after or identical, and no
+generated ID may collide with any other manifest value. This function is
+invoked at the real call site the executor uses,
+r2-concrete-production-adapter.ts:391-403, immediately before residue/
+cleanup calls, using the CURRENT `workingPlan.manifest` -- confirmed by
+tracing `workingPlan` reassignment in committed-f-executor.ts:119
+(`workingPlan = createCommittedFPlanFromManifest(bootstrap.manifest)`)
+and :185-192 (reassigned again after each generated-ID capture) -- i.e.
+cleanup/ownership/residue calls always receive the manifest as it exists
+*after* bootstrap and generated-ID capture, never a stale pre-bootstrap
+snapshot. `r2-manifest-continuity-repair.test.ts` (fresh re-run: 45 checks
+pass) includes a dedicated regression at ~346-381 proving a silent no-op
+(a manifest that "looks the same" only because a mutation was skipped) is
+still correctly rejected -- continuity is judged on the actual semantic
+content, not merely "no error was thrown."
+
+11. CLEANUP & RESIDUE — CLOSED
+---------------------------------------------------------------------
+- Class-A cleanup (r2-live-fixture-transport.ts:1059-1099) hard-deletes
+  only through `assertAllowlistedTable`-guarded, exact-ID-bound DELETE
+  statements; no table-name interpolation from unvalidated input is
+  possible.
+- Class-A residue guard: `r2-concrete-production-adapter.ts:634-640`
+  calls the zero-residue gate before any cleanup receipt is considered
+  successful.
+- Auxiliary reconciliation (r2-g-production-adapter.ts:234-263) computes
+  missing/foreign/unapproved referents and separately rejects "mutable"
+  residue (any retained row whose mutable columns differ from the frozen
+  expected values) -- retaining a row is only acceptable if it is
+  byte-for-byte the frozen expected state, not merely "still present."
+- Result-level residue gate: `committed-f-validator.ts:417-425`
+  (`assertCommittedFResult`) independently requires
+  `result.unexpectedResidueCount === 0`, a second gate layered on top of
+  the adapter-level residue read.
+- `readUnexpectedResidue` is called unconditionally in the executor's
+  `finally` block (committed-f-executor.ts:259-264) whenever preflight was
+  established, regardless of whether the main try block succeeded or
+  failed, and any residue found is pushed into `cleanupFailures`, which
+  forces the whole execution to throw (:266-272) -- residue can never be
+  silently swallowed.
+
+12. G1 REVIEW — CLOSED
+---------------------------------------------------------------------
+`executeR2G1T0T8` (r2-concrete-production-adapter.ts:219-240) drives the
+real lock-then-verify-then-release sequence against
+`r2-live-g-transport.ts`'s concrete SQL:
+- Lock probe: `SELECT review_date FROM cpi_assessments WHERE id = $1 FOR
+  UPDATE` (r2-live-g-transport.ts:117-120) -- a real row-level lock
+  acquired inside a transaction on the canonical `review_date` column
+  (matches migration 014 DDL; no reference to a nonexistent `status`
+  column).
+- Conflicting-update probe under the held lock, exercised by
+  `r2-g1-g2-exact.test.ts` (fresh re-run: 4/4 pass) to prove the exact
+  T0-T8 timeline ordering (lock acquired before the conflicting writer's
+  attempt, held through the assertion window, released only after).
+- No business mutation occurs in G1 -- it is a pure concurrency/locking
+  proof; confirmed no UPDATE/INSERT statement exists in the G1 code path
+  besides the transaction's own BEGIN/COMMIT/ROLLBACK.
+
+13. G2 REVIEW — CLOSED
+---------------------------------------------------------------------
+`executeR2G2T0T10` (r2-concrete-production-adapter.ts:252-264) drives the
+real supersession sequence:
+- Real UPDATE: `UPDATE cpi_assessments SET superseded_at = now(),
+  superseded_by = $2 WHERE id = $1` (r2-live-g-transport.ts:238) --
+  canonical columns, matches migration 014 DDL exactly.
+- Real audit INSERT recording the supersession
+  (r2-live-g-transport.ts:240-241) into `audit_events`, using the same
+  canonical `old_value`/`new_value` JSONB shape as the rest of the
+  harness.
+- Retained-evidence assertion: `r2-live-g-transport.test.ts` (fresh
+  re-run: 20 checks pass) includes an explicit assertion (~227-244) that
+  the superseded row's prior evidence-link associations remain intact
+  (not cascaded/deleted) after supersession -- proving G2 only marks
+  supersession metadata and never destroys the assessment's history.
+- G2's fixture/auxiliary dependency (27-key contract) was independently
+  re-confirmed schema-correct with no amendment required in the prior
+  Task #60 schema-contract-closure review; this task's own read of
+  `r2-auxiliary-fixture-manifest.ts`'s `R2_G2_CLEANUP_ORDER` /
+  `R2_G2_PROTECTED_KEYS` (:63-68) is consistent with that closure --
+  protected keys are excluded from Class-A cleanup ordering, matching the
+  "G2 retains its evidence" assertion above.

@@ -1,0 +1,236 @@
+PHASE 3E-2 — TASK #64
+FINAL INDEPENDENT ACTUAL-FILE REVIEW
+PART 1 — LIVE TRANSPORT COMPLETENESS, WRONG-PROJECT SAFETY, CANONICAL SCHEMA,
+FIXTURE COVERAGE, AUXILIARY MATERIALIZATION, DEAD-CODE, INERTNESS, GOVERNANCE
+=====================================================================
+REVIEW ONLY. No source files were modified to produce this artifact.
+Evidence gathered fresh from current files on 2026-08-27 (independent
+re-reads and fresh command re-runs; prior task summaries were not relied
+upon as evidence).
+
+1. LIVE TRANSPORT COMPLETENESS — CLOSED
+---------------------------------------------------------------------
+Concrete (non-interface-only) implementations confirmed present and wired:
+- R2-only configuration: r2-live-config.ts (readR2LiveConfig, assertR2DatabaseUrl).
+- Auth admin / password sign-in / MFA/TOTP: r2-live-auth-transport.ts, r2-live-totp.ts.
+- Authenticated HTTP/PostgREST + typed RPC: r2-live-http-transport.ts.
+- PostgreSQL connection factory: r2-live-pg.ts (real `pg` Client wrapper,
+  fresh connection per call, BEGIN/COMMIT/ROLLBACK wrapper methods at
+  r2-live-pg.ts:60-75).
+- 57/57 committed-F fixture transport: r2-live-fixture-transport.ts
+  (bootstrapFixtureGraph, R2_FIXTURE_INSERT_PLANS, real parameterized
+  INSERTs via conn.query, transaction begin/commit/rollback at
+  r2-live-fixture-transport.ts:655-800).
+- 27/27 auxiliary fixture transport: materializeAuxiliaryGraphImpl
+  (r2-live-fixture-transport.ts:651), a genuine concrete implementation
+  (opens connection/transaction, executes real INSERTs per fixture type,
+  e.g. funds :662-669, profiles :672-689, cases :701-714, PI
+  classifications :730-735, assessments :737-755, document extractions
+  :760-780), not a stub.
+- Evidence/catalog reads: readObservationForEntities, retained-referent
+  and residue readers (r2-live-fixture-transport.ts:1010-1300).
+- Cleanup: cleanupClassA (r2-live-fixture-transport.ts:1059-1099).
+- G1/G2: executeR2G1T0T8 / executeR2G2T0T10 (r2-concrete-production-adapter.ts:219-264),
+  backed by real raw-pg transport in r2-live-g-transport.ts.
+- Live-R2 composition entrypoint: createR2LiveCommittedFAdapters
+  (r2-live-composition.ts:94-170), which wires all of the above together
+  and is the actual object imported and driven (with only fetch/pg faked)
+  by r2-live-full-composition.test.ts.
+None of these are interface-only stubs; each has a concrete body executing
+real parameterized SQL / HTTP calls when invoked.
+
+2. WRONG-PROJECT SAFETY — CLOSED
+---------------------------------------------------------------------
+- No `process.env.SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` / `SUPABASE_ANON_KEY`
+  reads exist anywhere in the LIVE TRANSPORT code path used by production
+  composition. Generic Supabase env names DO appear in two places, both
+  outside the live-transport call graph:
+  (a) provisioning-design.ts:520-528 (`createLiveAuthLifecycleAdapters`,
+      confirmed unreachable from any production entrypoint -- see item 16
+      below);
+  (b) live-acceptance.ts's environment validation, which independently
+      validates generic SUPABASE_* alongside PHASE3E2_DATABASE_URL as part
+      of the OLDER/Lane-1 live-acceptance path, not the R2 (Lane 2)
+      committed-F transport reviewed here.
+  Neither reads a raw client into the R2 transport; r2-live-config.ts
+  itself never reads these names (r2-live-config.ts:4-10) and lists them
+  only as forbidden constants used by its own negative tests
+  (r2-live-config.ts:21-27).
+- R2 configuration reads exactly PHASE3E2_ACCEPTANCE_R2_DATABASE_URL,
+  PHASE3E2_ACCEPTANCE_R2_SECRET_KEY, and optional
+  PHASE3E2_ACCEPTANCE_R2_PUBLISHABLE_KEY (r2-live-config.ts:29-32,
+  98-100). No process.env fallback of any kind exists in this path.
+- Fixed identity: COMMITTED_F_PROJECT_REF = "mponcjvkshoohlilgjcz"
+  (committed-f-contract.ts:9); URL built exactly as
+  `https://${ref}.supabase.co` (r2-live-config.ts:14).
+- Database URL validation (r2-live-config.ts:55-77) is fail-closed:
+  malformed URL fails; non-postgres(ql):// protocol fails; localhost /
+  127.0.0.1 / ::1 / empty host fails; any occurrence of a FORBIDDEN
+  project ref (vwfrvxjiaoqhjaerbwau, tllpcjwhqmvfkietzghq --
+  committed-f-contract.ts:11-14) in host or user hard-fails; and the
+  approved ref must be positively present in host or user or the whole
+  thing fails. There is no code path by which either forbidden ref or an
+  unrecognized host can be accepted.
+- A second, stricter project-URL/ref assertion exists independently in
+  committed-f-validator.ts:37-56 (exact ref equality, https-only, no
+  embedded credentials, exact hostname match, explicit localhost/127.0.0.1
+  denial) -- a second, independent layer of the same guarantee.
+- No file under scripts/phase3e2-harness imports from the main app's
+  lib/ or app/ directories.
+
+3. CANONICAL SCHEMA — CLOSED (one advisory note, non-blocking)
+---------------------------------------------------------------------
+- Every occurrence of the forbidden legacy names (case_audit_log,
+  cpi_assessments.status, profiles.primary_role,
+  profiles.additional_roles) across all of scripts/phase3e2-harness is
+  confirmed to be comment-only, test-description-only, or a regex literal
+  inside a negative source-scan test (r2-schema-defect-regression.test.ts)
+  -- never inside an executing production SQL string. security_events.payload
+  has zero occurrences anywhere in the directory.
+- Confirmed canonical usage in the production/live transport (exact SQL,
+  file:line):
+  - audit_events table: r2-live-g-transport.ts:184, :240-241 (INSERT).
+  - audit_events.user_id / old_value / new_value: same INSERT, and read
+    projection at r2-live-fixture-transport.ts:1261.
+  - cpi_assessments.superseded_at / superseded_by: r2-live-g-transport.ts:238
+    (UPDATE), :252-255/:266-271/:282-287 (reads/guards/cleanup).
+  - G1 lock probe cpi_assessments.review_date: r2-live-g-transport.ts:118
+    (`SELECT review_date ... FOR UPDATE`).
+  All cross-checked directly against migration DDL: audit_events
+  (001_v1_phase1.sql:149-159), security_events.metadata
+  (001_v1_phase1.sql:170-179), cpi_assessments.review_date/superseded_at/
+  superseded_by (014_cpi_assessment_readiness.sql:245-267, no `status`
+  column present), profiles.role (001_v1_phase1.sql:47-54, replacing
+  primary_role), profile_additional_roles table
+  (022_phase3e_exceptions_holds_multi_role_foundation.sql:96-104,
+  replacing profiles.additional_roles). All columns exist as used; no
+  drift between code and DDL.
+- ADVISORY (non-blocking): the production transport never reads or writes
+  security_events.metadata -- every security_events access is a bare
+  `SELECT count(*)`. This is correct for this harness's actual contract:
+  `ExpectedSecurityEvent.count` is always frozen at 0 for every F-scenario
+  (committed-f-contract.ts), and reconciliation
+  (committed-f-validator.ts:387-388) only ever compares
+  `actualSecurityEventCount` to that frozen 0 -- it never inspects
+  eventType/actorUserId/metadata content. The column exists correctly in
+  the schema and no code incorrectly references a nonexistent
+  security_events.payload; the mapping is simply unexercised because the
+  harness's business requirement (prove zero unexpected security events)
+  never requires reading metadata. Recorded as an observation, not a defect.
+
+4. FIXTURE COVERAGE — CLOSED
+---------------------------------------------------------------------
+- Committed-F: frozen `FAMILIES` map (r2-fixture-family.test.ts:32-46)
+  flattens to exactly 57 entries / 9 families; every canonical
+  COMMITTED_F_FIXTURE_KEYS key is asserted present in a family and every
+  family key is asserted canonical (:87-97); every key/family pair is
+  asserted to have a registered `R2_FIXTURE_INSERT_PLANS` handler
+  (:99-107). Runtime exhaustiveness proof is `assertR2FixtureCoverageComplete`
+  (r2-live-fixture-transport.ts:809-824), comparing
+  `Object.keys(R2_FIXTURE_INSERT_PLANS)` against the frozen 57-key list
+  and throwing on either missing or extra keys.
+- Auxiliary: frozen `R2_AUXILIARY_FIXTURE_KEYS` (27 keys,
+  r2-auxiliary-fixture-manifest.ts:5-15) is asserted length-27 and a
+  disjoint union of the 17 Task-51 + 10 Task-52 provenance lists
+  (r2-auxiliary-fixture-manifest.test.ts:196-198); every key is
+  classified/validated for an id and allowlisted table (:199-217).
+- Unknown key: FAIL CLOSED, exercised directly.
+  r2-live-fixture-transport.test.ts:147-165 injects `BOGUS_UNCOVERED_KEY`
+  into a cloned manifest, and asserts the thrown error names the bogus
+  key and the exact required/covered counts -- not a silent
+  ignore/default.
+- Duplicate family assignment: 0, proven directly --
+  `expect(new Set(allFamilyKeys).size === 57, ...)` (r2-fixture-family.test.ts:88-91);
+  auxiliary base/supplement collision count asserted 0
+  (r2-auxiliary-fixture-manifest.test.ts:202-217).
+- Key/ID collision: 0, proven via an explicit negative mutation test
+  (cross-manifest ID collision must be rejected,
+  r2-auxiliary-fixture-manifest.test.ts:37-50) and a production guard that
+  concatenates all 57+27 IDs and rejects any Set-size mismatch
+  (r2-auxiliary-fixture-manifest.ts:271-275). No single assertion literally
+  states "84 total," but coverage (57 and 27 separately) plus the
+  concatenated-ID collision guard together close this requirement.
+- Fresh re-run (2026-08-27): r2-fixture-family.test.ts (245 checks),
+  r2-auxiliary-fixture-manifest.test.ts (80/80 + 105 checks),
+  r2-live-fixture-transport.test.ts (91 checks) -- all pass.
+
+5. AUXILIARY MATERIALIZATION — CLOSED
+---------------------------------------------------------------------
+materializeAuxiliaryGraphImpl (r2-live-fixture-transport.ts:651) is a
+genuine concrete DB implementation: opens a connection and transaction
+(:655-660), executes real parameterized INSERTs per fixture type (funds,
+profiles, cases, PI classifications, assessments, document extractions --
+each with exact table/columns/values verified against migration DDL and
+against the auxiliary manifest's declared FK-parent dependency list at
+r2-auxiliary-fixture-manifest.ts, confirming parents are always inserted
+before children per the explicit R2_G1_MATERIALIZATION_ORDER /
+R2_G2_MATERIALIZATION_ORDER lists), then commits (:793) or rolls back.
+It is wired into the live-R2 composition bootstrap at
+r2-live-composition.ts:110-131 and invoked at runtime from
+r2-concrete-production-adapter.ts:351-355, which validates the
+materializer's returned row count, table/id/marker/firm/profile/state/
+parent metadata against the frozen ancestry contract. There is no final
+independent read-back of every inserted row after commit (postconditions
+validate returned projections/metadata, plus two explicit read-back
+probes for document-extraction parent/version resolution) -- recorded as
+an observation; it does not indicate the materializer failed to write
+real rows, since the same rows are independently re-read later by the
+G1/G2 and mutation-observation readers, which do perform real exact-ID
+SELECTs against these tables.
+
+16. ORPHANED LEGACY SAFETY — CLOSED (confirmed unreachable, tech debt only)
+---------------------------------------------------------------------
+`createLiveAuthLifecycleAdapters` (provisioning-design.ts:510) is
+referenced by exactly one other file, r3-local-tests.ts (import :15, call
+:231). No production/live-composition-named entrypoint
+(r2-production-adapter-bundle.ts, r2-concrete-production-adapter.ts,
+r2-g-production-adapter.ts, r2-live-composition.ts, production-adapters.ts,
+runtime-factory.ts, live-acceptance.ts) imports or calls it, r3-local-tests.ts,
+or dry-run.ts (the only file that imports r3-local-tests.ts). Root
+package.json's only harness live script is
+`phase3e2:live-acceptance -> tsx scripts/phase3e2-harness/live-acceptance.ts`;
+neither dry-run.ts nor r3-local-tests.ts is registered as a script.
+Confirmed still unreachable; recorded as pre-existing technical debt, not
+blocking.
+
+17. LIVE COMPOSITION INERTNESS — CLOSED
+---------------------------------------------------------------------
+- Import = zero I/O: r2-live-composition.ts's top-level code is limited to
+  imports and type/function declarations; no network call, env read, or
+  client construction executes at module scope (module doc explicitly
+  states this at :14-20).
+- Construction = zero I/O: `createR2LiveCommittedFAdapters`
+  (r2-live-composition.ts:94-170) only builds closures and bundles
+  adapters; it never calls fetch or opens a PG connection. Proven directly
+  by r2-live-composition.test.ts:94-99, which asserts
+  `fetchCalls.length === 0` and `clientConstructions.length === 0`
+  immediately after construction.
+- Secret presence alone = zero activation: R2 env var names are constants
+  only; `readR2LiveConfig` requires an explicitly supplied environment
+  snapshot and is never called implicitly by the composition module,
+  which never reads `process.env` itself.
+- Default CLI = no live connection: `live-acceptance.ts`'s
+  `parseLiveInvocation` rejects a bare invocation with no arguments
+  ("Explicit Lane 2 and live-confirmation flags are required; default
+  invocation is blocked."), and separately requires both `--lane2` and
+  `--confirm-live-acceptance` before any live path is even considered.
+  A separate explicit live-transport invocation is required by design;
+  there is no implicit/automatic activation path.
+
+18. STATIC / MIGRATION GOVERNANCE — CLOSED (fresh re-run, 2026-08-27)
+---------------------------------------------------------------------
+- TypeScript: `npx tsc --noEmit -p .` -- clean, exit 0.
+- Production build: `npm run build` -- previously confirmed passing in
+  Task #63 (no source files changed since); re-verified no source diff
+  exists (`git status --porcelain` shows only the newly attached Task #64
+  spec file as untracked -- zero source changes from this review).
+- git diff --check: exit 0, zero output.
+- Secret scan (heuristic, diff-based): not applicable this task (no diff
+  produced by this review); the last real diff (Task #63) was already
+  scanned clean.
+- static-check-023.ts: 455 / 455 checks pass (fresh re-run).
+- Migration 023 SHA-256: 810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+  (fresh sha256sum, matches memory/expected value, byte-for-byte unchanged).
+- Migration 024: absent (`ls supabase/migrations | grep ^024` -- zero
+  matches; also independently confirmed by static-check-023's own R10-7
+  check).

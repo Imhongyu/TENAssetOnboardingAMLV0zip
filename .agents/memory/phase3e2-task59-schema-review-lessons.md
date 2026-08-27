@@ -32,3 +32,9 @@ correctly). None required live R2 access to catch — they were caught by greppi
 - When a business table's row lifecycle is "append new + mark old superseded" (superseded_at/
   superseded_by columns), do not assume a parallel mutable `status` enum column also exists —
   check the DDL for both patterns before designing lock/observe logic around one of them.
+- A column that exists correctly in the DDL but is never read/written by the code under review is
+  not automatically a defect — check what the code's actual reconciliation contract needs first.
+  (Task #64: `security_events.metadata` is real and correctly named, but the harness only ever
+  needs a security-event *count* to prove "zero unexpected events," so no code path touches
+  `metadata` content. Flag "expected mapping unused" as an advisory observation, not an OPEN
+  finding, unless the consuming contract actually requires reading that column.)

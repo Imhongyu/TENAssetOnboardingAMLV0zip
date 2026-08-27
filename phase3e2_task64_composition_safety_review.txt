@@ -1,0 +1,94 @@
+PHASE 3E-2 — TASK #64
+FINAL INDEPENDENT ACTUAL-FILE REVIEW
+PART 4 — FULL CONCRETE COMPOSITION, TEST SUBSTANCE (FRESH RE-RUN), LIVE
+ACTION ACCOUNTING
+=====================================================================
+REVIEW ONLY. Evidence read/re-run fresh on 2026-08-27.
+
+14. FULL CONCRETE COMPOSITION — CLOSED
+---------------------------------------------------------------------
+Read r2-live-full-composition.test.ts fresh. It imports and drives the
+REAL production composition entrypoint,
+`createR2LiveCommittedFAdapters` (from r2-live-composition.ts, imported
+at :44), unmodified. Only the two lowest-level I/O primitives are faked
+and injected as configuration:
+- `fetchImpl: R2FetchLike` (:168) -- a fake HTTP transport simulating
+  Supabase Auth/PostgREST/RPC responses.
+- `FullFakeClient implements R2PgClientLike` (:286) -- a fake `pg` client.
+Both are passed into the real composition via
+`{ ..., fetchImpl, pgClientConstructor: FullFakeClient as unknown as
+R2PgClientConstructor }` (:467-468), then
+`const adapters = createR2LiveCommittedFAdapters(configuration)` (:471)
+constructs the real adapter bundle with only those two primitives faked.
+Every layer above the fake fetch/pg boundary -- config validation,
+manifest resolution, fixture/auxiliary materialization, request dispatch,
+mutation verification, audit/security reconciliation, G1/G2, cleanup,
+manifest continuity, residue checks -- is the actual production code,
+identical to what a real R2 run would execute. `executeCommittedFPlan`
+(imported at :59) is likewise the real executor, not a test-local
+re-implementation. Fresh re-run: 23 checks pass (r2-live-full-composition.test.ts).
+
+15. TEST SUBSTANCE (FRESH RE-RUN, 2026-08-27) — CLOSED
+---------------------------------------------------------------------
+All 26 test files under scripts/phase3e2-harness were re-run fresh this
+turn (not reused from a prior session):
+
+  committed-f-local.test.ts                       57 / 57 PASS
+  lane2-runtime-bridge.test.ts                      5 / 5  PASS
+  live-acceptance-runner.test.ts                   38 / 38 PASS
+  r2-auxiliary-fixture-manifest.test.ts     80/80 + 105 checks PASS
+  r2-concrete-production-adapter.test.ts           15 / 15 PASS
+  r2-concrete-production-normal-path.test.ts        5 / 5  PASS
+  r2-evidence-label.test.ts                      67 checks PASS
+  r2-fixture-family.test.ts                     245 checks PASS
+  r2-g1-g2-exact.test.ts                            4 / 4  PASS
+  r2-g-ancestry-support.test.ts                     6 / 6  PASS
+  r2-g-production-wiring.test.ts                   42 / 42 PASS
+  r2-live-auth-transport.test.ts                 32 checks PASS
+  r2-live-composition.test.ts                    18 checks PASS
+  r2-live-config.test.ts                         20 checks PASS
+  r2-live-fixture-transport.test.ts              91 checks PASS
+  r2-live-full-composition.test.ts               23 checks PASS
+  r2-live-g-transport.test.ts                    20 checks PASS
+  r2-live-http-transport.test.ts                 26 checks PASS
+  r2-live-pg.test.ts                             22 checks PASS
+  r2-live-totp.test.ts                           15 checks PASS
+  r2-manifest-continuity-repair.test.ts          45 checks PASS
+  r2-production-adapter-bundle.test.ts              6 / 6  PASS
+  r2-production-composition.test.ts                17 / 17 PASS
+  r2-role-model.test.ts                          14 checks PASS
+  r2-schema-defect-regression.test.ts            36 checks PASS
+  task32-local.test.ts                             33 / 33 PASS
+
+  26 / 26 files pass, 0 failures, 0 skips.
+
+Substance (not just counts) was independently spot-verified this turn by
+directly reading the underlying implementation each of the following
+proves, rather than trusting the pass/fail line alone: the 9 negative
+mutation-verification predicates in r2VerifyExpectedMutation (item 7
+above), the "unexpected extra mutation" reconciliation path
+(committed-f-validator.ts:383/389), the manifest-continuity silent-no-op
+regression (item 10 above), the G1 exact lock-timeline SQL and the G2
+retained-evidence assertion (items 12-13 above), the 57/27 exhaustiveness
+fail-closed error path (item 4 above), and the fetch/pg-only faking
+boundary of the full composition test (item 14 above). Every one of these
+traces to a genuine, currently-present assertion against real code
+behavior, not a tautological or vacuously-true check.
+
+20. LIVE ACTION ACCOUNTING (this review) — ALL ZERO
+---------------------------------------------------------------------
+  Real R2 HTTP requests (Auth/PostgREST/RPC) attempted: 0
+  Real R2 PostgreSQL connections opened:                0
+  Real R2 rows inserted/updated/deleted:                0
+  Real Supabase Auth users created/deleted:             0
+  Task #57 (live acceptance) invoked:                   0
+  Any migration file created/altered:                   0 (024 absent; 023 SHA unchanged)
+  Source files modified by this review:                 0 (git status: only
+                                                           the attached Task #64
+                                                           spec file is untracked)
+This review consisted exclusively of: reading current file contents,
+running the existing local (non-live) test suite (all of which construct
+in-memory fakes for fetch/pg, never real network/DB I/O), running
+`tsc --noEmit`, `static-check-023.ts`, `sha256sum`, `git status`, and
+`git diff --check`. No command in this review contacted the R2 project,
+any Supabase endpoint, or any external network resource.
