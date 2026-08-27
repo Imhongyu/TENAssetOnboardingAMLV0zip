@@ -1,0 +1,397 @@
+PHASE 3E-2 — TASK #86
+TASK57 LIVE SAFETY-STOP FORENSIC RECONCILIATION
+
+READ-ONLY INVESTIGATION ONLY
+
+R2 READ-ONLY ACCESS AUTHORIZED
+NO R2 MUTATION
+NO AUTH DELETE
+NO DATABASE INSERT/UPDATE/DELETE
+NO SOURCE CHANGES
+NO MIGRATIONS
+NO TASK #57 RETRY
+NO F1–F12
+NO G1/G2
+
+============================================================
+0. PURPOSE
+============================================================
+
+The latest live Task #57 run returned:
+
+TASK #57 LIVE SAFETY STOP —
+NO FURTHER ACCEPTANCE EXECUTION AUTHORIZED
+
+Observed after the failed run:
+
+- scheduled scenarios = 0;
+- failure occurred inside early composed lifecycle/bootstrap;
+- one synthetic Auth user remains:
+  persona = complianceOfficer;
+- no corresponding profile row;
+- cases/documents/KYC/assessments/audit/security = empty;
+- database counts include:
+  firms = 1
+  pi_classification_config = 9
+  cpi_questionnaire_versions = 1
+  cpi_readiness_item_config = 9;
+- runner reported cleanup "not-required";
+- independent clean-start check proved an Auth user remained.
+
+Task #86 must determine the exact live state and exact safe-closure failure mechanism.
+
+DO NOT REPAIR.
+
+============================================================
+1. BASELINE VS NEW RESIDUE — CRITICAL
+============================================================
+
+The following counts were already part of the previously accepted clean R2
+bootstrap baseline:
+
+firms = 1
+pi_classification_config = 9
+cpi_questionnaire_versions = 1
+cpi_readiness_item_config = 9.
+
+Do NOT classify these as residue from the failed Task #57 run merely because
+they are nonzero.
+
+Using bounded read-only queries, compare their exact rows against the frozen
+Task #38R8 / clean-start baseline.
+
+For each table determine:
+
+A. PRE-EXISTING ACCEPTED BASELINE
+
+or
+
+B. NEW TASK57-RUN ROW
+
+or
+
+C. NOT PROVABLE.
+
+Compare exact IDs / foreign-key relationships / known bootstrap firm identity.
+
+============================================================
+2. EXPECTED BOOTSTRAP FIRM
+============================================================
+
+Verify whether the sole firms row is the frozen synthetic bootstrap firm:
+
+id:
+f1000000-0000-0000-0000-000000000001
+
+name:
+PHASE3E2 Acceptance Synthetic Firm
+
+short_name:
+P3E2SYN
+
+If exact match:
+
+classify as PRE-EXISTING R2 BASELINE, not Task #57 residue.
+
+If not exact:
+
+STOP and report separately.
+
+============================================================
+3. AUTH USER INVENTORY
+============================================================
+
+Using the R2 Auth-admin READ path only:
+
+inventory all Auth users.
+
+Identify the exact remaining synthetic complianceOfficer identity.
+
+Record safely:
+
+user UUID
+persona
+run marker/marker metadata
+synthetic email in redacted form
+created_at
+ban state if any
+MFA-factor count if read-only available.
+
+No credentials/tokens/passwords.
+
+============================================================
+4. PROFILE / EVIDENCE DEPENDENCY
+============================================================
+
+Using bounded read-only DB checks, verify whether the remaining Auth user has:
+
+profile row
+
+audit_events references
+
+security_events references
+
+cases ownership
+
+assessment ownership
+
+fixture ownership
+
+other business/evidence FK dependencies.
+
+Expected from current evidence:
+
+profile = absent
+business/evidence dependencies = absent.
+
+Do not assume; prove.
+
+============================================================
+5. REAL LIVE FAILURE POINT
+============================================================
+
+Reconstruct the latest Task #57 run from:
+
+current source
+Task #57 live artifacts/log
+runtime call graph
+available safe diagnostic output.
+
+Identify exact:
+
+FILE
+SYMBOL
+OPERATION
+PERSONA
+FAILURE TYPE
+RETURNED vs THROWN
+LAST SUCCESSFUL STEP.
+
+Determine whether failure occurred during:
+
+Auth creation
+creation-record verification
+profile bootstrap
+binding confirmation
+password sign-in
+MFA
+or another pre-fixture step.
+
+============================================================
+6. OWNERSHIP STATE AT FAILURE
+============================================================
+
+Trace the exact in-memory/runtime state after the complianceOfficer Auth user
+was created.
+
+Determine whether the real Task #57 path had recorded:
+
+Auth user ID
+persona
+email
+run marker
+ownership record
+
+BEFORE the later failure.
+
+Return:
+
+OWNERSHIP CAPTURED = YES / NO / NOT PROVABLE.
+
+============================================================
+7. SAFE-CLOSURE DECISION — CRITICAL
+============================================================
+
+Trace why the Task #57 result reported:
+
+cleanup = not-required
+
+despite the Auth user remaining live.
+
+Find the exact branch/symbol that produced this decision.
+
+Determine whether the root cause is:
+
+A. Auth user never entered the owned-resource set;
+
+B. owned-resource set was lost before closure;
+
+C. safe-closure path never executed;
+
+D. safe-closure executed but incorrectly filtered this identity;
+
+E. compensation reported success incorrectly;
+
+F. post-compensation verification incorrectly classified state;
+
+G. another exact mechanism.
+
+Do not infer.
+
+============================================================
+8. TASK #80/#82/#84 RELATIONSHIP
+============================================================
+
+Reconcile the live behavior against the accepted repairs from:
+
+Task #80
+Task #82
+Task #84.
+
+Identify precisely which assumption held in fake-backed tests but differs on the
+real live path.
+
+Do not broadly reopen those tasks.
+
+============================================================
+9. DO NOT CLEAN YET
+============================================================
+
+Do NOT delete the remaining Auth user during Task #86.
+
+We need the exact live object preserved until its relationship to the failure is
+fully understood.
+
+No mutation is authorized.
+
+============================================================
+10. EXACT RESIDUE CLASSIFICATION
+============================================================
+
+Return a table containing every potentially relevant live object with:
+
+OBJECT
+ID / SAFE IDENTIFIER
+PRE-EXISTING BASELINE?
+CURRENT-RUN OWNED?
+EXPECTED TO REMAIN?
+UNAPPROVED RESIDUE?
+
+The final answer must explicitly state:
+
+UNAPPROVED AUTH RESIDUE COUNT
+
+UNAPPROVED DB RESIDUE COUNT.
+
+Do not equate baseline rows with residue.
+
+============================================================
+11. MINIMUM REPAIR
+============================================================
+
+After proving the root cause, define the minimum LOCAL source repair required.
+
+Do NOT implement it.
+
+Report:
+
+FILE
+SYMBOL
+CURRENT BEHAVIOR
+REQUIRED BEHAVIOR
+WHY CURRENT TESTS MISSED IT
+MINIMUM REGRESSION REQUIRED.
+
+============================================================
+12. CLEANUP RECOMMENDATION
+============================================================
+
+Separately state whether the remaining Auth user can be safely removed after
+Task #86.
+
+Require evidence that:
+
+exact synthetic ownership is proven
+
+no profile dependency
+
+no immutable evidence dependency
+
+no business dependency.
+
+If all are true:
+
+recommend ONE exact bounded Auth-admin deletion followed by read-only absence
+verification.
+
+Do NOT perform it.
+
+============================================================
+13. LIVE ACTION ACCOUNTING
+============================================================
+
+Task #86 may perform READ-ONLY R2 operations only.
+
+Required:
+
+R2 reads = permitted
+
+Auth creates = 0
+Auth updates = 0
+Auth deletes = 0
+MFA mutations = 0
+DB writes = 0
+F executions = 0
+G1 executions = 0
+G2 executions = 0
+main POC contact = 0
+old disposable contact = 0
+migrations = 0.
+
+============================================================
+14. REQUIRED ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task86_r2_residue_reconciliation.txt
+
+phase3e2_task86_auth_failure_call_graph.txt
+
+phase3e2_task86_safe_closure_root_cause.txt
+
+phase3e2_task86_baseline_vs_run_state.txt
+
+phase3e2_task86_minimum_repair.txt
+
+phase3e2_task86_result.txt
+
+No credentials.
+
+============================================================
+15. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #86 LIVE FAILURE ROOT CAUSE PROVEN —
+BASELINE VS TASK57 RESIDUE RECONCILED —
+SAFE-CLOSURE DEFECT IDENTIFIED —
+MINIMUM LOCAL REPAIR DEFINED —
+R2 MUTATION NOT PERFORMED —
+TASK #57 REMAINS BLOCKED
+
+B.
+
+TASK #86 LIVE FAILURE ROOT CAUSE NOT PROVABLE —
+R2 PRESERVED —
+TASK #57 REMAINS BLOCKED
+
+C.
+
+TASK #86 ADDITIONAL LIVE RESIDUE / SAFETY ISSUE FOUND —
+TASK #57 REMAINS BLOCKED
+
+============================================================
+16. STOP
+============================================================
+
+STOP AFTER REPORTING.
+
+DO NOT DELETE THE AUTH USER.
+
+DO NOT MODIFY SOURCE.
+
+DO NOT RETRY TASK #57.
