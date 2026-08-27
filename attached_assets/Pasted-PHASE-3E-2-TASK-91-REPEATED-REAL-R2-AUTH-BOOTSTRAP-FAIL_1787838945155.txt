@@ -1,0 +1,489 @@
+PHASE 3E-2 — TASK #91
+REPEATED REAL-R2 AUTH BOOTSTRAP FAILURE
+ROOT-CAUSE FORENSIC INVESTIGATION
+
+FORENSIC / DIAGNOSTIC ONLY
+
+READ-ONLY R2 ACCESS PERMITTED WHERE NEEDED
+LOCAL EXECUTION PERMITTED
+NO SOURCE REPAIR
+NO R2 MUTATION
+NO AUTH CREATE/DELETE/UPDATE
+NO MFA MUTATION
+NO DB WRITE
+NO F1–F12 LIVE EXECUTION
+NO G1/G2 LIVE EXECUTION
+NO MIGRATIONS
+NO TASK #57 RETRY
+
+============================================================
+0. WHY THIS TASK EXISTS
+============================================================
+
+Two separate controlled real Task #57 executions have now produced the same
+essential failure shape:
+
+clean-start PASS
+
+fresh run begins
+
+synthetic complianceOfficer Auth user created
+
+no profile materialized
+
+no F1–F12 scenario scheduled
+
+no G1/G2 scenario scheduled
+
+Task #57 fails inside the composed pre-scenario lifecycle
+
+one exact Auth user remains orphaned.
+
+Task #82 repaired one previously proven Auth/profile ordering defect.
+
+Task #84 repaired the real Auth password-length defect.
+
+Task #87 repaired false cleanup reporting and now correctly reports the second
+run's safe-closure state as UNKNOWN rather than NOT_REQUIRED.
+
+Yet the same live failure shape has happened again.
+
+NO FURTHER SOURCE CHANGE OR LIVE RETRY IS AUTHORIZED UNTIL THE ACTUAL FAILING
+OPERATION IS PROVEN.
+
+============================================================
+1. AUTHORITATIVE EVIDENCE
+============================================================
+
+Read all relevant artifacts from BOTH failed live Task #57 runs, especially:
+
+latest:
+.local/artifacts/task57/phase3e2_task57_live_run_2_result.txt
+
+previous Task57 live-run artifacts
+
+Task #86 forensic artifacts
+
+Task #87 outcome-propagation artifacts
+
+Task #82 / #84 relevant root-cause artifacts.
+
+Do not trust summaries alone.
+
+Reconstruct chronology from actual artifacts and current production code.
+
+============================================================
+2. COMPARE BOTH LIVE FAILURES
+============================================================
+
+Create a side-by-side timeline for live attempt 1 and live attempt 2.
+
+For each identify:
+
+clean-start result
+fresh run marker
+persona reached
+Auth create result
+Auth creation-record verification
+ownership-registration point
+firm/bootstrap point
+profile materialization
+binding verification
+password sign-in
+MFA
+AAL2
+fixture materialization
+first F scheduling point
+primary error
+safe-closure attempt
+residue result.
+
+Mark each:
+
+COMPLETED
+ATTEMPTED
+NOT ATTEMPTED
+UNKNOWN.
+
+============================================================
+3. FIND THE EXACT LAST PROVEN SUCCESS
+============================================================
+
+For the SECOND live run determine the exact deepest production operation that
+is positively proven to have completed.
+
+Then identify the immediately following production operation.
+
+Do not use broad labels like:
+
+"F-stage"
+"bootstrap"
+"Auth failed."
+
+Return exact:
+
+FILE
+FUNCTION
+CALL SITE
+PERSONA
+INPUT STATE
+EXPECTED OUTPUT.
+
+============================================================
+4. FIND THE EXACT PRIMARY FAILURE
+============================================================
+
+Task #87 was explicitly built to preserve:
+
+stage
+operation
+persona
+returned vs thrown
+safe error message/class.
+
+Inspect whether those fields actually exist in the second Task #57 artifact.
+
+If present:
+
+trace them to their production source.
+
+If absent / still too coarse:
+
+determine exactly WHY the structured failure boundary still cannot identify the
+inner operation.
+
+Possible categories include but are not limited to:
+
+inner error converted too early
+generic catch destroys operation identity
+adapter throws before operation annotation
+promise rejection wrapped generically
+failure occurs outside structured lifecycle boundary
+failure record populated at too high a level
+another mechanism.
+
+Do not guess.
+
+============================================================
+5. AUTH USER CREATION STATE
+============================================================
+
+Using Task #90's preserved pre-delete diagnostic facts plus the failed-run
+artifacts, determine what was true immediately after the orphan Auth user was
+created.
+
+Prove or classify:
+
+Auth creation returned UUID?
+creation record verification completed?
+ownership captured?
+StoredIdentity created?
+proof = null?
+profile bootstrap started?
+profile insert attempted?
+profile insert failed?
+firm relationship resolved?
+persona binding attempted?
+
+YES / NO / NOT PROVABLE for each.
+
+============================================================
+6. PROFILE ABSENCE — CRITICAL
+============================================================
+
+Both live failure shapes end with:
+
+Auth user exists
+profile does not exist.
+
+Determine whether this means:
+
+A. profile creation was never attempted;
+
+B. profile creation was attempted and failed;
+
+C. profile creation succeeded then was removed;
+
+D. cannot currently be proven.
+
+Trace the exact code required to move from Auth creation to profile INSERT.
+
+Identify every operation in between.
+
+============================================================
+7. DATABASE BOOTSTRAP PATH
+============================================================
+
+Trace the REAL production path used by Task #57 for:
+
+synthetic firm/profile/persona bootstrap.
+
+Do not use test-only fakes.
+
+Identify:
+
+database transport
+transaction behavior
+SQL/RPC invoked
+required parameters
+expected firm ID
+expected profile columns
+role/grant dependencies
+RLS/service-role assumptions.
+
+Compare against actual R2 schema from read-only inspection.
+
+============================================================
+8. REAL R2 SCHEMA / CONTRACT CHECK
+============================================================
+
+Using READ-ONLY R2 queries only, verify every column/table/function assumed by
+the exact pre-profile bootstrap path.
+
+Check for:
+
+column mismatch
+NOT NULL requirement
+FK requirement
+enum/check constraint
+unique constraint
+trigger
+RLS behavior
+role/grant expectation
+schema qualification
+function signature mismatch
+data-type mismatch
+seed-data assumption.
+
+Do not mutate.
+
+============================================================
+9. AUTH VS DB HANDOFF
+============================================================
+
+Pay special attention to the handoff:
+
+real Auth user created
+→ returned Auth UUID
+→ DB profile/bootstrap use of that UUID.
+
+Verify:
+
+same UUID
+same email
+same persona
+same run marker
+same firm
+correct parameter types
+correct ordering.
+
+Look for any real Supabase behavior that fake transport tests did not model.
+
+============================================================
+10. WHY COMPENSATION DID NOT REMOVE THIS USER
+============================================================
+
+Separately trace the failed run's cleanup path.
+
+Do NOT assume the primary bootstrap failure and cleanup failure have the same
+root cause.
+
+Determine:
+
+was compensation invoked?
+
+if YES:
+which function?
+
+did it receive exact Auth user ID?
+
+did ownership verification run?
+
+did deletion API get called?
+
+did deletion API return or throw?
+
+did post-delete verification run?
+
+which exact stage became UNKNOWN?
+
+Task #87's structured result should be used wherever available.
+
+Return:
+
+COMPENSATION ATTEMPTED = YES / NO / NOT PROVABLE
+
+DELETE ATTEMPTED = YES / NO / NOT PROVABLE
+
+DELETE RESULT = SUCCESS / FAILURE / NOT PROVABLE
+
+ABSENCE VERIFICATION ATTEMPTED = YES / NO / NOT PROVABLE.
+
+============================================================
+11. LOCAL REAL-CODE REPRODUCTION
+============================================================
+
+Using real high-level production code and fake LOW-LEVEL I/O only, attempt to
+reproduce the newly proven failure point.
+
+Do NOT fake:
+
+executeTask57Lifecycle
+bootstrapCommittedF
+Auth ownership logic
+profile-bootstrap orchestration
+safe closure.
+
+Low-level network/Auth/DB may be simulated.
+
+The goal is NOT to invent a failure.
+
+The goal is to reproduce the exact proven live condition once the failing
+operation is known.
+
+============================================================
+12. DIFFERENCE BETWEEN FAKE AND LIVE
+============================================================
+
+If local reproduction previously passes while real R2 fails, identify the exact
+behavioral difference.
+
+Examples:
+
+real API response shape
+real SQL error semantics
+real constraint
+real timing/order
+real SDK behavior
+real Auth semantics
+real transaction behavior
+real schema state.
+
+Return one or more concrete differences.
+
+Do not say merely "fake differs from live."
+
+============================================================
+13. NO REPAIR YET
+============================================================
+
+Even if root cause is found:
+
+DO NOT MODIFY SOURCE.
+
+Instead define the minimum repair proposal:
+
+FILE
+SYMBOL
+CURRENT BEHAVIOR
+PROVEN LIVE FAILURE
+REQUIRED BEHAVIOR
+REGRESSION TEST NEEDED
+WHY IT IS MINIMAL.
+
+If more than one independent defect is proven, list separately.
+
+============================================================
+14. NO THIRD BLIND RETRY
+============================================================
+
+A third Task #57 live attempt is NOT authorized simply because Task #91
+completes.
+
+Before another retry there must be:
+
+PROVEN ROOT CAUSE
+→ LOCAL REPAIR
+→ FOCUSED REVIEW
+→ CLEAN R2
+→ explicit live authorization.
+
+============================================================
+15. LIVE ACTION ACCOUNTING
+============================================================
+
+Permitted:
+
+R2 READ-ONLY DB
+R2 READ-ONLY Auth/admin inspection where necessary.
+
+Forbidden:
+
+Auth create = 0
+Auth update = 0
+Auth delete = 0
+MFA mutation = 0
+DB insert = 0
+DB update = 0
+DB delete = 0
+F live executions = 0
+G1 live executions = 0
+G2 live executions = 0
+main POC contact = 0
+old disposable contact = 0
+migrations = 0.
+
+============================================================
+16. REQUIRED ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task91_two_live_failures_comparison.txt
+
+phase3e2_task91_exact_failure_call_graph.txt
+
+phase3e2_task91_auth_to_profile_handoff.txt
+
+phase3e2_task91_compensation_failure_trace.txt
+
+phase3e2_task91_fake_vs_live_gap.txt
+
+phase3e2_task91_minimum_repair_proposal.txt
+
+phase3e2_task91_result.txt
+
+No credentials.
+
+============================================================
+17. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #91 REPEATED LIVE FAILURE ROOT CAUSE PROVEN —
+EXACT FAILING OPERATION IDENTIFIED —
+AUTH-TO-PROFILE FAILURE MECHANISM PROVEN —
+COMPENSATION PATH TRACED —
+FAKE-VS-LIVE GAP IDENTIFIED —
+MINIMUM REPAIR DEFINED —
+NO LIVE MUTATION —
+TASK #57 REMAINS BLOCKED PENDING REPAIR
+
+B.
+
+TASK #91 PRIMARY ROOT CAUSE PROVEN BUT COMPENSATION FAILURE NOT PROVEN —
+MINIMUM PRIMARY REPAIR DEFINED —
+TASK #57 REMAINS BLOCKED
+
+C.
+
+TASK #91 ROOT CAUSE NOT PROVABLE FROM CURRENT EVIDENCE —
+NO SPECULATIVE REPAIR AUTHORIZED —
+TASK #57 REMAINS BLOCKED
+
+D.
+
+TASK #91 ADDITIONAL LIVE SAFETY ISSUE FOUND —
+TASK #57 REMAINS BLOCKED
+
+============================================================
+18. STOP
+============================================================
+
+STOP AFTER FORENSIC REPORT.
+
+DO NOT MODIFY SOURCE.
+DO NOT RETRY TASK #57.
