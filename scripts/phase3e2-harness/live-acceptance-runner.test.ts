@@ -394,17 +394,39 @@ async function run(): Promise<void> {
   expect(partialProvision.classification === "CLEANUP_INCOMPLETE", "Partial provisioning did not fail closed.");
   expect(partialProvisionRuntime.cleanupPlans.length === 1, "Partial provisioning did not attempt exact cleanup.");
 
+  // Task #80: an mfa-enroll failure is compensated internally by
+  // `runMfaLifecycle` itself (the exact created user is deleted before the
+  // `LifecycleError` is thrown), so once the outer flow trusts that reported
+  // compensation outcome instead of a crude session/adapter map-size
+  // heuristic, this is a reconciled failure — classification FAIL with a
+  // reconciled cleanup, never CLEANUP_INCOMPLETE. See Task #80 Section 15
+  // ("Failure propagation": compensation success must not conceal the
+  // original failure, but must also not be misreported as unreconciled).
+  const failedAuthRuntime = new FakeLane2Runtime({ failAuthPersona: "viewer" });
   const failedAuthLifecycle = await runLane2Acceptance(
     ["--lane2", "--confirm-live-acceptance"],
     validEnvironment(),
     {
       runIdFactory: () => "TASK31AUTHFAIL",
-      createRuntime: () => new FakeLane2Runtime({ failAuthPersona: "viewer" }),
+      createRuntime: () => failedAuthRuntime,
     },
   );
   expect(
-    failedAuthLifecycle.classification === "CLEANUP_INCOMPLETE",
-    "Failed Auth lifecycle did not remain cleanup-incomplete.",
+    failedAuthLifecycle.classification === "FAIL",
+    "A compensated Auth lifecycle failure was not reported as a reconciled FAIL.",
+  );
+  expect(
+    failedAuthLifecycle.cleanupStatus === "cleaned",
+    "A compensated Auth lifecycle failure did not report a reconciled cleanup.",
+  );
+  expect(
+    failedAuthRuntime.createdUserIds.size === 4,
+    "Expected exactly the four personas reached before the mfa-enroll failure to create a synthetic user.",
+  );
+  expect(
+    failedAuthRuntime.deletedUserIds.size === 4
+      && [...failedAuthRuntime.createdUserIds].every((id) => failedAuthRuntime.deletedUserIds.has(id)),
+    "Every created synthetic Auth user (three successful personas plus the compensated viewer) was not deleted.",
   );
 
   const reconciliationFailed = await runLane2Acceptance(

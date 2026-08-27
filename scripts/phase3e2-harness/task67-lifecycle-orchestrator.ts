@@ -105,11 +105,22 @@ export async function executeTask57Lifecycle(
   let gOutcome: "success" | "error" = "error";
   let gErrorClass: string | undefined;
   if (phaseOne.outcome === "success") {
-    adapters.bindGManifest(phaseOne.workingPlan.manifest);
-    assertR2ProductionGIoBinding(adapters.gIoAdapter);
-    const gResult = await adapters.gIoAdapter.executeG2(g2Request);
-    gOutcome = gResult.outcome;
-    gErrorClass = gResult.errorClass;
+    // Task #80: a *thrown* exception from any of these three calls must be
+    // treated exactly like a returned `{outcome:"error"}` — never allowed to
+    // propagate out of this function directly, or the cleanup/closure/
+    // residue safety net below would be skipped entirely. The original
+    // failure is preserved in `gErrorClass` and still surfaces in the
+    // "R2 G1/G2 dispatch did not succeed" error thrown further below.
+    try {
+      adapters.bindGManifest(phaseOne.workingPlan.manifest);
+      assertR2ProductionGIoBinding(adapters.gIoAdapter);
+      const gResult = await adapters.gIoAdapter.executeG2(g2Request);
+      gOutcome = gResult.outcome;
+      gErrorClass = gResult.errorClass;
+    } catch (error) {
+      gOutcome = "error";
+      gErrorClass = error instanceof Error ? error.message : "G1/G2 dispatch threw an unexpected exception";
+    }
     callOrder.push("G");
   }
 

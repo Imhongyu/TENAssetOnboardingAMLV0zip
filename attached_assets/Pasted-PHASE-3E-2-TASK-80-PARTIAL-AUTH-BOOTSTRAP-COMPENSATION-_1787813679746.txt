@@ -1,0 +1,564 @@
+PHASE 3E-2 — TASK #80
+PARTIAL AUTH BOOTSTRAP COMPENSATION
++ THROWN-EXCEPTION SAFE-CLOSURE REPAIR
+
+LOCAL IMPLEMENTATION + LOCAL VALIDATION ONLY
+
+NO LIVE SUPABASE
+NO REAL HTTP
+NO REAL DATABASE CONNECTION
+NO AUTH/MFA LIVE ACTION
+NO LIVE F1–F12
+NO LIVE G1/G2
+NO MIGRATIONS
+NO DEPLOYMENT
+DO NOT RUN TASK #57
+
+============================================================
+0. PURPOSE
+============================================================
+
+A controlled live Task #57 run against disposable R2 began and exposed a real
+exception-path defect.
+
+Live sequence:
+
+- R2 identity/connectivity prechecks passed;
+- one exact synthetic Auth user for the admin persona was created;
+- a later sign-in/MFA bootstrap step failed;
+- the existing automatic compensation path did NOT delete that user;
+- the user was manually deleted using the exact Admin API;
+- R2 was independently reverified to contain zero Auth users and zero relevant
+  acceptance rows.
+
+Task #57 stopped with safe closure.
+
+The root cause is in two related local exception-path gaps:
+
+1. live-acceptance.ts only compensates persona state after both session and
+   adapters exist, so a user created before sign-in/MFA completion is not
+   represented in the cleanup path;
+
+2. task67-lifecycle-orchestrator.ts cleanup protection is reached for returned
+   error results but not for thrown exceptions from a downstream live Auth
+   operation.
+
+Task #80 must repair ONLY these safe-closure defects.
+
+============================================================
+1. GOVERNING PRINCIPLE
+============================================================
+
+Once Task #57 creates ANY synthetic external resource, ownership must be
+captured immediately enough that safe compensation remains possible if the
+very next operation throws.
+
+Cleanup eligibility must NOT depend on reaching a later successful lifecycle
+state such as:
+
+session established
+MFA completed
+adapters fully composed
+persona bootstrap completed.
+
+============================================================
+2. AUTH USER OWNERSHIP CAPTURE
+============================================================
+
+Immediately after successful synthetic Auth-user creation, capture the minimum
+runtime-owned identity necessary for exact compensation.
+
+At minimum bind:
+
+Auth user ID
+persona
+synthetic email
+run marker
+firm / acceptance identity where contracted.
+
+Do not wait for:
+
+password sign-in
+session creation
+MFA enrollment
+AAL2
+adapter completion.
+
+============================================================
+3. PARTIAL PERSONA STATE
+============================================================
+
+Represent persona lifecycle state explicitly enough to distinguish:
+
+A. nothing created
+
+B. Auth user created only
+
+C. Auth user + session
+
+D. Auth user + session + MFA factor
+
+E. fully bootstrapped persona.
+
+Safe closure must work from every state B–E.
+
+Do not force an incomplete persona into the fully-initialized type merely to
+reuse cleanup logic.
+
+============================================================
+4. EXACT COMPENSATION BY STATE
+============================================================
+
+For an owned persona that fails during bootstrap:
+
+AUTH USER CREATED ONLY:
+- exact owned Auth user may be deleted if no retained evidence exists.
+
+SESSION CREATED:
+- revoke/sign out session where applicable;
+- delete exact owned Auth identity if no retention dependency exists.
+
+MFA FACTOR CREATED:
+- remove exact factor if required;
+- revoke session;
+- delete exact owned Auth identity where permitted.
+
+FULLY BOOTSTRAPPED:
+- existing Task #66/#67 evidence-driven closure rules remain authoritative.
+
+No broad user deletion.
+
+============================================================
+5. NO CLASS-C RETENTION FOR PRE-EVIDENCE FAILURE
+============================================================
+
+A persona that fails before producing immutable retained audit/security evidence
+must NOT be retained as Class C merely because an Auth row exists.
+
+Class C remains evidence-driven.
+
+If no immutable evidence dependency exists:
+
+exact-owned hard cleanup is expected.
+
+============================================================
+6. live-acceptance.ts REPAIR
+============================================================
+
+Inspect the actual live persona bootstrap path.
+
+Repair the ownership/compensation boundary so that once:
+
+createSyntheticUser
+
+or exact equivalent succeeds,
+
+its Auth user ID is registered with the runtime cleanup context immediately.
+
+If any subsequent operation throws:
+
+cleanup must still know exactly which user was created.
+
+============================================================
+7. THROWN EXCEPTION HANDLING
+============================================================
+
+Inspect:
+
+task67-lifecycle-orchestrator.ts
+
+and all relevant Task #57 lifecycle boundaries.
+
+The safe-closure path must execute for BOTH:
+
+A. returned failure/error results
+
+and
+
+B. thrown exceptions.
+
+Do not swallow the original error.
+
+Required semantics:
+
+try
+→ lifecycle work
+catch
+→ exact safe closure
+→ preserve/report original failure plus closure outcome
+→ final Task #57 classification FAIL/PARTIAL as appropriate.
+
+============================================================
+8. CLEANUP FAILURE
+============================================================
+
+If safe compensation itself fails:
+
+do not conceal it.
+
+Report separately:
+
+original lifecycle failure
+cleanup failure
+resources successfully cleaned
+resources potentially remaining
+exact owned identifiers
+unapproved residue status.
+
+Fail closed.
+
+============================================================
+9. AUTH ADMIN ERROR SHAPES
+============================================================
+
+Regression coverage must include realistic thrown errors from the concrete Auth
+transport at multiple points, including:
+
+after user creation / before sign-in
+
+during password sign-in
+
+during MFA enrollment
+
+during MFA challenge
+
+during MFA verification.
+
+The cleanup path must not depend on fake transports returning a structured
+error object.
+
+============================================================
+10. USER CREATED THEN SIGN-IN THROWS
+============================================================
+
+Add the exact regression reproducing the live failure:
+
+create user:
+SUCCESS
+
+ownership captured:
+YES
+
+password sign-in:
+THROWS
+
+Expected:
+
+safe closure executes
+
+exact created Auth user deleted
+
+no session assumed
+
+no MFA-factor deletion attempted unless a factor exists
+
+unapproved Auth residue = 0
+
+original acceptance result = FAIL
+
+not PASS.
+
+============================================================
+11. USER + SESSION THEN MFA THROWS
+============================================================
+
+Add regression:
+
+create user:
+SUCCESS
+
+password sign-in:
+SUCCESS
+
+session:
+CAPTURED
+
+MFA enrollment/challenge/verification:
+THROWS
+
+Expected:
+
+owned session/access state safely closed as contracted
+
+owned Auth user deleted if no immutable evidence dependency
+
+no unapproved residue.
+
+============================================================
+12. MFA FACTOR EXISTS THEN THROW
+============================================================
+
+Add regression where factor creation succeeded before a later MFA operation
+throws.
+
+Require cleanup knows:
+
+user ID
+factor ID
+persona
+run marker
+
+and removes only the exact owned factor/user resources.
+
+============================================================
+13. MULTI-PERSONA FAILURE
+============================================================
+
+Task #57 may bootstrap more than one persona.
+
+Test:
+
+persona A fully created
+persona B partially created then throws.
+
+Require safe closure independently reconciles every created persona according
+to its actual lifecycle state.
+
+No created user may disappear from cleanup tracking.
+
+============================================================
+14. REAL HIGH-LEVEL COMPOSITION
+============================================================
+
+Add/extend a genuine Task #57 high-level integration regression using:
+
+real lifecycle/orchestrator
+real persona-bootstrap logic
+real cleanup logic
+real Auth transport implementation
+
+with only LOW-LEVEL Auth/network responses faked.
+
+The test must reproduce the real production exception shape:
+
+a low-level Auth operation THROWS.
+
+Do not replace the high-level transport with a fake returning an error object.
+
+============================================================
+15. FAILURE PROPAGATION
+============================================================
+
+After compensation succeeds:
+
+Task #57 must still report failure.
+
+Cleanup success does NOT convert the acceptance run into PASS.
+
+Expected:
+
+acceptance assertion = FAIL
+
+safe closure = PASS
+
+unapproved residue = 0.
+
+============================================================
+16. TASK #66 ACCESS-REVOCATION CONTRACT
+============================================================
+
+Do not weaken the accepted post-evidence Class-C lifecycle.
+
+For fully bootstrapped personas with immutable evidence, preserve:
+
+MFA closure
+session revocation
+old-token denial
+ban
+future-sign-in denial
+profile inactive
+retained Auth/profile identity.
+
+Task #80 concerns partial/pre-evidence failure compensation.
+
+============================================================
+17. TASK #74 G2 REGRESSION
+============================================================
+
+Do not modify:
+
+G2 successor reserved-but-not-materialized rule
+
+G2 T0–T10
+
+G2-T7 sole physical delete
+
+outer read-only absence verification.
+
+============================================================
+18. TASK #78/#79 REGRESSION
+============================================================
+
+Preserve the independently accepted ban-enforcement seam proof:
+
+ban accepted but future login succeeds
+→ whole lifecycle FAIL.
+
+============================================================
+19. WRONG-PROJECT SAFETY
+============================================================
+
+Authorized future live target remains:
+
+mponcjvkshoohlilgjcz
+
+Forbidden:
+
+vwfrvxjiaoqhjaerbwau
+tllpcjwhqmvfkietzghq
+
+No generic fallback to:
+
+SUPABASE_URL
+SUPABASE_SERVICE_ROLE_KEY.
+
+============================================================
+20. NO LIVE I/O
+============================================================
+
+Task #80 is LOCAL ONLY.
+
+Require:
+
+REAL HTTP = 0
+REAL DB = 0
+LIVE AUTH = 0
+LIVE MFA = 0
+LIVE F = 0
+LIVE G1 = 0
+LIVE G2 = 0
+MAIN POC CONTACT = 0
+OLD DISPOSABLE CONTACT = 0.
+
+============================================================
+21. FULL REGRESSION
+============================================================
+
+Run fresh:
+
+all harness tests
+
+Task #61
+Task #63
+Task #67
+Task #69
+Task #71
+Task #72
+Task #74
+Task #76
+Task #78
+Task #79-related seam tests
+new Task #80 exception-compensation tests
+
+G1
+G2
+wrong-project safety.
+
+Also require:
+
+TypeScript PASS
+npm run build PASS
+git diff --check PASS
+secret scan PASS
+
+static-check-022:
+115 / 115
+
+static-check-023:
+455 / 455.
+
+Migration 023 SHA unchanged.
+
+Migration 024 absent.
+
+============================================================
+22. SOURCE SCOPE
+============================================================
+
+Expected production repair scope should be narrow and centered on:
+
+live-acceptance.ts
+
+task67-lifecycle-orchestrator.ts
+
+and only directly required lifecycle/typing helpers.
+
+If wider architectural changes become necessary:
+
+STOP and classify D.
+
+============================================================
+23. REQUIRED ARTIFACTS
+============================================================
+
+Create exactly:
+
+phase3e2_task80_live_failure_root_cause.txt
+
+phase3e2_task80_partial_persona_state_contract.txt
+
+phase3e2_task80_exception_compensation_repair.txt
+
+phase3e2_task80_real_throw_regression.txt
+
+phase3e2_task80_validation.txt
+
+phase3e2_task80_result.txt
+
+plus genuine unified diff.
+
+No credentials.
+
+============================================================
+24. FINAL CLASSIFICATION
+============================================================
+
+Return exactly one:
+
+A.
+
+TASK #80 PARTIAL AUTH BOOTSTRAP COMPENSATION PASS —
+AUTH USER OWNERSHIP CAPTURED IMMEDIATELY AFTER CREATION —
+THROWN AUTH/MFA ERRORS ENTER SAFE-CLOSURE PATH —
+PARTIALLY INITIALIZED PERSONAS CLEANED EXACTLY —
+REAL THROW REGRESSION PASS —
+UNAPPROVED RESIDUE ZERO IN FAILURE TESTS —
+ZERO LIVE I/O —
+READY FOR FOCUSED INDEPENDENT TASK80 REVIEW
+
+B.
+
+TASK #80 REPAIR PARTIAL —
+TASK #57 REMAINS BLOCKED
+
+C.
+
+TASK #80 REPAIR FAIL —
+TASK #57 REMAINS BLOCKED
+
+D.
+
+TASK #80 SCOPE EXPANSION / CONTRACT CONFLICT FOUND —
+STOP FOR GOVERNANCE REVIEW
+
+============================================================
+25. STOP
+============================================================
+
+If PASS:
+
+STOP.
+
+DO NOT CONTACT R2.
+
+DO NOT RUN TASK #57.
+
+Next gate:
+
+ONE FOCUSED INDEPENDENT REVIEW OF THE TASK #80 EXCEPTION-PATH REPAIR.
+
+If that passes:
+
+RETRY TASK #57 FROM A CLEAN R2 STATE.
+
+STOP.

@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import {
   endOfRunPersonaCleanup,
   runMfaLifecycle,
+  LifecycleError,
   type AuthLifecycleAdapters,
   type EphemeralSession,
 } from "./provisioning-design";
@@ -512,6 +513,10 @@ async function executeAcceptanceFlow(
   const counts = emptyCounts();
   const sessions = new Map<PersonaKey, EphemeralSession>();
   const adapters = new Map<PersonaKey, AuthLifecycleAdapters>();
+  // Task #80: per-persona Auth residue tracking, populated the instant an
+  // adapter is created (see the persona-bootstrap loop below) rather than
+  // inferred afterwards from `sessions`/`adapters` map sizes.
+  const authResidueStatus = new Map<PersonaKey, "reconciled" | "unreconciled">();
   let fixturesProvisioned = false;
   let fixtureProvisioningStarted = false;
   let fixtureProvisioningUnreconciled = false;
@@ -581,14 +586,34 @@ async function executeAcceptanceFlow(
     for (const persona of REQUIRED_LIVE_PERSONAS) {
       const personaAdapters = runtime.createAuthAdapters(persona, context);
       adapters.set(persona, personaAdapters);
-      const session = await runMfaLifecycle(
-        context.manifest,
-        persona,
-        context.approval,
-        personaAdapters,
-        "aal2",
-      );
-      sessions.set(persona, session);
+      // Task #80: recorded as unreconciled the instant this persona's Auth
+      // adapter exists, independent of whether sign-in/MFA ever completes.
+      // Cleanup eligibility must never depend on reaching a later successful
+      // lifecycle state (see the Governing Principle in the Task #80 spec).
+      authResidueStatus.set(persona, "unreconciled");
+      try {
+        const session = await runMfaLifecycle(
+          context.manifest,
+          persona,
+          context.approval,
+          personaAdapters,
+          "aal2",
+        );
+        sessions.set(persona, session);
+        authResidueStatus.set(persona, "reconciled");
+      } catch (error) {
+        // `runMfaLifecycle` already ran its own checked compensation before
+        // throwing. Trust its reported outcome instead of re-deriving
+        // reconciliation from unrelated map sizes: "not-required" means
+        // nothing was ever created, "compensated" means the exact created
+        // user was already deleted, and only "compensation-failed" leaves
+        // real residue behind. Any other thrown shape stays unreconciled
+        // (fail closed) and the original error is always rethrown unchanged.
+        if (error instanceof LifecycleError && error.compensation.status !== "compensation-failed") {
+          authResidueStatus.set(persona, "reconciled");
+        }
+        throw error;
+      }
     }
 
     fixtureProvisioningStarted = true;
@@ -616,7 +641,7 @@ async function executeAcceptanceFlow(
     if (fixtureProvisioningStarted && !fixturesProvisioned) {
       fixtureProvisioningUnreconciled = true;
     }
-    if (sessions.size < REQUIRED_LIVE_PERSONAS.length && adapters.size > sessions.size) {
+    if ([...authResidueStatus.values()].some((status) => status === "unreconciled")) {
       authProvisioningUnreconciled = true;
     }
     const message = error instanceof BlockedInputError

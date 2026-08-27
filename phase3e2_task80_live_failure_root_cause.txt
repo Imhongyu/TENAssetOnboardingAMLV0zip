@@ -1,0 +1,79 @@
+PHASE 3E-2 — TASK #80
+LIVE FAILURE ROOT CAUSE
+=======================
+
+SOURCE INCIDENT (Task #57, controlled live run against disposable R2)
+-----------------------------------------------------------------------
+- R2 identity/connectivity prechecks passed.
+- Exactly one synthetic Auth user (admin persona) was created.
+- A later sign-in/MFA bootstrap step failed.
+- The existing automatic compensation path did NOT delete that user.
+- The user was manually deleted via the exact Admin API.
+- R2 was independently reverified to contain zero Auth users and zero
+  relevant acceptance rows.
+- Task #57 stopped with safe closure (no live residue survived the incident;
+  the gap was purely in the automatic path, not in the eventual outcome).
+
+ROOT CAUSE #1 — live-acceptance.ts: compensation gated on later state
+-----------------------------------------------------------------------
+Before this repair, `executeAcceptanceFlow`'s persona-bootstrap loop called
+`runMfaLifecycle` and only recorded a persona's session in the `sessions`
+map on success. The outer catch's Auth-residue heuristic was:
+
+    sessions.size < REQUIRED_LIVE_PERSONAS.length && adapters.size > sessions.size
+
+This infers "something might be unreconciled" indirectly from map-size
+comparisons *after* the loop has already unwound via a thrown exception. It
+never asked what `runMfaLifecycle` itself already knew: exactly which Auth
+user (if any) was created, and whether its own internal compensation
+(`compensateCreatedUser`) already deleted it. Two concrete failure modes
+follow from this:
+
+- If the thrown error was NOT a `LifecycleError` (unexpected shape), the
+  heuristic's arithmetic still runs and can classify a run as reconciled
+  when it was not, or vice versa -- it has no ground truth about what was
+  actually created or deleted.
+- Ownership was never captured before the persona finished a full bootstrap
+  cycle in the loop's data structures, so "the exact user this run created"
+  was not a queryable fact independent of whether cleanup happened to
+  succeed on its own.
+
+The live incident is the direct manifestation: a user was created, a later
+step failed, and the outer flow had no immediate, unconditional record of
+"this run owns Auth user X" to hand to a compensation step -- it depended on
+`runMfaLifecycle`'s own internal compensation succeeding silently, with no
+visibility into or enforcement of that outcome above.
+
+ROOT CAUSE #2 — task67-lifecycle-orchestrator.ts: thrown exceptions bypass
+the G1/G2 safe-closure net
+-----------------------------------------------------------------------
+`executeTask57Lifecycle`'s G1/G2 dispatch block called:
+
+    adapters.bindGManifest(...)
+    assertR2ProductionGIoBinding(...)
+    adapters.gIoAdapter.executeG2(...)
+
+directly, with no try/catch. The function's cleanup/closure/residue safety
+net downstream is reached unconditionally for a *returned*
+`{ outcome: "error" }` result, but a *thrown* exception from any of those
+three calls would propagate straight out of `executeTask57Lifecycle`,
+skipping cleanup, closure, and residue accounting entirely. This is a
+distinct defect from Root Cause #1: it concerns the G-phase of the
+lifecycle, not the Auth persona-bootstrap phase, but both share the same
+underlying gap -- the codebase treated "returned failure" and "thrown
+failure" as needing different amounts of safe-closure protection, when they
+must be handled identically per Task #80 Section 7.
+
+WHY THE LIVE RUN STILL CLOSED SAFELY
+-----------------------------------------------------------------------
+`runMfaLifecycle`'s *internal* compensation (in provisioning-design.ts,
+unchanged by this task and independently locked in by
+scripts/phase3e2-harness/r3-local-tests.ts) already performed the exact
+delete correctly before throwing. The live incident's manual cleanup step
+was precautionary/confirmatory, not a fix for a resource that was actually
+left behind by the internal compensation -- but the *outer* flow had no way
+to know that with certainty, and a different failure point (e.g. the G1/G2
+thrown-exception gap, or a `LifecycleError` with `compensation-failed`)
+could have left real residue with no automatic detection. Task #80 closes
+exactly that verification/detection gap without changing
+`runMfaLifecycle`'s already-correct internal behavior.

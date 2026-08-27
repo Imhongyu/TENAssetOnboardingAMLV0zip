@@ -1,0 +1,92 @@
+PHASE 3E-2 — TASK #80
+VALIDATION
+============
+
+All commands below were run locally in the workspace. No live Supabase,
+HTTP, database, Auth, MFA, F1–F12, G1, or G2 action occurred at any point in
+this task.
+
+FULL HARNESS TEST SUITE (scripts/phase3e2-harness/*.test.ts, 33 files)
+-----------------------------------------------------------------------
+committed-f-local.test.ts .................. 57 / 57 PASS
+lane2-runtime-bridge.test.ts ................ 5 / 5 PASS
+live-acceptance-runner.test.ts .............. 41 / 41 PASS   (updated this task)
+r2-auxiliary-fixture-manifest.test.ts ....... 80 / 80 PASS + 105 checks PASS
+r2-concrete-production-adapter.test.ts ...... 15 / 15 PASS
+r2-concrete-production-normal-path.test.ts .. 5 / 5 PASS
+r2-evidence-label.test.ts ................... 67 checks PASS
+r2-fixture-family.test.ts ................... 245 checks PASS
+r2-g1-g2-exact.test.ts ....................... 4 / 4 PASS
+r2-g-ancestry-support.test.ts ................ 6 / 6 PASS
+r2-g-production-wiring.test.ts .............. 45 / 45 PASS
+r2-live-access-revocation-transport.test.ts . 33 checks PASS
+r2-live-auth-transport.test.ts .............. 32 checks PASS
+r2-live-composition.test.ts ................. 18 checks PASS
+r2-live-config.test.ts ....................... 20 checks PASS
+r2-live-fixture-transport.test.ts ........... 91 checks PASS
+r2-live-full-composition.test.ts ............ 23 checks PASS
+r2-live-g-transport.test.ts .................. 20 checks PASS
+r2-live-http-transport.test.ts .............. 26 checks PASS
+r2-live-pg.test.ts ........................... 22 checks PASS
+r2-live-totp.test.ts ......................... 15 checks PASS
+r2-manifest-continuity-repair.test.ts ....... 45 checks PASS
+r2-production-adapter-bundle.test.ts ........ 6 / 6 PASS
+r2-production-composition.test.ts ........... 17 / 17 PASS
+r2-role-model.test.ts ........................ 14 checks PASS
+r2-schema-defect-regression.test.ts ......... 36 checks PASS
+task32-local.test.ts ......................... 33 / 33 PASS
+task67-access-revocation-contract.test.ts ... 18 checks PASS
+task67-lifecycle-orchestrator.test.ts ....... 25 checks PASS   (repair covered)
+task69-live-entrypoint-wiring.test.ts ....... 37 / 37 PASS
+task71-real-entrypoint-integration.test.ts .. 113 checks PASS (2 scenarios)
+task72-g2-successor-reservation.test.ts ..... 10 checks PASS
+task74-g2-duplicate-cleanup-repair.test.ts .. 10 / 10 PASS
+task80-partial-auth-compensation.test.ts .... 25 checks PASS   (NEW, this task)
+
+All 33 files exited 0. Zero failures.
+
+NON-`.test.ts` REGRESSION FILE (easy to miss — locks in runMfaLifecycle's
+exact compensation contract; deliberately left unmodified this task)
+-----------------------------------------------------------------------
+  npx tsx scripts/phase3e2-harness/r3-local-tests.ts
+  exit code: 0
+
+STATIC CHECKS
+-----------------------------------------------------------------------
+  npx tsx scripts/static-check-022.ts
+  Results: 115 passed, 0 failed
+  All static checks PASSED.
+
+  npx tsx scripts/static-check-023.ts
+  Phase 3E-2 (R12) static check complete: 455/455 passed, 0 failed
+  All checks passed.
+
+TYPESCRIPT / BUILD
+-----------------------------------------------------------------------
+  npx tsc --noEmit          -> no errors, exit 0
+  npm run build             -> succeeded; all routes compiled (17 pages,
+                                Proxy/Middleware, no build errors)
+
+GIT / SECRET HYGIENE
+-----------------------------------------------------------------------
+  git diff --check          -> exit 0 (no whitespace errors)
+  Secret scan (pattern grep for live Stripe/AWS/JWT/private-key/postgres
+  credential shapes) over every changed and new file -> no matches.
+
+MIGRATION INTEGRITY
+-----------------------------------------------------------------------
+  Migration 023 SHA-256: 810901d484b10431664f60146a61c0b9f5eb053f703d74245618edb07baebf46
+    -- matches the MIGRATION_023_SHA256 constant in scripts/phase3e2-harness/types.ts
+    -- UNCHANGED by this task.
+  Migration 024: absent (confirmed via directory listing of supabase/migrations/).
+
+FILES CHANGED
+-----------------------------------------------------------------------
+  M  scripts/phase3e2-harness/live-acceptance.ts
+  M  scripts/phase3e2-harness/task67-lifecycle-orchestrator.ts
+  M  scripts/phase3e2-harness/live-acceptance-runner.test.ts
+  A  scripts/phase3e2-harness/task80-partial-auth-compensation.test.ts
+
+No other source files were touched. `runMfaLifecycle`, `compensateCreatedUser`,
+`LifecycleError`, `CompensationOutcome` (provisioning-design.ts) are byte-for-byte
+unchanged.

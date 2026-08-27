@@ -1,0 +1,113 @@
+PHASE 3E-2 — TASK #80
+EXCEPTION COMPENSATION REPAIR
+================================
+
+SCOPE (Task #80 Section 22 — narrow, centered on two files)
+-----------------------------------------------------------------------
+1. scripts/phase3e2-harness/live-acceptance.ts
+2. scripts/phase3e2-harness/task67-lifecycle-orchestrator.ts
+3. One pre-existing test assertion in
+   scripts/phase3e2-harness/live-acceptance-runner.test.ts that encoded the
+   old (incorrect) heuristic's output as its expected value (see below).
+4. One new regression file,
+   scripts/phase3e2-harness/task80-partial-auth-compensation.test.ts.
+
+No wider architectural changes were required; `runMfaLifecycle` and
+`compensateCreatedUser` (provisioning-design.ts) were NOT modified.
+
+REPAIR #1 — live-acceptance.ts (Sections 2, 6)
+-----------------------------------------------------------------------
+Added a `authResidueStatus: Map<PersonaKey, "reconciled" | "unreconciled">`
+inside `executeAcceptanceFlow`. In the persona-bootstrap loop:
+
+  for (const persona of REQUIRED_LIVE_PERSONAS) {
+    const personaAdapters = runtime.createAuthAdapters(persona, context);
+    adapters.set(persona, personaAdapters);
+    authResidueStatus.set(persona, "unreconciled");   // <- capture ownership
+    try {                                              //    immediately, before
+      const session = await runMfaLifecycle(...);      //    sign-in/MFA is even
+      sessions.set(persona, session);                  //    attempted (Section 2:
+      authResidueStatus.set(persona, "reconciled");     //    "do not wait for
+    } catch (error) {                                   //    password sign-in ...
+      if (error instanceof LifecycleError                //   MFA enrollment ...").
+          && error.compensation.status !== "compensation-failed") {
+        authResidueStatus.set(persona, "reconciled");
+      }
+      throw error;   // original failure is never swallowed
+    }
+  }
+
+The outer catch's classification of `authProvisioningUnreconciled` was
+replaced:
+
+  BEFORE: sessions.size < REQUIRED_LIVE_PERSONAS.length && adapters.size > sessions.size
+  AFTER:  [...authResidueStatus.values()].some((status) => status === "unreconciled")
+
+This directly reflects each persona's own reported compensation outcome
+instead of an indirect arithmetic proxy, and generalizes correctly to any
+number of personas succeeding/failing in any order (Section 13).
+
+REPAIR #2 — task67-lifecycle-orchestrator.ts (Section 7)
+-----------------------------------------------------------------------
+Wrapped the G1/G2 dispatch block inside `executeTask57Lifecycle` in a
+try/catch:
+
+  if (phaseOne.outcome === "success") {
+    try {
+      adapters.bindGManifest(phaseOne.workingPlan.manifest);
+      assertR2ProductionGIoBinding(adapters.gIoAdapter);
+      const gResult = await adapters.gIoAdapter.executeG2(g2Request);
+      gOutcome = gResult.outcome;
+      gErrorClass = gResult.errorClass;
+    } catch (error) {
+      gOutcome = "error";
+      gErrorClass = error instanceof Error ? error.message : "G1/G2 dispatch threw an unexpected exception";
+    }
+    callOrder.push("G");
+  }
+
+A thrown exception from any of the three calls now converges on exactly the
+same `gOutcome = "error"` path the function already used for a *returned*
+error result, so the existing cleanup/closure/residue safety net downstream
+runs unconditionally either way (Section 7's required try/catch semantics).
+The original failure message is preserved in `gErrorClass` and is not
+concealed (Section 8) -- it surfaces in the orchestrator's existing
+"R2 G1/G2 dispatch did not succeed" failure reporting.
+
+WHY ONE PRE-EXISTING TEST ASSERTION CHANGED
+-----------------------------------------------------------------------
+`live-acceptance-runner.test.ts`'s `failedAuthLifecycle` scenario
+(`failAuthPersona: "viewer"`, an mfa-enroll throw that `runMfaLifecycle`
+compensates internally) previously asserted the final classification must
+be `CLEANUP_INCOMPLETE`. That was the OLD heuristic's actual output for this
+scenario, not an independently-motivated contract: the map-size heuristic
+could not distinguish "compensation already succeeded" from "residue may
+remain," so it always reported the more conservative
+`CLEANUP_INCOMPLETE` for any Auth-lifecycle throw. Task #80 Section 15 is
+explicit that a compensated failure must be reported as a reconciled FAIL,
+not CLEANUP_INCOMPLETE:
+
+  "After compensation succeeds: Task #57 must still report failure. Cleanup
+  success does NOT convert the acceptance run into PASS. Expected:
+  acceptance assertion = FAIL, safe closure = PASS, unapproved residue = 0."
+
+The test was updated to assert `classification === "FAIL"` and
+`cleanupStatus === "cleaned"`, plus new assertions confirming every one of
+the four personas reached before the throw (three fully bootstrapped, one
+compensated) had its exact created Auth user deleted -- strengthening the
+test rather than weakening it, and directly exercising Task #80 Section 13's
+multi-persona requirement inside a pre-existing accepted file.
+
+NO CHANGE TO ACCEPTED CONTRACTS
+-----------------------------------------------------------------------
+- `runMfaLifecycle` / `compensateCreatedUser` / `LifecycleError` /
+  `CompensationOutcome` (provisioning-design.ts): unmodified. Their exact
+  contract remains locked in by scripts/phase3e2-harness/r3-local-tests.ts,
+  re-run clean (exit 0) as part of this task's regression.
+- Task #66/#67 fully-bootstrapped-persona closure rules (access revocation,
+  ban enforcement, future-sign-in denial): unmodified; verified via
+  task67-access-revocation-contract.test.ts and
+  task71-real-entrypoint-integration.test.ts, both re-run clean.
+- Task #74 G2 successor-reservation / sole-physical-delete rules:
+  unmodified; verified via task72-g2-successor-reservation.test.ts and
+  task74-g2-duplicate-cleanup-repair.test.ts, both re-run clean.

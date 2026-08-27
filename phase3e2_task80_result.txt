@@ -1,0 +1,44 @@
+PHASE 3E-2 — TASK #80
+RESULT
+========
+
+TASK #80 PARTIAL AUTH BOOTSTRAP COMPENSATION PASS —
+AUTH USER OWNERSHIP CAPTURED IMMEDIATELY AFTER CREATION —
+THROWN AUTH/MFA ERRORS ENTER SAFE-CLOSURE PATH —
+PARTIALLY INITIALIZED PERSONAS CLEANED EXACTLY —
+REAL THROW REGRESSION PASS —
+UNAPPROVED RESIDUE ZERO IN FAILURE TESTS —
+ZERO LIVE I/O —
+READY FOR FOCUSED INDEPENDENT TASK80 REVIEW
+
+Summary:
+- live-acceptance.ts now captures per-persona Auth ownership the instant an
+  adapter is created (before sign-in/MFA is even attempted) and trusts
+  `runMfaLifecycle`'s own reported compensation outcome instead of an
+  indirect map-size heuristic when deciding Auth-residue reconciliation.
+- task67-lifecycle-orchestrator.ts now wraps the G1/G2 dispatch block in a
+  try/catch so a thrown exception converges on the same safe-closure path
+  as a returned error result; the original failure message is preserved.
+- One pre-existing test assertion (live-acceptance-runner.test.ts,
+  `failedAuthLifecycle`) was corrected from an outdated CLEANUP_INCOMPLETE
+  expectation (an artifact of the old heuristic) to the spec-correct FAIL /
+  cleaned outcome, and strengthened with exact-deletion assertions across
+  all four personas involved.
+- A new regression file (task80-partial-auth-compensation.test.ts) proves,
+  through the real high-level composition with only the low-level Auth
+  adapter faked to throw, that Sections 10-13's exact scenarios (sign-in
+  throws, session+MFA throws, factor-exists-then-throw, and multi-persona
+  partial failure) all compensate exactly and report FAIL/cleaned, never
+  PASS and never silent residue.
+- Full regression (33 harness *.test.ts files + r3-local-tests.ts +
+  static-check-022 + static-check-023 + tsc + build + git diff --check +
+  secret scan) is clean. Migration 023 SHA unchanged; migration 024 absent.
+- No live Supabase/HTTP/DB/Auth/MFA action was taken. Task #57 was not run.
+
+Scope stayed narrow and centered on the two named files plus the directly
+required test updates (Task #80 Section 22) — no wider architectural change
+was necessary, so this is not a Section 22 STOP/classify-D case.
+
+Per Task #80 Section 25: STOP. Do not contact R2. Do not run Task #57. Next
+gate is one focused independent review of this exception-path repair; if
+that passes, Task #57 may be retried from a clean R2 state.

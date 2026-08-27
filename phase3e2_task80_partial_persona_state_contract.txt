@@ -1,0 +1,70 @@
+PHASE 3E-2 — TASK #80
+PARTIAL PERSONA STATE CONTRACT
+================================
+
+STATES (Task #80 Section 3)
+-----------------------------------------------------------------------
+A. nothing created            -- no Auth user exists for this persona yet.
+B. Auth user created only     -- `createUser` returned successfully; no
+                                  sign-in has been attempted or it has not
+                                  yet succeeded.
+C. Auth user + session        -- `signIn` succeeded; no MFA factor exists
+                                  yet (or MFA enrollment has not completed).
+D. Auth user + session + MFA
+   factor                     -- `mfaEnroll` succeeded; challenge/verify/AAL
+                                  steps have not all completed.
+E. fully bootstrapped persona -- the complete `runMfaLifecycle` sequence
+                                  (create -> sign-in -> enroll -> challenge ->
+                                  verify -> AAL2 confirmation) succeeded.
+
+HOW THE REPAIR REPRESENTS THESE STATES
+-----------------------------------------------------------------------
+`executeAcceptanceFlow`'s persona-bootstrap loop (live-acceptance.ts) marks
+a persona `"unreconciled"` in the new `authResidueStatus` map the instant its
+`AuthLifecycleAdapters` is created for that persona -- i.e. before
+`runMfaLifecycle` is even called, and therefore before state B could even be
+reached. This means:
+
+- State A (loop has not reached this persona yet): no entry exists in
+  `authResidueStatus` for that persona at all -- correctly not tracked,
+  since nothing was created and there is nothing to compensate.
+- States B/C/D (an internal step throws partway through `runMfaLifecycle`):
+  the persona's entry stays `"unreconciled"` UNTIL the catch block inspects
+  the thrown error. `runMfaLifecycle`'s own internal compensation logic
+  (provisioning-design.ts, unmodified) already knows exactly which of B/C/D
+  it was in when it failed and performs the state-appropriate cleanup
+  (delete-only for B, revoke+delete for C, remove-factor+revoke+delete for
+  D) via its `step()`/`compensate()` machinery and `compensateCreatedUser`.
+  The outer catch does not need to (and does not) re-derive which of B/C/D
+  applied; it only asks whether that internal compensation is reported as
+  having succeeded (`error.compensation.status !== "compensation-failed"`).
+- State E (`runMfaLifecycle` returns normally): the persona is marked
+  `"reconciled"` immediately, and its session is recorded exactly as before
+  this task -- end-of-run cleanup (`endOfRunPersonaCleanup`) remains
+  authoritative for this state, per Task #80 Section 4 ("FULLY BOOTSTRAPPED:
+  existing Task #66/#67 evidence-driven closure rules remain authoritative").
+
+NO FORCED PROMOTION TO A FULLY-INITIALIZED TYPE
+-----------------------------------------------------------------------
+No incomplete persona is ever inserted into the `sessions` map (which is
+typed as `Map<PersonaKey, EphemeralSession>`, a fully-bootstrapped shape) to
+reuse cleanup logic. A partially-created persona is represented only in
+`authResidueStatus` as a reconciled/unreconciled flag alongside whatever
+partial adapter/state `runMfaLifecycle` and its own compensation already
+tracked internally -- the outer flow never invents or forces a synthetic
+`EphemeralSession` for a persona that never actually reached one.
+
+SAFE CLOSURE FROM EVERY STATE B–E
+-----------------------------------------------------------------------
+Regression coverage (task80-partial-auth-compensation.test.ts) exercises:
+- B: `createUser` succeeds, `signIn` throws (Section 10 regression).
+- C: `createUser` + `signIn` succeed, `mfaEnroll` throws (Section 11
+  regression).
+- D: `createUser` + `signIn` + `mfaEnroll` succeed, `mfaVerify` throws
+  (Section 12 regression, "MFA factor exists then throw").
+- E: the pre-existing accepted-success path (unchanged, exercised throughout
+  the rest of the harness suite).
+
+Each of B–D closes with the exact owned Auth user deleted and zero
+unapproved residue, verified against the real `runMfaLifecycle` and a
+low-level Auth adapter that throws rather than returning a structured error.

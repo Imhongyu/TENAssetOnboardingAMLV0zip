@@ -1,0 +1,65 @@
+PHASE 3E-2 — TASK #80
+REAL THROW REGRESSION
+========================
+
+FILE
+-----------------------------------------------------------------------
+scripts/phase3e2-harness/task80-partial-auth-compensation.test.ts (new)
+
+COMPOSITION USED (Task #80 Section 14 — "Real high-level composition")
+-----------------------------------------------------------------------
+Every scenario in this file drives the real, unmodified high-level chain:
+
+  runLane2Acceptance
+    -> executeAcceptanceFlow           (live-acceptance.ts, this task's repair)
+      -> runMfaLifecycle               (provisioning-design.ts, UNMODIFIED)
+        -> AuthLifecycleAdapters       (LOW-LEVEL, faked in this file ONLY)
+
+`Task80Runtime.createAuthAdapters` returns a real-shaped
+`AuthLifecycleAdapters` object whose individual methods (`createUser`,
+`signIn`, `mfaEnroll`, `mfaChallenge`, `mfaVerify`, `currentAal`) literally
+`throw new Error(...)` at the one chosen point per scenario -- never a
+fake that returns a structured `{ outcome: "error" }` object, and never a
+fake substituted for `runMfaLifecycle` or `executeAcceptanceFlow`
+themselves. This reproduces the real production exception shape a Supabase
+Auth Admin/GoTrue SDK rejection actually takes.
+
+SCENARIOS AND OUTCOMES
+-----------------------------------------------------------------------
+1. Section 10 — create succeeds, sign-in throws (persona: admin):
+   - exactly 1 Auth user created; that exact ID is deleted; no session
+     assumed; classification FAIL; cleanupStatus not "failed".
+
+2. Section 11 — create + sign-in succeed, mfa-enroll throws (persona: admin):
+   - sign-in recorded as succeeded; exactly 1 Auth user created and deleted;
+     classification FAIL; cleanupStatus not "failed".
+
+3. Section 12 — create + sign-in + mfa-enroll succeed, mfa-verify throws
+   (persona: admin, "MFA factor exists then throw"):
+   - exactly 1 Auth user created and deleted; classification FAIL;
+     cleanupStatus not "failed".
+
+4. Section 13 — multi-persona: admin, complianceOfficer, relationshipManager
+   fully bootstrap; viewer's mfa-challenge throws:
+   - all four reached personas signed in; exactly 4 Auth users created; every
+     one of those 4 IDs is present in the deleted set (three via normal
+     end-of-run persona cleanup, one via `runMfaLifecycle`'s own internal
+     compensation) -- no created user disappears from cleanup tracking;
+     classification FAIL; cleanupStatus not "failed".
+
+5. Section 9 sanity — createUser itself throws (persona: admin):
+   - zero Auth users created, zero deletions attempted (nothing to
+     compensate); classification FAIL; cleanupStatus not "failed". This
+     confirms the repair does not over-report residue when there is
+     genuinely nothing to reconcile.
+
+RESULT
+-----------------------------------------------------------------------
+  npx tsx scripts/phase3e2-harness/task80-partial-auth-compensation.test.ts
+
+  Task #80 partial-auth-compensation local check complete: 25 checks passed.
+
+Exit code 0. No network, database, Auth, or MFA I/O occurred; all adapters
+are in-process fakes and `PHASE3E2_HARNESS_LIVE_AUTHORIZATION` is a
+synthetic string compared only against other synthetic strings in this
+process.
